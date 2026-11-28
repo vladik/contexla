@@ -68,8 +68,55 @@ defmodule Contexla.Applications.Sdk.Runtime do
   `input` is passed directly to the tool. `opts` may include
   `parent_run_id:` to associate the invocation with a durable run.
 
-  Returns `{:ok, invocation}` where `invocation.id` can be stored and
-  later passed to `get_tool_invocation/3` to poll for the result.
+  Returns `{:ok, invocation}` where `invocation.id` should be persisted
+  immediately so the job is idempotent on retry, then passed to
+  `get_tool_invocation/3` to poll for the result.
+
+  ## Orchestration pattern
+
+  Tools are asynchronous. The calling worker re-enqueues itself with the
+  invocation ID in args, then polls on each subsequent execution.
+
+      # First execution — request the tool, persist the ID, reschedule
+      def perform(%Oban.Job{args: %{"run_id" => run_id} = args})
+          when not is_map_key(args, "invocation_id") do
+        {:ok, inv} =
+          Runtime.request_tool(
+            actor_id, instance_id,
+            "com.contexla.tool.pdf-text", "0.1.0",
+            %{"url" => load_pdf_url(run_id)}
+          )
+
+        store_invocation_id(run_id, inv.id)
+
+        Runtime.enqueue(__MODULE__,
+          %{"run_id" => run_id, "invocation_id" => inv.id},
+          schedule_in: 5)
+        :ok
+      end
+
+      # Subsequent executions — poll, retry, or continue
+      def perform(%Oban.Job{args: %{"run_id" => run_id, "invocation_id" => inv_id}}) do
+        {:ok, inv} = Runtime.get_tool_invocation(actor_id, instance_id, inv_id)
+
+        case inv.status do
+          :succeeded ->
+            process_result(run_id, inv.output)
+
+          :failed ->
+            {:error, :tool_failed}
+
+          _pending_or_running ->
+            Runtime.enqueue(__MODULE__,
+              %{"run_id" => run_id, "invocation_id" => inv_id},
+              schedule_in: 5)
+            :ok
+        end
+      end
+
+  Persisting the invocation ID before rescheduling makes the first job
+  idempotent — if `request_tool` succeeded but the job crashed before
+  rescheduling, the retry sees the stored ID and skips the request.
   """
   @spec request_tool(binary(), binary(), binary(), binary(), map(), keyword()) ::
           {:ok, struct()} | {:error, term()}
@@ -83,6 +130,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
   `:pending | :running | :succeeded | :failed | :timed_out | :cancelled`
 
   On `:succeeded`, `invocation.output` holds the tool result map.
+  See `request_tool/6` for the full orchestration pattern.
   """
   @spec get_tool_invocation(binary(), binary(), binary()) ::
           {:ok, struct()} | {:error, term()}

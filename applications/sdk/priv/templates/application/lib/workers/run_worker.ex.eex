@@ -3,10 +3,10 @@ defmodule <%= module %>.Workers.RunWorker do
   Oban worker for the `<%= project %>.run` job operation.
   Enqueued from execute_operation/3 in package.ex.
 
-  Oban supports two execution patterns. This worker defaults to the
-  single-job pattern and shows the multi-job pattern in comments below.
+  Oban supports three execution patterns. This worker defaults to the
+  single-job pattern and shows the other two in comments below.
 
-  ## Single-job pattern (default)
+  ## Pattern 1 — Single job (default)
 
   All processing steps run inside this one job via a Pipeline.
   If any step fails, the whole job retries from step 1.
@@ -14,34 +14,39 @@ defmodule <%= module %>.Workers.RunWorker do
   Choose this when:
   - Steps complete in seconds, not minutes
   - Re-running every step from scratch on retry is acceptable
-  - You don't need to preserve expensive intermediate state
 
   Real-world examples:
   - Validate and normalize an uploaded CSV row
   - Enrich a lead record with a fast external lookup
   - Run a rules engine over a document and store the findings
 
-  ## Multi-job pattern (chaining)
+  ## Pattern 2 — Multi-job chaining
 
-  Each step runs in its own Oban job with its own retry budget. State
-  is saved to the database and the next job is inserted in a single
-  database transaction — if the transaction fails, Oban retries this
-  job and the next job is never inserted until this step fully succeeds.
+  Each step runs in its own Oban job with its own retry budget. State is
+  saved to the database and the next job is inserted in a single transaction
+  — if the transaction fails, the next job is never inserted.
 
   Choose this when:
-  - Any step is expensive or slow (OCR, PDF rendering, ML inference, external API)
+  - Any step is expensive or slow
   - A later failure should not re-run earlier completed steps
   - Intermediate results are too large to pass through job args
-  - Steps may run minutes or hours apart
 
   Real-world examples:
-  - Ingest (download + parse) → Analyze (ML) → Notify (email)
-  - Import (parse CSV) → Validate (each row) → Report (send results)
-  - Crawl (fetch page) → Extract (parse content) → Index (write to search)
+  - Ingest → Analyze → Notify
+  - Import CSV → Validate → Report
+  - Crawl page → Extract → Index
 
-  Pass only IDs through job args, never large data. Each step reads what
-  it needs from the database — this keeps payloads small and ensures retries
-  see the latest state without re-running earlier steps.
+  ## Pattern 3 — Tool invocation
+
+  Delegate a step to a platform tool (PDF extraction, headless browser, OCR).
+  Tools run in their own OTP app and Oban queue. This worker re-enqueues
+  itself to poll for the result.
+
+  Choose this when:
+  - A step requires an external capability managed by the platform
+  - The tool may run on a different machine
+
+  See `Runtime.request_tool/6` for full documentation.
 
   ## Unique constraint
 
@@ -74,7 +79,7 @@ defmodule <%= module %>.Workers.RunWorker do
       persist(record_id, result)
     end
 
-    # ── Multi-job pattern (chaining) ──────────────────────────────────────
+    # ── Pattern 2: Multi-job chaining ─────────────────────────────────────
     # Uncomment to save state and insert NotifyWorker atomically.
     # Remove the single-job block above when enabling this.
     #
@@ -92,6 +97,51 @@ defmodule <%= module %>.Workers.RunWorker do
     # end
     # ──────────────────────────────────────────────────────────────────────
   end
+
+  # ── Pattern 3: Tool invocation (async, polling) ───────────────────────────
+  # Uncomment both clauses below and remove the perform/1 above.
+  # Replace "com.example.tool.id" and "0.1.0" with the actual tool coordinates.
+  # Replace load_tool_input/1 with whatever the tool needs.
+  #
+  # First execution: request the tool, persist the invocation ID, reschedule.
+  #
+  # def perform(%Oban.Job{args: %{"record_id" => record_id} = args})
+  #     when not is_map_key(args, "invocation_id") do
+  #   {:ok, inv} =
+  #     Runtime.request_tool(
+  #       actor_id, instance_id,
+  #       "com.example.tool.id", "0.1.0",
+  #       load_tool_input(record_id)
+  #     )
+  #
+  #   store_invocation_id(record_id, inv.id)
+  #
+  #   Runtime.enqueue(__MODULE__,
+  #     %{"record_id" => record_id, "invocation_id" => inv.id},
+  #     schedule_in: 5)
+  #   :ok
+  # end
+  #
+  # Subsequent executions: check status, re-poll or continue.
+  #
+  # def perform(%Oban.Job{args: %{"record_id" => record_id, "invocation_id" => inv_id}}) do
+  #   {:ok, inv} = Runtime.get_tool_invocation(actor_id, instance_id, inv_id)
+  #
+  #   case inv.status do
+  #     :succeeded ->
+  #       process_result(record_id, inv.output)
+  #
+  #     :failed ->
+  #       {:error, :tool_failed}
+  #
+  #     _pending_or_running ->
+  #       Runtime.enqueue(__MODULE__,
+  #         %{"record_id" => record_id, "invocation_id" => inv_id},
+  #         schedule_in: 5)
+  #       :ok
+  #   end
+  # end
+  # ─────────────────────────────────────────────────────────────────────────
 
   def enqueue(record_id) do
     Runtime.enqueue(__MODULE__, %{"record_id" => record_id})

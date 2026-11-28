@@ -44,6 +44,70 @@ defmodule Contexla.Tools.Sdk.Tool do
         └─ Sees :succeeded, reads output map, continues processing
         └─ Sees :pending/:running, reschedules itself to poll again later
 
+  ## App-side orchestration pattern
+
+  Application workers invoke tools asynchronously. The invocation ID is stored
+  on the run record so the job can resume after Oban reschedules it.
+
+      # In an application Oban worker:
+
+      # First execution — no invocation yet, request the tool
+      def perform(%Oban.Job{args: %{"run_id" => run_id} = args})
+          when not is_map_key(args, "invocation_id") do
+        {:ok, inv} =
+          Runtime.request_tool(
+            actor_id, instance_id,
+            "com.contexla.tool.pdf-text", "0.1.0",
+            %{"url" => load_pdf_url(run_id)}
+          )
+
+        store_invocation_id(run_id, inv.id)
+
+        # Re-enqueue self with the invocation ID; poll in 5 s
+        Runtime.enqueue(__MODULE__,
+          %{"run_id" => run_id, "invocation_id" => inv.id},
+          schedule_in: 5)
+        :ok
+      end
+
+      # Subsequent executions — poll for the result
+      def perform(%Oban.Job{args: %{"run_id" => run_id, "invocation_id" => inv_id}}) do
+        {:ok, inv} = Runtime.get_tool_invocation(actor_id, instance_id, inv_id)
+
+        case inv.status do
+          :succeeded ->
+            process_result(run_id, inv.output)
+
+          :failed ->
+            {:error, :tool_failed}
+
+          _pending_or_running ->
+            Runtime.enqueue(__MODULE__,
+              %{"run_id" => run_id, "invocation_id" => inv_id},
+              schedule_in: 5)
+            :ok
+        end
+      end
+
+  `store_invocation_id/2` persists the ID so the first job is idempotent on
+  retry — if the platform call succeeded but the job crashed before rescheduling,
+  the next retry sees the stored ID and skips the `request_tool` call.
+
+  ## Communication strategy in Client
+
+  The `Client` module handles the actual communication with the external
+  service. Pick the strategy that matches the tool's external dependency:
+
+  - `System.cmd` — one-shot CLI tools (pdftotext, Tesseract, ffmpeg).
+    The worker blocks until the process exits. No pool needed.
+
+  - Erlang Port via `Exile` — long-running processes (headless browsers,
+    persistent daemons). Start N ports in `Application`, manage them in a
+    pool supervisor, check in/out per job.
+
+  - `Req` — remote HTTP APIs (AWS Textract, Google Vision, cloud services).
+    Pure HTTP; the capability runs elsewhere.
+
   ## Pool management via Oban queue concurrency
 
   Oban's queue concurrency is the pool. No external pool process needed.

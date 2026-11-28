@@ -1,54 +1,41 @@
 defmodule <%= module %>.Client do
   @moduledoc """
-  External client for <%= name %>.
+  External communication layer for <%= name %>.
 
-  Encapsulates all interaction with the external service, library, or process
-  that this tool wraps. Keep `Package.execute/2` clean by putting protocol
-  details, resource management, and error translation here.
+  `Package.execute/2` always calls `call/1`. Everything specific to the
+  external service lives here — protocol details, temp-file management,
+  resource acquisition, and error translation — keeping `Package` clean.
 
-  ## What goes in this module
+  ## Pick a communication strategy
 
-  ### Headless browser (Playwright, Chromium via Port)
+  ### `System.cmd` — one-shot CLI tools
+  The process starts, runs, exits. The Oban worker blocks until it completes.
+  Right for: pdftotext, Tesseract, ffmpeg, ImageMagick.
 
-      # Acquire a browser instance from the pool
-      def acquire, do: <%= module %>.BrowserPool.checkout()
-
-      # Navigate, wait for JS, return rendered HTML or screenshot
-      def render(browser, %{"url" => url}) do
-        with {:ok, page} <- Playwright.Browser.new_page(browser),
-             :ok         <- Playwright.Page.goto(page, url),
-             {:ok, html} <- Playwright.Page.content(page) do
-          Playwright.Page.close(page)
-          {:ok, %{"html" => html}}
+      defp run(path) do
+        case System.cmd("pdftotext", [path, "-"], stderr_to_stdout: true) do
+          {output, 0}    -> {:ok, output}
+          {output, code} -> {:error, {:exit, code, output}}
         end
       end
 
-      # Return the browser to the pool
-      def release(browser), do: <%= module %>.BrowserPool.checkin(browser)
+  ### `Exile` port — long-running processes
+  Keep the process alive across jobs — start it in `Application`, check
+  instances in and out from a pool supervisor. Right for: headless browsers,
+  persistent daemons, processes with high startup cost.
 
-  ### PDF extraction (pdfium via NIF or external process)
-
-      def process(%{"path" => path}) do
-        with {:ok, doc}   <- Pdfium.open(path),
-             {:ok, pages} <- Pdfium.extract_pages(doc) do
-          Pdfium.close(doc)
-          {:ok, %{"pages" => pages}}
-        end
+      defp render(session, url) do
+        Exile.stream!(session, ["navigate", url])
+        |> Enum.into("")
+        |> then(&{:ok, &1})
       end
 
-  ### OCR (Tesseract, AWS Textract, Google Vision)
+  ### `Req` — external HTTP APIs
+  The capability runs remotely; this module just submits and awaits.
+  Right for: AWS Textract, Google Vision, cloud ML services.
 
-      def run_ocr(%{"image_path" => path}) do
-        with {:ok, job_id} <- ExternalOcr.submit(path),
-             {:ok, result} <- ExternalOcr.await(job_id, timeout: 60_000) do
-          {:ok, %{"text" => result.text, "blocks" => result.blocks}}
-        end
-      end
-
-  ### External API
-
-      def call(%{"endpoint" => endpoint, "params" => params}) do
-        Req.get(base_url() <> endpoint, params: params)
+      defp submit(path) do
+        Req.post(endpoint(), body: File.read!(path))
         |> case do
           {:ok, %{status: 200, body: body}} -> {:ok, body}
           {:ok, %{status: status}}          -> {:error, {:http_error, status}}
@@ -56,8 +43,28 @@ defmodule <%= module %>.Client do
         end
       end
 
-      defp base_url, do: Application.fetch_env!(:<%= project %>, :base_url)
+  ## Resource cleanup
+
+  Always clean up before returning — including on the error path:
+
+      def call(input) do
+        path = temp_path()
+        result =
+          with {:ok, _}    <- download(input["url"], path),
+               {:ok, text} <- extract(path) do
+            {:ok, %{"text" => text}}
+          end
+        File.rm(path)
+        result
+      end
   """
 
-  # Replace with your actual client implementation.
+  @doc "Invokes the external service with the given input map."
+  @spec call(map()) :: {:ok, map()} | {:error, term()}
+  def call(_input) do
+    # Implement using System.cmd, Exile, or Req.
+    # Always return {:ok, output_map} or {:error, reason}.
+    # Clean up temp files or acquired resources before returning.
+    {:ok, %{}}
+  end
 end

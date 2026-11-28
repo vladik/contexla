@@ -1,0 +1,41 @@
+{
+  "manifestVersion": 1,
+  "toolId": "com.contexla.tool.pdf-text",
+  "name": "PDF Text Extractor",
+  "icon": "hero-document-text",
+  "version": "0.1.0",
+  "otpApplication": "pdf_text",
+  "entryModule": "Contexla.Tools.PdfText.Package",
+  "sdkRequirement": "~> 0.1",
+  "description": "Downloads a PDF from a URL and extracts its plain text content using pdftotext.",
+  "queue": {
+    "name": "pdf_text",
+    "concurrency": 4
+  },
+  "maxAttempts": 3,
+  "timeoutSeconds": 60,
+  "inputSchema": {
+    "type": "object",
+    "required": ["url"],
+    "additionalProperties": false,
+    "properties": {
+      "url": {
+        "type": "string",
+        "description": "URL of the PDF document to extract text from."
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "Full extracted plain text of the PDF."
+      },
+      "character_count": {
+        "type": "integer",
+        "description": "Number of characters in the extracted text."
+      }
+    }
+  }
+}
