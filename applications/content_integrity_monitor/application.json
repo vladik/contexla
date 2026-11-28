@@ -15,6 +15,7 @@
   "queues": [
     {"name": "default", "concurrency": 10}
   ],
+  "tools": [],
   "surfaces": [
     {"id": "new", "path": "new", "label": "New Instance", "module": "Contexla.Applications.ContentIntegrityMonitor.Web.NewLive", "role": "new"},
     {"id": "index", "path": "index", "label": "Overview", "module": "Contexla.Applications.ContentIntegrityMonitor.Web.IndexLive", "role": "instance", "default": true},

@@ -15,6 +15,7 @@
   "queues": [
     {"name": "default", "concurrency": 10}
   ],
+  "tools": [],
   "surfaces": [
     {"id": "new", "path": "new", "label": "New Instance", "module": "<%= web_module %>.NewLive", "role": "new"},
     {"id": "index", "path": "index", "label": "Overview", "module": "<%= web_module %>.IndexLive", "role": "instance", "default": true},
