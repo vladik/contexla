@@ -1,0 +1,32 @@
+defmodule <%= package_module %> do
+  @moduledoc "<%= name %> tool package."
+  @behaviour Contexla.Applications.Sdk.Tool
+  use Contexla.Applications.Sdk.ToolManifest
+
+  # tool_id/0 and tool_version/0 are injected from tool.json by ToolManifest.
+  # Only implement execute/2 here.
+
+  @impl true
+  def execute(input, _opts) do
+    # Implement the tool's core capability here.
+    #
+    # Input is validated against inputSchema in tool.json before this is called.
+    # Return {:ok, output} where output is a plain map matching outputSchema.
+    # Return {:error, reason} to trigger an Oban retry (up to maxAttempts).
+    #
+    # For tools that acquire external resources, always release them before
+    # returning — including on the error path:
+    #
+    #   with {:ok, resource} <- <%= module %>.Client.acquire(),
+    #        {:ok, result}   <- <%= module %>.Client.process(resource, input) do
+    #     <%= module %>.Client.release(resource)
+    #     {:ok, result}
+    #   else
+    #     {:error, reason} ->
+    #       <%= module %>.Client.release_if_held()
+    #       {:error, reason}
+    #   end
+
+    {:ok, %{}}
+  end
+end

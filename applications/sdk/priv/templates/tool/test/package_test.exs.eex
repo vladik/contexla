@@ -1,0 +1,20 @@
+defmodule <%= module %>.PackageTest do
+  use ExUnit.Case, async: true
+
+  alias <%= package_module %>, as: Package
+
+  test "tool_id matches tool.json" do
+    manifest = "<%= project %>" |> :code.priv_dir() |> Path.join("../../tool.json") |> File.read!() |> Jason.decode!()
+    assert Package.tool_id() == manifest["toolId"]
+  end
+
+  test "tool_version matches tool.json" do
+    manifest = "<%= project %>" |> :code.priv_dir() |> Path.join("../../tool.json") |> File.read!() |> Jason.decode!()
+    assert Package.tool_version() == manifest["version"]
+  end
+
+  test "execute/2 returns {:ok, map} on valid input" do
+    assert {:ok, output} = Package.execute(%{}, [])
+    assert is_map(output)
+  end
+end

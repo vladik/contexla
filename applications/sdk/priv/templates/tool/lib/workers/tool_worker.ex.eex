@@ -1,0 +1,63 @@
+defmodule <%= module %>.Workers.ToolWorker do
+  @moduledoc """
+  Oban worker for <%= name %> invocations.
+
+  Receives jobs inserted by the platform in response to `Runtime.request_tool/6`,
+  calls `Package.execute/2`, and reports the result back via
+  `Runtime.complete_tool_invocation/2`.
+
+  ## Queue and pool size
+
+  The queue concurrency in `tool.json` and the platform Oban config is the
+  pool size — the maximum number of concurrent executions:
+
+      # In platform Oban config:
+      queues: [<%= project %>: 3]   # 3 concurrent executions max
+
+  When all slots are occupied Oban queues new jobs in Postgres automatically.
+  Each running job is an isolated BEAM process — a crash in one execution
+  does not affect others in the pool.
+
+  ## Running on a dedicated machine
+
+  Deploy this OTP application to any machine connected to the platform's
+  Postgres database. Oban will route jobs to whichever node has capacity.
+  Application code is unaware of where the tool runs.
+  """
+
+  use Oban.Worker,
+    queue: :<%= project %>,
+    max_attempts: 3
+
+  alias Contexla.Applications.Sdk.Runtime
+  alias <%= package_module %>, as: Package
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{
+        args: %{"invocation_id" => invocation_id, "input" => input},
+        attempt: attempt,
+        max_attempts: max_attempts
+      }) do
+    case Package.execute(input, []) do
+      {:ok, output} = result ->
+        Runtime.complete_tool_invocation(invocation_id, result)
+        {:ok, output}
+
+      {:error, _reason} = error ->
+        # Only mark the invocation failed on the last attempt.
+        # On earlier attempts the platform sees :running and the app keeps polling.
+        if attempt >= max_attempts do
+          Runtime.complete_tool_invocation(invocation_id, error)
+        end
+
+        error
+    end
+  rescue
+    exception ->
+      if attempt >= max_attempts do
+        Runtime.complete_tool_invocation(invocation_id, {:error, :tool_exception})
+      end
+
+      reraise exception, __STACKTRACE__
+  end
+end

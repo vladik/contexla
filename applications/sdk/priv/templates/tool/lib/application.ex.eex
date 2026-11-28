@@ -1,0 +1,38 @@
+defmodule <%= module %>.Application do
+  @moduledoc false
+  use Application
+
+  @impl true
+  def start(_type, _args) do
+    children = [
+      # Add your supervision tree here.
+      #
+      # For tools that hold external resources, start the resource manager
+      # here so it is available before ToolWorker runs. The pool size should
+      # match the queue concurrency declared in tool.json — that way Oban
+      # never dispatches more jobs than you have resources for.
+      #
+      # Examples:
+      #
+      # Fixed-size process pool (pdfium, Tesseract):
+      #   {<%= module %>.Pool, size: pool_size()}
+      #
+      # Browser session manager (Playwright, Chromium):
+      #   {<%= module %>.BrowserPool, size: pool_size()}
+      #
+      # External API connection pool:
+      #   {Finch, name: <%= module %>.Finch, pools: %{default: [size: pool_size()]}}
+    ]
+
+    opts = [strategy: :one_for_one, name: <%= module %>.Supervisor]
+    Supervisor.start_link(children, opts)
+  end
+
+  # Returns the configured queue concurrency so the resource pool size
+  # stays in sync with how many jobs Oban will run in parallel.
+  # Reads from the platform Oban config at startup.
+  defp pool_size do
+    Application.get_env(:oban, :queues, [])
+    |> Keyword.get(:<%= project %>, 1)
+  end
+end

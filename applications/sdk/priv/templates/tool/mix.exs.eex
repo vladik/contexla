@@ -1,0 +1,36 @@
+defmodule <%= module %>.MixProject do
+  use Mix.Project
+
+  def project do
+    [
+      app: :<%= project %>,
+      version: "0.1.0",
+      elixir: "~> 1.20",
+      start_permanent: Mix.env() == :prod,
+      elixirc_paths: elixirc_paths(Mix.env()),
+      deps: deps()
+    ]
+  end
+
+  def application do
+    [extra_applications: [:logger], mod: {<%= module %>.Application, []}]
+  end
+
+  defp deps do
+    [
+      {:contexla_application_sdk, path: "<%= sdk_path %>"},
+      {:ecto_sql, "~> 3.14"},
+      {:postgrex, ">= 0.0.0"},
+      {:oban, "~> 2.24"},
+      {:jason, "~> 1.4"}
+      # Add tool-specific deps here:
+      # {:playwright, "~> 1.0"}        # headless browser
+      # {:exile, "~> 0.9"}             # external process management (pdfium, tesseract)
+      # {:req, "~> 0.7"}               # external API calls
+    ]
+  end
+
+  defp elixirc_paths(:test), do: ["lib", "test"]
+  defp elixirc_paths(:dev), do: ["lib", "test"]
+  defp elixirc_paths(_), do: ["lib"]
+end

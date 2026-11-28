@@ -1,0 +1,64 @@
+defmodule <%= module %>.Client do
+  @moduledoc """
+  External client for <%= name %>.
+
+  Encapsulates all interaction with the external service, library, or process
+  that this tool wraps. Keep `Package.execute/2` clean by putting protocol
+  details, resource management, and error translation here.
+
+  ## What goes in this module
+
+  ### Headless browser (Playwright, Chromium via Port)
+
+      # Acquire a browser instance from the pool
+      def acquire, do: <%= module %>.BrowserPool.checkout()
+
+      # Navigate, wait for JS, return rendered HTML or screenshot
+      def render(browser, %{"url" => url}) do
+        with {:ok, page} <- Playwright.Browser.new_page(browser),
+             :ok         <- Playwright.Page.goto(page, url),
+             {:ok, html} <- Playwright.Page.content(page) do
+          Playwright.Page.close(page)
+          {:ok, %{"html" => html}}
+        end
+      end
+
+      # Return the browser to the pool
+      def release(browser), do: <%= module %>.BrowserPool.checkin(browser)
+
+  ### PDF extraction (pdfium via NIF or external process)
+
+      def process(%{"path" => path}) do
+        with {:ok, doc}   <- Pdfium.open(path),
+             {:ok, pages} <- Pdfium.extract_pages(doc) do
+          Pdfium.close(doc)
+          {:ok, %{"pages" => pages}}
+        end
+      end
+
+  ### OCR (Tesseract, AWS Textract, Google Vision)
+
+      def run_ocr(%{"image_path" => path}) do
+        # Submit to external service, await or poll for result
+        with {:ok, job_id} <- ExternalOcr.submit(path),
+             {:ok, result} <- ExternalOcr.await(job_id, timeout: 60_000) do
+          {:ok, %{"text" => result.text, "blocks" => result.blocks}}
+        end
+      end
+
+  ### External API
+
+      def call(%{"endpoint" => endpoint, "params" => params}) do
+        Req.get(base_url() <> endpoint, params: params)
+        |> case do
+          {:ok, %{status: 200, body: body}} -> {:ok, body}
+          {:ok, %{status: status}}          -> {:error, {:http_error, status}}
+          {:error, reason}                  -> {:error, reason}
+        end
+      end
+
+      defp base_url, do: Application.fetch_env!(:#{:<%= project %>}, :base_url)
+  """
+
+  # Replace with your actual client implementation.
+end

@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 1,
+  "toolId": "<%= tool_id %>",
+  "name": "<%= name %>",
+  "icon": "hero-wrench-screwdriver",
+  "version": "0.1.0",
+  "otpApplication": "<%= project %>",
+  "entryModule": "<%= package_module %>",
+  "sdkRequirement": "~> 0.1",
+  "description": "Replace with what this tool does and what capability it provides to applications.",
+  "queue": {
+    "name": "<%= project %>",
+    "concurrency": 1
+  },
+  "maxAttempts": 3,
+  "timeoutSeconds": 300,
+  "inputSchema": {
+    "type": "object",
+    "required": [],
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {}
+  }
+}

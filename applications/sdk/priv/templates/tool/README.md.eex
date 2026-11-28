@@ -1,0 +1,23 @@
+# <%= name %>
+
+An independent Contexla Tool generated from the Tool SDK starter.
+
+Each tool is an OTP application that wraps one external capability (headless
+browser, pdfium, OCR, external API, etc.). The platform invokes tools via
+`Runtime.request_tool/6`; the tool reports results back via
+`Runtime.complete_tool_invocation/2`. Oban orchestrates execution and
+`queue.concurrency` acts as the pool size.
+
+```powershell
+mix deps.get
+mix test
+```
+
+## Running on a dedicated machine
+
+Connect this application to the same Postgres database as the platform and
+start it. Oban will route jobs from the platform queue to whichever node has
+capacity. Application code is unaware of where the tool runs.
+
+This project depends on the Application SDK only, never on the Contexla
+platform directly or on any concrete Application.
