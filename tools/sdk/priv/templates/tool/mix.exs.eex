@@ -18,7 +18,7 @@ defmodule <%= module %>.MixProject do
 
   defp deps do
     [
-      {:contexla_application_sdk, path: "<%= sdk_path %>"},
+      {:contexla_tool_sdk, path: "<%= sdk_path %>"},
       {:ecto_sql, "~> 3.14"},
       {:postgrex, ">= 0.0.0"},
       {:oban, "~> 2.24"},

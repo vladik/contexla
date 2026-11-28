@@ -29,7 +29,7 @@ defmodule <%= module %>.Workers.ToolWorker do
     queue: :<%= project %>,
     max_attempts: 3
 
-  alias Contexla.Applications.Sdk.Runtime
+  alias Contexla.Tools.Sdk.Runtime
   alias <%= package_module %>, as: Package
 
   @impl Oban.Worker

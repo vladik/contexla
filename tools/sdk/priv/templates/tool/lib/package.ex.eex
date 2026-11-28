@@ -1,7 +1,7 @@
 defmodule <%= package_module %> do
   @moduledoc "<%= name %> tool package."
-  @behaviour Contexla.Applications.Sdk.Tool
-  use Contexla.Applications.Sdk.ToolManifest
+  @behaviour Contexla.Tools.Sdk.Tool
+  use Contexla.Tools.Sdk.ToolManifest
 
   # tool_id/0 and tool_version/0 are injected from tool.json by ToolManifest.
   # Only implement execute/2 here.

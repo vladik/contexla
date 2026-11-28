@@ -1,4 +1,4 @@
-defmodule Contexla.Applications.Sdk.ToolManifest do
+defmodule Contexla.Tools.Sdk.ToolManifest do
   @moduledoc """
   Reads `tool.json` at compile time and injects `tool_id/0` and `tool_version/0`.
 
@@ -6,8 +6,8 @@ defmodule Contexla.Applications.Sdk.ToolManifest do
   truth for the tool's identity — no duplication between `tool.json` and code.
 
       defmodule MyTool.Package do
-        @behaviour Contexla.Applications.Sdk.Tool
-        use Contexla.Applications.Sdk.ToolManifest
+        @behaviour Contexla.Tools.Sdk.Tool
+        use Contexla.Tools.Sdk.ToolManifest
 
         @impl true
         def execute(input, _opts) do

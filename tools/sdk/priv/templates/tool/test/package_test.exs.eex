@@ -4,12 +4,24 @@ defmodule <%= module %>.PackageTest do
   alias <%= package_module %>, as: Package
 
   test "tool_id matches tool.json" do
-    manifest = "<%= project %>" |> :code.priv_dir() |> Path.join("../../tool.json") |> File.read!() |> Jason.decode!()
+    manifest =
+      :<%= project %>
+      |> :code.priv_dir()
+      |> Path.join("../../tool.json")
+      |> File.read!()
+      |> Jason.decode!()
+
     assert Package.tool_id() == manifest["toolId"]
   end
 
   test "tool_version matches tool.json" do
-    manifest = "<%= project %>" |> :code.priv_dir() |> Path.join("../../tool.json") |> File.read!() |> Jason.decode!()
+    manifest =
+      :<%= project %>
+      |> :code.priv_dir()
+      |> Path.join("../../tool.json")
+      |> File.read!()
+      |> Jason.decode!()
+
     assert Package.tool_version() == manifest["version"]
   end
 

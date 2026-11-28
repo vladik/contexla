@@ -77,21 +77,6 @@ defmodule Contexla.Applications.Sdk.Runtime do
     do: platform().request_tool(actor_id, instance_id, tool_id, tool_version, input, opts)
 
   @doc """
-  Reports the result of a tool invocation back to the platform.
-
-  Call from within a `ToolWorker` after `execute/2` returns.
-  The platform writes the result to the invocation record so the requesting
-  application can poll for it via `get_tool_invocation/3`.
-
-  On the last failed attempt, call with `{:error, reason}` to mark the
-  invocation as failed — otherwise the requesting app polls forever.
-  """
-  @spec complete_tool_invocation(binary(), {:ok, map()} | {:error, term()}) ::
-          :ok | {:error, term()}
-  def complete_tool_invocation(invocation_id, result),
-    do: platform().complete_tool_invocation(invocation_id, result)
-
-  @doc """
   Fetches the current status and output of a tool invocation.
 
   Returns `{:ok, invocation}` where `invocation.status` is one of:

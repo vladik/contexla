@@ -34,7 +34,4 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
 
   @callback get_tool_invocation(binary(), binary(), binary()) ::
               {:ok, struct()} | {:error, term()}
-
-  @callback complete_tool_invocation(binary(), {:ok, map()} | {:error, term()}) ::
-              :ok | {:error, term()}
 end

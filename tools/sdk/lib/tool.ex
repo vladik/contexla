@@ -1,4 +1,4 @@
-defmodule Contexla.Applications.Sdk.Tool do
+defmodule Contexla.Tools.Sdk.Tool do
   @moduledoc """
   Behaviour for Contexla platform tool OTP applications.
 
@@ -79,9 +79,9 @@ defmodule Contexla.Applications.Sdk.Tool do
 
   ## Callbacks
 
-  - `tool_id/0`     — stable identifier, must match `toolId` in `tool.json`
+  - `tool_id/0`      — stable identifier, must match `toolId` in `tool.json`
   - `tool_version/0` — semver string, must match `version` in `tool.json`
-  - `execute/2`     — receives validated input, returns `{:ok, output}` or `{:error, reason}`
+  - `execute/2`      — receives validated input, returns `{:ok, output}` or `{:error, reason}`
 
   `execute/2` runs inside an Oban worker process. It may block on I/O,
   call external processes, or take minutes to complete. If it raises or

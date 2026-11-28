@@ -39,7 +39,6 @@ defmodule <%= module %>.Client do
   ### OCR (Tesseract, AWS Textract, Google Vision)
 
       def run_ocr(%{"image_path" => path}) do
-        # Submit to external service, await or poll for result
         with {:ok, job_id} <- ExternalOcr.submit(path),
              {:ok, result} <- ExternalOcr.await(job_id, timeout: 60_000) do
           {:ok, %{"text" => result.text, "blocks" => result.blocks}}
@@ -57,7 +56,7 @@ defmodule <%= module %>.Client do
         end
       end
 
-      defp base_url, do: Application.fetch_env!(:#{:<%= project %>}, :base_url)
+      defp base_url, do: Application.fetch_env!(:<%= project %>, :base_url)
   """
 
   # Replace with your actual client implementation.

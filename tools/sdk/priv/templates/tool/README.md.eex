@@ -19,5 +19,5 @@ Connect this application to the same Postgres database as the platform and
 start it. Oban will route jobs from the platform queue to whichever node has
 capacity. Application code is unaware of where the tool runs.
 
-This project depends on the Application SDK only, never on the Contexla
-platform directly or on any concrete Application.
+This project depends on the Tool SDK only, never on the Contexla platform
+directly or on any Application SDK.

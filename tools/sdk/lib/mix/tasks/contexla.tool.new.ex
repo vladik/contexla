@@ -38,7 +38,7 @@ defmodule Mix.Tasks.Contexla.Tool.New do
 
     name = options[:name] || humanize(project)
     id = options[:id] || "com.example.tool.#{String.replace(project, "_", "-")}"
-    sdk_root = Path.expand("../../../..", __DIR__)
+    sdk_root = Path.expand("../../..", __DIR__)
 
     binding = [
       project: project,
@@ -104,7 +104,7 @@ defmodule Mix.Tasks.Contexla.Tool.New do
   defp normalize_drive(path), do: path
 
   defp template_root do
-    Application.app_dir(:contexla_application_sdk, "priv/templates/tool")
+    Application.app_dir(:contexla_tool_sdk, "priv/templates/tool")
   end
 
   defp format_source(content, path) do
