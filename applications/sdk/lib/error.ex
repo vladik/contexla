@@ -6,6 +6,12 @@ defmodule Contexla.Applications.Sdk.Error do
   are never copied into the returned value.
   """
 
+  @doc """
+  Returns a stable string error code from an internal failure term.
+
+  Atom reasons are stringified directly. Tuple reasons use the first
+  atom element. Anything else returns `fallback`.
+  """
   @spec code(term(), String.t()) :: String.t()
   def code(reason, fallback \\ "operation_failed")
 
@@ -20,6 +26,9 @@ defmodule Contexla.Applications.Sdk.Error do
 
   def code(_reason, fallback), do: fallback
 
+  @doc """
+  Returns a `%{"code" => string}` map suitable for storing in a JSON column.
+  """
   @spec map(term(), String.t()) :: %{String.t() => String.t()}
   def map(reason, fallback \\ "operation_failed"), do: %{"code" => code(reason, fallback)}
 end

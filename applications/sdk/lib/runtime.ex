@@ -50,8 +50,44 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def invoke_operation(actor_id, instance_id, operation_id, input, options \\ []),
     do: platform().invoke_operation(actor_id, instance_id, operation_id, input, options)
 
+  @doc """
+  Enqueues an Oban worker job through the platform.
+
+  ## Options
+
+  - `schedule_in: seconds` — delay execution by the given number of seconds
+  - Any keyword accepted by `Oban.Job.new/2`
+  """
   @spec enqueue(module(), map(), keyword()) :: {:ok, struct()} | {:error, term()}
   def enqueue(worker, args, options \\ []), do: platform().enqueue(worker, args, options)
+
+  @doc """
+  Requests an asynchronous platform tool invocation.
+
+  `tool_id` and `tool_version` identify the platform tool contract.
+  `input` is passed directly to the tool. `opts` may include
+  `parent_run_id:` to associate the invocation with a durable run.
+
+  Returns `{:ok, invocation}` where `invocation.id` can be stored and
+  later passed to `get_tool_invocation/3` to poll for the result.
+  """
+  @spec request_tool(binary(), binary(), binary(), binary(), map(), keyword()) ::
+          {:ok, struct()} | {:error, term()}
+  def request_tool(actor_id, instance_id, tool_id, tool_version, input, opts \\ []),
+    do: platform().request_tool(actor_id, instance_id, tool_id, tool_version, input, opts)
+
+  @doc """
+  Fetches the current status and output of a tool invocation.
+
+  Returns `{:ok, invocation}` where `invocation.status` is one of:
+  `:pending | :running | :succeeded | :failed | :timed_out | :cancelled`
+
+  On `:succeeded`, `invocation.output` holds the tool result map.
+  """
+  @spec get_tool_invocation(binary(), binary(), binary()) ::
+          {:ok, struct()} | {:error, term()}
+  def get_tool_invocation(actor_id, instance_id, invocation_id),
+    do: platform().get_tool_invocation(actor_id, instance_id, invocation_id)
 
   @spec gateway_fetch(binary() | nil, String.t(), String.t() | nil) ::
           {:ok, map()} | {:error, term()}

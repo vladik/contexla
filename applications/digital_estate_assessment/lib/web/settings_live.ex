@@ -37,11 +37,13 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Web.SettingsLive do
            socket.assigns.instance.id,
            config
          ) do
-      {:ok, _instance} ->
+      {:ok, updated} ->
+        updated_instance = %{socket.assigns.instance | config: updated.config}
+
         {:noreply,
          socket
-         |> put_flash(:success, "Application settings updated.")
-         |> redirect(to: "/applications/#{socket.assigns.instance.id}/configuration")}
+         |> assign(instance: updated_instance, form: settings_form(updated.config))
+         |> put_flash(:info, "Settings saved.")}
 
       {:error, _reason} ->
         {:noreply, put_flash(socket, :error, "Application settings could not be updated.")}
@@ -54,8 +56,8 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Web.SettingsLive do
     <.application_frame
       id="assessment-settings-header"
       icon="hero-cog-6-tooth"
-      title="Application settings"
-      subtitle={@instance.name}
+      title={@instance.name}
+      subtitle="Application settings"
       flash={assigns[:flash]}
     >
 

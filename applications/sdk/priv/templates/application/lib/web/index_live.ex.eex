@@ -1,0 +1,61 @@
+defmodule <%= web_module %>.IndexLive do
+  use Contexla.Ui.ContexlaUi, :live_view
+
+  alias Contexla.Applications.Sdk.Instance
+
+  @impl true
+  def mount(_params, %{"instance" => data}, socket) do
+    instance = Instance.from_session!(data)
+    socket = assign(socket, :instance, instance)
+
+    # ── Polling (optional) ───────────────────────────────────────────────
+    # Uncomment to poll while async jobs are active. Replace has_active_jobs?/1
+    # with a check against your domain state (e.g. any run with status :running).
+    #
+    # if connected?(socket) && has_active_jobs?(socket) do
+    #   Process.send_after(self(), :poll, 1_000)
+    # end
+    # ──────────────────────────────────────────────────────────────────────
+
+    {:ok, socket}
+  end
+
+  # ── Polling handler (optional) ─────────────────────────────────────────
+  # Paired with the Process.send_after/3 call in mount/3 above.
+  # Reschedules itself as long as there are active jobs.
+  #
+  # @impl true
+  # def handle_info(:poll, socket) do
+  #   socket = load(socket)
+  #   if has_active_jobs?(socket), do: Process.send_after(self(), :poll, 1_000)
+  #   {:noreply, socket}
+  # end
+  #
+  # defp has_active_jobs?(socket) do
+  #   Enum.any?(socket.assigns.runs, &(&1.status in [:queued, :running]))
+  # end
+  # ──────────────────────────────────────────────────────────────────────
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <.application_frame id="application-overview" icon="hero-squares-2x2" title={@instance.name} subtitle={@instance.config["purpose"]} flash={assigns[:flash]}>
+      <:actions>
+        <a href={"/applications/#{@instance.id}/settings"} class="grid size-8 place-items-center text-text-muted hover:text-text" aria-label="Instance settings"><.icon name="hero-cog-6-tooth" class="size-4" /></a>
+      </:actions>
+      <:navigation>
+        <.tabs id="application-navigation">
+          <:tab label="Overview" icon="hero-home" navigate={"/applications/#{@instance.id}"} selected />
+          <:tab label="Records" icon="hero-list-bullet" navigate={"/applications/#{@instance.id}/collection"} />
+        </.tabs>
+      </:navigation>
+      <div class="grid gap-4 sm:grid-cols-3">
+        <.stat label="Records" value="0" />
+        <.stat label="Open findings" value="0" />
+        <.stat label="Runs" value="0" />
+      </div>
+      <div class="mt-6"><.empty_state title="Ready for the first domain workflow" description="Replace this instructional state with the first useful action and evidence-backed result." /></div>
+    </.application_frame>
+    """
+  end
+end

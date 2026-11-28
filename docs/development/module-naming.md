@@ -52,9 +52,9 @@ Contexla.Applications.ContentIntegrityMonitor.Monitor
 Nested production code:
 
 ```text
-applications/content_integrity_monitor/lib/web/overview_live.ex
+applications/content_integrity_monitor/lib/web/index_live.ex
 
-Contexla.Applications.ContentIntegrityMonitor.Web.OverviewLive
+Contexla.Applications.ContentIntegrityMonitor.Web.IndexLive
 ```
 
 An Application-owned simulator:

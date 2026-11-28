@@ -1,0 +1,48 @@
+defmodule <%= module %>.Workers.NotifyWorker do
+  @moduledoc """
+  Final step in a multi-job chain, inserted atomically by RunWorker.
+
+  ## How state passes between jobs
+
+  RunWorker saves its result to the database, then inserts this job.
+  NotifyWorker reads that result back using the record_id from job args.
+  Job args carry only IDs — never the actual data.
+
+  Why this matters: if NotifyWorker fails and Oban retries it, it
+  re-reads from the database and runs again independently. RunWorker
+  does not re-run. Each job has its own retry budget.
+
+  ## Extending the chain
+
+  To add a third step (NotifyWorker → AnotherWorker), apply the same
+  Ecto.Multi + Oban.insert pattern used in RunWorker:
+
+      alias Contexla.Applications.Sdk.{Runtime, Worker}
+
+      Ecto.Multi.new()
+      |> Ecto.Multi.run(:complete, fn _repo, _changes -> complete(record_id) end)
+      |> Oban.insert(:next, AnotherWorker.new(%{"record_id" => record_id}))
+      |> Runtime.repo!().transaction()
+      |> Worker.normalize_transaction()
+
+  ## Replace the stub
+
+  Replace complete/1 with your domain logic: send a webhook, push a
+  notification, update a downstream system, mark a record as done, etc.
+  """
+
+  use Oban.Worker,
+    queue: :"<%= project %>_default",
+    max_attempts: 3
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"record_id" => record_id}}) do
+    # Final step — read state RunWorker saved to the database and complete.
+    # No next job to insert; return :ok on success, {:error, reason} to retry.
+    with {:ok, _result} <- complete(record_id) do
+      :ok
+    end
+  end
+
+  defp complete(_record_id), do: {:ok, :done}
+end

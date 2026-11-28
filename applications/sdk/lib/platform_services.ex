@@ -28,4 +28,10 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
               {:ok, map()} | {:error, term()}
 
   @callback list_connections() :: [map()]
+
+  @callback request_tool(binary(), binary(), binary(), binary(), map(), keyword()) ::
+              {:ok, struct()} | {:error, term()}
+
+  @callback get_tool_invocation(binary(), binary(), binary()) ::
+              {:ok, struct()} | {:error, term()}
 end

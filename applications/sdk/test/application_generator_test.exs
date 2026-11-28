@@ -21,8 +21,12 @@ defmodule Mix.Tasks.Contexla.Application.NewTest do
     ])
 
     assert File.exists?(Path.join(target, "mix.exs"))
-    assert File.exists?(Path.join(target, "contexla-application.json"))
-    assert File.exists?(Path.join(target, "lib/web/overview_live.ex"))
+    assert File.exists?(Path.join(target, "application.json"))
+    assert File.exists?(Path.join(target, "lib/processors/example.ex"))
+    assert File.exists?(Path.join(target, "lib/pipelines/example.ex"))
+    assert File.exists?(Path.join(target, "lib/workers/run_worker.ex"))
+    assert File.exists?(Path.join(target, "lib/workers/notify_worker.ex"))
+    assert File.exists?(Path.join(target, "lib/web/index_live.ex"))
 
     generated_module = "Contexla.Applications." <> (target |> Path.basename() |> Macro.camelize())
 
@@ -38,7 +42,7 @@ defmodule Mix.Tasks.Contexla.Application.NewTest do
     assert new_surface =~ "Runtime.create_instance"
     refute new_surface =~ "Runtime.call"
 
-    manifest = target |> Path.join("contexla-application.json") |> File.read!() |> Jason.decode!()
+    manifest = target |> Path.join("application.json") |> File.read!() |> Jason.decode!()
     assert manifest["applicationId"] == "com.acme.application.starter"
     assert manifest["entryModule"] == generated_module <> ".Package"
     assert Enum.any?(manifest["surfaces"], &(&1["default"] == true))

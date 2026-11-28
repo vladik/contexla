@@ -14,7 +14,7 @@ defmodule Mix.Tasks.Contexla.Application.Package do
     end
 
     project = Mix.Project.config()
-    manifest = options[:manifest] || "contexla-application.json"
+    manifest = options[:manifest] || "application.json"
     application = project |> Keyword.fetch!(:app) |> Atom.to_string()
     version = Keyword.fetch!(project, :version)
 

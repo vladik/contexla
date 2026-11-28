@@ -1,7 +1,7 @@
 defmodule Contexla.Applications.Sdk.PackageBuilder do
   @moduledoc "Builds deterministic trusted Application package archives."
 
-  @manifest "contexla-application.json"
+  @manifest "application.json"
   @manifest_version 2
 
   alias Contexla.Applications.Sdk.Validator, as: ApplicationSDK

@@ -1,7 +1,7 @@
 defmodule Contexla.Applications.Sdk.Definition do
   @moduledoc """
   Declarative identity and contract for a trusted Application package.
-  Derived at runtime from the application's contexla-application.json manifest.
+  Derived at runtime from the application's application.json manifest.
   """
 
   alias Contexla.Applications.Sdk.{Operation, Queue, Surface}

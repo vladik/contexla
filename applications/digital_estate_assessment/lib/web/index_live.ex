@@ -1,4 +1,4 @@
-defmodule Contexla.Applications.DigitalEstateAssessment.Web.OverviewLive do
+defmodule Contexla.Applications.DigitalEstateAssessment.Web.IndexLive do
   use Contexla.Ui.ContexlaUi, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}

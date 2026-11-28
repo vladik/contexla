@@ -7,14 +7,16 @@ defmodule Mix.Tasks.Contexla.Application.New do
     .formatter.exs
     .gitignore
     README.md
-    contexla-application.json
+    application.json
     mix.exs
     lib/package.ex
     lib/application.ex
     lib/processors/example.ex
-    lib/workers/example_worker.ex
+    lib/pipelines/example.ex
+    lib/workers/run_worker.ex
+    lib/workers/notify_worker.ex
     lib/web/new_live.ex
-    lib/web/overview_live.ex
+    lib/web/index_live.ex
     lib/web/collection_live.ex
     lib/web/settings_live.ex
     test/package_test.exs

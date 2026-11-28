@@ -1,4 +1,4 @@
-defmodule Contexla.Applications.ContentIntegrityMonitor.Web.OverviewLive do
+defmodule Contexla.Applications.ContentIntegrityMonitor.Web.IndexLive do
   use Contexla.Ui.ContexlaUi, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}

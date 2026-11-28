@@ -1,0 +1,32 @@
+defmodule <%= module %>.Pipelines.Example do
+  @moduledoc """
+  Example Pipeline: sequences Processors within a single Oban job.
+
+  All steps share one retry boundary. If any step fails, the whole
+  job retries from step 1. Add processors to the list in order.
+
+  Use a Pipeline when steps are fast and cheap to re-run as a group.
+
+  Use a Workflow instead when:
+  - Any step is expensive (OCR, external API, file processing)
+  - Steps need independent retry budgets
+  - Intermediate state must survive between steps
+
+  See: Contexla.Applications.Sdk.Pipeline
+  """
+
+  alias Contexla.Applications.Sdk.Pipeline
+  alias <%= module %>.Processors.Example, as: ExampleProcessor
+
+  @spec run(map(), map()) :: {:ok, map()} | {:halted, map()} | {:error, term()}
+  def run(input, context \\ %{}) do
+    Pipeline.run(
+      [
+        &ExampleProcessor.run/2
+        # Add more &MyProcessor.run/2 steps here in sequence
+      ],
+      input,
+      context
+    )
+  end
+end

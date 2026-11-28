@@ -4,6 +4,7 @@ defmodule <%= package_module %> do
   use Contexla.Applications.Sdk.Manifest
 
   alias Contexla.Applications.Sdk.Instance
+  alias <%= module %>.Workers.RunWorker
 
   @impl true
   def validate_instance_config(%{"purpose" => purpose} = config)
@@ -12,22 +13,55 @@ defmodule <%= package_module %> do
 
   def validate_instance_config(_config), do: {:error, {:invalid_config, "purpose is required"}}
 
-  # Operations declared in contexla-application.json are invoked here by the platform.
-  # The platform validates input, enforces approval, and records an invocation BEFORE
-  # calling this function. Add one clause per declared operation, matching on the id.
+  # Operations declared in application.json are dispatched here by the platform.
+  # The platform validates input, enforces approval, and records an invocation
+  # BEFORE calling this function. Add one clause per declared operation.
   #
-  # Return values:
-  #   {:ok, result}           — success, result is stored on the invocation
-  #   {:error, reason}        — failure, reason is stored on the invocation
-  #   {:download, data, opts} — stream a file back to the caller (kind: read only)
-  #
-  # Long-running work should enqueue a Worker and return {:ok, %{}} immediately.
-  # The Worker runs the actual logic in the background via Oban.
+  # Job      → enqueue a Worker, return {:ok, %{}} immediately
+  # Command  → run synchronously, return {:ok, result} or {:error, reason}
+  # Query    → read-only, return {:ok, data} or {:download, data, opts}
+
+  # Called by the platform when this application is installed or upgraded.
+  # Creates an isolated Postgres schema and runs migrations scoped to it.
+  # The schema name must match "databaseSchema" in application.json.
+  @impl true
+  def migrate_install(repo) do
+    Ecto.Adapters.SQL.query!(repo, "CREATE SCHEMA IF NOT EXISTS <%= project %>", [])
+
+    migrations_path =
+      :<%= project %>
+      |> :code.priv_dir()
+      |> to_string()
+      |> Path.join("repo/migrations")
+
+    Ecto.Migrator.run(repo, migrations_path, :up,
+      all: true,
+      prefix: "<%= project %>",
+      log: false
+    )
+
+    :ok
+  rescue
+    _error -> {:error, :migration_failed}
+  end
 
   @impl true
-  def execute_operation("<%= project %>.example", %Instance{} = _instance, _input) do
-    # Replace with real logic or enqueue a Worker for long-running work:
-    # Workers.ExampleWorker.enqueue(instance.id)
+  def execute_operation("<%= project %>.run", %Instance{} = _instance, %{"record_id" => record_id}) do
+    # Job: enqueue RunWorker for durable async processing.
+    # RunWorker uses a Pipeline by default (single job). To chain to a
+    # second worker, see the multi-job pattern in workers/run_worker.ex.
+    RunWorker.enqueue(record_id)
+  end
+
+  def execute_operation("<%= project %>.reset", %Instance{} = _instance, %{"record_id" => _record_id}) do
+    # Command: fast synchronous state change. No Worker needed.
+    # Update the record state directly and return the result.
+    {:ok, %{}}
+  end
+
+  def execute_operation("<%= project %>.report", %Instance{} = _instance, %{"record_id" => _record_id}) do
+    # Query: read-only data retrieval. No side effects.
+    # Load and return the data the caller needs.
     {:ok, %{}}
   end
 

@@ -1,0 +1,102 @@
+defmodule <%= module %>.Workers.RunWorker do
+  @moduledoc """
+  Oban worker for the `<%= project %>.run` job operation.
+  Enqueued from execute_operation/3 in package.ex.
+
+  Oban supports two execution patterns. This worker defaults to the
+  single-job pattern and shows the multi-job pattern in comments below.
+
+  ## Single-job pattern (default)
+
+  All processing steps run inside this one job via a Pipeline.
+  If any step fails, the whole job retries from step 1.
+
+  Choose this when:
+  - Steps complete in seconds, not minutes
+  - Re-running every step from scratch on retry is acceptable
+  - You don't need to preserve expensive intermediate state
+
+  Real-world examples:
+  - Validate and normalize an uploaded CSV row
+  - Enrich a lead record with a fast external lookup
+  - Run a rules engine over a document and store the findings
+
+  ## Multi-job pattern (chaining)
+
+  Each step runs in its own Oban job with its own retry budget. State
+  is saved to the database and the next job is inserted in a single
+  database transaction — if the transaction fails, Oban retries this
+  job and the next job is never inserted until this step fully succeeds.
+
+  Choose this when:
+  - Any step is expensive or slow (OCR, PDF rendering, ML inference, external API)
+  - A later failure should not re-run earlier completed steps
+  - Intermediate results are too large to pass through job args
+  - Steps may run minutes or hours apart
+
+  Real-world examples:
+  - Ingest (download + parse) → Analyze (ML) → Notify (email)
+  - Import (parse CSV) → Validate (each row) → Report (send results)
+  - Crawl (fetch page) → Extract (parse content) → Index (write to search)
+
+  Pass only IDs through job args, never large data. Each step reads what
+  it needs from the database — this keeps payloads small and ensures retries
+  see the latest state without re-running earlier steps.
+
+  ## Unique constraint
+
+  At most one RunWorker per record_id can be queued or running at a time,
+  preventing duplicate runs for the same record.
+  """
+
+  use Oban.Worker,
+    queue: :"<%= project %>_default",
+    max_attempts: 3,
+    unique: [
+      fields: [:args, :worker],
+      states: [:available, :scheduled, :executing],
+      period: :infinity
+    ]
+
+  alias Contexla.Applications.Sdk.{Runtime, Worker}
+  alias <%= module %>.Pipelines.Example, as: ExamplePipeline
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"record_id" => record_id}}) do
+    # ── Single-job pattern ────────────────────────────────────────────────
+    # Run all steps in this job. Fast, simple. If any step fails, Oban
+    # retries the whole job from step 1 (up to max_attempts times).
+    # Remove this block when switching to the multi-job pattern below.
+    input = load(record_id)
+    context = %{record_id: record_id}
+
+    with {:ok, result} <- ExamplePipeline.run(input, context) do
+      persist(record_id, result)
+    end
+
+    # ── Multi-job pattern (chaining) ──────────────────────────────────────
+    # Uncomment to save state and insert NotifyWorker atomically.
+    # Remove the single-job block above when enabling this.
+    #
+    # alias <%= module %>.Workers.NotifyWorker
+    #
+    # input = load(record_id)
+    # context = %{record_id: record_id}
+    #
+    # with {:ok, result} <- ExamplePipeline.run(input, context) do
+    #   Ecto.Multi.new()
+    #   |> Ecto.Multi.run(:save, fn _repo, _changes -> persist(record_id, result) end)
+    #   |> Oban.insert(:next, NotifyWorker.new(%{"record_id" => record_id}))
+    #   |> Runtime.repo!().transaction()
+    #   |> Worker.normalize_transaction()
+    # end
+    # ──────────────────────────────────────────────────────────────────────
+  end
+
+  def enqueue(record_id) do
+    Runtime.enqueue(__MODULE__, %{"record_id" => record_id})
+  end
+
+  defp load(_record_id), do: %{"value" => "example"}
+  defp persist(_record_id, _output), do: :ok
+end

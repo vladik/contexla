@@ -50,7 +50,7 @@ defmodule Contexla.Applications.Sdk.Test.PackageBuilderTest do
     File.write!(Path.join(app_path, "ebin/example.app"), "compiled")
     File.write!(Path.join(app_path, "priv/repo/migrations/001.exs"), "migration")
 
-    manifest_path = Path.join(root, "contexla-application.json")
+    manifest_path = Path.join(root, "application.json")
 
     File.write!(
       manifest_path,
@@ -101,7 +101,7 @@ defmodule Contexla.Applications.Sdk.Test.PackageBuilderTest do
 
     assert {:ok, entries} = :zip.extract(String.to_charlist(first), [:memory])
     names = Enum.map(entries, fn {name, _bytes} -> to_string(name) end)
-    assert "contexla-application.json" in names
+    assert "application.json" in names
     assert "lib/example-1.0.0/ebin/example.app" in names
     assert "lib/example-1.0.0/priv/repo/migrations/001.exs" in names
     assert "CHECKSUMS" in names
@@ -112,7 +112,7 @@ defmodule Contexla.Applications.Sdk.Test.PackageBuilderTest do
     app_path = Path.join(root, "app")
     File.mkdir_p!(Path.join(app_path, "ebin"))
     File.write!(Path.join(app_path, "ebin/example.app"), "compiled")
-    manifest_path = Path.join(root, "contexla-application.json")
+    manifest_path = Path.join(root, "application.json")
     on_exit(fn -> File.rm_rf(root) end)
 
     File.write!(

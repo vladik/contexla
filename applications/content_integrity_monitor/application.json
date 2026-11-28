@@ -17,7 +17,7 @@
   ],
   "surfaces": [
     {"id": "new", "path": "new", "label": "New Instance", "module": "Contexla.Applications.ContentIntegrityMonitor.Web.NewLive", "role": "new"},
-    {"id": "overview", "path": "overview", "label": "Overview", "module": "Contexla.Applications.ContentIntegrityMonitor.Web.OverviewLive", "role": "instance", "default": true},
+    {"id": "index", "path": "index", "label": "Overview", "module": "Contexla.Applications.ContentIntegrityMonitor.Web.IndexLive", "role": "instance", "default": true},
     {"id": "collection", "path": "monitors", "label": "Monitors", "module": "Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive", "role": "instance"},
     {"id": "settings", "path": "configuration", "label": "Application settings", "module": "Contexla.Applications.ContentIntegrityMonitor.Web.SettingsLive", "role": "instance", "kind": "settings"}
   ],

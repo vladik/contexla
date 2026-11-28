@@ -1,0 +1,76 @@
+{
+  "manifestVersion": 2,
+  "applicationId": "<%= id %>",
+  "name": "<%= name %>",
+  "icon": "hero-squares-2x2",
+  "version": "0.1.0",
+  "otpApplication": "<%= project %>",
+  "entryModule": "<%= package_module %>",
+  "sdkRequirement": "~> 0.1",
+  "databaseSchema": "<%= project %>",
+  "description": "Replace with the independently useful business outcome.",
+  "configSchema": {
+    "purpose": {"type": "string", "required": true}
+  },
+  "queues": [
+    {"name": "default", "concurrency": 10}
+  ],
+  "surfaces": [
+    {"id": "new", "path": "new", "label": "New Instance", "module": "<%= web_module %>.NewLive", "role": "new"},
+    {"id": "index", "path": "index", "label": "Overview", "module": "<%= web_module %>.IndexLive", "role": "instance", "default": true},
+    {"id": "collection", "path": "collection", "label": "Records", "module": "<%= web_module %>.CollectionLive", "role": "instance"},
+    {"id": "settings", "path": "configuration", "label": "Application settings", "module": "<%= web_module %>.SettingsLive", "role": "instance", "kind": "settings"}
+  ],
+  "operations": {
+    "jobs": [
+      {
+        "id": "<%= project %>.run",
+        "name": "Run",
+        "description": "Execute the main application workflow. Long-running: enqueues a Worker and returns immediately.",
+        "queue": "default",
+        "maxAttempts": 3,
+        "timeoutSeconds": 300,
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["record_id"],
+          "additionalProperties": false,
+          "properties": {
+            "record_id": {"type": "string", "description": "ID of the record to process"}
+          }
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "<%= project %>.reset",
+        "name": "Reset",
+        "description": "Reset the state for a record. Runs synchronously — no Worker needed.",
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["record_id"],
+          "additionalProperties": false,
+          "properties": {
+            "record_id": {"type": "string", "description": "ID of the record to reset"}
+          }
+        }
+      }
+    ],
+    "queries": [
+      {
+        "id": "<%= project %>.report",
+        "name": "Report",
+        "description": "Return a summary report for a record. Read-only, no side effects.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["record_id"],
+          "additionalProperties": false,
+          "properties": {
+            "record_id": {"type": "string", "description": "ID of the record to report on"}
+          }
+        }
+      }
+    ]
+  }
+}

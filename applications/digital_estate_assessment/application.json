@@ -19,7 +19,7 @@
   "requiredAdapterContracts": ["contexla.estate.source.v1"],
   "surfaces": [
     {"id": "new", "path": "new", "label": "New assessment", "module": "Contexla.Applications.DigitalEstateAssessment.Web.NewLive", "role": "new"},
-    {"id": "overview", "path": "overview", "label": "Assessment overview", "module": "Contexla.Applications.DigitalEstateAssessment.Web.OverviewLive", "role": "instance", "default": true},
+    {"id": "index", "path": "index", "label": "Assessment overview", "module": "Contexla.Applications.DigitalEstateAssessment.Web.IndexLive", "role": "instance", "default": true},
     {"id": "report", "path": "report", "label": "Assessment report", "module": "Contexla.Applications.DigitalEstateAssessment.Web.ReportLive", "role": "instance"},
     {"id": "settings", "path": "configuration", "label": "Application settings", "module": "Contexla.Applications.DigitalEstateAssessment.Web.SettingsLive", "role": "instance", "kind": "settings"}
   ],

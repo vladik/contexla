@@ -9,7 +9,7 @@ defmodule Contexla.Applications.Sdk.Operation do
 
   ## How it works
 
-  1. Declare the operation in `contexla-application.json` under the matching type array.
+  1. Declare the operation in `application.json` under the matching type array.
   2. Add a matching `execute_operation/3` clause in your Package module that pattern
      matches on the id string.
   3. The platform calls `execute_operation(id, instance, validated_input)` after

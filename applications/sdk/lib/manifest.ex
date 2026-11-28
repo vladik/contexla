@@ -1,6 +1,6 @@
 defmodule Contexla.Applications.Sdk.Manifest do
   @moduledoc """
-  Reads contexla-application.json at compile time and derives the Application
+  Reads application.json at compile time and derives the Application
   definition. Use this in your Package module to eliminate duplication between
   the manifest and compiled code.
 
@@ -15,7 +15,7 @@ defmodule Contexla.Applications.Sdk.Manifest do
         def execute_operation(op, instance, input), do: ...
       end
 
-  The manifest must be at `contexla-application.json` relative to the project
+  The manifest must be at `application.json` relative to the project
   root (one level above the `lib/` directory containing this module).
   """
 
@@ -26,7 +26,7 @@ defmodule Contexla.Applications.Sdk.Manifest do
       __CALLER__.file
       |> Path.expand()
       |> Path.dirname()
-      |> Path.join("../contexla-application.json")
+      |> Path.join("../application.json")
       |> Path.expand()
 
     manifest =

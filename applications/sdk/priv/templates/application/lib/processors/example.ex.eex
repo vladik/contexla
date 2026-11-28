@@ -1,13 +1,23 @@
 defmodule <%= module %>.Processors.Example do
   @moduledoc """
-  A processor is a plain Elixir module: input map → {:ok, output} | {:error, reason}.
-  No Oban, no Ecto — just a function. Workers call processors to do the work.
+  Example Processor: the building block of a Pipeline.
+
+  A Processor is a pure function — takes input and context maps, returns
+  {:ok, output}, {:halt, output}, or {:error, reason}.
+
+  Rules:
+  - No Oban, no Ecto, no external service calls
+  - Deterministic: same input always produces same output
+  - Trivially unit-testable with no setup required
+
+  Replace this with your domain logic. Add one module per responsibility.
+  See: Contexla.Applications.Sdk.Processor (optional @behaviour)
   """
 
-  @spec run(map()) :: {:ok, map()} | {:error, term()}
-  def run(%{"value" => value}) when is_binary(value) do
+  @spec run(map(), map()) :: {:ok, map()} | {:halt, map()} | {:error, term()}
+  def run(%{"value" => value}, _context) when is_binary(value) do
     {:ok, %{"result" => String.upcase(value)}}
   end
 
-  def run(_input), do: {:error, :invalid_input}
+  def run(_input, _context), do: {:error, :invalid_input}
 end

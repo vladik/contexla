@@ -5,7 +5,7 @@ builds a deterministic `.contexla-app` ZIP archive without requiring platform
 source code.
 
 ```text
-contexla-application.json
+application.json
 CHECKSUMS
 lib/<otp-application>-<version>/
   ebin/*.beam
@@ -44,7 +44,7 @@ Every Application declares exactly one `new` surface, exactly one default
 The default is explicit metadata, not a required surface name:
 
 ```json
-{"id":"overview","path":"overview","role":"instance","default":true}
+{"id":"index","path":"index","role":"instance","default":true}
 ```
 
 The platform mounts that surface for the canonical URL
