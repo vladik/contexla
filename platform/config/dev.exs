@@ -84,7 +84,5 @@ config :contexla,
     Contexla.Adapters.GenericCsv.Package
   ]
 
-config :contexla,
-  tool_packages: [
-    Contexla.Tools.WebBrowser.Package
-  ]
+# Tools are installed via .contexla-tool archives dropped into platform/packages/.
+# Run `mix contexla.tool.package` in tools/web_browser/ then copy the archive there.
