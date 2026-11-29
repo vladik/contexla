@@ -24,7 +24,7 @@ function Build-Package {
 
 function Ebin {
   param([string]$RelPath, [string]$AppName)
-  return Join-Path $repoRoot $RelPath "_build" "dev" "lib" $AppName "ebin"
+  return [System.IO.Path]::Combine($repoRoot, $RelPath, "_build", "dev", "lib", $AppName, "ebin")
 }
 
 function Join-PackageRegistrations {
