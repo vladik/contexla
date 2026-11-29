@@ -97,6 +97,46 @@ defmodule Contexla.Platform.Operations do
             otp_application: definition.otp_application,
             running: otp_running?(definition.otp_application)
           }
+        end),
+      tools:
+        Enum.map(safe_registry(&Packages.Registry.tools/0), fn definition ->
+          checks =
+            case safe_registry(fn -> Packages.Registry.tool_checks(definition.id) end) do
+              {:ok, c} -> c
+              _ -> %{system_requirements: [], health: :skipped}
+            end
+
+          all_sys_ok = Enum.all?(checks.system_requirements, &(&1.status == :ok))
+
+          status =
+            cond do
+              checks.system_requirements == [] and checks.health == :skipped -> :ready
+              not all_sys_ok -> :missing_requirements
+              match?({:error, _}, checks.health) -> :unhealthy
+              true -> :ready
+            end
+
+          %{
+            id: definition.id,
+            name: definition.name,
+            version: definition.version,
+            otp_application: definition.otp_application,
+            operations: definition.operations,
+            system_requirements: checks.system_requirements,
+            status: status,
+            running: otp_running?(definition.otp_application)
+          }
+        end),
+      adapters:
+        Enum.map(safe_registry(&Packages.Registry.gateway_adapters/0), fn definition ->
+          %{
+            id: definition.id,
+            adapter_key: definition.adapter_key,
+            name: definition.name,
+            version: definition.version,
+            otp_application: definition.otp_application,
+            running: otp_running?(definition.otp_application)
+          }
         end)
     }
   end
@@ -167,6 +207,29 @@ defmodule Contexla.Platform.Operations do
         Enum.map(packages.integrations, fn package ->
           %{
             id: package.id,
+            name: package.name,
+            version: package.version,
+            otp_application: to_string(package.otp_application),
+            running: package.running
+          }
+        end),
+      tools:
+        Enum.map(packages.tools, fn package ->
+          %{
+            id: package.id,
+            name: package.name,
+            version: package.version,
+            otp_application: to_string(package.otp_application),
+            operations: package.operations,
+            status: to_string(package.status),
+            running: package.running
+          }
+        end),
+      adapters:
+        Enum.map(packages.adapters, fn package ->
+          %{
+            id: package.id,
+            adapter_key: package.adapter_key,
             name: package.name,
             version: package.version,
             otp_application: to_string(package.otp_application),

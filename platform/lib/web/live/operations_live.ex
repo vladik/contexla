@@ -104,6 +104,8 @@ defmodule Contexla.Platform.Web.OperationsLive do
               <dl class="grid grid-cols-2 gap-3 text-sm">
                 <.runtime_count label="Applications" value={length(@snapshot.packages.applications)} />
                 <.runtime_count label="Integrations" value={length(@snapshot.packages.integrations)} />
+                <.runtime_count label="Tools" value={length(@snapshot.packages.tools)} />
+                <.runtime_count label="Adapters" value={length(@snapshot.packages.adapters)} />
               </dl>
               <div
                 :if={@snapshot.packages.applications != []}
@@ -120,6 +122,48 @@ defmodule Contexla.Platform.Web.OperationsLive do
                     </span>
                   </span>
                   <.status_pill status={if application.running, do: :running, else: :stopped} />
+                </div>
+              </div>
+              <div
+                :if={@snapshot.packages.tools != []}
+                class="mt-4 border-t border-border pt-3"
+              >
+                <p class="mb-2 text-xs font-medium text-text-muted">Tools</p>
+                <div
+                  :for={tool <- @snapshot.packages.tools}
+                  class="flex items-center justify-between gap-4 py-1.5"
+                >
+                  <span class="min-w-0">
+                    <span class="block truncate text-sm font-medium text-text">{tool.name}</span>
+                    <span class="block truncate text-xs text-text-muted">
+                      {tool.id} · {tool.version}
+                    </span>
+                    <span
+                      :for={req <- Enum.filter(tool.system_requirements, &(&1.status == :missing))}
+                      class="block text-xs text-danger"
+                    >
+                      missing: {req.name} — {req.check}
+                    </span>
+                  </span>
+                  <.status_pill status={tool.status} />
+                </div>
+              </div>
+              <div
+                :if={@snapshot.packages.adapters != []}
+                class="mt-4 border-t border-border pt-3"
+              >
+                <p class="mb-2 text-xs font-medium text-text-muted">Adapters</p>
+                <div
+                  :for={adapter <- @snapshot.packages.adapters}
+                  class="flex items-center justify-between gap-4 py-1.5"
+                >
+                  <span class="min-w-0">
+                    <span class="block truncate text-sm font-medium text-text">{adapter.name}</span>
+                    <span class="block truncate text-xs text-text-muted">
+                      {adapter.adapter_key} · {adapter.version}
+                    </span>
+                  </span>
+                  <.status_pill status={if adapter.running, do: :running, else: :stopped} />
                 </div>
               </div>
             </.panel>
@@ -275,8 +319,11 @@ defmodule Contexla.Platform.Web.OperationsLive do
     """
   end
 
-  defp status_class(status) when status in [:ok, :succeeded, :completed, :running],
+  defp status_class(status) when status in [:ok, :succeeded, :completed, :running, :ready],
     do: "bg-primary-subtle text-primary"
+
+  defp status_class(status) when status in [:missing_requirements, :unhealthy],
+    do: "bg-danger/10 text-danger"
 
   defp status_class(status)
        when status in [:available, :scheduled, :retryable, "available", "scheduled", "retryable"],

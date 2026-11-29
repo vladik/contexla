@@ -167,9 +167,22 @@ mean building the hypothetical full platform.
   persisted invocation IDs and Oban polling. The former Capability/Processor/
   Binding unified tool runtime has been removed; tools are now independent OTP
   packages, not platform-owned processors.
-- `pdf_text` under `tools/pdf_text` is the reference tool implementation
+- `pdf_text` under `tools/pdf_text` is the reference single-operation tool
   (pdftotext via System.cmd). `tools/sdk` provides the tool SDK, generator, and
-  `mix contexla.tool.package` packaging task.
+  `mix contexla.tool.package` packaging task. `tool.json` supports `operations`
+  (list of operation names) and `systemRequirements` (shell checks). The platform
+  Registry runs system requirement checks at tool registration time; `Registry.tool_checks/1`
+  returns results. The Operations Console shows tool status (ready/missing_requirements/unhealthy)
+  and lists missing runtime dependencies.
+- `web_browser` under `tools/web_browser` is the reference multi-operation tool.
+  It renders web pages in a headless Chromium browser via Playwright and exposes
+  ten operations: screenshot, pdf, accessibility (axe-core), html, dom_snapshot,
+  inspect_links, inspect_metadata, console_errors, network_requests, execute_script.
+  The entry module routes by `"operation"` key in the input map. Each operation is
+  an isolated module under `lib/operations/`. Requires Chromium and Node.js on the
+  host — declared via `systemRequirements` in tool.json. Browser contexts are
+  created fresh per job via `BrowserPool`; the shared `Playwright.Browser` instance
+  is managed by `PlaywrightServer` under the OTP supervision tree.
 - Gateway adapters (Generic REST API JSON, HTML, CSV) are independently compiled
   OTP apps under `adapters/`. Each adapter implements `Contexla.Adapters.Sdk.Adapter`
   and is loaded by the platform Registry at startup. `adapters/sdk` provides the

@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 1,
+  "toolId": "com.contexla.tool.web-browser",
+  "name": "Web Browser",
+  "icon": "hero-globe-alt",
+  "version": "0.1.0",
+  "otpApplication": "web_browser",
+  "entryModule": "Contexla.Tools.WebBrowser.Package",
+  "sdkRequirement": "~> 0.1",
+  "description": "Renders web pages in a headless Chromium browser and exposes multiple inspection and capture operations.",
+  "queue": {
+    "name": "web_browser",
+    "concurrency": 2
+  },
+  "maxAttempts": 2,
+  "timeoutSeconds": 120,
+  "operations": [
+    "screenshot",
+    "pdf",
+    "accessibility",
+    "html",
+    "dom_snapshot",
+    "inspect_links",
+    "inspect_metadata",
+    "console_errors",
+    "network_requests",
+    "execute_script"
+  ],
+  "systemRequirements": [
+    {
+      "name": "chromium",
+      "check": "which chromium || which chromium-browser || which google-chrome || which google-chrome-stable"
+    },
+    {
+      "name": "node",
+      "check": "node --version"
+    }
+  ]
+}

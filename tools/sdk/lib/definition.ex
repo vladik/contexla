@@ -9,7 +9,9 @@ defmodule Contexla.Tools.Sdk.Definition do
     :queue_name,
     :queue_concurrency,
     :max_attempts,
-    :timeout_seconds
+    :timeout_seconds,
+    operations: [],
+    system_requirements: []
   ]
 
   @type t :: %__MODULE__{
@@ -21,6 +23,8 @@ defmodule Contexla.Tools.Sdk.Definition do
           queue_name: atom(),
           queue_concurrency: pos_integer(),
           max_attempts: pos_integer() | nil,
-          timeout_seconds: pos_integer() | nil
+          timeout_seconds: pos_integer() | nil,
+          operations: [String.t()],
+          system_requirements: [%{name: String.t(), check: String.t()}]
         }
 end

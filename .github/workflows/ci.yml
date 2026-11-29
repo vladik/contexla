@@ -41,6 +41,9 @@ jobs:
           - name: PDF Text Tool
             path: tools/pdf_text
             tool: true
+          - name: Web Browser Tool
+            path: tools/web_browser
+            tool: true
           - name: Adapter SDK
             path: adapters/sdk
           - name: Generic HTTP JSON Adapter

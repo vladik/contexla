@@ -59,6 +59,9 @@ defmodule Contexla.Platform.Packages.Registry do
           {:ok, Contexla.Tools.Sdk.Definition.t()} | {:error, :not_found}
   def fetch_tool(id), do: GenServer.call(__MODULE__, {:fetch_tool, id})
 
+  @spec tool_checks(package_id()) :: {:ok, map()} | {:error, :not_found}
+  def tool_checks(id), do: GenServer.call(__MODULE__, {:tool_checks, id})
+
   @spec gateway_adapters() :: [Contexla.Adapters.Sdk.Definition.t()]
   def gateway_adapters, do: GenServer.call(__MODULE__, :gateway_adapters)
 
@@ -108,7 +111,13 @@ defmodule Contexla.Platform.Packages.Registry do
   end
 
   def handle_call(:tools, _from, state) do
-    {:reply, definitions(state.tools), state}
+    defs =
+      state.tools
+      |> Map.values()
+      |> Enum.map(fn {_m, d, _c} -> d end)
+      |> Enum.sort_by(& &1.name)
+
+    {:reply, defs, state}
   end
 
   def handle_call(:gateway_adapters, _from, state) do
@@ -132,7 +141,23 @@ defmodule Contexla.Platform.Packages.Registry do
   end
 
   def handle_call({:fetch_tool, id}, _from, state) do
-    {:reply, fetch_definition(state.tools, id), state}
+    result =
+      case Map.fetch(state.tools, id) do
+        {:ok, {_m, d, _c}} -> {:ok, d}
+        :error -> {:error, :not_found}
+      end
+
+    {:reply, result, state}
+  end
+
+  def handle_call({:tool_checks, id}, _from, state) do
+    result =
+      case Map.fetch(state.tools, id) do
+        {:ok, {_m, _d, checks}} -> {:ok, checks}
+        :error -> {:error, :not_found}
+      end
+
+    {:reply, result, state}
   end
 
   def handle_call({:fetch_application, id}, _from, state) do
@@ -227,7 +252,20 @@ defmodule Contexla.Platform.Packages.Registry do
   defp load_tools do
     :contexla
     |> Application.get_env(:tool_packages, [])
-    |> load_packages(&load_tool/1)
+    |> Enum.reduce_while({:ok, %{}}, fn registration, {:ok, tools} ->
+      case load_tool(registration) do
+        {:ok, definition, check_results} ->
+          if Map.has_key?(tools, definition.id) do
+            {:halt, {:error, {:duplicate_package_id, definition.id}}}
+          else
+            module = definition.entry_module
+            {:cont, {:ok, Map.put(tools, definition.id, {module, definition, check_results})}}
+          end
+
+        {:error, reason} ->
+          {:halt, {:error, {:invalid_package, registration, reason}}}
+      end
+    end)
   end
 
   defp load_adapters do
@@ -321,7 +359,7 @@ defmodule Contexla.Platform.Packages.Registry do
   defp load_tool(module) when is_atom(module) do
     with {:ok, definition} <- ToolSDK.validate_module(module),
          :ok <- maybe_start_registered_application(definition.otp_application) do
-      {:ok, definition}
+      {:ok, definition, run_tool_checks(definition, module)}
     end
   end
 
@@ -334,11 +372,34 @@ defmodule Contexla.Platform.Packages.Registry do
          {:ok, definition} <- ToolSDK.validate_module(module),
          :ok <- load_otp_application(definition.otp_application),
          :ok <- start_otp_application(definition.otp_application) do
-      {:ok, definition}
+      {:ok, definition, run_tool_checks(definition, module)}
     else
       false -> {:error, :entry_module_not_loaded}
       {:error, reason} -> {:error, reason}
     end
+  end
+
+  defp run_tool_checks(definition, module) do
+    alias Contexla.Platform.Packages.SystemRequirements
+
+    sys_results =
+      case SystemRequirements.check(definition.system_requirements) do
+        {:ok, results} -> results
+        {:error, results} -> results
+      end
+
+    health =
+      if function_exported?(module, :health_check, 0) and
+           Enum.all?(sys_results, &(&1.status == :ok)) do
+        case module.health_check() do
+          :ok -> :ok
+          {:error, reason} -> {:error, reason}
+        end
+      else
+        :skipped
+      end
+
+    %{system_requirements: sys_results, health: health}
   end
 
   defp load_integration(%{ebin: ebin, entry_module: entry_module}) do
@@ -428,7 +489,7 @@ defmodule Contexla.Platform.Packages.Registry do
 
   defp provision_tool_queues(tools) do
     if Application.get_env(:contexla, :node_role, :all) in [:worker, :all] do
-      Enum.each(tools, fn {_id, {_module, definition}} ->
+      Enum.each(tools, fn {_id, {_module, definition, _checks}} ->
         Oban.start_queue(queue: definition.queue_name, limit: definition.queue_concurrency)
       end)
     end

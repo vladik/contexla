@@ -29,7 +29,9 @@ defmodule Contexla.Tools.Sdk.Validator do
          queue_name: queue_name,
          queue_concurrency: queue_concurrency,
          max_attempts: manifest["maxAttempts"],
-         timeout_seconds: manifest["timeoutSeconds"]
+         timeout_seconds: manifest["timeoutSeconds"],
+         operations: manifest["operations"] || [],
+         system_requirements: parse_system_requirements(manifest["systemRequirements"] || [])
        }}
     end
   end
@@ -46,4 +48,10 @@ defmodule Contexla.Tools.Sdk.Validator do
   end
 
   defp parse_queue(_), do: {:error, :invalid_queue}
+
+  defp parse_system_requirements(reqs) when is_list(reqs) do
+    Enum.map(reqs, fn %{"name" => name, "check" => check} -> %{name: name, check: check} end)
+  end
+
+  defp parse_system_requirements(_), do: []
 end

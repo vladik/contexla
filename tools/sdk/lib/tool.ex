@@ -173,4 +173,14 @@ defmodule Contexla.Tools.Sdk.Tool do
   """
   @callback execute(input :: map(), opts :: keyword()) ::
               {:ok, output :: map()} | {:error, term()}
+
+  @doc """
+  Optional functional health check. Called by the platform after system
+  requirement checks pass. Return :ok if the tool is operational,
+  {:error, reason} if not. Implement only when a runtime probe adds
+  meaningful value beyond the system requirement shell checks.
+  """
+  @callback health_check() :: :ok | {:error, term()}
+
+  @optional_callbacks health_check: 0
 end
