@@ -49,6 +49,7 @@ defmodule Contexla.Platform.MixProject do
       {:generic_http_json, path: "../adapters/generic_http_json", only: [:dev, :test]},
       {:generic_http_html, path: "../adapters/generic_http_html", only: [:dev, :test]},
       {:generic_csv, path: "../adapters/generic_csv", only: [:dev, :test]},
+      {:web_browser, path: "../tools/web_browser", only: [:dev, :test]},
       {:contexla_ui, path: "../ui/contexla_ui"},
       {:contexla_integration_sdk, path: "../integrations/sdk"},
       {:phoenix, "~> 1.8.9"},

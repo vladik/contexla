@@ -83,3 +83,8 @@ config :contexla,
     Contexla.Adapters.GenericHttpHtml.Package,
     Contexla.Adapters.GenericCsv.Package
   ]
+
+config :contexla,
+  tool_packages: [
+    Contexla.Tools.WebBrowser.Package
+  ]
