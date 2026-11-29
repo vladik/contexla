@@ -32,6 +32,14 @@ if value = System.get_env("CONTEXLA_INTEGRATION_PACKAGES") do
   config :contexla, integration_packages: parse_packages.(value)
 end
 
+if value = System.get_env("CONTEXLA_ADAPTER_PACKAGES") do
+  config :contexla, adapter_packages: parse_packages.(value)
+end
+
+if value = System.get_env("CONTEXLA_TOOL_PACKAGES") do
+  config :contexla, tool_packages: parse_packages.(value)
+end
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration

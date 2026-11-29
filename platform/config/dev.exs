@@ -77,12 +77,5 @@ config :phoenix_live_view,
   # Enable helpful, but potentially expensive runtime checks
   enable_expensive_runtime_checks: true
 
-config :contexla,
-  adapter_packages: [
-    Contexla.Adapters.GenericHttpJson.Package,
-    Contexla.Adapters.GenericHttpHtml.Package,
-    Contexla.Adapters.GenericCsv.Package
-  ]
-
-# Tools are installed via .contexla-tool archives dropped into platform/packages/.
-# Run `mix contexla.tool.package` in tools/web_browser/ then copy the archive there.
+# Packages (applications, adapters, tools) are registered via environment variables.
+# Use scripts/dev.ps1 to compile all packages and start the platform in one command.
