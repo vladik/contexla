@@ -1,9 +1,9 @@
-defmodule Contexla.AiProviders.Sdk.MixProject do
+defmodule Contexla.Intelligence.Providers.Sdk.MixProject do
   use Mix.Project
 
   def project do
     [
-      app: :contexla_ai_provider_sdk,
+      app: :contexla_intelligence_provider_sdk,
       version: "0.1.0",
       elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,

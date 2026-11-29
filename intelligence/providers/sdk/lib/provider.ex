@@ -1,8 +1,8 @@
-defmodule Contexla.AiProviders.Sdk.Provider do
+defmodule Contexla.Intelligence.Providers.Sdk.Provider do
   @moduledoc """
-  Behaviour every AI provider OTP app must implement.
+  Behaviour every intelligence provider OTP app must implement.
 
-  An AI provider is an independently installed OTP app under ai_providers/.
+  A provider is an independently installed OTP app under intelligence/providers/.
   It wraps a specific LLM API (Anthropic, OpenAI, Ollama, etc.) and is
   registered with the platform at startup — same packaging story as gateway
   adapters. The Agent workspace selects a provider via provider_key.
