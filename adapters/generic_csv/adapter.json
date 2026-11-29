@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 1,
+  "adapterId": "com.contexla.adapter.generic-csv",
+  "adapterKey": "csv",
+  "name": "CSV file",
+  "version": "0.1.0",
+  "otpApplication": "generic_csv",
+  "entryModule": "Contexla.Adapters.GenericCsv.Package",
+  "sdkRequirement": "~> 0.1"
+}

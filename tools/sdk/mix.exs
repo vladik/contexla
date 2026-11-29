@@ -5,7 +5,7 @@ defmodule Contexla.Tools.Sdk.MixProject do
     [
       app: :contexla_tool_sdk,
       version: "0.1.0",
-      elixir: "~> 1.20",
+      elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,
       deps: deps()
     ]

@@ -36,6 +36,22 @@ jobs:
             path: integrations/sdk
           - name: Drupal Integration
             path: integrations/drupal
+          - name: Tool SDK
+            path: tools/sdk
+          - name: PDF Text Tool
+            path: tools/pdf_text
+            tool: true
+          - name: Adapter SDK
+            path: adapters/sdk
+          - name: Generic HTTP JSON Adapter
+            path: adapters/generic_http_json
+            adapter: true
+          - name: Generic HTTP HTML Adapter
+            path: adapters/generic_http_html
+            adapter: true
+          - name: Generic CSV Adapter
+            path: adapters/generic_csv
+            adapter: true
           - name: Shared UI
             path: ui/contexla_ui
     defaults:
@@ -54,6 +70,12 @@ jobs:
       - name: Build trusted Application package
         if: matrix.package == true
         run: mix contexla.application.package
+      - name: Build trusted Tool package
+        if: matrix.tool == true
+        run: mix contexla.tool.package
+      - name: Build trusted Adapter package
+        if: matrix.adapter == true
+        run: mix contexla.adapter.package
 
   platform:
     name: Platform with PostgreSQL

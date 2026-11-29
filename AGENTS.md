@@ -159,9 +159,25 @@ mean building the hypothetical full platform.
 
 ## Current implementation state
 
-- Tool infrastructure has been removed. Applications own their Processors (pure
-  functions) and Workers directly. The former Capability/Processor/Binding and
-  unified Tool runtimes have both been removed.
+- Tools are independently compiled OTP applications that wrap a single external
+  capability (CLI, port process, or HTTP API). Each tool ships a `tool.json`
+  manifest, implements `Contexla.Tools.Sdk.Tool`, and runs its own Oban worker
+  queue. Applications declare tool dependencies in `application.json` ("tools"
+  array) and invoke them through `Contexla.Applications.Sdk.Runtime` using
+  persisted invocation IDs and Oban polling. The former Capability/Processor/
+  Binding unified tool runtime has been removed; tools are now independent OTP
+  packages, not platform-owned processors.
+- `pdf_text` under `tools/pdf_text` is the reference tool implementation
+  (pdftotext via System.cmd). `tools/sdk` provides the tool SDK, generator, and
+  `mix contexla.tool.package` packaging task.
+- Gateway adapters (Generic REST API JSON, HTML, CSV) are independently compiled
+  OTP apps under `adapters/`. Each adapter implements `Contexla.Adapters.Sdk.Adapter`
+  and is loaded by the platform Registry at startup. `adapters/sdk` provides the
+  packaging SDK and `mix contexla.adapter.package` task. The platform's `Gateway`
+  module dispatches to adapters through Registry at runtime instead of a
+  compile-time map. In development, adapters are registered as atom modules via
+  `adapter_packages` config in `dev.exs`; installed archives (`.contexla-adapter`)
+  are scanned and loaded by the `Packages.Installer` at startup.
 
 - Digital Estate Assessment is independently compiled and source-linked through
   the runtime registry; it is not a platform dependency.
@@ -182,8 +198,9 @@ mean building the hypothetical full platform.
   sensitive fields, and persisted or user-facing failures use bounded codes/messages
   rather than serialized internal terms.
 - GitHub CI independently format-checks, compiles, and tests every Mix project;
-  its PostgreSQL-backed platform job also builds assets, while the Assessment
-  job builds the trusted Application archive.
+  its PostgreSQL-backed platform job also builds assets; Application jobs build
+  trusted `.contexla-app` archives; Tool jobs build trusted `.contexla-tool`
+  archives; Adapter jobs build trusted `.contexla-adapter` archives.
 - The package-neutral platform builds as a BEAM release. Release-safe commands
   explicitly migrate platform and Application schemas, bootstrap the initial
   administrator, and run bounded diagnostics; server startup never performs

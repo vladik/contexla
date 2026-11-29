@@ -1,7 +1,8 @@
-defmodule Contexla.Platform.Gateway.Adapters.Csv do
+defmodule Contexla.Adapters.GenericCsv.Package do
   @moduledoc "Fetches a CSV file URL and parses rows into a list of maps keyed by header."
 
-  @behaviour Contexla.Platform.Gateway.Adapter
+  @behaviour Contexla.Adapters.Sdk.Adapter
+  use Contexla.Adapters.Sdk.AdapterManifest
 
   @max_bytes 10 * 1024 * 1024
 

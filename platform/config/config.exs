@@ -25,7 +25,11 @@ config :contexla,
   generators: [timestamp_type: :utc_datetime, binary_id: true],
   application_packages: [],
   integration_packages: [],
-  artifact_storage_path: Path.expand("../.tmp/artifacts", __DIR__)
+  tool_packages: [],
+  adapter_packages: [],
+  artifact_storage_path: Path.expand("../.tmp/artifacts", __DIR__),
+  packages_path: Path.expand("../packages", __DIR__),
+  packages_cache_path: Path.expand("../.tmp/packages/cache", __DIR__)
 
 config :contexla, Oban,
   engine: Oban.Engines.Basic,

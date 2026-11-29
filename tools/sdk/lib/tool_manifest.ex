@@ -43,6 +43,8 @@ defmodule Contexla.Tools.Sdk.ToolManifest do
 
       @impl true
       def tool_version, do: unquote(tool_version)
+
+      def __manifest__, do: unquote(Macro.escape(manifest))
     end
   end
 end

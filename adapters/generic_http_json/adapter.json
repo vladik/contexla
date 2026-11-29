@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 1,
+  "adapterId": "com.contexla.adapter.generic-http-json",
+  "adapterKey": "generic_http_json",
+  "name": "Generic REST API (JSON)",
+  "version": "0.1.0",
+  "otpApplication": "generic_http_json",
+  "entryModule": "Contexla.Adapters.GenericHttpJson.Package",
+  "sdkRequirement": "~> 0.1"
+}

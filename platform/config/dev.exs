@@ -76,3 +76,10 @@ config :phoenix_live_view,
   debug_attributes: true,
   # Enable helpful, but potentially expensive runtime checks
   enable_expensive_runtime_checks: true
+
+config :contexla,
+  adapter_packages: [
+    Contexla.Adapters.GenericHttpJson.Package,
+    Contexla.Adapters.GenericHttpHtml.Package,
+    Contexla.Adapters.GenericCsv.Package
+  ]

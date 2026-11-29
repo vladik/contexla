@@ -1,12 +1,13 @@
-defmodule Contexla.Platform.Gateway.Adapters.GenericHttpHtml do
-  @moduledoc "Fetches a URL and returns the response body as HTML."
+defmodule Contexla.Adapters.GenericHttpJson.Package do
+  @moduledoc "Fetches a URL and decodes the response as JSON."
 
-  @behaviour Contexla.Platform.Gateway.Adapter
+  @behaviour Contexla.Adapters.Sdk.Adapter
+  use Contexla.Adapters.Sdk.AdapterManifest
 
   @max_bytes 4 * 1024 * 1024
 
   @impl true
-  def label, do: "Generic website (HTML)"
+  def label, do: "Generic REST API (JSON)"
 
   @impl true
   def connection_fields do
@@ -16,7 +17,8 @@ defmodule Contexla.Platform.Gateway.Adapters.GenericHttpHtml do
           {"None", "none"},
           {"Bearer token", "bearer"},
           {"Basic auth", "basic"},
-          {"API key — header", "api_key_header"}
+          {"API key — header", "api_key_header"},
+          {"API key — query param", "api_key_query"}
         ],
         show_when: nil},
       %{key: :token, label: "Token", type: :password, secret: true, options: nil,
@@ -28,7 +30,11 @@ defmodule Contexla.Platform.Gateway.Adapters.GenericHttpHtml do
       %{key: :header_name, label: "Header name", type: :text, secret: false, options: nil,
         show_when: {:auth_type, "api_key_header"}},
       %{key: :header_value, label: "Header value", type: :password, secret: true, options: nil,
-        show_when: {:auth_type, "api_key_header"}}
+        show_when: {:auth_type, "api_key_header"}},
+      %{key: :param_name, label: "Parameter name", type: :text, secret: false, options: nil,
+        show_when: {:auth_type, "api_key_query"}},
+      %{key: :param_value, label: "Parameter value", type: :password, secret: true, options: nil,
+        show_when: {:auth_type, "api_key_query"}}
     ]
   end
 
@@ -42,17 +48,10 @@ defmodule Contexla.Platform.Gateway.Adapters.GenericHttpHtml do
     case Req.get(options) do
       {:ok, %Req.Response{status: status, body: body}}
       when status in 200..299 and is_binary(body) and byte_size(body) <= @max_bytes ->
-        media_type = "text/html"
-        {:ok,
-         %{
-           document: body,
-           body: body,
-           status: status,
-           media_type: media_type,
-           sha256: body |> then(&:crypto.hash(:sha256, &1)) |> Base.encode16(case: :lower),
-           excerpt: String.slice(body, 0, 2_000),
-           fetched_at: DateTime.utc_now(:second)
-         }}
+        case Jason.decode(body) do
+          {:ok, document} -> {:ok, build_result(document, body, status, "application/json")}
+          _error -> {:error, :invalid_json_response}
+        end
 
       {:ok, %Req.Response{status: status}} ->
         {:error, {:http_status, status}}
@@ -75,5 +74,21 @@ defmodule Contexla.Platform.Gateway.Adapters.GenericHttpHtml do
     [headers: [{name, value}]]
   end
 
+  defp auth_options(%{"auth_type" => "api_key_query", "param_name" => name, "param_value" => value}) do
+    [params: [{name, value}]]
+  end
+
   defp auth_options(_), do: []
+
+  defp build_result(document, body, status, media_type) do
+    %{
+      document: document,
+      body: body,
+      status: status,
+      media_type: media_type,
+      sha256: body |> then(&:crypto.hash(:sha256, &1)) |> Base.encode16(case: :lower),
+      excerpt: String.slice(body, 0, 2_000),
+      fetched_at: DateTime.utc_now(:second)
+    }
+  end
 end

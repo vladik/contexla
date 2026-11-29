@@ -2,14 +2,22 @@ defmodule Contexla.Platform.Packages.Registry do
   @moduledoc """
   Runtime registry for independently compiled trusted packages.
 
-  Development registrations and installed packages are loaded through metadata;
-  the platform never compiles against a concrete Application module.
+  Loads Applications, Integrations, and Tools from config-registered metadata.
+  Archive-based packages are pre-extracted by `Packages.Installer` before this
+  registry starts; the registry reads ebin paths from app env and never touches
+  archive files directly.
+
+  Development registrations (atom modules) and installed packages (ebin maps)
+  go through the same validators — the platform never compiles against any
+  concrete Application, Integration, or Tool module.
   """
 
   use GenServer
 
+  alias Contexla.Adapters.Sdk.Validator, as: AdapterSDK
   alias Contexla.Applications.Sdk.Validator, as: ApplicationSDK
   alias Contexla.Integrations.Sdk.Validator, as: IntegrationSDK
+  alias Contexla.Tools.Sdk.Validator, as: ToolSDK
 
   @type package_id :: String.t()
 
@@ -44,6 +52,20 @@ defmodule Contexla.Platform.Packages.Registry do
     GenServer.call(__MODULE__, {:fetch_settings_surface, id})
   end
 
+  @spec tools() :: [Contexla.Tools.Sdk.Definition.t()]
+  def tools, do: GenServer.call(__MODULE__, :tools)
+
+  @spec fetch_tool(package_id()) ::
+          {:ok, Contexla.Tools.Sdk.Definition.t()} | {:error, :not_found}
+  def fetch_tool(id), do: GenServer.call(__MODULE__, {:fetch_tool, id})
+
+  @spec gateway_adapters() :: [Contexla.Adapters.Sdk.Definition.t()]
+  def gateway_adapters, do: GenServer.call(__MODULE__, :gateway_adapters)
+
+  @spec fetch_gateway_adapter(String.t()) ::
+          {:ok, Contexla.Adapters.Sdk.Definition.t()} | {:error, :not_found}
+  def fetch_gateway_adapter(key), do: GenServer.call(__MODULE__, {:fetch_gateway_adapter, key})
+
   @spec fetch_integration(package_id()) ::
           {:ok, IntegrationSDK.Definition.t()} | {:error, :not_found}
   def fetch_integration(id), do: GenServer.call(__MODULE__, {:fetch_integration, id})
@@ -56,9 +78,12 @@ defmodule Contexla.Platform.Packages.Registry do
   @impl true
   def init(_opts) do
     with {:ok, applications} <- load_applications(),
-         {:ok, integrations} <- load_integrations() do
+         {:ok, integrations} <- load_integrations(),
+         {:ok, tools} <- load_tools(),
+         {:ok, adapters} <- load_adapters() do
       provision_queues(applications)
-      {:ok, %{applications: applications, integrations: integrations}}
+      provision_tool_queues(tools)
+      {:ok, %{applications: applications, integrations: integrations, tools: tools, adapters: adapters}}
     else
       {:error, reason} -> {:stop, reason}
     end
@@ -80,6 +105,34 @@ defmodule Contexla.Platform.Packages.Registry do
 
   def handle_call(:integrations, _from, state) do
     {:reply, definitions(state.integrations), state}
+  end
+
+  def handle_call(:tools, _from, state) do
+    {:reply, definitions(state.tools), state}
+  end
+
+  def handle_call(:gateway_adapters, _from, state) do
+    defs =
+      state.adapters
+      |> Map.values()
+      |> Enum.map(fn {_m, d} -> d end)
+      |> Enum.sort_by(& &1.name)
+
+    {:reply, defs, state}
+  end
+
+  def handle_call({:fetch_gateway_adapter, key}, _from, state) do
+    result =
+      case Map.fetch(state.adapters, key) do
+        {:ok, {_m, d}} -> {:ok, d}
+        :error -> {:error, :not_found}
+      end
+
+    {:reply, result, state}
+  end
+
+  def handle_call({:fetch_tool, id}, _from, state) do
+    {:reply, fetch_definition(state.tools, id), state}
   end
 
   def handle_call({:fetch_application, id}, _from, state) do
@@ -171,6 +224,30 @@ defmodule Contexla.Platform.Packages.Registry do
     |> load_packages(&load_integration/1)
   end
 
+  defp load_tools do
+    :contexla
+    |> Application.get_env(:tool_packages, [])
+    |> load_packages(&load_tool/1)
+  end
+
+  defp load_adapters do
+    :contexla
+    |> Application.get_env(:adapter_packages, [])
+    |> Enum.reduce_while({:ok, %{}}, fn registration, {:ok, adapters} ->
+      case load_gateway_adapter(registration) do
+        {:ok, definition} ->
+          if Map.has_key?(adapters, definition.adapter_key) do
+            {:halt, {:error, {:duplicate_adapter_key, definition.adapter_key}}}
+          else
+            {:cont, {:ok, Map.put(adapters, definition.adapter_key, {definition.entry_module, definition})}}
+          end
+
+        {:error, reason} ->
+          {:halt, {:error, {:invalid_adapter, registration, reason}}}
+      end
+    end)
+  end
+
   defp load_packages(modules, validator) do
     Enum.reduce_while(modules, {:ok, %{}}, fn registration, {:ok, packages} ->
       case validator.(registration) do
@@ -211,10 +288,56 @@ defmodule Contexla.Platform.Packages.Registry do
     end
   end
 
+  defp load_gateway_adapter(module) when is_atom(module) do
+    with {:ok, definition} <- AdapterSDK.validate_module(module),
+         :ok <- maybe_start_registered_application(definition.otp_application) do
+      {:ok, definition}
+    end
+  end
+
+  defp load_gateway_adapter(%{ebin: ebin, entry_module: entry_module}) do
+    module = Module.concat([entry_module])
+    load_package_dep_ebins(ebin)
+
+    with true <- Code.append_path(String.to_charlist(ebin)),
+         true <- Code.ensure_loaded?(module),
+         {:ok, definition} <- AdapterSDK.validate_module(module),
+         :ok <- load_otp_application(definition.otp_application),
+         :ok <- start_otp_application(definition.otp_application) do
+      {:ok, definition}
+    else
+      false -> {:error, :entry_module_not_loaded}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   defp load_integration(module) when is_atom(module) do
     with {:ok, definition} <- IntegrationSDK.validate_module(module),
          :ok <- maybe_start_registered_application(definition.otp_application) do
       {:ok, definition}
+    end
+  end
+
+  defp load_tool(module) when is_atom(module) do
+    with {:ok, definition} <- ToolSDK.validate_module(module),
+         :ok <- maybe_start_registered_application(definition.otp_application) do
+      {:ok, definition}
+    end
+  end
+
+  defp load_tool(%{ebin: ebin, entry_module: entry_module}) do
+    module = Module.concat([entry_module])
+    load_package_dep_ebins(ebin)
+
+    with true <- Code.append_path(String.to_charlist(ebin)),
+         true <- Code.ensure_loaded?(module),
+         {:ok, definition} <- ToolSDK.validate_module(module),
+         :ok <- load_otp_application(definition.otp_application),
+         :ok <- start_otp_application(definition.otp_application) do
+      {:ok, definition}
+    else
+      false -> {:error, :entry_module_not_loaded}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -299,6 +422,14 @@ defmodule Contexla.Platform.Packages.Registry do
           queue_name = :"#{definition.otp_application}_#{queue.name}"
           Oban.start_queue(queue: queue_name, limit: queue.concurrency)
         end)
+      end)
+    end
+  end
+
+  defp provision_tool_queues(tools) do
+    if Application.get_env(:contexla, :node_role, :all) in [:worker, :all] do
+      Enum.each(tools, fn {_id, {_module, definition}} ->
+        Oban.start_queue(queue: definition.queue_name, limit: definition.queue_concurrency)
       end)
     end
   end
