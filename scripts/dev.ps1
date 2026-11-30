@@ -50,14 +50,18 @@ $env:CONTEXLA_CONNECTOR_PACKAGES = @(
 # ── Tools ─────────────────────────────────────────────────────────────────────
 Build-Package "tools/pdf_text"
 
-Write-Host "==> npm install (tools/web_browser)" -ForegroundColor Cyan
+Write-Host "==> Building tools/web_browser" -ForegroundColor Cyan
 Push-Location (Join-Path $repoRoot "tools/web_browser")
 try {
-  npm install --silent
-  if ($LASTEXITCODE -ne 0) { throw "npm install failed for tools/web_browser" }
+  $nodeModulesPath = Join-Path $repoRoot "tools/web_browser/node_modules"
+  if (-not (Test-Path $nodeModulesPath)) {
+    Write-Host "    npm install (first run)" -ForegroundColor DarkCyan
+    npm install --silent
+    if ($LASTEXITCODE -ne 0) { throw "npm install failed for tools/web_browser" }
+  }
   mix deps.get
   if ($LASTEXITCODE -ne 0) { throw "deps.get failed for tools/web_browser" }
-  mix compile --force
+  mix compile
   if ($LASTEXITCODE -ne 0) { throw "compile failed for tools/web_browser" }
 } finally {
   Pop-Location
@@ -77,20 +81,35 @@ $env:CONTEXLA_TOOL_PACKAGES = @(
 ) -join ";"
 
 # ── Platform ──────────────────────────────────────────────────────────────────
+# Kill any stale erl processes holding port $Port (left over from a prior Ctrl+C that
+# did not terminate the BEAM child). This releases any Oban advisory locks so the new
+# run does not block indefinitely on pg_advisory_lock.
+$stalePortPid = (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue).OwningProcess |
+  Select-Object -First 1
+if ($stalePortPid) {
+  Write-Host "==> Killing stale process on port $Port (PID $stalePortPid)..." -ForegroundColor Yellow
+  Stop-Process -Id $stalePortPid -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 500
+}
+
 Write-Host ""
 Write-Host "==> Starting platform on port $Port" -ForegroundColor Green
 
 Push-Location (Join-Path $repoRoot "platform")
 try {
+  Write-Host "    [1/4] deps.get..." -ForegroundColor DarkGray
   mix deps.get
   if ($LASTEXITCODE -ne 0) { throw "platform deps.get failed" }
 
+  Write-Host "    [2/4] ecto.migrate..." -ForegroundColor DarkGray
   mix ecto.migrate
   if ($LASTEXITCODE -ne 0) { throw "platform migration failed" }
 
+  Write-Host "    [3/4] packages.migrate..." -ForegroundColor DarkGray
   mix contexla.platform.packages.migrate
   if ($LASTEXITCODE -ne 0) { throw "package migration failed" }
 
+  Write-Host "    [4/4] phx.server - open http://localhost:$Port once you see [info] Running" -ForegroundColor DarkGray
   $env:PORT = $Port.ToString()
   if ($Iex) {
     & iex.bat -S mix phx.server

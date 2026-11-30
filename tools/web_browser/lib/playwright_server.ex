@@ -116,6 +116,7 @@ defmodule Contexla.Tools.WebBrowser.PlaywrightServer do
           :binary,
           :exit_status,
           :stderr_to_stdout,
+          :hide,
           {:line, 20_000_000},
           {:args, [script]}
         ])

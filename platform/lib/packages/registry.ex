@@ -13,6 +13,7 @@ defmodule Contexla.Platform.Packages.Registry do
   """
 
   use GenServer
+  require Logger
 
   alias Contexla.Connectors.Sdk.Validator, as: ConnectorSDK
   alias Contexla.Applications.Sdk.Validator, as: ApplicationSDK
@@ -74,7 +75,9 @@ defmodule Contexla.Platform.Packages.Registry do
       provision_tool_queues(tools)
       {:ok, %{applications: applications, tools: tools, connectors: connectors}}
     else
-      {:error, reason} -> {:stop, reason}
+      {:error, reason} ->
+        Logger.error("Packages.Registry failed to load: #{inspect(reason)}")
+        {:stop, reason}
     end
   end
 

@@ -671,8 +671,8 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
           []
 
         observations ->
-          run_ids = Enum.map(observations, & &1.run_id)
-          fact_ids = Enum.map(observations, & &1.fact_id)
+          run_ids = observations |> Enum.map(& &1.run_id) |> Enum.uniq()
+          fact_ids = observations |> Enum.map(& &1.fact_id) |> Enum.uniq()
           source_ids = Map.values(source_ids)
 
           Observation

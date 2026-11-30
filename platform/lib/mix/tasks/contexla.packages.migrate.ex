@@ -7,6 +7,10 @@ defmodule Mix.Tasks.Contexla.Platform.Packages.Migrate do
   def run([]) do
     previous = Application.get_env(:contexla, :start_registered_packages, true)
     Application.put_env(:contexla, :start_registered_packages, false)
+    # Prevent the HTTP endpoint from binding a port and spawning asset watchers.
+    # This avoids leaving orphan esbuild/tailwind processes on Windows that can
+    # block the subsequent phx.server run.
+    Application.put_env(:contexla, Contexla.Platform.Web.Endpoint, server: false)
 
     try do
       Mix.Task.run("app.start")
