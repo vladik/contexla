@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Packages.Installer do
 
   `.contexla-app` archives are added to `:application_packages` config.
   `.contexla-tool` archives are added to `:tool_packages` config.
-  `.contexla-adapter` archives are added to `:adapter_packages` config.
+  `.contexla-connector` archives are added to `:connector_packages` config.
 
   Must start before `Contexla.Platform.Packages.Registry` in the supervision tree
   so that the registry reads the fully populated config lists.
@@ -37,12 +37,12 @@ defmodule Contexla.Platform.Packages.Installer do
   defp scan_and_install(packages_path, cache_path) do
     app_archives = Path.wildcard(Path.join(packages_path, "*.contexla-app"))
     tool_archives = Path.wildcard(Path.join(packages_path, "*.contexla-tool"))
-    adapter_archives = Path.wildcard(Path.join(packages_path, "*.contexla-adapter"))
+    connector_archives = Path.wildcard(Path.join(packages_path, "*.contexla-connector"))
 
-    if app_archives != [] or tool_archives != [] or adapter_archives != [] do
+    if app_archives != [] or tool_archives != [] or connector_archives != [] do
       Logger.info(
         "Packages installer: found #{length(app_archives)} app(s), " <>
-          "#{length(tool_archives)} tool(s), #{length(adapter_archives)} adapter(s)"
+          "#{length(tool_archives)} tool(s), #{length(connector_archives)} connector(s)"
       )
     end
 
@@ -52,8 +52,8 @@ defmodule Contexla.Platform.Packages.Installer do
     tool_registrations =
       Enum.flat_map(tool_archives, &install_archive(&1, cache_path, :tool))
 
-    adapter_registrations =
-      Enum.flat_map(adapter_archives, &install_archive(&1, cache_path, :adapter))
+    connector_registrations =
+      Enum.flat_map(connector_archives, &install_archive(&1, cache_path, :connector))
 
     if app_registrations != [] do
       existing = Application.get_env(:contexla, :application_packages, [])
@@ -67,10 +67,10 @@ defmodule Contexla.Platform.Packages.Installer do
       Logger.info("Packages installer: registered #{length(tool_registrations)} tool(s)")
     end
 
-    if adapter_registrations != [] do
-      existing = Application.get_env(:contexla, :adapter_packages, [])
-      Application.put_env(:contexla, :adapter_packages, existing ++ adapter_registrations)
-      Logger.info("Packages installer: registered #{length(adapter_registrations)} adapter(s)")
+    if connector_registrations != [] do
+      existing = Application.get_env(:contexla, :connector_packages, [])
+      Application.put_env(:contexla, :connector_packages, existing ++ connector_registrations)
+      Logger.info("Packages installer: registered #{length(connector_registrations)} connector(s)")
     end
   end
 

@@ -28,12 +28,8 @@ if key = System.get_env("CONTEXLA_MCP_API_KEY") do
   config :contexla, mcp_api_key: key
 end
 
-if value = System.get_env("CONTEXLA_INTEGRATION_PACKAGES") do
-  config :contexla, integration_packages: parse_packages.(value)
-end
-
-if value = System.get_env("CONTEXLA_ADAPTER_PACKAGES") do
-  config :contexla, adapter_packages: parse_packages.(value)
+if value = System.get_env("CONTEXLA_CONNECTOR_PACKAGES") do
+  config :contexla, connector_packages: parse_packages.(value)
 end
 
 if value = System.get_env("CONTEXLA_TOOL_PACKAGES") do

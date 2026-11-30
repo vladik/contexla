@@ -36,22 +36,15 @@ $env:CONTEXLA_APPLICATION_PACKAGES = @(
   "$(Ebin 'applications/digital_estate_assessment' 'contexla_estate')|Contexla.Applications.DigitalEstateAssessment.Package"
 ) -join ";"
 
-# ── Integrations ──────────────────────────────────────────────────────────────
-Build-Package "integrations/drupal"
+# ── Connectors ────────────────────────────────────────────────────────────────
+Build-Package "connectors/generic_http_json"
+Build-Package "connectors/generic_http_html"
+Build-Package "connectors/generic_csv"
 
-$env:CONTEXLA_INTEGRATION_PACKAGES = @(
-  "$(Ebin 'integrations/drupal' 'contexla_drupal')|Contexla.Integrations.Drupal.Package"
-) -join ";"
-
-# ── Adapters ──────────────────────────────────────────────────────────────────
-Build-Package "adapters/generic_http_json"
-Build-Package "adapters/generic_http_html"
-Build-Package "adapters/generic_csv"
-
-$env:CONTEXLA_ADAPTER_PACKAGES = @(
-  "$(Ebin 'adapters/generic_http_json' 'generic_http_json')|Contexla.Adapters.GenericHttpJson.Package",
-  "$(Ebin 'adapters/generic_http_html' 'generic_http_html')|Contexla.Adapters.GenericHttpHtml.Package",
-  "$(Ebin 'adapters/generic_csv'       'generic_csv'      )|Contexla.Adapters.GenericCsv.Package"
+$env:CONTEXLA_CONNECTOR_PACKAGES = @(
+  "$(Ebin 'connectors/generic_http_json' 'generic_http_json')|Contexla.Connectors.GenericHttpJson.Package",
+  "$(Ebin 'connectors/generic_http_html' 'generic_http_html')|Contexla.Connectors.GenericHttpHtml.Package",
+  "$(Ebin 'connectors/generic_csv'       'generic_csv'      )|Contexla.Connectors.GenericCsv.Package"
 ) -join ";"
 
 # ── Tools ─────────────────────────────────────────────────────────────────────

@@ -15,11 +15,7 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
 
   @callback get_artifact(binary(), binary()) :: {:ok, struct()} | {:error, term()}
   @callback list_artifacts(binary(), binary()) :: [struct()]
-  @callback import_source(binary(), binary(), binary(), Path.t(), keyword()) ::
-              {:ok, struct()} | {:error, term()}
   @callback artifact_path(struct()) :: Path.t()
-
-  @callback fetch_adapter(binary()) :: {:ok, {struct(), struct()}} | {:error, term()}
 
   @callback invoke_operation(binary(), binary(), binary(), map(), keyword()) :: term()
   @callback enqueue(module(), map(), keyword()) :: {:ok, struct()} | {:error, term()}

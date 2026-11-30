@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 1,
+  "connectorId": "com.contexla.connector.generic-http-json",
+  "connectorKey": "generic_http_json",
+  "name": "Generic REST API (JSON)",
+  "version": "0.1.0",
+  "otpApplication": "generic_http_json",
+  "entryModule": "Contexla.Connectors.GenericHttpJson.Package",
+  "sdkRequirement": "~> 0.1"
+}

@@ -128,7 +128,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
               class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
             >
               <option
-                :for={{key, label} <- Gateway.available_adapters()}
+                :for={{key, label} <- Gateway.available_connectors()}
                 value={key}
                 selected={@conn_adapter_key == key}
               >
@@ -351,7 +351,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
   end
 
   defp adapter_label(adapter_key) do
-    Gateway.available_adapters()
+    Gateway.available_connectors()
     |> Enum.find(fn {key, _} -> key == adapter_key end)
     |> case do
       {_, label} -> label

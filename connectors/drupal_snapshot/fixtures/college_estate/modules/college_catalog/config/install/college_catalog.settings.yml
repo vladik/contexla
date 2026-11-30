@@ -1,4 +1,0 @@
-endpoint: 'https://sis.example.invalid/api/programs'
-authentication_type: oauth2
-direction: inbound
-schedule: '0 */6 * * *'

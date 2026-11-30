@@ -9,8 +9,7 @@ defmodule Contexla.Platform.ApplicationServices do
     ApplicationOperations,
     Applications,
     Artifacts,
-    Repo,
-    SourceImports
+    Repo
   }
 
   alias Contexla.Platform.Packages.Registry
@@ -26,12 +25,7 @@ defmodule Contexla.Platform.ApplicationServices do
   def list_artifacts(actor_id, instance_id),
     do: Artifacts.list_for_instance(scope!(actor_id), instance_id)
 
-  def import_source(actor_id, instance_id, adapter_id, path, options) do
-    SourceImports.import(scope!(actor_id), instance_id, adapter_id, path, options)
-  end
-
   def artifact_path(artifact), do: Artifacts.local_path(artifact)
-  def fetch_adapter(adapter_id), do: Registry.fetch_adapter(adapter_id)
 
   def invoke_operation(actor_id, instance_id, operation_id, input, options \\ []) do
     ApplicationOperations.invoke(

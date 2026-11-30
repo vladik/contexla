@@ -88,16 +88,6 @@ defmodule Contexla.Platform.Operations do
             running: otp_running?(definition.otp_application)
           }
         end),
-      integrations:
-        Enum.map(safe_registry(&Packages.Registry.integrations/0), fn definition ->
-          %{
-            id: definition.id,
-            name: definition.name,
-            version: definition.version,
-            otp_application: definition.otp_application,
-            running: otp_running?(definition.otp_application)
-          }
-        end),
       tools:
         Enum.map(safe_registry(&Packages.Registry.tools/0), fn definition ->
           checks =
@@ -128,11 +118,11 @@ defmodule Contexla.Platform.Operations do
             running: otp_running?(definition.otp_application)
           }
         end),
-      adapters:
-        Enum.map(safe_registry(&Packages.Registry.gateway_adapters/0), fn definition ->
+      connectors:
+        Enum.map(safe_registry(&Packages.Registry.gateway_connectors/0), fn definition ->
           %{
             id: definition.id,
-            adapter_key: definition.adapter_key,
+            connector_key: definition.connector_key,
             name: definition.name,
             version: definition.version,
             otp_application: definition.otp_application,
@@ -208,16 +198,6 @@ defmodule Contexla.Platform.Operations do
             running: package.running
           }
         end),
-      integrations:
-        Enum.map(packages.integrations, fn package ->
-          %{
-            id: package.id,
-            name: package.name,
-            version: package.version,
-            otp_application: to_string(package.otp_application),
-            running: package.running
-          }
-        end),
       tools:
         Enum.map(packages.tools, fn package ->
           %{
@@ -231,11 +211,11 @@ defmodule Contexla.Platform.Operations do
             running: package.running
           }
         end),
-      adapters:
-        Enum.map(packages.adapters, fn package ->
+      connectors:
+        Enum.map(packages.connectors, fn package ->
           %{
             id: package.id,
-            adapter_key: package.adapter_key,
+            connector_key: package.connector_key,
             name: package.name,
             version: package.version,
             otp_application: to_string(package.otp_application),

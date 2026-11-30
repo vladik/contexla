@@ -35,16 +35,8 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def list_artifacts(actor_id, instance_id),
     do: platform().list_artifacts(actor_id, instance_id)
 
-  @spec import_source(binary(), binary(), binary(), Path.t(), keyword()) ::
-          {:ok, struct()} | {:error, term()}
-  def import_source(actor_id, instance_id, adapter_id, path, options \\ []),
-    do: platform().import_source(actor_id, instance_id, adapter_id, path, options)
-
   @spec artifact_path(struct()) :: Path.t()
   def artifact_path(artifact), do: platform().artifact_path(artifact)
-
-  @spec fetch_adapter(binary()) :: {:ok, {struct(), struct()}} | {:error, term()}
-  def fetch_adapter(adapter_id), do: platform().fetch_adapter(adapter_id)
 
   @spec invoke_operation(binary(), binary(), binary(), map(), keyword()) :: term()
   def invoke_operation(actor_id, instance_id, operation_id, input, options \\ []),

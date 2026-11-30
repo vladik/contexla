@@ -144,39 +144,3 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestSurfaceLive do
   end
 end
 
-defmodule Contexla.Platform.Test.Support.PackageFixtures.TestAdapter do
-  def validate_source(path, _options) do
-    with {:ok, bytes} <- File.read(path) do
-      {:ok,
-       %{
-         sha256: Base.encode16(:crypto.hash(:sha256, bytes), case: :lower),
-         byte_size: byte_size(bytes),
-         source_type: "contexla.test-source.v1",
-         manifest: %{"name" => Path.basename(path)},
-         files: []
-       }}
-    end
-  end
-end
-
-defmodule Contexla.Platform.Test.Support.PackageFixtures.TestIntegration do
-  alias Contexla.Integrations.Sdk.{Adapter, Definition}
-
-  def definition do
-    %Definition{
-      id: "com.contexla.test.integration",
-      name: "Test Integration",
-      version: "1.0.0",
-      otp_application: :contexla,
-      entry_module: __MODULE__,
-      adapters: [
-        %Adapter{
-          id: "test.snapshot.v1",
-          contract: "contexla.test.source.v1",
-          module: Contexla.Platform.Test.Support.PackageFixtures.TestAdapter,
-          source_types: ["file"]
-        }
-      ]
-    }
-  end
-end

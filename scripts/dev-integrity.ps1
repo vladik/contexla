@@ -18,7 +18,7 @@ try {
 
 $applicationEbin = Join-Path $application "_build\dev\lib\content_integrity_monitor\ebin"
 $env:CONTEXLA_APPLICATION_PACKAGES = "$applicationEbin|Contexla.Applications.ContentIntegrityMonitor.Package"
-$env:CONTEXLA_INTEGRATION_PACKAGES = ""
+$env:CONTEXLA_CONNECTOR_PACKAGES = ""
 $env:PORT = $Port.ToString()
 
 Push-Location $platform

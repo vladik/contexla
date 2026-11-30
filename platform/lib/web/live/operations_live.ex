@@ -103,9 +103,8 @@ defmodule Contexla.Platform.Web.OperationsLive do
             >
               <dl class="grid grid-cols-2 gap-3 text-sm">
                 <.runtime_count label="Applications" value={length(@snapshot.packages.applications)} />
-                <.runtime_count label="Integrations" value={length(@snapshot.packages.integrations)} />
                 <.runtime_count label="Tools" value={length(@snapshot.packages.tools)} />
-                <.runtime_count label="Adapters" value={length(@snapshot.packages.adapters)} />
+                <.runtime_count label="Connectors" value={length(@snapshot.packages.connectors)} />
               </dl>
               <div
                 :if={@snapshot.packages.applications != []}
@@ -152,21 +151,21 @@ defmodule Contexla.Platform.Web.OperationsLive do
                 </div>
               </div>
               <div
-                :if={@snapshot.packages.adapters != []}
+                :if={@snapshot.packages.connectors != []}
                 class="mt-4 border-t border-border pt-3"
               >
-                <p class="mb-2 text-xs font-medium text-text-muted">Adapters</p>
+                <p class="mb-2 text-xs font-medium text-text-muted">Connectors</p>
                 <div
-                  :for={adapter <- @snapshot.packages.adapters}
+                  :for={connector <- @snapshot.packages.connectors}
                   class="flex items-center justify-between gap-4 py-1.5"
                 >
                   <span class="min-w-0">
-                    <span class="block truncate text-sm font-medium text-text">{adapter.name}</span>
+                    <span class="block truncate text-sm font-medium text-text">{connector.name}</span>
                     <span class="block truncate text-xs text-text-muted">
-                      {adapter.adapter_key} · {adapter.version}
+                      {connector.connector_key} · {connector.version}
                     </span>
                   </span>
-                  <.status_pill status={if adapter.running, do: :running, else: :stopped} />
+                  <.status_pill status={if connector.running, do: :running, else: :stopped} />
                 </div>
               </div>
             </.panel>

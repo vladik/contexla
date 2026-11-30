@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 1,
+  "connectorId": "com.contexla.connector.generic-csv",
+  "connectorKey": "csv",
+  "name": "CSV file",
+  "version": "0.1.0",
+  "otpApplication": "generic_csv",
+  "entryModule": "Contexla.Connectors.GenericCsv.Package",
+  "sdkRequirement": "~> 0.1"
+}
