@@ -62,10 +62,21 @@ Push-Location (Join-Path $repoRoot "tools/web_browser")
 try {
   npm install --silent
   if ($LASTEXITCODE -ne 0) { throw "npm install failed for tools/web_browser" }
+  mix deps.get
+  if ($LASTEXITCODE -ne 0) { throw "deps.get failed for tools/web_browser" }
+  mix compile --force
+  if ($LASTEXITCODE -ne 0) { throw "compile failed for tools/web_browser" }
 } finally {
   Pop-Location
 }
-Build-Package "tools/web_browser"
+
+# Mix copies priv files only when .ex files change. Force-sync priv so .js edits are always picked up.
+Write-Host "==> Syncing priv files (tools/web_browser)" -ForegroundColor Cyan
+$wbPrivSrc  = Join-Path $repoRoot "tools/web_browser/priv"
+$wbPrivDest = Join-Path $repoRoot "tools/web_browser/_build/dev/lib/web_browser/priv"
+if (Test-Path $wbPrivDest) {
+  Copy-Item -Path "$wbPrivSrc/*" -Destination $wbPrivDest -Recurse -Force
+}
 
 $env:CONTEXLA_TOOL_PACKAGES = @(
   "$(Ebin 'tools/pdf_text'    'pdf_text'   )|Contexla.Tools.PdfText.Package",
