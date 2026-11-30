@@ -86,17 +86,17 @@ defmodule Contexla.Platform.Web do
       import Phoenix.HTML
       # Core UI components
       import Contexla.Platform.Web.CoreComponents, except: [header: 1]
-      import Contexla.Ui.ContexlaUi.Components
-      import Contexla.Ui.ContexlaUi.Components.ApplicationFrame
-      import Contexla.Ui.ContexlaUi.Components.Layout.Patterns
-      import Contexla.Ui.ContexlaUi.Components.UI.Header
-      import Contexla.Ui.ContexlaUi.Components.UI.IconPicker
-      import Contexla.Ui.ContexlaUi.Components.UI.Tabs
+      import Contexla.UI.Layout.Components
+      import Contexla.UI.Layout.ApplicationFrame
+      import Contexla.UI.Layout.Patterns
+      import Contexla.UI.Kit.Header
+      import Contexla.UI.Kit.IconPicker
+      import Contexla.UI.Kit.Tabs
 
       # Common modules used in templates
       alias Phoenix.LiveView.JS
       alias Contexla.Platform.Web.Layouts
-      alias Contexla.Ui.ContexlaUi.Components.UI.Button, as: UIButton
+      alias Contexla.UI.Kit.Button, as: UIButton
 
       # Routes generation with the ~p sigil
       unquote(verified_routes())

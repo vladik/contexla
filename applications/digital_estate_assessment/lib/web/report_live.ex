@@ -1,5 +1,5 @@
 defmodule Contexla.Applications.DigitalEstateAssessment.Web.ReportLive do
-  use Contexla.Ui.ContexlaUi, :live_view
+  use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.Instance
   alias Contexla.Applications.DigitalEstateAssessment.Assessments

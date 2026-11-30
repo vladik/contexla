@@ -22,7 +22,7 @@ defmodule Contexla.Applications.DigitalEstateAssessment.MixProject do
   defp deps do
     [
       {:contexla_application_sdk, path: "../sdk"},
-      {:contexla_ui, path: "../../ui/contexla_ui"},
+      {:contexla_ui_layout, path: "../../ui/layout"},
       {:ecto_sql, "~> 3.14"},
       {:postgrex, ">= 0.0.0"},
       {:oban, "~> 2.24"},

@@ -22,7 +22,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.MixProject do
   defp deps do
     [
       {:contexla_application_sdk, path: "../sdk"},
-      {:contexla_ui, path: "../../ui/contexla_ui"},
+      {:contexla_ui_layout, path: "../../ui/layout"},
       {:floki, "~> 0.38.0"},
       {:ecto_sql, "~> 3.14"},
       {:postgrex, ">= 0.0.0"},

@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Web.Layouts do
   def app(assigns) do
     ~H"""
     {render_slot(@inner_block)}
-    <Contexla.Ui.ContexlaUi.Components.UI.Toast.toast flash={@flash} id="platform-toast-group" />
+    <Contexla.UI.Kit.Toast.toast flash={@flash} id="platform-toast-group" />
     """
   end
 
@@ -437,7 +437,7 @@ defmodule Contexla.Platform.Web.Layouts do
 
   def flash_group(assigns) do
     ~H"""
-    <Contexla.Ui.ContexlaUi.Components.UI.Toast.toast flash={@flash} id={@id} />
+    <Contexla.UI.Kit.Toast.toast flash={@flash} id={@id} />
     """
   end
 

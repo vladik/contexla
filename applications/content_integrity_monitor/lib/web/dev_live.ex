@@ -1,5 +1,5 @@
 defmodule Contexla.Applications.ContentIntegrityMonitor.Web.DevLive do
-  use Contexla.Ui.ContexlaUi, :live_view
+  use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.ContentIntegrityMonitor.Test.Simulators.ExternalHttpSource
   alias Contexla.Applications.Sdk.{Instance, Runtime}

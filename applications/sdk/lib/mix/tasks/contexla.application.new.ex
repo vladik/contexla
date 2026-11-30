@@ -45,7 +45,7 @@ defmodule Mix.Tasks.Contexla.Application.New do
     name = options[:name] || humanize(project)
     id = options[:id] || "com.example.application.#{String.replace(project, "_", "-")}"
     sdk_root = Path.expand("../../..", __DIR__)
-    ui_root = Path.expand("../../ui/contexla_ui", sdk_root)
+    ui_root = Path.expand("../../ui/layout", sdk_root)
 
     binding = [
       project: project,
