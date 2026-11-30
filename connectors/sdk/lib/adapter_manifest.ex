@@ -1,16 +1,16 @@
 defmodule Contexla.Connectors.Sdk.AdapterManifest do
   @moduledoc """
-  Reads `connector.json` at compile time and injects `adapter_key/0` and `adapter_version/0`.
+  Reads `connector.json` at compile time and injects `connector_key/0` and `connector_version/0`.
 
   Use this in your Package module to keep the manifest the single source of
-  truth for the adapter's identity — no duplication between `connector.json` and code.
+  truth for the connector's identity — no duplication between `connector.json` and code.
 
-      defmodule MyAdapter.Package do
+      defmodule MyConnector.Package do
         @behaviour Contexla.Connectors.Sdk.Adapter
         use Contexla.Connectors.Sdk.AdapterManifest
 
         @impl true
-        def label, do: "My Adapter"
+        def label, do: "My Connector"
 
         @impl true
         def connection_fields, do: []
@@ -39,7 +39,7 @@ defmodule Contexla.Connectors.Sdk.AdapterManifest do
       |> Jason.decode!()
 
     connector_key = manifest["connectorKey"]
-    adapter_version = manifest["version"]
+    connector_version = manifest["version"]
 
     quote do
       @external_resource unquote(manifest_path)
@@ -48,7 +48,7 @@ defmodule Contexla.Connectors.Sdk.AdapterManifest do
       def connector_key, do: unquote(connector_key)
 
       @impl true
-      def adapter_version, do: unquote(adapter_version)
+      def connector_version, do: unquote(connector_version)
 
       def __manifest__, do: unquote(Macro.escape(manifest))
     end

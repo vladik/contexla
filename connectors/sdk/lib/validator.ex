@@ -7,7 +7,7 @@ defmodule Contexla.Connectors.Sdk.Validator do
   def validate_module(module) when is_atom(module) do
     with true <- Code.ensure_loaded?(module),
          true <- function_exported?(module, :connector_key, 0),
-         true <- function_exported?(module, :adapter_version, 0),
+         true <- function_exported?(module, :connector_version, 0),
          true <- function_exported?(module, :label, 0),
          true <- function_exported?(module, :connection_fields, 0),
          true <- function_exported?(module, :fetch, 2),
