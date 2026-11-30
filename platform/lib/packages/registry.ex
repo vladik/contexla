@@ -356,6 +356,22 @@ defmodule Contexla.Platform.Packages.Registry do
     end
   end
 
+  defp load_integration(%{ebin: ebin, entry_module: entry_module}) do
+    module = Module.concat([entry_module])
+    load_package_dep_ebins(ebin)
+
+    with true <- Code.append_path(String.to_charlist(ebin)),
+         true <- Code.ensure_loaded?(module),
+         {:ok, definition} <- IntegrationSDK.validate_module(module),
+         :ok <- load_otp_application(definition.otp_application),
+         :ok <- start_otp_application(definition.otp_application) do
+      {:ok, definition}
+    else
+      false -> {:error, :entry_module_not_loaded}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   defp load_tool(module) when is_atom(module) do
     with {:ok, definition} <- ToolSDK.validate_module(module),
          :ok <- maybe_start_registered_application(definition.otp_application) do
@@ -400,22 +416,6 @@ defmodule Contexla.Platform.Packages.Registry do
       end
 
     %{system_requirements: sys_results, health: health}
-  end
-
-  defp load_integration(%{ebin: ebin, entry_module: entry_module}) do
-    module = Module.concat([entry_module])
-    load_package_dep_ebins(ebin)
-
-    with true <- Code.append_path(String.to_charlist(ebin)),
-         true <- Code.ensure_loaded?(module),
-         {:ok, definition} <- IntegrationSDK.validate_module(module),
-         :ok <- load_otp_application(definition.otp_application),
-         :ok <- start_otp_application(definition.otp_application) do
-      {:ok, definition}
-    else
-      false -> {:error, :entry_module_not_loaded}
-      {:error, reason} -> {:error, reason}
-    end
   end
 
   defp load_otp_application(application) do

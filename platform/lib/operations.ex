@@ -123,6 +123,7 @@ defmodule Contexla.Platform.Operations do
             otp_application: definition.otp_application,
             operations: definition.operations,
             system_requirements: checks.system_requirements,
+            health_error: health_error(checks.health),
             status: status,
             running: otp_running?(definition.otp_application)
           }
@@ -140,6 +141,10 @@ defmodule Contexla.Platform.Operations do
         end)
     }
   end
+
+  defp health_error({:error, reason}) when is_binary(reason), do: reason
+  defp health_error({:error, reason}), do: inspect(reason)
+  defp health_error(_), do: nil
 
   defp safe_registry(fun) do
     fun.()
@@ -221,6 +226,7 @@ defmodule Contexla.Platform.Operations do
             version: package.version,
             otp_application: to_string(package.otp_application),
             operations: package.operations,
+            health_error: package.health_error,
             status: to_string(package.status),
             running: package.running
           }

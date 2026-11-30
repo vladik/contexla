@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Packages.SystemRequirements do
     if failed == [], do: {:ok, results}, else: {:error, results}
   end
 
-  defp check_requirement(%{name: name, check: check_cmd}) do
+  defp check_requirement(%{name: name, check: check_cmd} = req) do
     result =
       case :os.type() do
         {:win32, _} -> System.cmd("cmd", ["/c", check_cmd], stderr_to_stdout: true)
@@ -18,8 +18,8 @@ defmodule Contexla.Platform.Packages.SystemRequirements do
       end
 
     status = if match?({_, 0}, result), do: :ok, else: :missing
-    %{name: name, check: check_cmd, status: status}
+    %{name: name, check: check_cmd, install_hint: Map.get(req, :install_hint), status: status}
   rescue
-    _ -> %{name: name, check: check_cmd, status: :missing}
+    _ -> %{name: name, check: check_cmd, install_hint: Map.get(req, :install_hint), status: :missing}
   end
 end

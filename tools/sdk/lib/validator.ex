@@ -50,7 +50,9 @@ defmodule Contexla.Tools.Sdk.Validator do
   defp parse_queue(_), do: {:error, :invalid_queue}
 
   defp parse_system_requirements(reqs) when is_list(reqs) do
-    Enum.map(reqs, fn %{"name" => name, "check" => check} -> %{name: name, check: check} end)
+    Enum.map(reqs, fn %{"name" => name, "check" => check} = req ->
+      %{name: name, check: check, install_hint: req["installHint"]}
+    end)
   end
 
   defp parse_system_requirements(_), do: []

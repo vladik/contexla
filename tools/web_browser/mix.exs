@@ -18,9 +18,7 @@ defmodule Contexla.Tools.WebBrowser.MixProject do
   defp deps do
     [
       {:contexla_tool_sdk, path: "../sdk"},
-      {:playwright, "~> 1.44"},
-      {:jason, "~> 1.2"},
-      {:req, "~> 0.5"}
+      {:jason, "~> 1.2"}
     ]
   end
 end

@@ -1,0 +1,7 @@
+/_build/
+/deps/
+/cover/
+/doc/
+/erl_crash.dump
+/node_modules/
+/package-lock.json

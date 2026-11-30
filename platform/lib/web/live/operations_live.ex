@@ -142,7 +142,10 @@ defmodule Contexla.Platform.Web.OperationsLive do
                       :for={req <- Enum.filter(tool.system_requirements, &(&1.status == :missing))}
                       class="block text-xs text-danger"
                     >
-                      missing: {req.name} — {req.check}
+                      missing: {req.name}<span :if={req.install_hint}> — run: {req.install_hint}</span>
+                    </span>
+                    <span :if={tool.health_error} class="block text-xs text-danger">
+                      {tool.health_error}
                     </span>
                   </span>
                   <.status_pill status={tool.status} />

@@ -3,7 +3,7 @@ defmodule Contexla.Tools.WebBrowser.Package do
   @behaviour Contexla.Tools.Sdk.Tool
   use Contexla.Tools.Sdk.ToolManifest
 
-  alias Contexla.Tools.WebBrowser.{BrowserPool, Operations}
+  alias Contexla.Tools.WebBrowser.{PlaywrightServer, Operations}
 
   @impl true
   def execute(%{"operation" => op} = input, opts) do
@@ -14,7 +14,7 @@ defmodule Contexla.Tools.WebBrowser.Package do
   def execute(input, _opts), do: {:error, {:missing_operation_key, input}}
 
   @impl true
-  def health_check, do: BrowserPool.ping()
+  def health_check, do: PlaywrightServer.ping()
 
   defp dispatch("screenshot", p, o), do: Operations.Screenshot.run(p, o)
   defp dispatch("pdf", p, o), do: Operations.Pdf.run(p, o)

@@ -28,12 +28,9 @@
   ],
   "systemRequirements": [
     {
-      "name": "chromium",
-      "check": "which chromium || which chromium-browser || which google-chrome || which google-chrome-stable"
-    },
-    {
       "name": "node",
-      "check": "node --version"
+      "check": "node --version",
+      "installHint": "https://nodejs.org"
     }
   ]
 }
