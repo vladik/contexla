@@ -1,5 +1,7 @@
 .tmp/
 *.log
+**/_build/
+**/deps/
 *.contexla-app
 *.contexla-tool
 *.contexla-adapter
