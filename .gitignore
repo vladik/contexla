@@ -3,3 +3,5 @@
 *.contexla-app
 *.contexla-tool
 *.contexla-adapter
+erl_crash.dump
+platform/screenshot.png

@@ -24,7 +24,9 @@
     "inspect_metadata",
     "console_errors",
     "network_requests",
-    "execute_script"
+    "execute_script",
+    "scrape",
+    "markdown"
   ],
   "systemRequirements": [
     {

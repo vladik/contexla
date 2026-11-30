@@ -17,6 +17,13 @@ try {
   return;
 }
 
+let TurndownService;
+try {
+  TurndownService = require('turndown');
+} catch (_) {
+  // turndown is optional — markdown operation will error if missing
+}
+
 const readline = require('readline');
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
@@ -58,8 +65,12 @@ function buildContextOptions(params) {
   }
 
   // Explicit viewport — overrides device preset if both supplied.
+  // Pass device_scale_factor: 2 for retina/HiDPI.
   if (params.viewport) {
     opts.viewport = { width: params.viewport.width, height: params.viewport.height };
+    if (params.viewport.device_scale_factor) {
+      opts.deviceScaleFactor = params.viewport.device_scale_factor;
+    }
   }
 
   if (params.dark_mode) opts.colorScheme = 'dark';
@@ -70,10 +81,47 @@ function buildContextOptions(params) {
 async function withPage(params, fn) {
   const context = await browser.newContext(buildContextOptions(params));
   const page = await context.newPage();
+  let partial = false;
   try {
     await applyAuth(page, params.auth);
-    await page.goto(params.url, { waitUntil: params.wait_until || 'load' });
-    return await fn(page);
+
+    // Navigate to URL or render raw HTML directly.
+    if (params.html) {
+      await page.setContent(params.html, { waitUntil: params.wait_until || 'load' });
+    } else {
+      try {
+        await page.goto(params.url, {
+          waitUntil: params.wait_until || 'load',
+          timeout: params.navigation_timeout_ms || 30000
+        });
+      } catch (e) {
+        if (e.name === 'TimeoutError') {
+          partial = true;
+        } else {
+          throw e;
+        }
+      }
+    }
+
+    // Inject scripts before capture — useful for axe-core, polyfills, etc.
+    if (params.addScriptTag) {
+      for (const tag of Array.isArray(params.addScriptTag) ? params.addScriptTag : [params.addScriptTag]) {
+        await page.addScriptTag(tag);
+      }
+    }
+
+    // Wait for a specific element to appear — handles SPAs that load content after the page event.
+    if (params.waitForSelector) {
+      try {
+        await page.waitForSelector(params.waitForSelector, { timeout: 10000 });
+      } catch (_) {
+        partial = true;
+      }
+    }
+
+    const result = await fn(page);
+    if (partial) result.partial = true;
+    return result;
   } finally {
     await context.close();
   }
@@ -85,8 +133,8 @@ async function handleRequest({ id, operation, params }) {
     return;
   }
 
-  if (!params.url) {
-    replyError(id, 'missing url');
+  if (!params.url && !params.html) {
+    replyError(id, 'missing url or html');
     return;
   }
 
@@ -96,9 +144,14 @@ async function handleRequest({ id, operation, params }) {
     switch (operation) {
       case 'screenshot': {
         result = await withPage(params, async (page) => {
-          const buffer = await page.screenshot({
+          // selector: capture a specific element instead of the full page
+          const target = params.selector ? await page.$(params.selector) : null;
+          if (params.selector && !target) throw new Error(`selector not found: ${params.selector}`);
+
+          const buffer = await (target || page).screenshot({
             type: 'png',
-            fullPage: params.full_page || false
+            fullPage: !params.selector && (params.full_page || false),
+            omitBackground: params.omit_background || false
           });
           return { screenshot: buffer.toString('base64'), content_type: 'image/png' };
         });
@@ -107,7 +160,10 @@ async function handleRequest({ id, operation, params }) {
 
       case 'pdf': {
         result = await withPage(params, async (page) => {
-          const buffer = await page.pdf({ format: params.format || 'A4' });
+          const buffer = await page.pdf({
+            format: params.format || 'A4',
+            printBackground: params.print_background || false
+          });
           return { pdf: buffer.toString('base64'), content_type: 'application/pdf' };
         });
         break;
@@ -125,6 +181,54 @@ async function handleRequest({ id, operation, params }) {
       case 'dom_snapshot': {
         result = await withPage(params, async (page) => {
           return { html: await page.content() };
+        });
+        break;
+      }
+
+      case 'markdown': {
+        if (!TurndownService) {
+          replyError(id, 'turndown not installed — run: npm install in tools/web_browser');
+          return;
+        }
+        result = await withPage(params, async (page) => {
+          const bodyHtml = await page.$eval('body', el => el.innerHTML);
+          const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
+          td.remove(['script', 'style', 'noscript']);
+          const markdown = td.turndown(bodyHtml);
+          return { markdown };
+        });
+        break;
+      }
+
+      case 'scrape': {
+        if (!params.elements || !Array.isArray(params.elements) || params.elements.length === 0) {
+          replyError(id, 'missing elements array — provide [{selector: "css-selector"}, ...]');
+          return;
+        }
+        result = await withPage(params, async (page) => {
+          const results = await Promise.all(
+            params.elements.map(async ({ selector }) => {
+              const handles = await page.$$(selector);
+              const items = await Promise.all(handles.map(async (el) => {
+                const [text, html, box, attrs] = await Promise.all([
+                  el.textContent(),
+                  el.innerHTML(),
+                  el.boundingBox(),
+                  el.evaluate(node =>
+                    Array.from(node.attributes).map(a => ({ name: a.name, value: a.value }))
+                  )
+                ]);
+                return {
+                  text: text?.trim() || '',
+                  html,
+                  attributes: attrs,
+                  ...(box ? { width: box.width, height: box.height, top: box.y, left: box.x } : {})
+                };
+              }));
+              return { selector, results: items };
+            })
+          );
+          return { elements: results };
         });
         break;
       }
@@ -154,7 +258,7 @@ async function handleRequest({ id, operation, params }) {
       }
 
       case 'console_errors': {
-        const context = await browser.newContext();
+        const context = await browser.newContext(buildContextOptions(params));
         const page = await context.newPage();
         try {
           await applyAuth(page, params.auth);
@@ -162,7 +266,10 @@ async function handleRequest({ id, operation, params }) {
           page.on('console', (msg) => {
             if (msg.type() === 'error') errors.push(msg.text());
           });
-          await page.goto(params.url, { waitUntil: params.wait_until || 'load' });
+          await page.goto(params.url, {
+            waitUntil: params.wait_until || 'load',
+            timeout: params.navigation_timeout_ms || 30000
+          });
           result = { errors };
         } finally {
           await context.close();
@@ -171,7 +278,7 @@ async function handleRequest({ id, operation, params }) {
       }
 
       case 'network_requests': {
-        const context = await browser.newContext();
+        const context = await browser.newContext(buildContextOptions(params));
         const page = await context.newPage();
         try {
           await applyAuth(page, params.auth);
@@ -179,7 +286,10 @@ async function handleRequest({ id, operation, params }) {
           page.on('request', (req) => {
             requests.push({ url: req.url(), method: req.method(), resource_type: req.resourceType() });
           });
-          await page.goto(params.url, { waitUntil: params.wait_until || 'load' });
+          await page.goto(params.url, {
+            waitUntil: params.wait_until || 'load',
+            timeout: params.navigation_timeout_ms || 30000
+          });
           result = { requests };
         } finally {
           await context.close();
