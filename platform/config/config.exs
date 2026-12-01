@@ -28,7 +28,8 @@ config :contexla,
   connector_packages: [],
   artifact_storage_path: Path.expand("../.tmp/artifacts", __DIR__),
   packages_path: Path.expand("../packages", __DIR__),
-  packages_cache_path: Path.expand("../.tmp/packages/cache", __DIR__)
+  packages_cache_path: Path.expand("../.tmp/packages/cache", __DIR__),
+  req_options: [finch: Contexla.Platform.Finch]
 
 config :contexla, Oban,
   engine: Oban.Engines.Basic,

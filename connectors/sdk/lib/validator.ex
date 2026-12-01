@@ -1,5 +1,5 @@
 defmodule Contexla.Connectors.Sdk.Validator do
-  @moduledoc "Validates that a module correctly implements the Adapter behaviour."
+  @moduledoc "Validates that a module correctly implements the Connector behaviour."
 
   alias Contexla.Connectors.Sdk.Definition
 
@@ -9,12 +9,13 @@ defmodule Contexla.Connectors.Sdk.Validator do
          true <- function_exported?(module, :connector_key, 0),
          true <- function_exported?(module, :connector_version, 0),
          true <- function_exported?(module, :label, 0),
+         true <- function_exported?(module, :capabilities, 0),
          true <- function_exported?(module, :connection_fields, 0),
-         true <- function_exported?(module, :fetch, 2),
+         true <- function_exported?(module, :read, 2),
          true <- function_exported?(module, :__manifest__, 0) do
       build_definition(module, module.__manifest__())
     else
-      false -> {:error, :invalid_adapter_module}
+      false -> {:error, :invalid_connector_module}
     end
   end
 

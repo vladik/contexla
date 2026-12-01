@@ -1,5 +1,5 @@
 defmodule Contexla.Connectors.Sdk.PackageBuilder do
-  @moduledoc "Builds deterministic trusted Adapter package archives."
+  @moduledoc "Builds deterministic trusted Connector package archives."
 
   @manifest "connector.json"
   @manifest_version 1

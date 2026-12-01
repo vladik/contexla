@@ -1,13 +1,16 @@
 defmodule Contexla.Connectors.GenericCsv.Package do
-  @moduledoc "Fetches a CSV file URL and parses rows into a list of maps keyed by header."
+  @moduledoc "Reads a CSV file URL and parses rows into a list of maps keyed by header."
 
-  @behaviour Contexla.Connectors.Sdk.Adapter
-  use Contexla.Connectors.Sdk.AdapterManifest
+  @behaviour Contexla.Connectors.Sdk.Connector
+  use Contexla.Connectors.Sdk.ConnectorManifest
 
   @max_bytes 10 * 1024 * 1024
 
   @impl true
   def label, do: "CSV file"
+
+  @impl true
+  def capabilities, do: [:read]
 
   @impl true
   def connection_fields do
@@ -29,9 +32,9 @@ defmodule Contexla.Connectors.GenericCsv.Package do
   end
 
   @impl true
-  def fetch(url, connection) do
+  def read(%{endpoint: endpoint}, connection) do
     options =
-      [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
+      [url: endpoint, retry: false, receive_timeout: 30_000, decode_body: false]
       |> Keyword.merge(auth_options(connection.credentials))
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
@@ -42,11 +45,10 @@ defmodule Contexla.Connectors.GenericCsv.Package do
           {:ok, rows} ->
             {:ok,
              %{
-               document: rows,
-               body: body,
-               status: status,
+               data: rows,
+               raw: nil,
                media_type: "text/csv",
-               sha256: body |> then(&:crypto.hash(:sha256, &1)) |> Base.encode16(case: :lower),
+               checksum: body |> then(&:crypto.hash(:sha256, &1)) |> Base.encode16(case: :lower),
                excerpt: String.slice(body, 0, 2_000),
                fetched_at: DateTime.utc_now(:second)
              }}

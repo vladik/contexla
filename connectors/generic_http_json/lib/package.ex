@@ -1,13 +1,16 @@
 defmodule Contexla.Connectors.GenericHttpJson.Package do
-  @moduledoc "Fetches a URL and decodes the response as JSON."
+  @moduledoc "Reads a URL and decodes the response as JSON."
 
-  @behaviour Contexla.Connectors.Sdk.Adapter
-  use Contexla.Connectors.Sdk.AdapterManifest
+  @behaviour Contexla.Connectors.Sdk.Connector
+  use Contexla.Connectors.Sdk.ConnectorManifest
 
   @max_bytes 4 * 1024 * 1024
 
   @impl true
   def label, do: "Generic REST API (JSON)"
+
+  @impl true
+  def capabilities, do: [:read]
 
   @impl true
   def connection_fields do
@@ -39,9 +42,9 @@ defmodule Contexla.Connectors.GenericHttpJson.Package do
   end
 
   @impl true
-  def fetch(url, connection) do
+  def read(%{endpoint: endpoint}, connection) do
     options =
-      [url: url, retry: false, receive_timeout: 15_000, decode_body: false]
+      [url: endpoint, retry: false, receive_timeout: 15_000, decode_body: false]
       |> Keyword.merge(auth_options(connection.credentials))
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
@@ -49,7 +52,7 @@ defmodule Contexla.Connectors.GenericHttpJson.Package do
       {:ok, %Req.Response{status: status, body: body}}
       when status in 200..299 and is_binary(body) and byte_size(body) <= @max_bytes ->
         case Jason.decode(body) do
-          {:ok, document} -> {:ok, build_result(document, body, status, "application/json")}
+          {:ok, data} -> {:ok, build_result(data, body, "application/json")}
           _error -> {:error, :invalid_json_response}
         end
 
@@ -80,14 +83,13 @@ defmodule Contexla.Connectors.GenericHttpJson.Package do
 
   defp auth_options(_), do: []
 
-  defp build_result(document, body, status, media_type) do
+  defp build_result(data, raw, media_type) do
     %{
-      document: document,
-      body: body,
-      status: status,
+      data: data,
+      raw: raw,
       media_type: media_type,
-      sha256: body |> then(&:crypto.hash(:sha256, &1)) |> Base.encode16(case: :lower),
-      excerpt: String.slice(body, 0, 2_000),
+      checksum: raw |> then(&:crypto.hash(:sha256, &1)) |> Base.encode16(case: :lower),
+      excerpt: String.slice(raw, 0, 2_000),
       fetched_at: DateTime.utc_now(:second)
     }
   end

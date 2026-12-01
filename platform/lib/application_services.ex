@@ -12,8 +12,6 @@ defmodule Contexla.Platform.ApplicationServices do
     Repo
   }
 
-  alias Contexla.Platform.Packages.Registry
-
   def create_instance(actor_id, attrs), do: Applications.create_instance(scope!(actor_id), attrs)
   def get_instance(actor_id, id), do: Applications.fetch_instance(scope!(actor_id), id)
 
@@ -44,21 +42,22 @@ defmodule Contexla.Platform.ApplicationServices do
   def list_connections do
     alias Contexla.Platform.Connections
     Connections.list_connections()
-    |> Enum.map(fn conn -> %{id: conn.id, name: conn.name, adapter_key: conn.adapter_key} end)
+    |> Enum.map(fn conn -> %{id: conn.id, name: conn.name, connector_key: conn.connector_key} end)
   end
 
-  def gateway_fetch(connection_id, path_template, entity_ref) do
-    alias Contexla.Platform.{Connections, Gateway}
+  def gateway_read(connection_id, path_template, entity_ref) do
+    alias Contexla.Platform.Connections
+    alias Contexla.Platform.Connections.Gateway
 
     connection = Connections.get_connection!(connection_id)
 
-    url =
-      [String.trim_trailing(connection.base_url, "/"), String.trim_leading(path_template || "", "/")]
+    endpoint =
+      [String.trim_trailing(connection.endpoint, "/"), String.trim_leading(path_template || "", "/")]
       |> Enum.reject(&(&1 == ""))
       |> Enum.join("/")
       |> then(fn u -> if entity_ref, do: String.replace(u, ":ref", entity_ref), else: u end)
 
-    Gateway.fetch(url, connection)
+    Gateway.read(%{endpoint: endpoint, ref: entity_ref, options: %{}}, connection)
   end
 
   defp scope!(actor_id), do: Scope.for_user(Repo.get!(User, actor_id))

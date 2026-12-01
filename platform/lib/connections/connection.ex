@@ -10,8 +10,8 @@ defmodule Contexla.Platform.Connections.Connection do
   schema "connections" do
     field :name, :string
     field :description, :string
-    field :adapter_key, :string
-    field :base_url, :string
+    field :connector_key, :string
+    field :endpoint, :string
     field :settings, :map, default: %{}
     field :credentials, EncryptedMap, default: %{}
 
@@ -20,11 +20,10 @@ defmodule Contexla.Platform.Connections.Connection do
 
   def changeset(connection, attrs) do
     connection
-    |> cast(attrs, [:name, :description, :adapter_key, :base_url, :settings, :credentials])
-    |> validate_required([:name, :adapter_key, :base_url])
+    |> cast(attrs, [:name, :description, :connector_key, :endpoint, :settings, :credentials])
+    |> validate_required([:name, :connector_key, :endpoint])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 500)
-    |> validate_format(:base_url, ~r/^https?:\/\/.+/, message: "must be a valid URL")
     |> unique_constraint(:name)
   end
 end

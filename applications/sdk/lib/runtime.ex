@@ -129,12 +129,12 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def get_tool_invocation(actor_id, instance_id, invocation_id),
     do: platform().get_tool_invocation(actor_id, instance_id, invocation_id)
 
-  @spec gateway_fetch(binary() | nil, String.t(), String.t() | nil) ::
+  @spec gateway_read(binary() | nil, String.t(), String.t() | nil) ::
           {:ok, map()} | {:error, term()}
-  def gateway_fetch(connection_id, path_template, entity_ref \\ nil)
-  def gateway_fetch(nil, _path_template, _entity_ref), do: {:error, :no_connection}
-  def gateway_fetch(connection_id, path_template, entity_ref),
-    do: platform().gateway_fetch(connection_id, path_template, entity_ref)
+  def gateway_read(connection_id, path_template, entity_ref \\ nil)
+  def gateway_read(nil, _path_template, _entity_ref), do: {:error, :no_connection}
+  def gateway_read(connection_id, path_template, entity_ref),
+    do: platform().gateway_read(connection_id, path_template, entity_ref)
 
   @spec list_connections() :: [map()]
   def list_connections(), do: platform().list_connections()

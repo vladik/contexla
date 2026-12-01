@@ -13,6 +13,9 @@ defmodule Contexla.Platform.Application do
       {DNSCluster, query: Application.get_env(:contexla, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Contexla.PubSub},
       {Oban, Application.fetch_env!(:contexla, Oban)},
+      {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
+      Contexla.Platform.Connections.Gateway.SessionSupervisor,
+      Contexla.Platform.Connections.Gateway.Sessions,
       Contexla.Platform.Packages.Installer,
       Contexla.Platform.Packages.Registry,
       Contexla.Platform.Web.Endpoint

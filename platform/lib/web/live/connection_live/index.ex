@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
 
   alias Contexla.Platform.Connections
   alias Contexla.Platform.Connections.Connection
-  alias Contexla.Platform.Gateway
+  alias Contexla.Platform.Connections.Gateway
 
   @impl true
   def mount(_params, _session, socket) do
@@ -14,8 +14,9 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_form_state, nil)
      |> assign(:conn_editing, nil)
      |> assign(:conn_form, nil)
-     |> assign(:conn_adapter_key, "generic_http_json")
-     |> assign(:conn_auth_type, "none")}
+     |> assign(:conn_connector_key, "generic_http_json")
+     |> assign(:conn_auth_type, "none")
+     |> assign(:conn_test_result, nil)}
   end
 
   @impl true
@@ -23,8 +24,9 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     {:noreply,
      socket
      |> assign(:conn_form_state, :new)
-     |> assign(:conn_adapter_key, "generic_http_json")
+     |> assign(:conn_connector_key, "generic_http_json")
      |> assign(:conn_auth_type, "none")
+     |> assign(:conn_test_result, nil)
      |> assign(:conn_editing, %Connection{})
      |> assign(:conn_form, to_form(Connection.changeset(%Connection{}, %{})))}
   end
@@ -36,8 +38,9 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     {:noreply,
      socket
      |> assign(:conn_form_state, :edit)
-     |> assign(:conn_adapter_key, connection.adapter_key)
+     |> assign(:conn_connector_key, connection.connector_key)
      |> assign(:conn_auth_type, auth_type)
+     |> assign(:conn_test_result, nil)
      |> assign(:conn_editing, connection)
      |> assign(:conn_form, to_form(Connection.changeset(connection, %{})))}
   end
@@ -46,10 +49,10 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     {:noreply, close_form(socket)}
   end
 
-  def handle_event("set_conn_adapter", %{"adapter_key" => key}, socket) do
+  def handle_event("set_conn_connector", %{"connector_key" => key}, socket) do
     {:noreply,
      socket
-     |> assign(:conn_adapter_key, key)
+     |> assign(:conn_connector_key, key)
      |> assign(:conn_auth_type, "none")}
   end
 
@@ -88,6 +91,27 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     end
   end
 
+  def handle_event("test_conn", _, socket) do
+    result =
+      case socket.assigns.conn_editing do
+        %Connection{id: id} when not is_nil(id) ->
+          connection = Connections.get_connection!(id)
+          Gateway.test_connection(connection)
+
+        _ ->
+          {:error, :save_first}
+      end
+
+    test_result =
+      case result do
+        :ok -> {:ok, "Connection successful"}
+        {:error, :save_first} -> {:error, "Save the connection first to test it"}
+        {:error, reason} -> {:error, "Connection failed: #{inspect(reason)}"}
+      end
+
+    {:noreply, assign(socket, :conn_test_result, test_result)}
+  end
+
   def handle_event("delete_conn", %{"id" => id}, socket) do
     connection = Connections.get_connection!(id)
     {:ok, _} = Connections.delete_connection(connection)
@@ -120,17 +144,17 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
             {if @conn_form_state == :new, do: "New connection", else: "Edit: #{@conn_editing.name}"}
           </h2>
 
-          <%!-- Adapter selector (outside main form — resets credential fields) --%>
-          <form phx-change="set_conn_adapter" class="mb-5">
+          <%!-- Connector selector (outside main form — resets credential fields) --%>
+          <form phx-change="set_conn_connector" class="mb-5">
             <label class="mb-1.5 block text-sm font-medium text-text-muted">System type</label>
             <select
-              name="adapter_key"
+              name="connector_key"
               class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
             >
               <option
                 :for={{key, label} <- Gateway.available_connectors()}
                 value={key}
-                selected={@conn_adapter_key == key}
+                selected={@conn_connector_key == key}
               >
                 {label}
               </option>
@@ -143,7 +167,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
             phx-submit="save_conn"
             class="space-y-4"
           >
-            <input type="hidden" name="connection[adapter_key]" value={@conn_adapter_key} />
+            <input type="hidden" name="connection[connector_key]" value={@conn_connector_key} />
 
             <div class="grid gap-4 sm:grid-cols-2">
               <.input field={@conn_form[:name]} label="Name" placeholder="ERP Production" />
@@ -155,8 +179,8 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
             </div>
 
             <.input
-              field={@conn_form[:base_url]}
-              label="Base URL"
+              field={@conn_form[:endpoint]}
+              label="Endpoint"
               placeholder="https://api.example.com"
             />
 
@@ -168,7 +192,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
                 class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
               >
                 <option
-                  :for={{label, value} <- auth_type_options(@conn_adapter_key)}
+                  :for={{label, value} <- auth_type_options(@conn_connector_key)}
                   value={value}
                   selected={@conn_auth_type == value}
                 >
@@ -267,9 +291,29 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
 
             <div class="flex items-center gap-3 pt-1">
               <UIButton.button type="submit" variant="primary" size="sm">Save</UIButton.button>
+              <UIButton.button
+                :if={@conn_form_state == :edit}
+                type="button"
+                phx-click="test_conn"
+                variant="soft"
+                size="sm"
+              >
+                Test connection
+              </UIButton.button>
               <UIButton.button type="button" phx-click="cancel_conn" variant="ghost" size="sm">
                 Cancel
               </UIButton.button>
+            </div>
+
+            <div :if={@conn_test_result != nil} class="mt-2 text-sm">
+              <span :if={elem(@conn_test_result, 0) == :ok} class="text-green-600">
+                <.icon name="hero-check-circle" class="inline size-4" />
+                {elem(@conn_test_result, 1)}
+              </span>
+              <span :if={elem(@conn_test_result, 0) == :error} class="text-red-600">
+                <.icon name="hero-x-circle" class="inline size-4" />
+                {elem(@conn_test_result, 1)}
+              </span>
             </div>
           </.form>
         </div>
@@ -294,7 +338,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
                 <div class="min-w-0">
                   <p class="truncate text-sm font-semibold text-text">{conn.name}</p>
                   <p class="mt-0.5 truncate text-xs text-text-muted">
-                    {adapter_label(conn.adapter_key)} · {conn.base_url}
+                    {connector_label(conn.connector_key)} · {conn.endpoint}
                   </p>
                 </div>
               </div>
@@ -337,12 +381,13 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     |> assign(:conn_form_state, nil)
     |> assign(:conn_editing, nil)
     |> assign(:conn_form, nil)
-    |> assign(:conn_adapter_key, "generic_http_json")
+    |> assign(:conn_connector_key, "generic_http_json")
     |> assign(:conn_auth_type, "none")
+    |> assign(:conn_test_result, nil)
   end
 
-  defp auth_type_options(adapter_key) do
-    Gateway.connection_fields(adapter_key)
+  defp auth_type_options(connector_key) do
+    Gateway.connection_fields(connector_key)
     |> Enum.find(&(&1.key == :auth_type))
     |> case do
       nil -> [{"None", "none"}]
@@ -350,12 +395,12 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     end
   end
 
-  defp adapter_label(adapter_key) do
+  defp connector_label(connector_key) do
     Gateway.available_connectors()
-    |> Enum.find(fn {key, _} -> key == adapter_key end)
+    |> Enum.find(fn {key, _} -> key == connector_key end)
     |> case do
       {_, label} -> label
-      nil -> adapter_key
+      nil -> connector_key
     end
   end
 
@@ -369,7 +414,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
   defp maybe_merge_credentials(:new, _, params), do: params
 
   defp maybe_merge_credentials(:edit, existing_conn, params) do
-    existing_creds = (existing_conn.credentials || %{})
+    existing_creds = existing_conn.credentials || %{}
     new_creds = params["credentials"] || %{}
 
     merged =

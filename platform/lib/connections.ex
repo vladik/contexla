@@ -3,6 +3,7 @@ defmodule Contexla.Platform.Connections do
 
   alias Contexla.Platform.Repo
   alias Contexla.Platform.Connections.Connection
+  alias Contexla.Platform.Connections.Gateway.Sessions
 
   def list_connections do
     Repo.all(from c in Connection, order_by: [asc: c.name])
@@ -17,13 +18,22 @@ defmodule Contexla.Platform.Connections do
   end
 
   def update_connection(%Connection{} = connection, attrs) do
-    connection
-    |> Connection.changeset(attrs)
-    |> Repo.update()
+    result =
+      connection
+      |> Connection.changeset(attrs)
+      |> Repo.update()
+
+    with {:ok, updated} <- result do
+      Sessions.close(updated.id)
+      {:ok, updated}
+    end
   end
 
   def delete_connection(%Connection{} = connection) do
-    Repo.delete(connection)
+    with {:ok, deleted} <- Repo.delete(connection) do
+      Sessions.close(deleted.id)
+      {:ok, deleted}
+    end
   end
 
   def change_connection(%Connection{} = connection, attrs \\ %{}) do

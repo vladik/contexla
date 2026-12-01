@@ -119,7 +119,7 @@ defmodule Contexla.Platform.Operations do
           }
         end),
       connectors:
-        Enum.map(safe_registry(&Packages.Registry.gateway_connectors/0), fn definition ->
+        Enum.map(safe_registry(&Packages.Registry.connectors/0), fn definition ->
           %{
             id: definition.id,
             connector_key: definition.connector_key,

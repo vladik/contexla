@@ -59,12 +59,12 @@ defmodule Contexla.Platform.Packages.Registry do
   @spec tool_checks(package_id()) :: {:ok, map()} | {:error, :not_found}
   def tool_checks(id), do: GenServer.call(__MODULE__, {:tool_checks, id})
 
-  @spec gateway_connectors() :: [Contexla.Connectors.Sdk.Definition.t()]
-  def gateway_connectors, do: GenServer.call(__MODULE__, :gateway_connectors)
+  @spec connectors() :: [Contexla.Connectors.Sdk.Definition.t()]
+  def connectors, do: GenServer.call(__MODULE__, :connectors)
 
-  @spec fetch_gateway_connector(String.t()) ::
+  @spec fetch_connector(String.t()) ::
           {:ok, Contexla.Connectors.Sdk.Definition.t()} | {:error, :not_found}
-  def fetch_gateway_connector(key), do: GenServer.call(__MODULE__, {:fetch_gateway_connector, key})
+  def fetch_connector(key), do: GenServer.call(__MODULE__, {:fetch_connector, key})
 
   @impl true
   def init(_opts) do
@@ -105,7 +105,7 @@ defmodule Contexla.Platform.Packages.Registry do
     {:reply, defs, state}
   end
 
-  def handle_call(:gateway_connectors, _from, state) do
+  def handle_call(:connectors, _from, state) do
     defs =
       state.connectors
       |> Map.values()
@@ -115,7 +115,7 @@ defmodule Contexla.Platform.Packages.Registry do
     {:reply, defs, state}
   end
 
-  def handle_call({:fetch_gateway_connector, key}, _from, state) do
+  def handle_call({:fetch_connector, key}, _from, state) do
     result =
       case Map.fetch(state.connectors, key) do
         {:ok, {_m, d}} -> {:ok, d}

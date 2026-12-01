@@ -161,8 +161,8 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
   end
 
   defp fetch_scope_via_http(scope_source) do
-    case Runtime.gateway_fetch(scope_source.connection_id, scope_source.url) do
-      {:ok, acquisition} -> extract_entity_ids(acquisition.document, scope_source)
+    case Runtime.gateway_read(scope_source.connection_id, scope_source.url) do
+      {:ok, acquisition} -> extract_entity_ids(acquisition.data, scope_source)
       {:error, reason} -> {:error, reason}
     end
   end
@@ -239,15 +239,15 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
   defp start_bulk_source_checks(_run, _source, []), do: :ok
 
   defp start_bulk_source_checks(run, source, checks) do
-    case Runtime.gateway_fetch(source.connection_id, source.url) do
+    case Runtime.gateway_read(source.connection_id, source.url) do
       {:ok, acquisition} ->
         ref_field = source.ref_field || "id"
 
         items =
           if source.array_path && source.array_path != "" do
-            get_in(acquisition.document, String.split(source.array_path, "."))
+            get_in(acquisition.data, String.split(source.array_path, "."))
           else
-            acquisition.document
+            acquisition.data
           end
 
         index =
@@ -265,7 +265,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
         Enum.each(checks, fn check ->
           case Map.get(index, check.ref_id) do
             nil -> fail_check(check, :entity_not_found_in_bulk_response)
-            entity_data -> extract_and_record(run, check, %{acquisition | document: entity_data})
+            entity_data -> extract_and_record(run, check, %{acquisition | data: entity_data})
           end
         end)
 
@@ -279,7 +279,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
   defp start_entity_check(run, %SourceCheck{} = check) do
     source = Enum.find(run.monitor.sources, &(&1.id == check.source_id))
 
-    case Runtime.gateway_fetch(source.connection_id, source.url, check.ref_id) do
+    case Runtime.gateway_read(source.connection_id, source.url, check.ref_id) do
       {:ok, acquisition} -> extract_and_record(run, check, acquisition)
       {:error, reason} -> fail_check(check, reason)
     end
@@ -359,14 +359,14 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
   defp start_source_check(_run, %SourceCheck{status: status}) when status != :pending, do: :ok
 
   defp start_source_check(run, %SourceCheck{} = check) do
-    case Runtime.gateway_fetch(check.source.connection_id, check.source.url) do
+    case Runtime.gateway_read(check.source.connection_id, check.source.url) do
       {:ok, acquisition} -> extract_and_record(run, check, acquisition)
       {:error, reason} -> fail_check(check, reason)
     end
   end
 
   defp extract_and_record(run, check, acquisition) do
-    case extract(acquisition.adapter_key, check.source.mappings, acquisition.document) do
+    case extract(acquisition.connector_key, check.source.mappings, acquisition.data) do
       {:ok, values} ->
         repo().transaction(fn ->
           %Evidence{}
@@ -374,7 +374,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
             run_id: run.id,
             source_id: check.source_id,
             ref_id: check.ref_id,
-            response_sha256: acquisition.sha256,
+            response_sha256: acquisition.checksum,
             media_type: acquisition.media_type,
             excerpt: acquisition.excerpt,
             values: values,
@@ -384,9 +384,8 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
 
           update_check(check, %{
             status: :completed,
-            http_status: acquisition.status,
             fetched_at: acquisition.fetched_at,
-            response_sha256: acquisition.sha256,
+            response_sha256: acquisition.checksum,
             media_type: acquisition.media_type,
             excerpt: acquisition.excerpt,
             error: nil
@@ -398,12 +397,12 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
     end
   end
 
-  defp extract("generic_http_html", mappings, document) do
-    ExtractHtml.run(document, mappings)
+  defp extract("generic_http_html", mappings, data) do
+    ExtractHtml.run(data, mappings)
   end
 
-  defp extract(_adapter_key, mappings, document) do
-    ExtractJson.run(document, mappings)
+  defp extract(_connector_key, mappings, data) do
+    ExtractJson.run(data, mappings)
   end
 
   # ---------------------------------------------------------------------------

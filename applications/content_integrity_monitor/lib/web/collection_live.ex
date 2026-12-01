@@ -1418,7 +1418,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
               </form>
 
               <%!-- Fetch strategy toggle — only for Generic REST API (JSON) connections --%>
-              <div :if={connection_adapter_key(@available_connections, @source_connection_id) == "generic_http_json"} class="mb-4">
+              <div :if={connection_connector_key(@available_connections, @source_connection_id) == "generic_http_json"} class="mb-4">
                 <label class="mb-1.5 block text-sm font-medium text-text-muted">Fetch strategy</label>
                 <div class="flex flex-col gap-1.5">
                   <label class="flex items-start gap-2 cursor-pointer">
@@ -1462,7 +1462,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
                   Select a connection to configure the endpoint.
                 </p>
 
-                <div :if={connection_adapter_key(@available_connections, @source_connection_id) == "generic_http_json" and @source_fetch_strategy == "fetch_entity"}>
+                <div :if={connection_connector_key(@available_connections, @source_connection_id) == "generic_http_json" and @source_fetch_strategy == "fetch_entity"}>
                   <.input
                     field={@source_form[:url]}
                     label="URL — use :ref as the entity reference placeholder"
@@ -1470,14 +1470,14 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
                   />
                 </div>
 
-                <div :if={connection_adapter_key(@available_connections, @source_connection_id) == "generic_http_json" and @source_fetch_strategy == "fetch_all_entities"} class="space-y-3">
+                <div :if={connection_connector_key(@available_connections, @source_connection_id) == "generic_http_json" and @source_fetch_strategy == "fetch_all_entities"} class="space-y-3">
                   <.input field={@source_form[:url]} label="URL — returns all entities" placeholder="http://api.example.com/products" />
                   <.input field={@source_form[:array_path]} label="Path to entity array in response" placeholder="e.g. products, response.docs" />
                   <.input field={@source_form[:ref_field]} label="Entity reference field" placeholder="id" />
                   <.input field={@source_form[:scope_ref_field]} label="Match against scope field (optional)" placeholder="Leave blank to use scope's reference field" />
                 </div>
 
-                <div :if={connection_adapter_key(@available_connections, @source_connection_id) == "generic_http_html"}>
+                <div :if={connection_connector_key(@available_connections, @source_connection_id) == "generic_http_html"}>
                   <.input
                     field={@source_form[:url]}
                     label="URL — use :ref as the entity reference placeholder"
@@ -1485,7 +1485,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
                   />
                 </div>
 
-                <div :if={connection_adapter_key(@available_connections, @source_connection_id) == "csv"} class="space-y-3">
+                <div :if={connection_connector_key(@available_connections, @source_connection_id) == "csv"} class="space-y-3">
                   <.input field={@source_form[:url]} label="File URL" placeholder="http://host/files/products.csv" />
                   <.input field={@source_form[:ref_field]} label="Entity reference field" placeholder="product_id" />
                   <.input field={@source_form[:scope_ref_field]} label="Match against scope field (optional)" placeholder="Leave blank to use scope's reference field" />
@@ -1520,7 +1520,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
                       <input
                         type="text"
                         value={path}
-                        placeholder={mapping_placeholder_for(connection_adapter_key(@available_connections, @source_connection_id))}
+                        placeholder={mapping_placeholder_for(connection_connector_key(@available_connections, @source_connection_id))}
                         phx-blur="update_source_mapping"
                         phx-value-key={key}
                         class="flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
@@ -1641,7 +1641,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
               </form>
 
               <%!-- Fetch strategy toggle — only for Generic REST API (JSON) connections --%>
-              <div :if={connection_adapter_key(@available_connections, @target_connection_id) == "generic_http_json"} class="mb-4">
+              <div :if={connection_connector_key(@available_connections, @target_connection_id) == "generic_http_json"} class="mb-4">
                 <label class="mb-1.5 block text-sm font-medium text-text-muted">Fetch strategy</label>
                 <div class="flex flex-col gap-1.5">
                   <label class="flex items-start gap-2 cursor-pointer">
@@ -1685,7 +1685,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
                   Select a connection to configure the endpoint.
                 </p>
 
-                <div :if={connection_adapter_key(@available_connections, @target_connection_id) == "generic_http_json" and @target_fetch_strategy == "fetch_entity"}>
+                <div :if={connection_connector_key(@available_connections, @target_connection_id) == "generic_http_json" and @target_fetch_strategy == "fetch_entity"}>
                   <.input
                     field={@target_form[:url]}
                     label="URL — use :ref as the entity reference placeholder"
@@ -1693,14 +1693,14 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
                   />
                 </div>
 
-                <div :if={connection_adapter_key(@available_connections, @target_connection_id) == "generic_http_json" and @target_fetch_strategy == "fetch_all_entities"} class="space-y-3">
+                <div :if={connection_connector_key(@available_connections, @target_connection_id) == "generic_http_json" and @target_fetch_strategy == "fetch_all_entities"} class="space-y-3">
                   <.input field={@target_form[:url]} label="URL — returns all entities" placeholder="http://api.example.com/products" />
                   <.input field={@target_form[:array_path]} label="Path to entity array in response" placeholder="e.g. products, response.docs" />
                   <.input field={@target_form[:ref_field]} label="Entity reference field" placeholder="id" />
                   <.input field={@target_form[:scope_ref_field]} label="Match against scope field (optional)" placeholder="Leave blank to use scope's reference field" />
                 </div>
 
-                <div :if={connection_adapter_key(@available_connections, @target_connection_id) == "generic_http_html"}>
+                <div :if={connection_connector_key(@available_connections, @target_connection_id) == "generic_http_html"}>
                   <.input
                     field={@target_form[:url]}
                     label="URL — use :ref as the entity reference placeholder"
@@ -1708,7 +1708,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
                   />
                 </div>
 
-                <div :if={connection_adapter_key(@available_connections, @target_connection_id) == "csv"} class="space-y-3">
+                <div :if={connection_connector_key(@available_connections, @target_connection_id) == "csv"} class="space-y-3">
                   <.input field={@target_form[:url]} label="File URL" placeholder="http://host/files/products.csv" />
                   <.input field={@target_form[:ref_field]} label="Entity reference field" placeholder="product_id" />
                   <.input field={@target_form[:scope_ref_field]} label="Match against scope field (optional)" placeholder="Leave blank to use scope's reference field" />
@@ -1743,7 +1743,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
                       <input
                         type="text"
                         value={path}
-                        placeholder={mapping_placeholder_for(connection_adapter_key(@available_connections, @target_connection_id))}
+                        placeholder={mapping_placeholder_for(connection_connector_key(@available_connections, @target_connection_id))}
                         phx-blur="update_target_mapping"
                         phx-value-key={key}
                         class="flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
@@ -2082,15 +2082,15 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
     if conn, do: conn.name, else: "Unknown connection"
   end
 
-  defp connection_adapter_key(_connections, nil), do: nil
+  defp connection_connector_key(_connections, nil), do: nil
 
-  defp connection_adapter_key(connections, connection_id) do
+  defp connection_connector_key(connections, connection_id) do
     conn = Enum.find(connections, &(&1.id == connection_id))
-    conn && conn.adapter_key
+    conn && conn.connector_key
   end
 
   defp effective_fetch_strategy(connections, connection_id, fetch_strategy) do
-    case connection_adapter_key(connections, connection_id) do
+    case connection_connector_key(connections, connection_id) do
       "csv" -> "fetch_all_entities"
       "generic_http_html" -> "fetch_entity"
       _ -> fetch_strategy
