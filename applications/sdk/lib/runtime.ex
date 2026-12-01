@@ -136,6 +136,20 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def gateway_read(connection_id, path_template, entity_ref),
     do: platform().gateway_read(connection_id, path_template, entity_ref)
 
+  @doc """
+  Returns the current health status for a connection.
+
+  - `{:healthy, nil}` — circuit closed, no active session backoff
+  - `{:degraded, map()}` — recent read failures but below circuit-open threshold
+  - `{:unavailable, atom()}` — circuit open or session in exponential backoff
+
+  Applications can call this before scheduling work to avoid queuing jobs
+  for unreachable systems.
+  """
+  @spec connection_health(binary()) ::
+          {:healthy, nil} | {:degraded, map()} | {:unavailable, atom()}
+  def connection_health(connection_id), do: platform().connection_health(connection_id)
+
   @spec list_connections() :: [map()]
   def list_connections(), do: platform().list_connections()
 

@@ -45,6 +45,11 @@ defmodule Contexla.Platform.ApplicationServices do
     |> Enum.map(fn conn -> %{id: conn.id, name: conn.name, connector_key: conn.connector_key} end)
   end
 
+  def connection_health(connection_id) do
+    alias Contexla.Platform.Connections.Gateway
+    Gateway.connection_health(connection_id)
+  end
+
   def gateway_read(connection_id, path_template, entity_ref) do
     alias Contexla.Platform.Connections
     alias Contexla.Platform.Connections.Gateway

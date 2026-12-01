@@ -5,21 +5,34 @@ defmodule Contexla.Platform.Connections.Gateway do
   For stateful connectors (those implementing `open_connection/1`), a supervised session
   process is reused across requests. For stateless connectors the connection record itself
   is passed as state so credentials remain accessible to the connector.
+
+  Every read is gated through `Guard`, which enforces the circuit breaker, rate limit,
+  and concurrency limit declared in the connector manifest (overridable per connection).
   """
 
   alias Contexla.Platform.Connections.Connection
-  alias Contexla.Platform.Connections.Gateway.Sessions
+  alias Contexla.Platform.Connections.Gateway.{Guard, Sessions}
   alias Contexla.Platform.Packages.Registry
 
   @doc "Read using the connector declared on the connection. Result includes :connector_key."
   @spec read(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
   def read(%{endpoint: _} = params, %Connection{} = connection) do
     with {:ok, definition} <- Registry.fetch_connector(connection.connector_key),
-         {:ok, state} <- Sessions.get_or_open(connection, definition.entry_module) do
-      effective_state = if is_nil(state), do: connection, else: state
+         :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
+      result =
+        try do
+          with {:ok, state} <- Sessions.get_or_open(connection, definition) do
+            effective_state = if is_nil(state), do: connection, else: state
+            definition.entry_module.read(params, effective_state)
+          end
+        rescue
+          e -> {:error, {:connector_exception, Exception.message(e)}}
+        end
 
-      case definition.entry_module.read(params, effective_state) do
-        {:ok, result} -> {:ok, Map.put(result, :connector_key, connection.connector_key)}
+      Guard.release(connection.id, if(match?({:ok, _}, result), do: :ok, else: :error))
+
+      case result do
+        {:ok, r} -> {:ok, Map.put(r, :connector_key, connection.connector_key)}
         error -> error
       end
     else
@@ -70,4 +83,32 @@ defmodule Contexla.Platform.Connections.Gateway do
       {:error, :not_found} -> []
     end
   end
+
+  @doc "Returns the manifest capacity defaults for a connector key."
+  @spec connector_manifest_defaults(String.t()) :: map()
+  def connector_manifest_defaults(connector_key) do
+    case Registry.fetch_connector(connector_key) do
+      {:ok, definition} ->
+        %{
+          failure_threshold: definition.failure_threshold,
+          max_concurrency: definition.max_concurrency,
+          rate_limit_per_minute: definition.rate_limit_per_minute,
+          health_check_interval_ms: definition.health_check_interval_ms
+        }
+
+      {:error, :not_found} ->
+        %{}
+    end
+  end
+
+  @doc """
+  Returns the current health status for a connection.
+
+  - `{:healthy, nil}` — circuit closed, no active backoff
+  - `{:degraded, map()}` — recent failures but circuit not yet open
+  - `{:unavailable, reason}` — circuit open or session in backoff
+  """
+  @spec connection_health(String.t()) ::
+          {:healthy, nil} | {:degraded, map()} | {:unavailable, atom()}
+  def connection_health(connection_id), do: Guard.health(connection_id)
 end

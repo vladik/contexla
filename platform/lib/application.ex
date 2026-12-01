@@ -14,6 +14,7 @@ defmodule Contexla.Platform.Application do
       {Phoenix.PubSub, name: Contexla.PubSub},
       {Oban, Application.fetch_env!(:contexla, Oban)},
       {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
+      Contexla.Platform.Connections.Gateway.Guard,
       Contexla.Platform.Connections.Gateway.SessionSupervisor,
       Contexla.Platform.Connections.Gateway.Sessions,
       Contexla.Platform.Packages.Installer,

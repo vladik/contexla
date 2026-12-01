@@ -5,16 +5,27 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
   def start_link(opts) do
     connection = Keyword.fetch!(opts, :connection)
     connector_module = Keyword.fetch!(opts, :connector_module)
-    GenServer.start_link(__MODULE__, {connection, connector_module})
+    health_check_interval_ms = Keyword.get(opts, :health_check_interval_ms, 60_000)
+    GenServer.start_link(__MODULE__, {connection, connector_module, health_check_interval_ms})
   end
 
   def get_state(pid), do: GenServer.call(pid, :get_state)
 
   @impl true
-  def init({connection, connector_module}) do
+  def init({connection, connector_module, health_check_interval_ms}) do
     case connector_module.open_connection(connection) do
       {:ok, state} ->
-        {:ok, %{connector_module: connector_module, state: state}}
+        if function_exported?(connector_module, :check_connection, 1) do
+          Process.send_after(self(), :check_health, health_check_interval_ms)
+        end
+
+        {:ok,
+         %{
+           connector_module: connector_module,
+           connection: connection,
+           state: state,
+           health_check_interval_ms: health_check_interval_ms
+         }}
 
       {:error, reason} ->
         Logger.warning("Session open failed for connection #{connection.id}: #{inspect(reason)}")
@@ -25,6 +36,33 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
   @impl true
   def handle_call(:get_state, _from, %{state: state} = data) do
     {:reply, state, data}
+  end
+
+  @impl true
+  def handle_info(:check_health, data) do
+    case data.connector_module.check_connection(data.state) do
+      :ok ->
+        Process.send_after(self(), :check_health, data.health_check_interval_ms)
+        {:noreply, data}
+
+      {:error, reason} ->
+        Logger.warning(
+          "Health check failed for #{data.connection.id} (#{inspect(reason)}), attempting reconnect"
+        )
+
+        case data.connector_module.open_connection(data.connection) do
+          {:ok, new_state} ->
+            Process.send_after(self(), :check_health, data.health_check_interval_ms)
+            {:noreply, %{data | state: new_state}}
+
+          {:error, reconnect_reason} ->
+            Logger.warning(
+              "Reconnect failed for #{data.connection.id}: #{inspect(reconnect_reason)}"
+            )
+
+            {:stop, :health_check_reconnect_failed, data}
+        end
+    end
   end
 
   @impl true

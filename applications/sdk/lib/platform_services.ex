@@ -23,6 +23,9 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback gateway_read(connection_id :: binary(), path_template :: String.t(), entity_ref :: String.t() | nil) ::
               {:ok, map()} | {:error, term()}
 
+  @callback connection_health(binary()) ::
+              {:healthy, nil} | {:degraded, map()} | {:unavailable, atom()}
+
   @callback list_connections() :: [map()]
 
   @callback request_tool(binary(), binary(), binary(), binary(), map(), keyword()) ::

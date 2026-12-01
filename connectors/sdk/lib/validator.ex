@@ -28,7 +28,11 @@ defmodule Contexla.Connectors.Sdk.Validator do
          name: manifest["name"] || module.connector_key(),
          version: module.connector_version(),
          otp_application: otp_app,
-         entry_module: module
+         entry_module: module,
+         max_concurrency: manifest["maxConcurrency"],
+         rate_limit_per_minute: manifest["rateLimitPerMinute"],
+         failure_threshold: manifest["failureThreshold"],
+         health_check_interval_ms: manifest["healthCheckIntervalMs"] || 60_000
        }}
     end
   end

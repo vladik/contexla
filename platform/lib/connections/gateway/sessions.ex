@@ -3,30 +3,36 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
   Tracks one supervised session process per Connection record.
 
   For connectors that implement `open_connection/1`, the session process holds the
-  opaque state returned by that callback. For stateless connectors the registry
-  is not consulted — the caller receives `{:ok, nil}` immediately.
+  opaque state returned by that callback. For stateless connectors, `{:ok, nil}` is
+  returned immediately without consulting this registry.
+
+  Failed session opens enter exponential backoff (5 s → 10 s → … capped at 5 min).
+  Crashed sessions re-enter backoff automatically and Guard is notified so the
+  health API reflects the unavailable state.
   """
 
   use GenServer
   require Logger
 
-  alias Contexla.Platform.Connections.Gateway.{Session, SessionSupervisor}
+  alias Contexla.Platform.Connections.Gateway.{Guard, Session, SessionSupervisor}
+
+  @max_backoff_ms 300_000
 
   def start_link(opts \\ []) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
 
   @doc """
-  Returns the opaque state for the given connection + connector.
+  Returns the opaque connector state for the given connection.
 
-  For stateless connectors (no `open_connection/1`): returns `{:ok, nil}`.
-  For stateful connectors: opens a session on first call; returns the existing
-  session state on subsequent calls.
+  For stateless connectors: `{:ok, nil}`.
+  For stateful connectors: opens a session on first call; returns existing state on
+  subsequent calls. Returns `{:error, :session_unavailable}` while in backoff.
   """
-  @spec get_or_open(map(), module()) :: {:ok, term()} | {:error, term()}
-  def get_or_open(connection, connector_module) do
-    if function_exported?(connector_module, :open_connection, 1) do
-      GenServer.call(__MODULE__, {:get_or_open, connection, connector_module})
+  @spec get_or_open(map(), term()) :: {:ok, term()} | {:error, term()}
+  def get_or_open(connection, definition) do
+    if function_exported?(definition.entry_module, :open_connection, 1) do
+      GenServer.call(__MODULE__, {:get_or_open, connection, definition})
     else
       {:ok, nil}
     end
@@ -40,55 +46,133 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
 
   @impl true
   def init(_opts) do
-    {:ok, %{}}
+    {:ok, %{sessions: %{}, monitors: %{}, pid_info: %{}}}
   end
 
   @impl true
-  def handle_call({:get_or_open, connection, connector_module}, _from, sessions) do
-    case Map.get(sessions, connection.id) do
-      pid when is_pid(pid) and node(pid) == node() ->
+  def handle_call({:get_or_open, connection, definition}, _from, state) do
+    case Map.get(state.sessions, connection.id) do
+      pid when is_pid(pid) ->
         if Process.alive?(pid) do
-          {:reply, {:ok, Session.get_state(pid)}, sessions}
+          {:reply, {:ok, Session.get_state(pid)}, state}
         else
-          open_new_session(connection, connector_module, sessions)
+          state = %{state | sessions: Map.delete(state.sessions, connection.id)}
+          open_new_session(connection, definition, state)
+        end
+
+      {:backing_off, _, _, _, _} ->
+        {:reply, {:error, :session_unavailable}, state}
+
+      nil ->
+        open_new_session(connection, definition, state)
+    end
+  end
+
+  @impl true
+  def handle_cast({:close, connection_id}, state) do
+    case Map.pop(state.sessions, connection_id) do
+      {nil, sessions} ->
+        {:noreply, %{state | sessions: sessions}}
+
+      {pid, sessions} when is_pid(pid) ->
+        SessionSupervisor.terminate_session(pid)
+        {:noreply, %{state | sessions: sessions}}
+
+      {{:backing_off, _, _, _, _}, sessions} ->
+        {:noreply, %{state | sessions: sessions}}
+    end
+  end
+
+  @impl true
+  def handle_info({:DOWN, ref, :process, pid, reason}, state) do
+    {connection_id, monitors} = Map.pop(state.monitors, ref)
+    {conn_def, pid_info} = Map.pop(state.pid_info, pid)
+    state = %{state | monitors: monitors, pid_info: pid_info}
+
+    if is_nil(connection_id) do
+      {:noreply, state}
+    else
+      if reason not in [:normal, :shutdown] do
+        Logger.warning("Connector session for #{connection_id} crashed: #{inspect(reason)}")
+      end
+
+      # Only enter backoff if the sessions map still points to this exact pid
+      # (it might have been replaced by a successful retry in between)
+      if Map.get(state.sessions, connection_id) == pid and not is_nil(conn_def) do
+        {connection, definition} = conn_def
+        backoff = backoff_ms(0)
+        entry = {:backing_off, 0, System.monotonic_time(:millisecond) + backoff, connection, definition}
+        sessions = Map.put(state.sessions, connection_id, entry)
+        Process.send_after(self(), {:retry_session, connection_id}, backoff)
+        Guard.mark_unavailable(connection_id, :session_crashed)
+        {:noreply, %{state | sessions: sessions}}
+      else
+        sessions = Map.delete(state.sessions, connection_id)
+        {:noreply, %{state | sessions: sessions}}
+      end
+    end
+  end
+
+  @impl true
+  def handle_info({:retry_session, connection_id}, state) do
+    case Map.get(state.sessions, connection_id) do
+      {:backing_off, attempt, _retry_at, connection, definition} ->
+        case SessionSupervisor.start_session(connection, definition) do
+          {:ok, pid} ->
+            ref = Process.monitor(pid)
+            sessions = Map.put(state.sessions, connection_id, pid)
+            monitors = Map.put(state.monitors, ref, connection_id)
+            pid_info = Map.put(state.pid_info, pid, {connection, definition})
+            Guard.mark_recovered(connection_id)
+            {:noreply, %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
+
+          {:error, reason} ->
+            new_attempt = attempt + 1
+            backoff = backoff_ms(new_attempt)
+
+            Logger.warning(
+              "Session retry failed for #{connection_id} (attempt #{new_attempt}): #{inspect(reason)}"
+            )
+
+            entry =
+              {:backing_off, new_attempt, System.monotonic_time(:millisecond) + backoff,
+               connection, definition}
+
+            sessions = Map.put(state.sessions, connection_id, entry)
+            Process.send_after(self(), {:retry_session, connection_id}, backoff)
+            {:noreply, %{state | sessions: sessions}}
         end
 
       _ ->
-        open_new_session(connection, connector_module, sessions)
+        {:noreply, state}
     end
   end
 
-  @impl true
-  def handle_cast({:close, connection_id}, sessions) do
-    case Map.pop(sessions, connection_id) do
-      {nil, sessions} ->
-        {:noreply, sessions}
-
-      {pid, sessions} ->
-        SessionSupervisor.terminate_session(pid)
-        {:noreply, sessions}
-    end
-  end
-
-  @impl true
-  def handle_info({:DOWN, _ref, :process, pid, reason}, sessions) do
-    if reason != :normal do
-      Logger.warning("Connector session #{inspect(pid)} terminated: #{inspect(reason)}")
-    end
-
-    sessions = Map.reject(sessions, fn {_id, p} -> p == pid end)
-    {:noreply, sessions}
-  end
-
-  defp open_new_session(connection, connector_module, sessions) do
-    case SessionSupervisor.start_session(connection, connector_module) do
+  defp open_new_session(connection, definition, state) do
+    case SessionSupervisor.start_session(connection, definition) do
       {:ok, pid} ->
-        Process.monitor(pid)
-        state = Session.get_state(pid)
-        {:reply, {:ok, state}, Map.put(sessions, connection.id, pid)}
+        ref = Process.monitor(pid)
+        connector_state = Session.get_state(pid)
+        sessions = Map.put(state.sessions, connection.id, pid)
+        monitors = Map.put(state.monitors, ref, connection.id)
+        pid_info = Map.put(state.pid_info, pid, {connection, definition})
+        {:reply, {:ok, connector_state}, %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
 
       {:error, reason} ->
-        {:reply, {:error, reason}, sessions}
+        Logger.warning("Session open failed for #{connection.id}: #{inspect(reason)}")
+        backoff = backoff_ms(0)
+
+        entry =
+          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff, connection, definition}
+
+        sessions = Map.put(state.sessions, connection.id, entry)
+        Process.send_after(self(), {:retry_session, connection.id}, backoff)
+        Guard.mark_unavailable(connection.id, :session_open_failed)
+        {:reply, {:error, {:session_unavailable, reason}}, %{state | sessions: sessions}}
     end
+  end
+
+  defp backoff_ms(attempt) do
+    min(trunc(5_000 * :math.pow(2, attempt)), @max_backoff_ms)
   end
 end

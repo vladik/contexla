@@ -1,6 +1,8 @@
 defmodule Contexla.Platform.Connections.Gateway.SessionSupervisor do
   use DynamicSupervisor
 
+  alias Contexla.Platform.Connections.Gateway.Session
+
   def start_link(opts \\ []) do
     DynamicSupervisor.start_link(__MODULE__, opts, name: __MODULE__)
   end
@@ -10,10 +12,19 @@ defmodule Contexla.Platform.Connections.Gateway.SessionSupervisor do
     DynamicSupervisor.init(strategy: :one_for_one)
   end
 
-  def start_session(connection, connector_module) do
-    child_spec = {
-      Contexla.Platform.Connections.Gateway.Session,
-      connection: connection, connector_module: connector_module
+  def start_session(connection, definition) do
+    child_spec = %{
+      id: {Session, connection.id},
+      start:
+        {Session, :start_link,
+         [
+           [
+             connection: connection,
+             connector_module: definition.entry_module,
+             health_check_interval_ms: definition.health_check_interval_ms
+           ]
+         ]},
+      restart: :temporary
     }
 
     DynamicSupervisor.start_child(__MODULE__, child_spec)

@@ -10,13 +10,14 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     {:ok,
      socket
      |> assign(:page_title, "Connections")
-     |> assign(:connections, Connections.list_connections())
      |> assign(:conn_form_state, nil)
      |> assign(:conn_editing, nil)
      |> assign(:conn_form, nil)
      |> assign(:conn_connector_key, "generic_http_json")
      |> assign(:conn_auth_type, "none")
-     |> assign(:conn_test_result, nil)}
+     |> assign(:conn_test_result, nil)
+     |> assign(:conn_manifest_defaults, %{})
+     |> load_connections()}
   end
 
   @impl true
@@ -27,6 +28,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_connector_key, "generic_http_json")
      |> assign(:conn_auth_type, "none")
      |> assign(:conn_test_result, nil)
+     |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults("generic_http_json"))
      |> assign(:conn_editing, %Connection{})
      |> assign(:conn_form, to_form(Connection.changeset(%Connection{}, %{})))}
   end
@@ -41,6 +43,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_connector_key, connection.connector_key)
      |> assign(:conn_auth_type, auth_type)
      |> assign(:conn_test_result, nil)
+     |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(connection.connector_key))
      |> assign(:conn_editing, connection)
      |> assign(:conn_form, to_form(Connection.changeset(connection, %{})))}
   end
@@ -53,7 +56,8 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     {:noreply,
      socket
      |> assign(:conn_connector_key, key)
-     |> assign(:conn_auth_type, "none")}
+     |> assign(:conn_auth_type, "none")
+     |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(key))}
   end
 
   def handle_event("validate_conn", %{"connection" => params}, socket) do
@@ -67,6 +71,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     {:noreply,
      socket
      |> assign(:conn_form, to_form(changeset))
+     |> assign(:conn_editing, Ecto.Changeset.apply_changes(changeset))
      |> assign(:conn_auth_type, auth_type)}
   end
 
@@ -83,7 +88,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
       {:ok, _connection} ->
         {:noreply,
          socket
-         |> assign(:connections, Connections.list_connections())
+         |> load_connections()
          |> close_form()}
 
       {:error, changeset} ->
@@ -92,21 +97,24 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
   end
 
   def handle_event("test_conn", _, socket) do
-    result =
-      case socket.assigns.conn_editing do
-        %Connection{id: id} when not is_nil(id) ->
-          connection = Connections.get_connection!(id)
-          Gateway.test_connection(connection)
+    connection =
+      case socket.assigns.conn_form_state do
+        :edit ->
+          Connections.get_connection!(socket.assigns.conn_editing.id)
 
-        _ ->
-          {:error, :save_first}
+        :new ->
+          %Connection{
+            connector_key: socket.assigns.conn_connector_key,
+            endpoint: socket.assigns.conn_editing.endpoint || "",
+            credentials: socket.assigns.conn_editing.credentials || %{},
+            settings: %{}
+          }
       end
 
     test_result =
-      case result do
+      case Gateway.test_connection(connection) do
         :ok -> {:ok, "Connection successful"}
-        {:error, :save_first} -> {:error, "Save the connection first to test it"}
-        {:error, reason} -> {:error, "Connection failed: #{inspect(reason)}"}
+        {:error, reason} -> {:error, format_test_error(reason)}
       end
 
     {:noreply, assign(socket, :conn_test_result, test_result)}
@@ -115,7 +123,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
   def handle_event("delete_conn", %{"id" => id}, socket) do
     connection = Connections.get_connection!(id)
     {:ok, _} = Connections.delete_connection(connection)
-    {:noreply, assign(socket, :connections, Connections.list_connections())}
+    {:noreply, load_connections(socket)}
   end
 
   @impl true
@@ -289,10 +297,62 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
               </div>
             </div>
 
+            <%!-- Advanced settings --%>
+            <details class="rounded-lg border border-border">
+              <summary class="cursor-pointer select-none px-4 py-2.5 text-sm font-medium text-text-muted hover:text-text">
+                Advanced settings
+              </summary>
+              <div class="border-t border-border px-4 py-4">
+                <p class="mb-3 text-xs text-text-muted">
+                  Override connector defaults for this connection. Leave blank to use the connector manifest value.
+                </p>
+                <div class="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label class="mb-1.5 block text-sm font-medium text-text-muted">
+                      Failure threshold
+                    </label>
+                    <input
+                      type="number"
+                      name="connection[settings][failure_threshold]"
+                      value={settings_value(@conn_editing, "failure_threshold")}
+                      placeholder={placeholder_int(@conn_manifest_defaults[:failure_threshold], "5")}
+                      min="1"
+                      class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    />
+                  </div>
+                  <div>
+                    <label class="mb-1.5 block text-sm font-medium text-text-muted">
+                      Max concurrent reads
+                    </label>
+                    <input
+                      type="number"
+                      name="connection[settings][max_concurrency]"
+                      value={settings_value(@conn_editing, "max_concurrency")}
+                      placeholder={placeholder_int(@conn_manifest_defaults[:max_concurrency], "unlimited")}
+                      min="1"
+                      class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    />
+                  </div>
+                  <div>
+                    <label class="mb-1.5 block text-sm font-medium text-text-muted">
+                      Rate limit / minute
+                    </label>
+                    <input
+                      type="number"
+                      name="connection[settings][rate_limit_per_minute]"
+                      value={settings_value(@conn_editing, "rate_limit_per_minute")}
+                      placeholder={placeholder_int(@conn_manifest_defaults[:rate_limit_per_minute], "unlimited")}
+                      min="1"
+                      class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    />
+                  </div>
+                </div>
+              </div>
+            </details>
+
             <div class="flex items-center gap-3 pt-1">
               <UIButton.button type="submit" variant="primary" size="sm">Save</UIButton.button>
               <UIButton.button
-                :if={@conn_form_state == :edit}
                 type="button"
                 phx-click="test_conn"
                 variant="soft"
@@ -336,7 +396,10 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
                   <.icon name="hero-link" class="size-4" />
                 </span>
                 <div class="min-w-0">
-                  <p class="truncate text-sm font-semibold text-text">{conn.name}</p>
+                  <div class="flex items-center gap-2">
+                    <p class="truncate text-sm font-semibold text-text">{conn.name}</p>
+                    <.health_dot health={Map.get(@conn_healths, conn.id, {:healthy, nil})} />
+                  </div>
                   <p class="mt-0.5 truncate text-xs text-text-muted">
                     {connector_label(conn.connector_key)} · {conn.endpoint}
                   </p>
@@ -376,6 +439,30 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     """
   end
 
+  attr :health, :any, required: true
+
+  defp health_dot(assigns) do
+    {dot_class, dot_title} =
+      case assigns.health do
+        {:healthy, _} -> {"bg-green-500", "Healthy"}
+        {:degraded, %{failure_count: n}} -> {"bg-amber-400", "Degraded (#{n} recent failures)"}
+        {:degraded, _} -> {"bg-amber-400", "Degraded"}
+        {:unavailable, reason} -> {"bg-red-500", "Unavailable: #{reason}"}
+      end
+
+    assigns = assign(assigns, dot_class: dot_class, dot_title: dot_title)
+
+    ~H"""
+    <span class={"size-2 rounded-full #{@dot_class}"} title={@dot_title}></span>
+    """
+  end
+
+  defp load_connections(socket) do
+    connections = Connections.list_connections()
+    healths = Map.new(connections, fn c -> {c.id, Gateway.connection_health(c.id)} end)
+    socket |> assign(:connections, connections) |> assign(:conn_healths, healths)
+  end
+
   defp close_form(socket) do
     socket
     |> assign(:conn_form_state, nil)
@@ -384,6 +471,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     |> assign(:conn_connector_key, "generic_http_json")
     |> assign(:conn_auth_type, "none")
     |> assign(:conn_test_result, nil)
+    |> assign(:conn_manifest_defaults, %{})
   end
 
   defp auth_type_options(connector_key) do
@@ -410,6 +498,18 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
   defp existing_credential(connection, :edit, key) do
     (connection.credentials || %{})[key] || ""
   end
+
+  defp settings_value(nil, _key), do: ""
+
+  defp settings_value(connection, key) do
+    (connection.settings || %{})[key] || ""
+  end
+
+  defp placeholder_int(nil, default), do: default
+  defp placeholder_int(value, _default), do: "#{value} (connector default)"
+
+  defp format_test_error({:unknown_connector, key}), do: "Unknown connector: #{key}"
+  defp format_test_error(reason), do: "Connection failed: #{inspect(reason)}"
 
   defp maybe_merge_credentials(:new, _, params), do: params
 

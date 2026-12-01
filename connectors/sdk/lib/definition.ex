@@ -1,6 +1,18 @@
 defmodule Contexla.Connectors.Sdk.Definition do
   @enforce_keys [:id, :connector_key, :version, :otp_application, :entry_module]
-  defstruct [:id, :connector_key, :name, :version, :otp_application, :entry_module]
+  defstruct [
+    :id,
+    :connector_key,
+    :name,
+    :version,
+    :otp_application,
+    :entry_module,
+    # Optional capacity declarations from connector.json
+    :max_concurrency,
+    :rate_limit_per_minute,
+    :failure_threshold,
+    health_check_interval_ms: 60_000
+  ]
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -8,6 +20,10 @@ defmodule Contexla.Connectors.Sdk.Definition do
           name: String.t() | nil,
           version: String.t(),
           otp_application: atom(),
-          entry_module: module()
+          entry_module: module(),
+          max_concurrency: pos_integer() | nil,
+          rate_limit_per_minute: pos_integer() | nil,
+          failure_threshold: pos_integer() | nil,
+          health_check_interval_ms: pos_integer()
         }
 end
