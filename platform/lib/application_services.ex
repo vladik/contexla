@@ -57,7 +57,7 @@ defmodule Contexla.Platform.ApplicationServices do
     connection = Connections.get_connection!(connection_id)
 
     endpoint =
-      [String.trim_trailing(connection.endpoint, "/"), String.trim_leading(path_template || "", "/")]
+      [String.trim_trailing(connection.settings["endpoint"] || "", "/"), String.trim_leading(path_template || "", "/")]
       |> Enum.reject(&(&1 == ""))
       |> Enum.join("/")
       |> then(fn u -> if entity_ref, do: String.replace(u, ":ref", entity_ref), else: u end)

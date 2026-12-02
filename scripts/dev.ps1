@@ -37,14 +37,14 @@ $env:CONTEXLA_APPLICATION_PACKAGES = @(
 ) -join ";"
 
 # ── Connectors ────────────────────────────────────────────────────────────────
-Build-Package "connectors/generic_http_json"
-Build-Package "connectors/generic_http_html"
-Build-Package "connectors/generic_csv"
+Build-Package "connectors/http"
+Build-Package "connectors/file"
+Build-Package "connectors/webhook"
 
 $env:CONTEXLA_CONNECTOR_PACKAGES = @(
-  "$(Ebin 'connectors/generic_http_json' 'generic_http_json')|Contexla.Connectors.GenericHttpJson.Package",
-  "$(Ebin 'connectors/generic_http_html' 'generic_http_html')|Contexla.Connectors.GenericHttpHtml.Package",
-  "$(Ebin 'connectors/generic_csv'       'generic_csv'      )|Contexla.Connectors.GenericCsv.Package"
+  "$(Ebin 'connectors/http'    'contexla_connector_http'   )|Contexla.Connectors.Http.Package",
+  "$(Ebin 'connectors/file'    'contexla_connector_file'   )|Contexla.Connectors.File.Package",
+  "$(Ebin 'connectors/webhook' 'contexla_connector_webhook')|Contexla.Connectors.Webhook.Package"
 ) -join ";"
 
 # ── Tools ─────────────────────────────────────────────────────────────────────

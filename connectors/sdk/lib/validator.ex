@@ -10,13 +10,24 @@ defmodule Contexla.Connectors.Sdk.Validator do
          true <- function_exported?(module, :connector_version, 0),
          true <- function_exported?(module, :label, 0),
          true <- function_exported?(module, :capabilities, 0),
-         true <- function_exported?(module, :connection_fields, 0),
-         true <- function_exported?(module, :read, 2),
-         true <- function_exported?(module, :__manifest__, 0) do
+         true <- function_exported?(module, :settings_fields, 0),
+         true <- function_exported?(module, :__manifest__, 0),
+         caps <- module.capabilities(),
+         true <- caps != [],
+         true <- capabilities_implemented?(module, caps) do
       build_definition(module, module.__manifest__())
     else
       false -> {:error, :invalid_connector_module}
     end
+  end
+
+  defp capabilities_implemented?(module, caps) do
+    Enum.all?(caps, fn
+      :read -> function_exported?(module, :read, 2)
+      :write -> function_exported?(module, :write, 2)
+      :receive -> function_exported?(module, :validate_webhook, 2)
+      _ -> false
+    end)
   end
 
   defp build_definition(module, manifest) do

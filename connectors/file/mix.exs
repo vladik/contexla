@@ -1,9 +1,9 @@
-defmodule Contexla.Connectors.GenericHttpJson.MixProject do
+defmodule Contexla.Connectors.File.MixProject do
   use Mix.Project
 
   def project do
     [
-      app: :generic_http_json,
+      app: :contexla_connector_file,
       version: "0.1.0",
       elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,
@@ -13,7 +13,7 @@ defmodule Contexla.Connectors.GenericHttpJson.MixProject do
 
   def application do
     [
-      mod: {Contexla.Connectors.GenericHttpJson.Application, []},
+      mod: {Contexla.Connectors.File.Application, []},
       extra_applications: [:logger]
     ]
   end
@@ -21,8 +21,7 @@ defmodule Contexla.Connectors.GenericHttpJson.MixProject do
   defp deps do
     [
       {:contexla_connector_sdk, path: "../sdk"},
-      {:req, "~> 0.5"},
-      {:jason, "~> 1.2"}
+      {:req, "~> 0.5"}
     ]
   end
 end

@@ -11,7 +11,6 @@ defmodule Contexla.Platform.Connections.Connection do
     field :name, :string
     field :description, :string
     field :connector_key, :string
-    field :endpoint, :string
     field :settings, :map, default: %{}
     field :credentials, EncryptedMap, default: %{}
 
@@ -20,8 +19,8 @@ defmodule Contexla.Platform.Connections.Connection do
 
   def changeset(connection, attrs) do
     connection
-    |> cast(attrs, [:name, :description, :connector_key, :endpoint, :settings, :credentials])
-    |> validate_required([:name, :connector_key, :endpoint])
+    |> cast(attrs, [:name, :description, :connector_key, :settings, :credentials])
+    |> validate_required([:name, :connector_key])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 500)
     |> unique_constraint(:name)

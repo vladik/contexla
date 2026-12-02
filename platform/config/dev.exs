@@ -77,5 +77,5 @@ config :phoenix_live_view,
   # Enable helpful, but potentially expensive runtime checks
   enable_expensive_runtime_checks: true
 
-# Packages (applications, adapters, tools) are registered via environment variables.
+# Packages (applications, connectors, tools) are registered via environment variables.
 # Use scripts/dev.ps1 to compile all packages and start the platform in one command.

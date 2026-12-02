@@ -16,7 +16,7 @@ defmodule Contexla.Connectors.Sdk.ConnectorManifest do
         def capabilities, do: [:read]
 
         @impl true
-        def connection_fields, do: []
+        def settings_fields, do: []
 
         @impl true
         def read(params, _state) do

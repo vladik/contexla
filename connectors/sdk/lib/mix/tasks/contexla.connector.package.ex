@@ -1,4 +1,4 @@
-defmodule Mix.Tasks.Contexla.Adapter.Package do
+defmodule Mix.Tasks.Contexla.Connector.Package do
   use Mix.Task
 
   @shortdoc "Builds a deterministic .contexla-connector package"
@@ -10,7 +10,7 @@ defmodule Mix.Tasks.Contexla.Adapter.Package do
     {options, remaining, invalid} = OptionParser.parse(args, strict: @switches)
 
     if remaining != [] or invalid != [] do
-      Mix.raise("usage: mix contexla.adapter.package [--manifest PATH] [--output PATH]")
+      Mix.raise("usage: mix contexla.connector.package [--manifest PATH] [--output PATH]")
     end
 
     project = Mix.Project.config()

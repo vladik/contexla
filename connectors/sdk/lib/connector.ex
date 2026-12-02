@@ -1,28 +1,117 @@
 defmodule Contexla.Connectors.Sdk.Connector do
   @moduledoc "Behaviour every connector must implement."
 
-  @type capability :: :read | :write
+  @type capability :: :read | :write | :receive
 
   @type field_spec :: %{
           key: atom(),
           label: String.t(),
           type: :text | :password | :url | :textarea | :select | :number,
           secret: boolean(),
+          store: :settings | :credentials,
+          section: :connection | :authentication | nil,
+          required: boolean(),
+          hint: String.t() | nil,
+          placeholder: String.t() | nil,
           options: list() | nil,
           show_when: {atom(), String.t()} | nil
         }
 
+  @typedoc """
+  Routing and display rules for `field_spec`.
+
+  ## `section`
+
+  Groups fields under a labelled divider in the connection form, matching the
+  convention used by n8n, Make, Airbyte, and Fivetran:
+  - `:connection` — rendered under a "Connection" header (host, base URL, port)
+  - `:authentication` — rendered under an "Authentication" header (auth type + credentials)
+  - `nil` — no header; field appears inline without a section label
+
+  Consecutive fields with the same section are grouped. Empty sections (all fields
+  hidden by `show_when`) are suppressed so section headers never appear alone.
+
+  ## `required`
+
+  `true` marks the field as mandatory. The form renders a `*` indicator and the
+  platform guards on save if the field is empty.
+
+  ## `hint`
+
+  Optional help text shown below the input. Use for format examples, security
+  notes, or guidance on where to find the value. Keep it to one or two sentences.
+
+  ## `placeholder`
+
+  Optional placeholder shown inside the input when empty. Good for format examples
+  such as `"https://api.example.com/v2"`. Distinct from `hint`, which always shows.
+
+  ## `store`
+
+  Controls which DB column receives the value:
+  - `:settings` — written to `connection.settings` (plain JSON map)
+  - `:credentials` — written to `connection.credentials` (EncryptedMap, never logged)
+
+  Convention: `secret: true` implies `store: :credentials`. Non-secret fields
+  that belong with credentials (e.g. `auth_type`) may set `store: :credentials`
+  explicitly. When `store:` is omitted, the platform derives it from `secret:`.
+
+  ## `show_when`
+
+  `{dep_field_key, expected_value}` — the field is hidden unless the named field
+  currently equals `expected_value`. Evaluated live so toggling a selector
+  immediately reveals or hides dependent inputs.
+
+  Use `Contexla.Connectors.Sdk.Settings.Fields` for pre-built reusable field groups
+  with all keys already set correctly.
+  """
+  @type field_section :: :connection | :authentication | nil
+
+  @typedoc """
+  Parameters passed to `read/2`.
+
+  ## Standard `options` keys
+
+  The platform passes `options: %{}` by default. Connectors may read these keys:
+  - `"timeout_ms"` — receive timeout in milliseconds (overrides connector default)
+  - `"headers"` — additional request headers as `[{name, value}]` pairs
+  - `"params"` — additional query parameters as `[{name, value}]` pairs
+  - `"follow_redirects"` — boolean, default `true`
+  """
   @type read_params :: %{
           endpoint: String.t(),
           ref: String.t() | nil,
           options: map()
         }
 
+  @typedoc """
+  Return value of `read/2`.
+
+  ## `data` vs `raw`
+
+  - `raw` — the original response bytes exactly as received. Always a binary.
+  - `data` — a usable representation. For HTTP connectors, automatically decoded
+    from JSON when the response `Content-Type` is `application/json`, giving the
+    caller a `map()` or `list()`. For non-JSON responses `data == raw`. Application
+    code and tools should read `data`; storage or checksum code should use `raw`.
+
+  ## Well-known error atoms
+
+  The platform recognises these and may surface them to users:
+  - `{:http_status, integer()}` — upstream returned a non-success HTTP status
+  - `:connection_unavailable` — network-level failure (timeout, DNS, TLS)
+  - `:missing_endpoint` — no endpoint configured on the connection
+  - `:response_too_large` — response body exceeded the connector's size limit
+  - `:invalid_signature` — webhook HMAC verification failed
+  - `:replay_attack_suspected` — webhook timestamp outside the allowed replay window
+
+  Other errors are propagated as `{:error, term()}`.
+  """
   @type read_result ::
           {:ok,
            %{
              data: map() | list() | binary(),
-             raw: binary() | nil,
+             raw: binary(),
              checksum: String.t() | nil,
              excerpt: String.t() | nil,
              media_type: String.t() | nil,
@@ -30,20 +119,28 @@ defmodule Contexla.Connectors.Sdk.Connector do
            }}
           | {:error, term()}
 
+  @typedoc """
+  Parameters passed to `write/2`.
+
+  `method` defaults to `:post` when not provided. Use `:put` for idempotent
+  resource updates (file uploads, full replacements), `:patch` for partial updates,
+  `:delete` for removal.
+  """
   @type write_params :: %{
           endpoint: String.t(),
           ref: String.t() | nil,
+          method: :post | :put | :patch | :delete,
           payload: map() | binary(),
           options: map()
         }
 
   @type write_result ::
-          {:ok, %{ref: String.t() | nil, fetched_at: DateTime.t()}}
+          {:ok, %{ref: String.t() | nil, written_at: DateTime.t()}}
           | {:error, term()}
 
   # ── Required callbacks ──────────────────────────────────────────────────────
 
-  @doc "Runtime key stored on connections, e.g. \"generic_http_json\"."
+  @doc "Runtime key stored on connections, e.g. \"http\"."
   @callback connector_key() :: String.t()
 
   @doc "Connector version string from the manifest."
@@ -55,32 +152,50 @@ defmodule Contexla.Connectors.Sdk.Connector do
   @doc "Capabilities this connector supports."
   @callback capabilities() :: [capability()]
 
-  @doc "Field specifications for the connection form."
-  @callback connection_fields() :: [field_spec()]
+  @doc "Field specifications for the connection settings form."
+  @callback settings_fields() :: [field_spec()]
+
+  # ── Optional data callbacks ──────────────────────────────────────────────────
+  #
+  # Implement read/2 when capabilities includes :read.
+  # Implement write/2 when capabilities includes :write.
+  # Implement validate_webhook/2 when capabilities includes :receive.
+
+  @optional_callbacks [
+    read: 2,
+    write: 2,
+    validate_webhook: 2,
+    open_connection: 1,
+    close_connection: 1,
+    check_connection: 1,
+    test_connection: 1
+  ]
 
   @doc "Read data using this connector. `state` is nil for stateless connectors."
   @callback read(params :: read_params(), state :: term() | nil) :: read_result()
 
-  # ── Optional lifecycle callbacks (stateful connectors only) ─────────────────
-  #
-  # The platform manages a supervised session per active Connection, calling these
-  # callbacks at the right times. `state` is an opaque term the connector returns
-  # from open_connection/1 — the platform stores it and passes it back unchanged.
-  # The connector may call it a "client", "pool", or "token" internally; the SDK
-  # and platform have no opinion on that term.
+  @doc "Write data using this connector. `state` is nil for stateless connectors."
+  @callback write(params :: write_params(), state :: term() | nil) :: write_result()
 
-  @optional_callbacks [
-    open_connection: 1,
-    close_connection: 1,
-    check_connection: 1,
-    test_connection: 1,
-    write: 2
-  ]
+  @doc """
+  Verify an inbound webhook request. Called by the platform before processing.
 
-  @doc "Open a persistent connection. Returns opaque state passed to read/write."
+  `request` contains `:headers` (list of `{name, value}` tuples), `:body` (raw
+  binary), `:params` (map). Returns `:ok` to accept or `{:error, reason}` to reject.
+  """
+  @callback validate_webhook(connection :: map(), request :: map()) ::
+              :ok | {:error, term()}
+
+  @doc """
+  Open a persistent connection. Returns opaque state passed to subsequent read/write calls.
+
+  State is stored by the platform's Session process and passed back on each call.
+  Implement when the connector needs a persistent resource (TCP connection, auth
+  token with TTL, etc.). Stateless connectors (HTTP, File) do not need this.
+  """
   @callback open_connection(connection :: map()) :: {:ok, state :: term()} | {:error, term()}
 
-  @doc "Close a previously opened connection."
+  @doc "Close a previously opened connection and release its resources."
   @callback close_connection(state :: term()) :: :ok
 
   @doc "Health-check a live connection. Called periodically by the platform."
@@ -93,7 +208,4 @@ defmodule Contexla.Connectors.Sdk.Connector do
   Falls back to open_connection/1 + close_connection/1 if not implemented.
   """
   @callback test_connection(connection :: map()) :: :ok | {:error, reason :: term()}
-
-  @doc "Write data using this connector. `state` is nil for stateless connectors."
-  @callback write(params :: write_params(), state :: term() | nil) :: write_result()
 end

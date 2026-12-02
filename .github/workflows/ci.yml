@@ -44,17 +44,17 @@ jobs:
           - name: Web Browser Tool
             path: tools/web_browser
             tool: true
-          - name: Adapter SDK
-            path: adapters/sdk
-          - name: Generic HTTP JSON Adapter
-            path: adapters/generic_http_json
-            adapter: true
-          - name: Generic HTTP HTML Adapter
-            path: adapters/generic_http_html
-            adapter: true
-          - name: Generic CSV Adapter
-            path: adapters/generic_csv
-            adapter: true
+          - name: Connector SDK
+            path: connectors/sdk
+          - name: HTTP Connector
+            path: connectors/http
+            connector: true
+          - name: File Connector
+            path: connectors/file
+            connector: true
+          - name: Webhook Connector
+            path: connectors/webhook
+            connector: true
           - name: Shared UI
             path: ui/contexla_ui
     defaults:
@@ -76,9 +76,9 @@ jobs:
       - name: Build trusted Tool package
         if: matrix.tool == true
         run: mix contexla.tool.package
-      - name: Build trusted Adapter package
-        if: matrix.adapter == true
-        run: mix contexla.adapter.package
+      - name: Build trusted Connector package
+        if: matrix.connector == true
+        run: mix contexla.connector.package
 
   platform:
     name: Platform with PostgreSQL

@@ -1,0 +1,11 @@
+{
+  "manifestVersion": 1,
+  "connectorId": "com.contexla.connector.webhook",
+  "connectorKey": "webhook",
+  "name": "Webhook",
+  "description": "Receives inbound webhook events. Verifies HMAC-SHA256 request signatures and optionally rejects replayed requests using timestamp headers.",
+  "version": "0.1.0",
+  "otpApplication": "contexla_connector_webhook",
+  "entryModule": "Contexla.Connectors.Webhook.Package",
+  "sdkRequirement": "~> 0.1"
+}

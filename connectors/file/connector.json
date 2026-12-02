@@ -1,0 +1,11 @@
+{
+  "manifestVersion": 1,
+  "connectorId": "com.contexla.connector.file",
+  "connectorKey": "file",
+  "name": "File",
+  "description": "Generic file transport. Fetches and uploads raw binary files over HTTP. No format parsing — use a File tool to interpret the bytes.",
+  "version": "0.1.0",
+  "otpApplication": "contexla_connector_file",
+  "entryModule": "Contexla.Connectors.File.Package",
+  "sdkRequirement": "~> 0.1"
+}

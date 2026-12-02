@@ -30,17 +30,17 @@ defmodule Contexla.Connectors.Sdk.PackageBuilder do
 
   defp validate_manifest(%{
          "manifestVersion" => @manifest_version,
-         "connectorId" => adapter_id,
+         "connectorId" => connector_id,
          "connectorKey" => connector_key,
          "version" => version,
          "otpApplication" => otp_application,
          "entryModule" => entry_module,
          "sdkRequirement" => sdk_requirement
        })
-       when is_binary(adapter_id) and is_binary(connector_key) and is_binary(version) and
+       when is_binary(connector_id) and is_binary(connector_key) and is_binary(version) and
               is_binary(otp_application) and is_binary(entry_module) and
               is_binary(sdk_requirement) do
-    with true <- String.trim(adapter_id) != "",
+    with true <- String.trim(connector_id) != "",
          true <- String.trim(connector_key) != "",
          true <- String.match?(connector_key, ~r/^[a-z][a-z0-9_]*$/),
          true <- String.trim(version) != "",

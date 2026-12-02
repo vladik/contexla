@@ -75,11 +75,11 @@ defmodule Contexla.Platform.Connections.Gateway do
     |> Enum.sort_by(&elem(&1, 1))
   end
 
-  @doc "Returns the connection field specs for a given connector key."
-  @spec connection_fields(String.t()) :: [map()]
-  def connection_fields(connector_key) do
+  @doc "Returns the settings field specs for a given connector key."
+  @spec settings_fields(String.t()) :: [map()]
+  def settings_fields(connector_key) do
     case Registry.fetch_connector(connector_key) do
-      {:ok, definition} -> definition.entry_module.connection_fields()
+      {:ok, definition} -> definition.entry_module.settings_fields()
       {:error, :not_found} -> []
     end
   end

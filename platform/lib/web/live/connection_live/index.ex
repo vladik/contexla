@@ -13,8 +13,8 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_form_state, nil)
      |> assign(:conn_editing, nil)
      |> assign(:conn_form, nil)
-     |> assign(:conn_connector_key, "generic_http_json")
-     |> assign(:conn_auth_type, "none")
+     |> assign(:conn_connector_key, "http")
+     |> assign(:conn_field_values, %{})
      |> assign(:conn_test_result, nil)
      |> assign(:conn_manifest_defaults, %{})
      |> load_connections()}
@@ -25,23 +25,22 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     {:noreply,
      socket
      |> assign(:conn_form_state, :new)
-     |> assign(:conn_connector_key, "generic_http_json")
-     |> assign(:conn_auth_type, "none")
+     |> assign(:conn_connector_key, "http")
+     |> assign(:conn_field_values, %{})
      |> assign(:conn_test_result, nil)
-     |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults("generic_http_json"))
+     |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults("http"))
      |> assign(:conn_editing, %Connection{})
      |> assign(:conn_form, to_form(Connection.changeset(%Connection{}, %{})))}
   end
 
   def handle_event("edit_conn", %{"id" => id}, socket) do
     connection = Connections.get_connection!(id)
-    auth_type = (connection.credentials || %{})["auth_type"] || "none"
 
     {:noreply,
      socket
      |> assign(:conn_form_state, :edit)
      |> assign(:conn_connector_key, connection.connector_key)
-     |> assign(:conn_auth_type, auth_type)
+     |> assign(:conn_field_values, initial_field_values(connection))
      |> assign(:conn_test_result, nil)
      |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(connection.connector_key))
      |> assign(:conn_editing, connection)
@@ -56,12 +55,12 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     {:noreply,
      socket
      |> assign(:conn_connector_key, key)
-     |> assign(:conn_auth_type, "none")
+     |> assign(:conn_field_values, %{})
      |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(key))}
   end
 
   def handle_event("validate_conn", %{"connection" => params}, socket) do
-    auth_type = get_in(params, ["credentials", "auth_type"]) || "none"
+    field_values = Map.merge(params["settings"] || %{}, params["credentials"] || %{})
 
     changeset =
       socket.assigns.conn_editing
@@ -72,7 +71,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      socket
      |> assign(:conn_form, to_form(changeset))
      |> assign(:conn_editing, Ecto.Changeset.apply_changes(changeset))
-     |> assign(:conn_auth_type, auth_type)}
+     |> assign(:conn_field_values, field_values)}
   end
 
   def handle_event("save_conn", %{"connection" => params}, socket) do
@@ -105,9 +104,8 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
         :new ->
           %Connection{
             connector_key: socket.assigns.conn_connector_key,
-            endpoint: socket.assigns.conn_editing.endpoint || "",
             credentials: socket.assigns.conn_editing.credentials || %{},
-            settings: %{}
+            settings: socket.assigns.conn_editing.settings || %{}
           }
       end
 
@@ -152,7 +150,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
             {if @conn_form_state == :new, do: "New connection", else: "Edit: #{@conn_editing.name}"}
           </h2>
 
-          <%!-- Connector selector (outside main form — resets credential fields) --%>
+          <%!-- Connector selector (outside main form — resets field values) --%>
           <form phx-change="set_conn_connector" class="mb-5">
             <label class="mb-1.5 block text-sm font-medium text-text-muted">System type</label>
             <select
@@ -186,114 +184,44 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
               />
             </div>
 
-            <.input
-              field={@conn_form[:endpoint]}
-              label="Endpoint"
-              placeholder="https://api.example.com"
-            />
-
-            <%!-- Auth type selector --%>
-            <div>
-              <label class="mb-1.5 block text-sm font-medium text-text-muted">Authentication</label>
-              <select
-                name="connection[credentials][auth_type]"
-                class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
-              >
-                <option
-                  :for={{label, value} <- auth_type_options(@conn_connector_key)}
-                  value={value}
-                  selected={@conn_auth_type == value}
+            <%!-- Connector-declared fields grouped by section --%>
+            <div :for={{section, fields} <- grouped_visible_fields(@conn_connector_key, @conn_field_values)}>
+              <%!-- Section header (Connection / Authentication) --%>
+              <div :if={section != nil} class="flex items-center gap-3 pb-1 pt-2">
+                <p class="shrink-0 text-xs font-semibold uppercase tracking-wide text-text-muted">
+                  {section_label(section)}
+                </p>
+                <div class="flex-1 border-t border-border"></div>
+              </div>
+              <%!-- Fields in this section (all visible — filtering done in grouped_visible_fields) --%>
+              <div :for={field <- fields} class="mt-3 first:mt-0">
+                <label class="mb-1.5 block text-sm font-medium text-text-muted">
+                  {field.label}
+                  <span :if={field_required?(field)} class="ml-0.5 text-red-500" title="Required">*</span>
+                </label>
+                <select
+                  :if={field.type == :select}
+                  name={conn_field_name(field)}
+                  class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
                 >
-                  {label}
-                </option>
-              </select>
-            </div>
-
-            <%!-- Bearer token --%>
-            <div :if={@conn_auth_type == "bearer"}>
-              <label class="mb-1.5 block text-sm font-medium text-text-muted">Token</label>
-              <input
-                type="password"
-                name="connection[credentials][token]"
-                value=""
-                placeholder={if @conn_form_state == :edit, do: "Leave blank to keep existing", else: "Bearer token value"}
-                autocomplete="off"
-                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-              />
-            </div>
-
-            <%!-- Basic auth --%>
-            <div :if={@conn_auth_type == "basic"} class="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label class="mb-1.5 block text-sm font-medium text-text-muted">Username</label>
+                  <option
+                    :for={{opt_label, opt_value} <- field.options}
+                    value={opt_value}
+                    selected={field_current_value(field, @conn_editing, @conn_field_values) == opt_value}
+                  >
+                    {opt_label}
+                  </option>
+                </select>
                 <input
-                  type="text"
-                  name="connection[credentials][username]"
-                  value={existing_credential(@conn_editing, @conn_form_state, "username")}
-                  placeholder="Username"
+                  :if={field.type != :select}
+                  type={conn_input_type(field.type)}
+                  name={conn_field_name(field)}
+                  value={if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}
+                  placeholder={conn_field_placeholder(field, @conn_form_state)}
+                  autocomplete={if field.secret, do: "off", else: "on"}
                   class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
                 />
-              </div>
-              <div>
-                <label class="mb-1.5 block text-sm font-medium text-text-muted">Password</label>
-                <input
-                  type="password"
-                  name="connection[credentials][password]"
-                  value=""
-                  placeholder={if @conn_form_state == :edit, do: "Leave blank to keep existing", else: "Password"}
-                  autocomplete="off"
-                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
-              </div>
-            </div>
-
-            <%!-- API key — header --%>
-            <div :if={@conn_auth_type == "api_key_header"} class="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label class="mb-1.5 block text-sm font-medium text-text-muted">Header name</label>
-                <input
-                  type="text"
-                  name="connection[credentials][header_name]"
-                  value={existing_credential(@conn_editing, @conn_form_state, "header_name")}
-                  placeholder="X-API-Key"
-                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
-              </div>
-              <div>
-                <label class="mb-1.5 block text-sm font-medium text-text-muted">Header value</label>
-                <input
-                  type="password"
-                  name="connection[credentials][header_value]"
-                  value=""
-                  placeholder={if @conn_form_state == :edit, do: "Leave blank to keep existing", else: "Key value"}
-                  autocomplete="off"
-                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
-              </div>
-            </div>
-
-            <%!-- API key — query param --%>
-            <div :if={@conn_auth_type == "api_key_query"} class="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label class="mb-1.5 block text-sm font-medium text-text-muted">Parameter name</label>
-                <input
-                  type="text"
-                  name="connection[credentials][param_name]"
-                  value={existing_credential(@conn_editing, @conn_form_state, "param_name")}
-                  placeholder="api_key"
-                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
-              </div>
-              <div>
-                <label class="mb-1.5 block text-sm font-medium text-text-muted">Parameter value</label>
-                <input
-                  type="password"
-                  name="connection[credentials][param_value]"
-                  value=""
-                  placeholder={if @conn_form_state == :edit, do: "Leave blank to keep existing", else: "Key value"}
-                  autocomplete="off"
-                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
+                <p :if={field_hint(field)} class="mt-1 text-xs text-text-muted">{field_hint(field)}</p>
               </div>
             </div>
 
@@ -322,7 +250,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
                   </div>
                   <div>
                     <label class="mb-1.5 block text-sm font-medium text-text-muted">
-                      Max concurrent reads
+                      Max concurrency
                     </label>
                     <input
                       type="number"
@@ -401,7 +329,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
                     <.health_dot health={Map.get(@conn_healths, conn.id, {:healthy, nil})} />
                   </div>
                   <p class="mt-0.5 truncate text-xs text-text-muted">
-                    {connector_label(conn.connector_key)} · {conn.endpoint}
+                    {connector_label(conn.connector_key)}{if e = conn.settings["endpoint"], do: " · #{e}", else: ""}
                   </p>
                 </div>
               </div>
@@ -468,20 +396,78 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     |> assign(:conn_form_state, nil)
     |> assign(:conn_editing, nil)
     |> assign(:conn_form, nil)
-    |> assign(:conn_connector_key, "generic_http_json")
-    |> assign(:conn_auth_type, "none")
+    |> assign(:conn_connector_key, "http")
+    |> assign(:conn_field_values, %{})
     |> assign(:conn_test_result, nil)
     |> assign(:conn_manifest_defaults, %{})
   end
 
-  defp auth_type_options(connector_key) do
-    Gateway.connection_fields(connector_key)
-    |> Enum.find(&(&1.key == :auth_type))
-    |> case do
-      nil -> [{"None", "none"}]
-      field -> field.options
+  defp initial_field_values(connection) do
+    settings = Map.new(connection.settings || %{}, fn {k, v} -> {k, to_string(v)} end)
+    creds = Map.new(connection.credentials || %{}, fn {k, v} -> {k, to_string(v)} end)
+    Map.merge(settings, creds)
+  end
+
+  defp grouped_visible_fields(connector_key, field_values) do
+    connector_key
+    |> Gateway.settings_fields()
+    |> Enum.chunk_by(& &1.section)
+    |> Enum.map(fn [first | _] = group ->
+      visible = Enum.filter(group, &show_field?(&1, field_values))
+      {first.section, visible}
+    end)
+    |> Enum.reject(fn {_section, fields} -> fields == [] end)
+  end
+
+  defp show_field?(%{show_when: nil}, _field_values), do: true
+
+  defp show_field?(%{show_when: {dep_key, dep_value}}, field_values) do
+    (field_values[to_string(dep_key)] || "") == dep_value
+  end
+
+  defp section_label(:connection), do: "Connection"
+  defp section_label(:authentication), do: "Authentication"
+  defp section_label(_), do: ""
+
+  defp field_store(%{store: store}), do: store
+  defp field_store(%{secret: true}), do: :credentials
+  defp field_store(_), do: :settings
+
+  defp conn_field_name(field) do
+    namespace = field_store(field)
+    "connection[#{namespace}][#{field.key}]"
+  end
+
+  defp conn_input_type(:url), do: "url"
+  defp conn_input_type(:number), do: "number"
+  defp conn_input_type(:password), do: "password"
+  defp conn_input_type(_), do: "text"
+
+  defp field_current_value(_field, nil, _field_values), do: ""
+
+  defp field_current_value(%{type: :select} = field, _conn_editing, field_values) do
+    field_values[to_string(field.key)] || ""
+  end
+
+  defp field_current_value(%{secret: true}, _conn_editing, _field_values), do: ""
+
+  defp field_current_value(field, conn_editing, _field_values) do
+    if field_store(field) == :credentials do
+      (conn_editing.credentials || %{})[to_string(field.key)] || ""
+    else
+      (conn_editing.settings || %{})[to_string(field.key)] || ""
     end
   end
+
+  defp conn_field_placeholder(%{placeholder: p}, _form_state) when is_binary(p) and p != "", do: p
+  defp conn_field_placeholder(%{secret: true}, :edit), do: "Leave blank to keep existing"
+  defp conn_field_placeholder(_field, _form_state), do: ""
+
+  defp field_required?(%{required: true}), do: true
+  defp field_required?(_), do: false
+
+  defp field_hint(%{hint: hint}) when is_binary(hint) and hint != "", do: hint
+  defp field_hint(_), do: nil
 
   defp connector_label(connector_key) do
     Gateway.available_connectors()
@@ -490,13 +476,6 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
       {_, label} -> label
       nil -> connector_key
     end
-  end
-
-  defp existing_credential(nil, _, _), do: ""
-  defp existing_credential(_, :new, _), do: ""
-
-  defp existing_credential(connection, :edit, key) do
-    (connection.credentials || %{})[key] || ""
   end
 
   defp settings_value(nil, _key), do: ""

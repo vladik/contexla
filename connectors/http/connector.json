@@ -1,0 +1,11 @@
+{
+  "manifestVersion": 1,
+  "connectorId": "com.contexla.connector.http",
+  "connectorKey": "http",
+  "name": "HTTP",
+  "description": "Generic HTTP connector. Reads from and writes to any HTTP or REST endpoint. JSON responses are automatically parsed to structured data.",
+  "version": "0.1.0",
+  "otpApplication": "contexla_connector_http",
+  "entryModule": "Contexla.Connectors.Http.Package",
+  "sdkRequirement": "~> 0.1"
+}
