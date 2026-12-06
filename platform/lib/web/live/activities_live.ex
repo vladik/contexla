@@ -172,6 +172,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   defp event_type_class("circuit_open"), do: "bg-danger/10 text-danger"
   defp event_type_class("circuit_close"), do: "bg-primary-subtle text-primary"
   defp event_type_class("rate_limited"), do: "bg-amber-100 text-amber-700"
+  defp event_type_class("webhook_received"), do: "bg-surface-raised text-text"
   defp event_type_class(_), do: "bg-surface-raised text-text-muted"
 
   defp outcome_class("ok"), do: "bg-primary-subtle text-primary"

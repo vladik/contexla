@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Connections.Events.Event do
 
   @type t :: %__MODULE__{}
 
-  @valid_event_types ~w(read write circuit_open circuit_close rate_limited health_check)
+  @valid_event_types ~w(read write circuit_open circuit_close rate_limited health_check webhook_received)
 
   schema "connection_events" do
     field :connector_key, :string

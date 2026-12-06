@@ -42,6 +42,12 @@ defmodule Contexla.Platform.Web.Router do
     get "/callback", OAuthController, :callback
   end
 
+  scope "/webhooks", Contexla.Platform.Web do
+    pipe_through :api
+
+    post "/:connection_id", WebhookController, :receive
+  end
+
   scope "/health", Contexla.Platform.Web do
     pipe_through :api
 

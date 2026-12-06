@@ -169,6 +169,105 @@ defmodule Contexla.Platform.Connections.Gateway do
     end
   end
 
+  @doc "Write data using the connector declared on the connection. Result includes :connector_key."
+  @spec write(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
+  def write(%{endpoint: _, method: _} = params, %Connection{} = connection) do
+    t0 = System.monotonic_time(:millisecond)
+    result = do_write(params, connection)
+    duration_ms = System.monotonic_time(:millisecond) - t0
+
+    _ =
+      ConnectionEvents.record(%{
+        connection_id: connection.id,
+        connector_key: connection.connector_key,
+        event_type: "write",
+        outcome: if(match?({:ok, _}, result), do: "ok", else: "error"),
+        error_code: extract_error_code(result),
+        duration_ms: duration_ms,
+        metadata: %{}
+      })
+
+    result
+  end
+
+  defp do_write(%{endpoint: _, method: _} = params, %Connection{} = connection) do
+    with {:ok, definition} <- Registry.fetch_connector(connection.connector_key),
+         {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
+         :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
+      result =
+        try do
+          with {:ok, state} <- Sessions.get_or_open(connection, definition) do
+            effective_state = if is_nil(state), do: connection, else: state
+            definition.entry_module.write(params, effective_state)
+          end
+        rescue
+          e -> {:error, {:connector_exception, Exception.message(e)}}
+        end
+
+      Guard.release(connection.id, if(match?({:ok, _}, result), do: :ok, else: :error))
+
+      case result do
+        {:ok, r} -> {:ok, Map.put(r, :connector_key, connection.connector_key)}
+        error -> error
+      end
+    else
+      {:error, :not_found} -> {:error, {:unknown_connector, connection.connector_key}}
+      error -> error
+    end
+  end
+
+  @doc """
+  Validate and record an inbound webhook request for the given connection.
+
+  Calls the connector's `validate_webhook/2` with the raw request map
+  (`%{headers: list, body: binary, params: map}`). Returns `:ok` on successful
+  validation or `{:error, reason}` if the connector rejects the request.
+  Always records one `connection_events` row regardless of outcome.
+  """
+  @spec receive_webhook(request :: map(), connection :: Connection.t()) ::
+          :ok | {:error, term()}
+  def receive_webhook(request, %Connection{} = connection) do
+    t0 = System.monotonic_time(:millisecond)
+    result = do_receive_webhook(request, connection)
+    duration_ms = System.monotonic_time(:millisecond) - t0
+
+    _ =
+      ConnectionEvents.record(%{
+        connection_id: connection.id,
+        connector_key: connection.connector_key,
+        event_type: "webhook_received",
+        outcome: if(result == :ok, do: "ok", else: "error"),
+        error_code: extract_error_code_webhook(result),
+        duration_ms: duration_ms,
+        metadata: %{}
+      })
+
+    result
+  end
+
+  defp do_receive_webhook(request, %Connection{} = connection) do
+    case Registry.fetch_connector(connection.connector_key) do
+      {:ok, definition} ->
+        if function_exported?(definition.entry_module, :validate_webhook, 2) do
+          try do
+            definition.entry_module.validate_webhook(connection, request)
+          rescue
+            e -> {:error, {:connector_exception, Exception.message(e)}}
+          end
+        else
+          {:error, :not_supported}
+        end
+
+      {:error, :not_found} ->
+        {:error, {:unknown_connector, connection.connector_key}}
+    end
+  end
+
+  defp extract_error_code_webhook(:ok), do: nil
+  defp extract_error_code_webhook({:error, reason}) when is_atom(reason), do: Atom.to_string(reason)
+  defp extract_error_code_webhook({:error, {reason, _}}) when is_atom(reason), do: Atom.to_string(reason)
+  defp extract_error_code_webhook({:error, _}), do: "error"
+
   @doc "Tests connectivity for a connection without opening a persistent session."
   @spec test_connection(Connection.t()) :: :ok | {:error, term()}
   def test_connection(%Connection{} = connection) do
