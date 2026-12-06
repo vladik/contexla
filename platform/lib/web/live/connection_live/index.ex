@@ -19,6 +19,8 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_test_result, nil)
      |> assign(:conn_manifest_defaults, %{})
      |> assign(:conn_events, [])
+     |> assign(:conn_supports_receive, false)
+     |> assign(:conn_webhook_url, nil)
      |> load_connections()}
   end
 
@@ -32,7 +34,9 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_test_result, nil)
      |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults("http"))
      |> assign(:conn_editing, %Connection{})
-     |> assign(:conn_form, to_form(Connection.changeset(%Connection{}, %{})))}
+     |> assign(:conn_form, to_form(Connection.changeset(%Connection{}, %{})))
+     |> assign(:conn_supports_receive, connector_supports_receive?("http"))
+     |> assign(:conn_webhook_url, nil)}
   end
 
   def handle_event("edit_conn", %{"id" => id}, socket) do
@@ -51,7 +55,9 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(connection.connector_key))
      |> assign(:conn_editing, connection)
      |> assign(:conn_form, to_form(Connection.changeset(connection, %{})))
-     |> assign(:conn_events, ConnectionEvents.list_for_connection(connection.id, limit: 20))}
+     |> assign(:conn_events, ConnectionEvents.list_for_connection(connection.id, limit: 20))
+     |> assign(:conn_supports_receive, connector_supports_receive?(connection.connector_key))
+     |> assign(:conn_webhook_url, webhook_url(connection.id))}
   end
 
   def handle_event("cancel_conn", _, socket) do
@@ -63,7 +69,8 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      socket
      |> assign(:conn_connector_key, key)
      |> assign(:conn_field_values, %{})
-     |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(key))}
+     |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(key))
+     |> assign(:conn_supports_receive, connector_supports_receive?(key))}
   end
 
   def handle_event("validate_conn", %{"connection" => params}, socket) do
@@ -372,6 +379,24 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
             </div>
           </.form>
 
+          <%!-- Webhook URL (edit mode, receive-capable connectors only) --%>
+          <div
+            :if={@conn_form_state == :edit and @conn_supports_receive}
+            class="mt-4 rounded-lg border border-border p-4"
+          >
+            <p class="mb-1 text-sm font-medium text-text">Webhook URL</p>
+            <p class="mb-2 text-xs text-text-muted">
+              Paste this URL into the external service to send events to this connection.
+            </p>
+            <input
+              type="text"
+              readonly
+              value={@conn_webhook_url}
+              class="block w-full rounded-lg border border-border bg-surface-raised px-3 py-2 font-mono text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary/50"
+              onclick="this.select()"
+            />
+          </div>
+
           <%!-- Recent connection activity (edit mode only) --%>
           <details :if={@conn_form_state == :edit} class="mt-4 rounded-lg border border-border">
             <summary class="cursor-pointer select-none px-4 py-2.5 text-sm font-medium text-text-muted hover:text-text">
@@ -503,6 +528,8 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     |> assign(:conn_test_result, nil)
     |> assign(:conn_manifest_defaults, %{})
     |> assign(:conn_events, [])
+    |> assign(:conn_supports_receive, false)
+    |> assign(:conn_webhook_url, nil)
   end
 
   defp initial_field_values(connection) do
@@ -618,4 +645,15 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
 
   defp format_event_time(nil), do: "—"
   defp format_event_time(%DateTime{} = dt), do: Calendar.strftime(dt, "%H:%M:%S")
+
+  defp connector_supports_receive?(connector_key) do
+    case Gateway.connector_definition(connector_key) do
+      {:ok, definition} -> :receive in definition.entry_module.capabilities()
+      _ -> false
+    end
+  end
+
+  defp webhook_url(connection_id) do
+    Contexla.Platform.Web.Endpoint.url() <> ~p"/webhooks/#{connection_id}"
+  end
 end
