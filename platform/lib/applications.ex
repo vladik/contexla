@@ -66,6 +66,21 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
+  @doc "Lists all Application Instances without scope gating — for system/admin use only."
+  def list_instances_unscoped do
+    ApplicationInstance
+    |> order_by([instance], asc: instance.name)
+    |> Repo.all()
+  end
+
+  @doc "Fetches an Application Instance by ID without scope gating — for system use only."
+  def fetch_instance_by_id(id) do
+    case Repo.get(ApplicationInstance, id) do
+      nil -> {:error, :instance_not_found}
+      instance -> ensure_compatible(instance)
+    end
+  end
+
   @doc "Checks that an Instance can run against the exact installed Application version."
   def ensure_compatible(%ApplicationInstance{} = instance) do
     case Registry.fetch_application(instance.application_id) do

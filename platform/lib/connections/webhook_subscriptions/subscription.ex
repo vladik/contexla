@@ -1,0 +1,22 @@
+defmodule Contexla.Platform.Connections.WebhookSubscriptions.Subscription do
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  @foreign_key_type :binary_id
+
+  schema "webhook_subscriptions" do
+    field :connection_id, :binary_id
+    field :application_instance_id, :binary_id
+    field :operation_id, :string
+    field :enabled, :boolean, default: true
+
+    timestamps(type: :utc_datetime)
+  end
+
+  def changeset(subscription, attrs) do
+    subscription
+    |> cast(attrs, [:connection_id, :application_instance_id, :operation_id, :enabled])
+    |> validate_required([:connection_id, :application_instance_id, :operation_id])
+  end
+end

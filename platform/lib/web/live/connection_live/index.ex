@@ -1,10 +1,13 @@
 defmodule Contexla.Platform.Web.ConnectionLive.Index do
   use Contexla.Platform.Web, :live_view
 
+  alias Contexla.Platform.Applications
   alias Contexla.Platform.Connections
   alias Contexla.Platform.Connections.Connection
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Connections.{Gateway, OAuth}
+  alias Contexla.Platform.Connections.WebhookSubscriptions
+  alias Contexla.Platform.Packages.Registry
 
   @impl true
   def mount(_params, _session, socket) do
@@ -21,6 +24,11 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_events, [])
      |> assign(:conn_supports_receive, false)
      |> assign(:conn_webhook_url, nil)
+     |> assign(:conn_subscriptions, [])
+     |> assign(:conn_all_instances, [])
+     |> assign(:conn_sub_instance_id, "")
+     |> assign(:conn_sub_operations, [])
+     |> assign(:conn_sub_operation_id, "")
      |> load_connections()}
   end
 
@@ -57,7 +65,12 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_form, to_form(Connection.changeset(connection, %{})))
      |> assign(:conn_events, ConnectionEvents.list_for_connection(connection.id, limit: 20))
      |> assign(:conn_supports_receive, connector_supports_receive?(connection.connector_key))
-     |> assign(:conn_webhook_url, webhook_url(connection.id))}
+     |> assign(:conn_webhook_url, webhook_url(connection.id))
+     |> assign(:conn_subscriptions, WebhookSubscriptions.list_all_for_connection(connection.id))
+     |> assign(:conn_all_instances, load_all_instances())
+     |> assign(:conn_sub_instance_id, "")
+     |> assign(:conn_sub_operations, [])
+     |> assign(:conn_sub_operation_id, "")}
   end
 
   def handle_event("cancel_conn", _, socket) do
@@ -156,6 +169,54 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
       {:ok, auth_url} -> {:noreply, push_event(socket, "open_oauth_window", %{url: auth_url})}
       _ -> {:noreply, socket}
     end
+  end
+
+  def handle_event("sub_select_instance", %{"instance_id" => instance_id}, socket) do
+    operations = operations_for_instance(instance_id)
+    first_op = List.first(operations)
+
+    {:noreply,
+     socket
+     |> assign(:conn_sub_instance_id, instance_id)
+     |> assign(:conn_sub_operations, operations)
+     |> assign(:conn_sub_operation_id, if(first_op, do: first_op.id, else: ""))}
+  end
+
+  def handle_event("sub_select_operation", %{"operation_id" => op_id}, socket) do
+    {:noreply, assign(socket, :conn_sub_operation_id, op_id)}
+  end
+
+  def handle_event("add_webhook_sub", _params, socket) do
+    %{
+      conn_editing: connection,
+      conn_sub_instance_id: instance_id,
+      conn_sub_operation_id: operation_id
+    } = socket.assigns
+
+    if instance_id != "" and operation_id != "" do
+      WebhookSubscriptions.create(connection.id, %{
+        application_instance_id: instance_id,
+        operation_id: operation_id,
+        enabled: true
+      })
+    end
+
+    subscriptions = WebhookSubscriptions.list_all_for_connection(connection.id)
+    {:noreply, assign(socket, :conn_subscriptions, subscriptions)}
+  end
+
+  def handle_event("delete_webhook_sub", %{"id" => sub_id}, socket) do
+    connection = socket.assigns.conn_editing
+    WebhookSubscriptions.delete(sub_id, connection.id)
+    subscriptions = WebhookSubscriptions.list_all_for_connection(connection.id)
+    {:noreply, assign(socket, :conn_subscriptions, subscriptions)}
+  end
+
+  def handle_event("toggle_webhook_sub", %{"id" => sub_id, "enabled" => enabled}, socket) do
+    connection = socket.assigns.conn_editing
+    WebhookSubscriptions.toggle(sub_id, connection.id, enabled == "true")
+    subscriptions = WebhookSubscriptions.list_all_for_connection(connection.id)
+    {:noreply, assign(socket, :conn_subscriptions, subscriptions)}
   end
 
   @impl true
@@ -397,6 +458,109 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
             />
           </div>
 
+          <%!-- Webhook triggers (edit mode, receive-capable connectors only) --%>
+          <details
+            :if={@conn_form_state == :edit and @conn_supports_receive}
+            class="mt-4 rounded-lg border border-border"
+          >
+            <summary class="cursor-pointer select-none px-4 py-2.5 text-sm font-medium text-text-muted hover:text-text">
+              Webhook triggers
+            </summary>
+            <div class="border-t border-border px-4 py-4 space-y-3">
+              <p class="text-xs text-text-muted">
+                Operations to run when this connection receives a webhook. Each incoming webhook dispatches all enabled triggers.
+              </p>
+
+              <%!-- Existing subscriptions --%>
+              <div :if={@conn_subscriptions != []} class="divide-y divide-border rounded-lg border border-border">
+                <div
+                  :for={sub <- @conn_subscriptions}
+                  class="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                >
+                  <div class="min-w-0">
+                    <span class={["inline-block rounded-full px-2 py-0.5 font-medium text-[11px]", if(sub.enabled, do: "bg-primary-subtle text-primary", else: "bg-surface-raised text-text-muted")]}>
+                      {if sub.enabled, do: "enabled", else: "disabled"}
+                    </span>
+                    <span class="ml-2 truncate text-text">{sub.operation_id}</span>
+                    <span class="ml-1 text-text-muted">on {short_id(sub.application_instance_id)}</span>
+                  </div>
+                  <div class="flex shrink-0 gap-1">
+                    <UIButton.button
+                      type="button"
+                      phx-click="toggle_webhook_sub"
+                      phx-value-id={sub.id}
+                      phx-value-enabled={to_string(!sub.enabled)}
+                      variant="ghost"
+                      size="sm"
+                    >
+                      {if sub.enabled, do: "Disable", else: "Enable"}
+                    </UIButton.button>
+                    <UIButton.button
+                      type="button"
+                      phx-click="delete_webhook_sub"
+                      phx-value-id={sub.id}
+                      variant="ghost"
+                      size="sm"
+                    >
+                      Remove
+                    </UIButton.button>
+                  </div>
+                </div>
+              </div>
+
+              <%!-- Add subscription form --%>
+              <div class="rounded-lg border border-border px-3 py-3 space-y-2">
+                <p class="text-xs font-medium text-text-muted">Add trigger</p>
+                <div class="flex flex-wrap gap-2 items-end">
+                  <div>
+                    <label class="mb-1 block text-xs text-text-muted">Instance</label>
+                    <form phx-change="sub_select_instance">
+                      <select
+                        name="instance_id"
+                        class="block rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text focus:outline-none focus:ring-1 focus:ring-primary"
+                      >
+                        <option value="">Select instance…</option>
+                        <option
+                          :for={inst <- @conn_all_instances}
+                          value={inst.id}
+                          selected={@conn_sub_instance_id == inst.id}
+                        >
+                          {inst.name}
+                        </option>
+                      </select>
+                    </form>
+                  </div>
+                  <div :if={@conn_sub_instance_id != "" and @conn_sub_operations != []}>
+                    <label class="mb-1 block text-xs text-text-muted">Operation</label>
+                    <form phx-change="sub_select_operation">
+                      <select
+                        name="operation_id"
+                        class="block rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text focus:outline-none focus:ring-1 focus:ring-primary"
+                      >
+                        <option
+                          :for={op <- @conn_sub_operations}
+                          value={op.id}
+                          selected={@conn_sub_operation_id == op.id}
+                        >
+                          {op.name || op.id}
+                        </option>
+                      </select>
+                    </form>
+                  </div>
+                  <UIButton.button
+                    :if={@conn_sub_instance_id != "" and @conn_sub_operation_id != ""}
+                    type="button"
+                    phx-click="add_webhook_sub"
+                    variant="soft"
+                    size="sm"
+                  >
+                    Add
+                  </UIButton.button>
+                </div>
+              </div>
+            </div>
+          </details>
+
           <%!-- Recent connection activity (edit mode only) --%>
           <details :if={@conn_form_state == :edit} class="mt-4 rounded-lg border border-border">
             <summary class="cursor-pointer select-none px-4 py-2.5 text-sm font-medium text-text-muted hover:text-text">
@@ -530,6 +694,11 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     |> assign(:conn_events, [])
     |> assign(:conn_supports_receive, false)
     |> assign(:conn_webhook_url, nil)
+    |> assign(:conn_subscriptions, [])
+    |> assign(:conn_all_instances, [])
+    |> assign(:conn_sub_instance_id, "")
+    |> assign(:conn_sub_operations, [])
+    |> assign(:conn_sub_operation_id, "")
   end
 
   defp initial_field_values(connection) do
@@ -645,6 +814,26 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
 
   defp format_event_time(nil), do: "—"
   defp format_event_time(%DateTime{} = dt), do: Calendar.strftime(dt, "%H:%M:%S")
+
+  defp load_all_instances do
+    Applications.list_instances_unscoped()
+  rescue
+    _ -> []
+  end
+
+  defp operations_for_instance(""), do: []
+
+  defp operations_for_instance(instance_id) do
+    with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
+         {:ok, definition} <- Registry.fetch_application(instance.application_id) do
+      definition.operations
+    else
+      _ -> []
+    end
+  end
+
+  defp short_id(id) when is_binary(id), do: String.slice(id, 0, 8)
+  defp short_id(_), do: "?"
 
   defp connector_supports_receive?(connector_key) do
     case Gateway.connector_definition(connector_key) do

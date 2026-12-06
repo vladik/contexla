@@ -42,6 +42,28 @@ defmodule Contexla.Platform.OperationRuns do
     Repo.all(base)
   end
 
+  @doc """
+  Invokes an operation on behalf of a system actor (no authenticated user).
+
+  Used by webhook dispatch and scheduled operations. The run is created with
+  `invoked_by_user_id: nil`. All other validation and execution rules apply.
+  """
+  def invoke_system(instance_id, operation_id, input, _opts \\ []) when is_map(input) do
+    with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
+         {:ok, {entry, definition}} <- Registry.fetch_application_entry(instance.application_id),
+         operation when not is_nil(operation) <-
+           Enum.find(definition.operations, &(&1.id == operation_id)),
+         true <- function_exported?(entry, :execute_operation, 3),
+         :ok <- Schema.validate(input, operation.input_schema),
+         {:ok, run} <- start_system_run(instance, operation, input) do
+      execute(entry, operation, instance, nil, input, run)
+    else
+      nil -> {:error, :operation_not_declared}
+      false -> {:error, :operation_not_executable}
+      {:error, _reason} = error -> error
+    end
+  end
+
   def invoke(%Scope{} = scope, instance_id, operation_id, input, opts \\ [])
       when is_binary(operation_id) and is_map(input) do
     transport = Keyword.get(opts, :transport, :command)
@@ -73,6 +95,26 @@ defmodule Contexla.Platform.OperationRuns do
 
   defp require_approval(_operation, _approved?), do: :ok
 
+  defp start_system_run(instance, operation, input) do
+    now = DateTime.utc_now(:second)
+
+    attrs = %{
+      application_instance_id: instance.id,
+      invoked_by_user_id: nil,
+      application_id: instance.application_id,
+      application_version: instance.application_version,
+      operation_id: operation.id,
+      status: :running,
+      approval_required: false,
+      input: Schema.audit_projection(input, operation.input_schema),
+      started_at: now
+    }
+
+    %Run{}
+    |> Run.start_changeset(attrs)
+    |> Repo.insert()
+  end
+
   defp start_run(scope, instance, operation, input, approved?) do
     now = DateTime.utc_now(:second)
 
@@ -102,7 +144,8 @@ defmodule Contexla.Platform.OperationRuns do
   end
 
   defp execute(entry, operation, instance, scope, input, run) do
-    context = instance_context(instance, scope.user.id)
+    actor_id = if scope, do: scope.user.id, else: nil
+    context = instance_context(instance, actor_id)
 
     result =
       try do

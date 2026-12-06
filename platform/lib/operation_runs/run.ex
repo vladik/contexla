@@ -48,7 +48,6 @@ defmodule Contexla.Platform.OperationRuns.Run do
     ])
     |> validate_required([
       :application_instance_id,
-      :invoked_by_user_id,
       :application_id,
       :application_version,
       :operation_id,
