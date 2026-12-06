@@ -2,6 +2,8 @@ defmodule Contexla.Platform.Web.UserSessionController do
   use Contexla.Platform.Web, :controller
 
   alias Contexla.Platform.Accounts
+  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Web.UserAuth
 
   def create(conn, %{"_action" => "confirmed"} = params) do
@@ -17,6 +19,14 @@ defmodule Contexla.Platform.Web.UserSessionController do
     case Accounts.login_user_by_magic_link(token) do
       {:ok, {user, tokens_to_disconnect}} ->
         UserAuth.disconnect_sessions(tokens_to_disconnect)
+
+        _ =
+          AuditLog.record(Scope.for_user(user), %{
+            action: "user.login",
+            resource_type: "user",
+            resource_id: user.id,
+            metadata: %{"method" => "magic_link"}
+          })
 
         conn
         |> put_flash(:info, info)
@@ -34,6 +44,14 @@ defmodule Contexla.Platform.Web.UserSessionController do
     %{"email" => email, "password" => password} = user_params
 
     if user = Accounts.get_user_by_email_and_password(email, password) do
+      _ =
+        AuditLog.record(Scope.for_user(user), %{
+          action: "user.login",
+          resource_type: "user",
+          resource_id: user.id,
+          metadata: %{"method" => "password"}
+        })
+
       conn
       |> put_flash(:info, info)
       |> UserAuth.log_in_user(user, user_params)

@@ -1,5 +1,5 @@
-defmodule Contexla.Platform.ApplicationOperations.Invocation do
-  @moduledoc "One auditable invocation of an Application-declared Operation."
+defmodule Contexla.Platform.OperationRuns.Run do
+  @moduledoc "One auditable run of an Application-declared Operation."
 
   use Ecto.Schema
   import Ecto.Changeset
@@ -10,7 +10,7 @@ defmodule Contexla.Platform.ApplicationOperations.Invocation do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "application_operation_invocations" do
+  schema "operation_runs" do
     field :application_id, :string
     field :application_version, :string
     field :operation_id, :string
@@ -31,8 +31,8 @@ defmodule Contexla.Platform.ApplicationOperations.Invocation do
     timestamps(type: :utc_datetime, updated_at: false)
   end
 
-  def start_changeset(invocation, attrs) do
-    invocation
+  def start_changeset(run, attrs) do
+    run
     |> cast(attrs, [
       :application_instance_id,
       :invoked_by_user_id,
@@ -62,8 +62,8 @@ defmodule Contexla.Platform.ApplicationOperations.Invocation do
     |> foreign_key_constraint(:approved_by_user_id)
   end
 
-  def complete_changeset(invocation, attrs) do
-    invocation
+  def complete_changeset(run, attrs) do
+    run
     |> cast(attrs, [:status, :output, :error, :run_id, :completed_at])
     |> validate_required([:status, :completed_at])
   end

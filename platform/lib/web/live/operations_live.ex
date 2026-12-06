@@ -175,34 +175,34 @@ defmodule Contexla.Platform.Web.OperationsLive do
             title="Application Operations"
             description="Recent calls through the authoritative Application Operation boundary."
             icon="hero-play-circle"
-            empty={@snapshot.operation_invocations == []}
+            empty={@snapshot.operation_runs == []}
           >
             <div
-              :for={invocation <- @snapshot.operation_invocations}
+              :for={run <- @snapshot.operation_runs}
               class="flex items-start justify-between gap-4 py-3 text-sm"
             >
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium text-text">{invocation.operation_id}</span>
-                  <.status_pill status={invocation.status} />
+                  <span class="font-medium text-text">{run.operation_id}</span>
+                  <.status_pill status={run.status} />
                 </div>
                 <p class="mt-1 truncate text-xs text-text-muted">
-                  {invocation.application_id} · {invocation.application_version}
-                  <span :if={invocation.run_id}> · Run {short_id(invocation.run_id)}</span>
+                  {run.application_id} · {run.application_version}
+                  <span :if={run.run_id}> · Run {short_id(run.run_id)}</span>
                 </p>
-                <p :if={error_code(invocation.error)} class="mt-1 text-xs text-danger">
-                  {error_code(invocation.error)}
+                <p :if={error_code(run.error)} class="mt-1 text-xs text-danger">
+                  {error_code(run.error)}
                 </p>
               </div>
               <div class="shrink-0 text-end">
                 <a
-                  href={"/applications/#{invocation.application_instance_id}"}
+                  href={"/applications/#{run.application_instance_id}"}
                   class="block max-w-48 truncate text-xs font-medium text-primary hover:underline"
                 >
-                  {invocation.application_instance.name}
+                  {run.application_instance.name}
                 </a>
                 <span class="mt-1 block text-xs text-text-muted">
-                  {format_time(invocation.started_at)} · {short_id(invocation.id)}
+                  {format_time(run.started_at)} · {short_id(run.id)}
                 </span>
               </div>
             </div>
@@ -240,28 +240,28 @@ defmodule Contexla.Platform.Web.OperationsLive do
             title="Audit Activity"
             description="Recent append-only installation and Application Instance lifecycle events."
             icon="hero-shield-check"
-            empty={@snapshot.audit_events == []}
+            empty={@snapshot.audit_entries == []}
           >
             <div
-              :for={event <- @snapshot.audit_events}
+              :for={entry <- @snapshot.audit_entries}
               class="flex items-start justify-between gap-4 py-3 text-sm"
             >
               <div class="min-w-0">
-                <p class="truncate font-medium text-text">{event.action}</p>
+                <p class="truncate font-medium text-text">{entry.action}</p>
                 <p class="mt-1 truncate text-xs text-text-muted">
-                  {event.subject_type} · {event.subject_id}
+                  {entry.resource_type} · {entry.resource_id}
                 </p>
               </div>
               <div class="shrink-0 text-end text-xs text-text-muted">
                 <a
-                  :if={event.application_instance}
-                  href={"/applications/#{event.application_instance_id}"}
+                  :if={entry.application_instance}
+                  href={"/applications/#{entry.application_instance_id}"}
                   class="block max-w-48 truncate font-medium text-primary hover:underline"
                 >
-                  {event.application_instance.name}
+                  {entry.application_instance.name}
                 </a>
-                <span class="block">{event.actor_user.email}</span>
-                <span class="block">{format_time(event.inserted_at)} · #{event.sequence}</span>
+                <span class="block">{entry.actor_user.email}</span>
+                <span class="block">{format_time(entry.inserted_at)} · #{entry.sequence}</span>
               </div>
             </div>
           </.activity_panel>

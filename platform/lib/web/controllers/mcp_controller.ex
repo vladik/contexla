@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Web.McpController do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Contexla.Platform.{ApplicationOperations, Applications, Repo}
+  alias Contexla.Platform.{OperationRuns, Applications, Repo}
   alias Contexla.Platform.Accounts.{Scope, User}
   alias Contexla.Platform.Packages.Registry
 
@@ -109,7 +109,7 @@ defmodule Contexla.Platform.Web.McpController do
       {:error, -32_602, "Missing required argument: instance_id"}
     else
       result =
-        ApplicationOperations.invoke(scope, instance_id, op_id, input,
+        OperationRuns.invoke(scope, instance_id, op_id, input,
           transport: :command,
           approved: true
         )

@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Web.ActivitiesLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.ApplicationOperations
+  alias Contexla.Platform.OperationRuns
   alias Contexla.Platform.Packages.Registry
 
   @refresh_interval 15_000
@@ -30,7 +30,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
 
   defp load_invocations(socket) do
     invocations =
-      ApplicationOperations.list_recent_invocations(socket.assigns.current_scope, limit: 50)
+      OperationRuns.list_recent(socket.assigns.current_scope, limit: 50)
 
     assign(socket, :invocations, invocations)
   end
@@ -135,7 +135,6 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   defp format_time(%DateTime{} = dt),
     do: Calendar.strftime(dt, "%Y-%m-%d %H:%M:%S UTC")
 
-  defp short_id(nil), do: "—"
   defp short_id(id), do: id |> to_string() |> String.slice(0, 8)
 
   defp duration(started_at, completed_at) do

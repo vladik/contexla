@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.ApplicationOperations do
+defmodule Contexla.Platform.OperationRuns do
   @moduledoc """
   Authoritative invocation boundary for Application-declared Operations.
 
@@ -11,15 +11,15 @@ defmodule Contexla.Platform.ApplicationOperations do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Accounts.Scope
-  alias Contexla.Platform.ApplicationOperations.Invocation
+  alias Contexla.Platform.OperationRuns.Run
   alias Contexla.Applications.Sdk.Error
   alias Contexla.Applications.Sdk.Instance, as: SDKInstance
   alias Contexla.Platform.{Applications, Repo}
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.Schema
 
-  @doc "Lists recent invocations visible to the given scope, optionally scoped to one instance."
-  def list_recent_invocations(%Scope{} = scope, opts \\ []) do
+  @doc "Lists recent runs visible to the given scope, optionally scoped to one instance."
+  def list_recent(%Scope{} = scope, opts \\ []) do
     instance_id = Keyword.get(opts, :instance_id)
     limit = Keyword.get(opts, :limit, 20)
 
@@ -27,16 +27,16 @@ defmodule Contexla.Platform.ApplicationOperations do
     visible_ids = MapSet.new(instances, & &1.id)
 
     base =
-      Invocation
-      |> order_by([inv], desc: inv.started_at)
+      Run
+      |> order_by([run], desc: run.started_at)
       |> limit(^limit)
       |> preload(:application_instance)
 
     base =
       if instance_id && MapSet.member?(visible_ids, instance_id) do
-        where(base, [inv], inv.application_instance_id == ^instance_id)
+        where(base, [run], run.application_instance_id == ^instance_id)
       else
-        where(base, [inv], inv.application_instance_id in ^MapSet.to_list(visible_ids))
+        where(base, [run], run.application_instance_id in ^MapSet.to_list(visible_ids))
       end
 
     Repo.all(base)
@@ -55,8 +55,8 @@ defmodule Contexla.Platform.ApplicationOperations do
          true <- function_exported?(entry, :execute_operation, 3),
          :ok <- Schema.validate(input, operation.input_schema),
          :ok <- require_approval(operation, approved?),
-         {:ok, invocation} <- start_invocation(scope, instance, operation, input, approved?) do
-      execute(entry, operation, instance, scope, input, invocation)
+         {:ok, run} <- start_run(scope, instance, operation, input, approved?) do
+      execute(entry, operation, instance, scope, input, run)
     else
       nil -> {:error, :operation_not_declared}
       false -> {:error, :operation_not_executable}
@@ -73,7 +73,7 @@ defmodule Contexla.Platform.ApplicationOperations do
 
   defp require_approval(_operation, _approved?), do: :ok
 
-  defp start_invocation(scope, instance, operation, input, approved?) do
+  defp start_run(scope, instance, operation, input, approved?) do
     now = DateTime.utc_now(:second)
 
     approved_by_user_id =
@@ -96,12 +96,12 @@ defmodule Contexla.Platform.ApplicationOperations do
       started_at: now
     }
 
-    %Invocation{}
-    |> Invocation.start_changeset(attrs)
+    %Run{}
+    |> Run.start_changeset(attrs)
     |> Repo.insert()
   end
 
-  defp execute(entry, operation, instance, scope, input, invocation) do
+  defp execute(entry, operation, instance, scope, input, run) do
     context = instance_context(instance, scope.user.id)
 
     result =
@@ -113,21 +113,21 @@ defmodule Contexla.Platform.ApplicationOperations do
         kind, reason -> {:caught, kind, reason}
       end
 
-    complete_result(result, invocation)
+    complete_result(result, run)
   end
 
-  defp complete_result({:ok, result}, invocation) do
-    completed = complete!(invocation, :succeeded, %{"type" => "result"}, nil, nil)
+  defp complete_result({:ok, result}, run) do
+    completed = complete!(run, :succeeded, %{"type" => "result"}, nil, nil)
     {:ok, result, completed}
   end
 
-  defp complete_result({:ok, result, metadata}, invocation) when is_list(metadata) do
+  defp complete_result({:ok, result, metadata}, run) when is_list(metadata) do
     output = Map.merge(%{"type" => "result"}, Map.new(Keyword.get(metadata, :audit, [])))
-    completed = complete!(invocation, :succeeded, output, nil, metadata[:run_id])
+    completed = complete!(run, :succeeded, output, nil, metadata[:run_id])
     {:ok, result, completed}
   end
 
-  defp complete_result({:download, contents, options}, invocation)
+  defp complete_result({:download, contents, options}, run)
        when is_binary(contents) and is_list(options) do
     output = %{
       "type" => "download",
@@ -135,49 +135,49 @@ defmodule Contexla.Platform.ApplicationOperations do
       "content_type" => options[:content_type]
     }
 
-    completed = complete!(invocation, :succeeded, output, nil, options[:run_id])
+    completed = complete!(run, :succeeded, output, nil, options[:run_id])
     {:download, contents, Keyword.drop(options, [:run_id, :audit]), completed}
   end
 
-  defp complete_result({:error, reason}, invocation) do
-    completed = fail!(invocation, reason)
+  defp complete_result({:error, reason}, run) do
+    completed = fail!(run, reason)
     {:error, reason, completed}
   end
 
-  defp complete_result({:raised, error, stacktrace}, invocation) do
+  defp complete_result({:raised, error, stacktrace}, run) do
     {module, _function, _arity, location} = List.first(stacktrace)
 
     Logger.error(
-      "Application Operation failed invocation_id=#{invocation.id} " <>
+      "Application Operation failed run_id=#{run.id} " <>
         "exception=#{inspect(error.__struct__)} location=#{inspect({module, location})}"
     )
 
-    completed = fail!(invocation, :operation_exception)
+    completed = fail!(run, :operation_exception)
     {:error, :operation_failed, completed}
   end
 
-  defp complete_result({:caught, kind, reason}, invocation) do
-    Logger.error("Application Operation failed invocation_id=#{invocation.id} kind=#{kind}")
+  defp complete_result({:caught, kind, reason}, run) do
+    Logger.error("Application Operation failed run_id=#{run.id} kind=#{kind}")
 
     _ = reason
 
-    completed = fail!(invocation, :operation_exception)
+    completed = fail!(run, :operation_exception)
     {:error, :operation_failed, completed}
   end
 
-  defp complete_result(_unexpected, invocation) do
-    completed = fail!(invocation, :invalid_operation_result)
+  defp complete_result(_unexpected, run) do
+    completed = fail!(run, :invalid_operation_result)
     {:error, :invalid_operation_result, completed}
   end
 
-  defp fail!(invocation, reason) do
-    complete!(invocation, :failed, nil, Error.map(reason), nil)
+  defp fail!(run, reason) do
+    complete!(run, :failed, nil, Error.map(reason), nil)
   end
 
-  defp complete!(invocation, status, output, error, run_id) do
+  defp complete!(run, status, output, error, run_id) do
     completed =
-      invocation
-      |> Invocation.complete_changeset(%{
+      run
+      |> Run.complete_changeset(%{
         status: status,
         output: output,
         error: error,

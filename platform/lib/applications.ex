@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Applications do
 
   alias Contexla.Platform.Accounts.Scope
   alias Contexla.Platform.Applications.ApplicationInstance
-  alias Contexla.Platform.AuditEvents
+  alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.Repo
 
@@ -102,8 +102,8 @@ defmodule Contexla.Platform.Applications do
       persist_with_audit(changeset, scope, :insert, fn instance ->
         %{
           action: "application_instance.created",
-          subject_type: "application_instance",
-          subject_id: instance.id,
+          resource_type: "application_instance",
+          resource_id: instance.id,
           application_instance_id: instance.id,
           metadata: %{
             "application_id" => instance.application_id,
@@ -138,8 +138,8 @@ defmodule Contexla.Platform.Applications do
       persist_with_audit(changeset, scope, :update, fn updated ->
         %{
           action: "application_instance.settings_updated",
-          subject_type: "application_instance",
-          subject_id: updated.id,
+          resource_type: "application_instance",
+          resource_id: updated.id,
           application_instance_id: updated.id,
           metadata: %{"changed_fields" => changed_fields}
         }
@@ -156,8 +156,8 @@ defmodule Contexla.Platform.Applications do
       persist_with_audit(changeset, scope, :update, fn updated ->
         %{
           action: "application_instance.configuration_updated",
-          subject_type: "application_instance",
-          subject_id: updated.id,
+          resource_type: "application_instance",
+          resource_id: updated.id,
           application_instance_id: updated.id,
           metadata: %{"config_keys" => normalized_config |> Map.keys() |> Enum.sort()}
         }
@@ -168,7 +168,7 @@ defmodule Contexla.Platform.Applications do
   defp persist_with_audit(changeset, scope, operation, event_attrs) do
     Repo.transaction(fn ->
       with {:ok, instance} <- apply(Repo, operation, [changeset]),
-           {:ok, _event} <- AuditEvents.record(scope, event_attrs.(instance)) do
+           {:ok, _event} <- AuditLog.record(scope, event_attrs.(instance)) do
         instance
       else
         {:error, reason} -> Repo.rollback(reason)

@@ -16,8 +16,8 @@ defmodule Contexla.Platform.Test.OperationsTest do
 
     assert {:ok, snapshot} = Operations.snapshot(Scope.for_user(admin))
     assert snapshot.diagnostics.status == :ok
-    assert is_list(snapshot.operation_invocations)
-    assert is_list(snapshot.audit_events)
+    assert is_list(snapshot.operation_runs)
+    assert is_list(snapshot.audit_entries)
 
     assert operational_job = Enum.find(snapshot.jobs, &(&1.id == job.id))
     refute Map.has_key?(operational_job, :args)

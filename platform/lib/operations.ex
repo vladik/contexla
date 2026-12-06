@@ -11,8 +11,8 @@ defmodule Contexla.Platform.Operations do
 
   alias Contexla.Platform.Accounts.{Scope, User}
   alias Contexla.Platform.Applications.ApplicationInstance
-  alias Contexla.Platform.ApplicationOperations.Invocation, as: OperationInvocation
-  alias Contexla.Platform.AuditEvents.Event
+  alias Contexla.Platform.OperationRuns.Run, as: OperationRun
+  alias Contexla.Platform.AuditLog.Entry, as: AuditEntry
   alias Contexla.Platform.{Diagnostics, Packages, Repo}
 
   @recent_limit 20
@@ -25,9 +25,9 @@ defmodule Contexla.Platform.Operations do
        diagnostics: Diagnostics.check(),
        counts: counts(),
        packages: packages(),
-       operation_invocations: operation_invocations(),
+       operation_runs: operation_runs(),
        jobs: jobs(),
-       audit_events: audit_events()
+       audit_entries: audit_entries()
      }}
   end
 
@@ -46,10 +46,10 @@ defmodule Contexla.Platform.Operations do
          },
          counts: snapshot.counts,
          packages: support_packages(snapshot.packages),
-         operation_invocations:
-           Enum.map(snapshot.operation_invocations, &support_operation_invocation/1),
+         operation_runs:
+           Enum.map(snapshot.operation_runs, &support_operation_run/1),
          jobs: Enum.map(snapshot.jobs, &support_job/1),
-         audit_events: Enum.map(snapshot.audit_events, &support_audit_event/1)
+         audit_entries: Enum.map(snapshot.audit_entries, &support_audit_entry/1)
        }}
     end
   end
@@ -59,8 +59,8 @@ defmodule Contexla.Platform.Operations do
   defp counts do
     %{
       instances: Repo.aggregate(ApplicationInstance, :count),
-      running_operations: invocation_count(OperationInvocation, :running),
-      failed_operations: invocation_count(OperationInvocation, :failed),
+      running_operations: invocation_count(OperationRun, :running),
+      failed_operations: invocation_count(OperationRun, :failed),
       active_jobs: job_count(["available", "executing", "retryable", "scheduled"]),
       failed_jobs: job_count(["discarded"])
     }
@@ -68,7 +68,7 @@ defmodule Contexla.Platform.Operations do
 
   defp invocation_count(schema, statuses) do
     statuses = List.wrap(statuses)
-    Repo.aggregate(from(invocation in schema, where: invocation.status in ^statuses), :count)
+    Repo.aggregate(from(run in schema, where: run.status in ^statuses), :count)
   end
 
   defp job_count(states) do
@@ -148,9 +148,9 @@ defmodule Contexla.Platform.Operations do
     end)
   end
 
-  defp operation_invocations do
-    OperationInvocation
-    |> order_by([invocation], desc: invocation.started_at)
+  defp operation_runs do
+    OperationRun
+    |> order_by([run], desc: run.started_at)
     |> limit(@recent_limit)
     |> preload([:application_instance, :invoked_by_user])
     |> Repo.all()
@@ -177,9 +177,9 @@ defmodule Contexla.Platform.Operations do
     |> Repo.all()
   end
 
-  defp audit_events do
-    Event
-    |> order_by([event], desc: event.sequence)
+  defp audit_entries do
+    AuditEntry
+    |> order_by([entry], desc: entry.sequence)
     |> limit(@recent_limit)
     |> preload([:actor_user, :application_instance])
     |> Repo.all()
@@ -225,18 +225,18 @@ defmodule Contexla.Platform.Operations do
     }
   end
 
-  defp support_operation_invocation(invocation) do
+  defp support_operation_run(run) do
     %{
-      id: invocation.id,
-      application_instance_id: invocation.application_instance_id,
-      application_id: invocation.application_id,
-      application_version: invocation.application_version,
-      operation_id: invocation.operation_id,
-      status: to_string(invocation.status),
-      run_id: invocation.run_id,
-      error_code: error_code(invocation.error),
-      started_at: iso8601(invocation.started_at),
-      completed_at: iso8601(invocation.completed_at)
+      id: run.id,
+      application_instance_id: run.application_instance_id,
+      application_id: run.application_id,
+      application_version: run.application_version,
+      operation_id: run.operation_id,
+      status: to_string(run.status),
+      run_id: run.run_id,
+      error_code: error_code(run.error),
+      started_at: iso8601(run.started_at),
+      completed_at: iso8601(run.completed_at)
     }
   end
 
@@ -257,13 +257,13 @@ defmodule Contexla.Platform.Operations do
     }
   end
 
-  defp support_audit_event(event) do
+  defp support_audit_entry(entry) do
     %{
-      sequence: event.sequence,
-      action: event.action,
-      subject_type: event.subject_type,
-      application_instance_id: event.application_instance_id,
-      occurred_at: iso8601(event.inserted_at)
+      sequence: entry.sequence,
+      action: entry.action,
+      resource_type: entry.resource_type,
+      application_instance_id: entry.application_instance_id,
+      occurred_at: iso8601(entry.inserted_at)
     }
   end
 

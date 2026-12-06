@@ -218,9 +218,7 @@ defmodule Contexla.Platform.Connections.OAuth do
   end
 
   defp store_tokens(connection, tokens) do
-    merged_creds = Map.merge(connection.credentials || %{}, tokens)
-
-    case Connections.update_connection(connection, %{"credentials" => merged_creds}) do
+    case Connections.store_credentials(connection, tokens) do
       {:ok, updated} -> {:ok, updated}
       {:error, _} = err -> err
     end

@@ -1,13 +1,13 @@
 defmodule Contexla.Platform.Web.AgentActivityController do
   use Contexla.Platform.Web, :controller
 
-  alias Contexla.Platform.ApplicationOperations
+  alias Contexla.Platform.OperationRuns
   alias Contexla.Platform.Packages.Registry
 
   def index(conn, params) do
     scope = conn.assigns.current_scope
     instance_id = params["instance_id"]
-    invocations = ApplicationOperations.list_recent_invocations(scope, instance_id: instance_id)
+    invocations = OperationRuns.list_recent(scope, instance_id: instance_id)
     names = operation_name_map()
 
     items =

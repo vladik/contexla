@@ -6,7 +6,7 @@ defmodule Contexla.Platform.ApplicationServices do
   alias Contexla.Platform.Accounts.{Scope, User}
 
   alias Contexla.Platform.{
-    ApplicationOperations,
+    OperationRuns,
     Applications,
     Artifacts,
     Repo
@@ -26,7 +26,7 @@ defmodule Contexla.Platform.ApplicationServices do
   def artifact_path(artifact), do: Artifacts.local_path(artifact)
 
   def invoke_operation(actor_id, instance_id, operation_id, input, options \\ []) do
-    ApplicationOperations.invoke(
+    OperationRuns.invoke(
       scope!(actor_id),
       instance_id,
       operation_id,
@@ -64,6 +64,12 @@ defmodule Contexla.Platform.ApplicationServices do
 
     Gateway.read(%{endpoint: endpoint, ref: entity_ref, options: %{}}, connection)
   end
+
+  def request_tool(_actor_id, _instance_id, _tool_id, _tool_version, _input, _opts \\ []),
+    do: {:error, :not_implemented}
+
+  def get_tool_invocation(_actor_id, _instance_id, _invocation_id),
+    do: {:error, :not_implemented}
 
   defp scope!(actor_id), do: Scope.for_user(Repo.get!(User, actor_id))
 end

@@ -81,10 +81,12 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
   def handle_event("save_conn", %{"connection" => params}, socket) do
     params = maybe_merge_credentials(socket.assigns.conn_form_state, socket.assigns.conn_editing, params)
 
+    scope = socket.assigns.current_scope
+
     result =
       case socket.assigns.conn_form_state do
-        :new -> Connections.create_connection(params)
-        :edit -> Connections.update_connection(socket.assigns.conn_editing, params)
+        :new -> Connections.create_connection(scope, params)
+        :edit -> Connections.update_connection(scope, socket.assigns.conn_editing, params)
       end
 
     case result do
@@ -124,7 +126,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
 
   def handle_event("delete_conn", %{"id" => id}, socket) do
     connection = Connections.get_connection!(id)
-    {:ok, _} = Connections.delete_connection(connection)
+    {:ok, _} = Connections.delete_connection(socket.assigns.current_scope, connection)
     {:noreply, load_connections(socket)}
   end
 

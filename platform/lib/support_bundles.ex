@@ -8,7 +8,7 @@ defmodule Contexla.Platform.SupportBundles do
   """
 
   alias Contexla.Platform.Accounts.{Scope, User}
-  alias Contexla.Platform.{AuditEvents, Operations, Repo}
+  alias Contexla.Platform.{AuditLog, Operations, Repo}
 
   @schema_version "1"
   @content_type "application/zip"
@@ -43,10 +43,10 @@ defmodule Contexla.Platform.SupportBundles do
   def generate(%Scope{}), do: {:error, :forbidden}
 
   defp record_generation(scope, bundle_id) do
-    AuditEvents.record(scope, %{
+    AuditLog.record(scope, %{
       action: "support_bundle.generated",
-      subject_type: "support_bundle",
-      subject_id: bundle_id,
+      resource_type: "support_bundle",
+      resource_id: bundle_id,
       metadata: %{"schema_version" => @schema_version}
     })
   end
@@ -105,9 +105,9 @@ defmodule Contexla.Platform.SupportBundles do
   defp activity(snapshot) do
     %{
       captured_at: snapshot.captured_at,
-      operation_invocations: snapshot.operation_invocations,
+      operation_runs: snapshot.operation_runs,
       jobs: snapshot.jobs,
-      audit_events: snapshot.audit_events
+      audit_entries: snapshot.audit_entries
     }
   end
 

@@ -1,6 +1,7 @@
 defmodule Contexla.Platform.Web.OAuthController do
   use Contexla.Platform.Web, :controller
 
+  alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Connections.OAuth
 
   @doc """
@@ -20,6 +21,17 @@ defmodule Contexla.Platform.Web.OAuthController do
           "oauth:#{connection.id}",
           :oauth_complete
         )
+
+        with %Contexla.Platform.Accounts.Scope{user: %Contexla.Platform.Accounts.User{}} = scope <-
+               conn.assigns[:current_scope] do
+          _ =
+            AuditLog.record(scope, %{
+              action: "connection.authorized",
+              resource_type: "connection",
+              resource_id: connection.id,
+              metadata: %{"connector_key" => connection.connector_key}
+            })
+        end
 
         conn
         |> put_flash(:info, "Authorization successful.")

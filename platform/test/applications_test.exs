@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Test.ApplicationsTest do
 
   alias Contexla.Platform.Applications
   alias Contexla.Platform.Applications.ApplicationInstance
-  alias Contexla.Platform.AuditEvents
+  alias Contexla.Platform.AuditLog
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
@@ -32,7 +32,7 @@ defmodule Contexla.Platform.Test.ApplicationsTest do
     assert instance.created_by_user_id == scope.user.id
     assert [^instance] = Applications.list_instances(scope)
 
-    assert [event] = AuditEvents.list_for_instance(scope, instance.id)
+    assert [event] = AuditLog.list_for_instance(scope, instance.id)
     assert event.action == "application_instance.created"
     assert event.actor_user_id == scope.user.id
     assert event.metadata["application_id"] == instance.application_id
@@ -103,7 +103,7 @@ defmodule Contexla.Platform.Test.ApplicationsTest do
            ] =
              Applications.list_navigation_instances(scope)
 
-    assert [settings_event, created_event] = AuditEvents.list_for_instance(scope, instance.id)
+    assert [settings_event, created_event] = AuditLog.list_for_instance(scope, instance.id)
     assert settings_event.action == "application_instance.settings_updated"
     assert settings_event.metadata["changed_fields"] == ["description", "icon", "name"]
     assert created_event.action == "application_instance.created"
@@ -122,7 +122,7 @@ defmodule Contexla.Platform.Test.ApplicationsTest do
 
     assert updated.config == %{"profile" => "updated"}
 
-    assert [config_event, _created_event] = AuditEvents.list_for_instance(scope, instance.id)
+    assert [config_event, _created_event] = AuditLog.list_for_instance(scope, instance.id)
     assert config_event.action == "application_instance.configuration_updated"
     assert config_event.metadata == %{"config_keys" => ["profile"]}
   end
