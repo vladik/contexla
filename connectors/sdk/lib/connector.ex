@@ -161,6 +161,24 @@ defmodule Contexla.Connectors.Sdk.Connector do
   # Implement write/2 when capabilities includes :write.
   # Implement validate_webhook/2 when capabilities includes :receive.
 
+  @typedoc """
+  Pagination cursor passed to `fetch_page/3`.
+
+  - `:first` — initial fetch, no prior cursor
+  - `{:cursor, term()}` — opaque cursor from the previous page (e.g. GitHub `Link` next URL)
+  - `{:offset, non_neg_integer()}` — numeric item offset for offset-based pagination
+  - `{:page, pos_integer()}` — 1-based page number for page-based pagination
+  """
+  @type page_cursor :: :first | {:cursor, term()} | {:offset, non_neg_integer()} | {:page, pos_integer()}
+
+  @typedoc "Return value of `fetch_page/3`."
+  @type page_result :: %{
+          items: list(),
+          next_cursor: page_cursor() | :done,
+          raw: binary(),
+          fetched_at: DateTime.t()
+        }
+
   @optional_callbacks [
     read: 2,
     write: 2,
@@ -169,7 +187,8 @@ defmodule Contexla.Connectors.Sdk.Connector do
     close_connection: 1,
     check_connection: 1,
     test_connection: 1,
-    oauth2_config: 0
+    oauth2_config: 0,
+    fetch_page: 3
   ]
 
   @doc "Read data using this connector. `state` is nil for stateless connectors."
@@ -227,4 +246,18 @@ defmodule Contexla.Connectors.Sdk.Connector do
   Falls back to open_connection/1 + close_connection/1 if not implemented.
   """
   @callback test_connection(connection :: map()) :: :ok | {:error, reason :: term()}
+
+  @doc """
+  Fetch one page of results. Implement when the endpoint returns paginated lists.
+
+  The gateway calls `fetch_page/3` in a loop via `Gateway.read_all/3`, advancing
+  the cursor with each `next_cursor` until `:done` or the `max_pages` safety cap
+  is reached. `state` follows the same semantics as `read/2`: nil for stateless
+  connectors, the connection record if no session is open, or the session state
+  returned by `open_connection/1`.
+
+  Connectors that return a single resource should implement `read/2` instead.
+  """
+  @callback fetch_page(params :: read_params(), cursor :: page_cursor(), state :: term() | nil) ::
+              {:ok, page_result()} | {:error, term()}
 end

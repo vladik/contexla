@@ -68,6 +68,107 @@ defmodule Contexla.Platform.Connections.Gateway do
   defp extract_error_code({:error, {reason, _}}) when is_atom(reason), do: Atom.to_string(reason)
   defp extract_error_code({:error, _}), do: "error"
 
+  @doc """
+  Read all pages from a paginated connector endpoint and accumulate results.
+
+  If the connector implements `fetch_page/3`, loops until `next_cursor == :done`
+  or `max_pages` is reached (default 10). If the connector only implements `read/2`,
+  delegates to it and wraps the result as a single-page response.
+
+  Records **one** `connection_events` row for the entire operation with
+  `metadata: %{"pages" => n}`.
+
+  Returns `%{items: list(), pages: non_neg_integer(), fetched_at: DateTime.t(), truncated: boolean()}`.
+  `truncated: true` means max_pages was hit before `:done` was returned.
+  """
+  @spec read_all(params :: map(), connection :: Connection.t(), opts :: keyword()) ::
+          {:ok,
+           %{
+             items: list(),
+             pages: non_neg_integer(),
+             fetched_at: DateTime.t(),
+             truncated: boolean()
+           }}
+          | {:error, term()}
+  def read_all(%{endpoint: _} = params, %Connection{} = connection, opts \\ []) do
+    max_pages = Keyword.get(opts, :max_pages, 10)
+    t0 = System.monotonic_time(:millisecond)
+    result = do_read_all(params, connection, max_pages)
+    duration_ms = System.monotonic_time(:millisecond) - t0
+
+    pages = case result do
+      {:ok, %{pages: n}} -> n
+      _ -> 0
+    end
+
+    _ =
+      ConnectionEvents.record(%{
+        connection_id: connection.id,
+        connector_key: connection.connector_key,
+        event_type: "read",
+        outcome: if(match?({:ok, _}, result), do: "ok", else: "error"),
+        error_code: extract_error_code(result),
+        duration_ms: duration_ms,
+        metadata: %{"pages" => pages}
+      })
+
+    result
+  end
+
+  defp do_read_all(params, connection, max_pages) do
+    case Registry.fetch_connector(connection.connector_key) do
+      {:ok, definition} ->
+        if function_exported?(definition.entry_module, :fetch_page, 3) do
+          with {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
+               :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
+            result =
+              try do
+                with {:ok, state} <- Sessions.get_or_open(connection, definition) do
+                  effective_state = if is_nil(state), do: connection, else: state
+                  accumulate_pages(definition.entry_module, params, :first, effective_state, [], 0, max_pages)
+                end
+              rescue
+                e -> {:error, {:connector_exception, Exception.message(e)}}
+              end
+
+            Guard.release(connection.id, if(match?({:ok, _}, result), do: :ok, else: :error))
+            result
+          end
+        else
+          case do_read(params, connection) do
+            {:ok, r} ->
+              {:ok, %{items: List.wrap(r.data), pages: 1, fetched_at: r.fetched_at, truncated: false}}
+
+            error ->
+              error
+          end
+        end
+
+      {:error, :not_found} ->
+        {:error, {:unknown_connector, connection.connector_key}}
+    end
+  end
+
+  defp accumulate_pages(_mod, _params, _cursor, _state, acc, page_count, max_pages)
+       when page_count >= max_pages do
+    items = acc |> Enum.reverse() |> List.flatten()
+    {:ok, %{items: items, pages: page_count, fetched_at: DateTime.utc_now(:second), truncated: true}}
+  end
+
+  defp accumulate_pages(mod, params, cursor, state, acc, page_count, max_pages) do
+    case mod.fetch_page(params, cursor, state) do
+      {:ok, %{items: items, next_cursor: :done}} ->
+        all = [items | acc] |> Enum.reverse() |> List.flatten()
+        {:ok, %{items: all, pages: page_count + 1, fetched_at: DateTime.utc_now(:second), truncated: false}}
+
+      {:ok, %{items: items, next_cursor: next_cursor}} ->
+        accumulate_pages(mod, params, next_cursor, state, [items | acc], page_count + 1, max_pages)
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
   @doc "Tests connectivity for a connection without opening a persistent session."
   @spec test_connection(Connection.t()) :: :ok | {:error, term()}
   def test_connection(%Connection{} = connection) do
