@@ -1,0 +1,96 @@
+{
+  "manifestVersion": 2,
+  "applicationId": "com.contexla.application.uptime-monitor",
+  "name": "Uptime Monitor",
+  "icon": "hero-signal",
+  "version": "0.1.0",
+  "otpApplication": "contexla_uptime",
+  "entryModule": "Contexla.Applications.UptimeMonitor.Package",
+  "sdkRequirement": "~> 0.1",
+  "databaseSchema": "contexla_uptime",
+  "description": "Monitor HTTP endpoint availability and response times.",
+  "configSchema": {},
+  "queues": [
+    {"name": "default", "concurrency": 5}
+  ],
+  "tools": [],
+  "requiredAdapterContracts": [],
+  "surfaces": [
+    {
+      "id": "index",
+      "path": "index",
+      "label": "Status dashboard",
+      "module": "Contexla.Applications.UptimeMonitor.Web.IndexLive",
+      "role": "instance",
+      "default": true
+    },
+    {
+      "id": "settings",
+      "path": "configuration",
+      "label": "Target configuration",
+      "module": "Contexla.Applications.UptimeMonitor.Web.SettingsLive",
+      "role": "instance",
+      "kind": "settings"
+    }
+  ],
+  "operations": {
+    "jobs": [
+      {
+        "id": "uptime.run_check",
+        "name": "Run checks",
+        "description": "Probe all monitored targets and record up/down status.",
+        "queue": "default",
+        "maxAttempts": 1,
+        "timeoutSeconds": 120,
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "uptime.add_target",
+        "name": "Add target",
+        "description": "Add an HTTP endpoint to monitor.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["name", "connection_id", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {"type": "string"},
+            "connection_id": {"type": "string"},
+            "path": {"type": "string"}
+          }
+        }
+      },
+      {
+        "id": "uptime.remove_target",
+        "name": "Remove target",
+        "description": "Remove an HTTP endpoint from monitoring.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["target_id"],
+          "additionalProperties": false,
+          "properties": {
+            "target_id": {"type": "string"}
+          }
+        }
+      }
+    ],
+    "queries": [
+      {
+        "id": "uptime.get_status",
+        "name": "Get status",
+        "description": "Returns current status for all monitored targets.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      }
+    ]
+  }
+}
