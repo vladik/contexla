@@ -20,6 +20,12 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback invoke_operation(binary(), binary(), binary(), map(), keyword()) :: term()
   @callback enqueue(module(), map(), keyword()) :: {:ok, struct()} | {:error, term()}
 
+  @callback import_source(actor_id :: binary(), instance_id :: binary(), contract :: String.t(), path :: Path.t(), opts :: keyword()) ::
+              {:ok, struct()} | {:error, term()}
+
+  @callback fetch_adapter(adapter_id :: String.t()) ::
+              {:ok, {struct(), struct()}} | {:error, :not_found}
+
   @callback gateway_read(connection_id :: binary(), path_template :: String.t(), entity_ref :: String.t() | nil) ::
               {:ok, map()} | {:error, term()}
 

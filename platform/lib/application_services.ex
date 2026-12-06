@@ -50,6 +50,27 @@ defmodule Contexla.Platform.ApplicationServices do
     Gateway.connection_health(connection_id)
   end
 
+  def import_source(actor_id, instance_id, contract, path, opts) do
+    scope = scope!(actor_id)
+
+    with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
+         {:ok, contents} <- File.read(path) do
+      sha256 = :crypto.hash(:sha256, contents) |> Base.encode16(case: :lower)
+      byte_size_val = byte_size(contents)
+      validation = %{sha256: sha256, byte_size: byte_size_val, source_type: "file"}
+
+      attrs = %{
+        kind: "source_snapshot",
+        filename: Keyword.get(opts, :filename, Path.basename(path)),
+        metadata: %{"adapter_contract" => contract}
+      }
+
+      Artifacts.store_validated_source(scope, instance, path, validation, attrs)
+    end
+  end
+
+  def fetch_adapter(_adapter_id), do: {:error, :not_found}
+
   def gateway_read(connection_id, path_template, entity_ref) do
     alias Contexla.Platform.Connections
     alias Contexla.Platform.Connections.Gateway

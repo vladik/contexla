@@ -32,10 +32,9 @@ jobs:
           - name: Content Integrity Monitor
             path: applications/content_integrity_monitor
             package: true
-          - name: Integration SDK
-            path: integrations/sdk
-          - name: Drupal Integration
-            path: integrations/drupal
+          - name: Uptime Monitor
+            path: applications/uptime_monitor
+            package: true
           - name: Tool SDK
             path: tools/sdk
           - name: PDF Text Tool
