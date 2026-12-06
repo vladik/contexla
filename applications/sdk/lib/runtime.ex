@@ -137,6 +137,30 @@ defmodule Contexla.Applications.Sdk.Runtime do
     do: platform().gateway_read(connection_id, path_template, entity_ref)
 
   @doc """
+  Fetches all pages from a paginated connection endpoint.
+
+  Returns `{:ok, %{items: list(), pages: n, fetched_at: dt, truncated: bool}}`.
+  `truncated: true` means the `max_pages` limit was reached before the last page.
+
+  ## Options
+
+  - `max_pages:` — maximum number of pages to fetch (default 10)
+  """
+  @spec gateway_read_all(binary() | nil, String.t(), keyword()) ::
+          {:ok,
+           %{
+             items: list(),
+             pages: non_neg_integer(),
+             fetched_at: DateTime.t(),
+             truncated: boolean()
+           }}
+          | {:error, term()}
+  def gateway_read_all(connection_id, path_template, opts \\ [])
+  def gateway_read_all(nil, _path_template, _opts), do: {:error, :no_connection}
+  def gateway_read_all(connection_id, path_template, opts),
+    do: platform().gateway_read_all(connection_id, path_template, opts)
+
+  @doc """
   Returns the current health status for a connection.
 
   - `{:healthy, nil}` — circuit closed, no active session backoff

@@ -55,14 +55,17 @@ defmodule Contexla.Platform.ApplicationServices do
     alias Contexla.Platform.Connections.Gateway
 
     connection = Connections.get_connection!(connection_id)
-
-    endpoint =
-      [String.trim_trailing(connection.settings["endpoint"] || "", "/"), String.trim_leading(path_template || "", "/")]
-      |> Enum.reject(&(&1 == ""))
-      |> Enum.join("/")
-      |> then(fn u -> if entity_ref, do: String.replace(u, ":ref", entity_ref), else: u end)
-
+    endpoint = build_gateway_endpoint(connection, path_template, entity_ref)
     Gateway.read(%{endpoint: endpoint, ref: entity_ref, options: %{}}, connection)
+  end
+
+  def gateway_read_all(connection_id, path_template, opts) do
+    alias Contexla.Platform.Connections
+    alias Contexla.Platform.Connections.Gateway
+
+    connection = Connections.get_connection!(connection_id)
+    endpoint = build_gateway_endpoint(connection, path_template, nil)
+    Gateway.read_all(%{endpoint: endpoint, options: %{}}, connection, opts)
   end
 
   def request_tool(actor_id, instance_id, tool_id, tool_version, input, _opts \\ []) do
@@ -94,6 +97,13 @@ defmodule Contexla.Platform.ApplicationServices do
   def get_tool_invocation(_actor_id, _instance_id, invocation_id) do
     alias Contexla.Platform.ToolInvocations
     ToolInvocations.fetch_by_id(invocation_id)
+  end
+
+  defp build_gateway_endpoint(connection, path_template, entity_ref) do
+    [String.trim_trailing(connection.settings["endpoint"] || "", "/"), String.trim_leading(path_template || "", "/")]
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.join("/")
+    |> then(fn u -> if entity_ref, do: String.replace(u, ":ref", entity_ref), else: u end)
   end
 
   defp check_tool_version(definition, requested_version) do

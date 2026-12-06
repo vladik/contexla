@@ -23,6 +23,16 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback gateway_read(connection_id :: binary(), path_template :: String.t(), entity_ref :: String.t() | nil) ::
               {:ok, map()} | {:error, term()}
 
+  @callback gateway_read_all(connection_id :: binary(), path_template :: String.t(), opts :: keyword()) ::
+              {:ok,
+               %{
+                 items: list(),
+                 pages: non_neg_integer(),
+                 fetched_at: DateTime.t(),
+                 truncated: boolean()
+               }}
+              | {:error, term()}
+
   @callback connection_health(binary()) ::
               {:healthy, nil} | {:degraded, map()} | {:unavailable, atom()}
 
