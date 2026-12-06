@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Applications do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Accounts.Scope
-  alias Contexla.Platform.Applications.ApplicationInstance
+  alias Contexla.Platform.Applications.{ApplicationInstance, InstanceMemberships}
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.Repo
@@ -20,10 +20,13 @@ defmodule Contexla.Platform.Applications do
     Registry.applications()
   end
 
-  @doc "Lists all Application Instances in this single-organization installation."
-  def list_instances(%Scope{user: %Contexla.Platform.Accounts.User{}}) do
+  @doc "Lists Application Instances accessible to the user (all for admins, membership-gated otherwise)."
+  def list_instances(%Scope{user: %Contexla.Platform.Accounts.User{} = user}) do
+    ids = InstanceMemberships.accessible_instance_ids(user)
+
     ApplicationInstance
-    |> order_by([instance], asc: instance.name)
+    |> where([i], i.id in ^ids)
+    |> order_by([i], asc: i.name)
     |> Repo.all()
   end
 
@@ -45,24 +48,28 @@ defmodule Contexla.Platform.Applications do
     end)
   end
 
-  @doc "Gets an Application Instance visible in this installation."
-  def get_instance!(%Scope{user: %Contexla.Platform.Accounts.User{}}, id) do
+  @doc "Gets an Application Instance visible to the user, raising if not found or inaccessible."
+  def get_instance!(%Scope{user: %Contexla.Platform.Accounts.User{} = user}, id) do
     instance = Repo.get!(ApplicationInstance, id)
 
-    case ensure_compatible(instance) do
-      {:ok, compatible} ->
-        compatible
-
-      {:error, reason} ->
-        raise ArgumentError, "incompatible Application Instance: #{inspect(reason)}"
+    if InstanceMemberships.member?(user, id) do
+      case ensure_compatible(instance) do
+        {:ok, compatible} -> compatible
+        {:error, reason} -> raise ArgumentError, "incompatible Application Instance: #{inspect(reason)}"
+      end
+    else
+      raise Ecto.NoResultsError, queryable: ApplicationInstance
     end
   end
 
-  @doc "Fetches an Application Instance without raising."
-  def fetch_instance(%Scope{user: %Contexla.Platform.Accounts.User{}}, id) do
-    case Repo.get(ApplicationInstance, id) do
+  @doc "Fetches an Application Instance without raising; returns error if inaccessible."
+  def fetch_instance(%Scope{user: %Contexla.Platform.Accounts.User{} = user}, id) do
+    with instance when not is_nil(instance) <- Repo.get(ApplicationInstance, id),
+         true <- InstanceMemberships.member?(user, id) do
+      ensure_compatible(instance)
+    else
       nil -> {:error, :instance_not_found}
-      instance -> ensure_compatible(instance)
+      false -> {:error, :instance_not_found}
     end
   end
 
@@ -125,6 +132,8 @@ defmodule Contexla.Platform.Applications do
             "application_version" => instance.application_version
           }
         }
+      end, fn instance ->
+        {:ok, _} = InstanceMemberships.add_owner(instance.id, user.id)
       end)
     else
       {:error, :not_found} -> {:error, :application_not_installed}
@@ -180,10 +189,11 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  defp persist_with_audit(changeset, scope, operation, event_attrs) do
+  defp persist_with_audit(changeset, scope, operation, event_attrs, after_fn \\ nil) do
     Repo.transaction(fn ->
       with {:ok, instance} <- apply(Repo, operation, [changeset]),
            {:ok, _event} <- AuditLog.record(scope, event_attrs.(instance)) do
+        if after_fn, do: after_fn.(instance)
         instance
       else
         {:error, reason} -> Repo.rollback(reason)

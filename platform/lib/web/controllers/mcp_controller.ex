@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Web.McpController do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Contexla.Platform.{OperationRuns, Applications, Repo}
+  alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Repo}
   alias Contexla.Platform.Accounts.{Scope, User}
   alias Contexla.Platform.Packages.Registry
 
@@ -81,7 +81,7 @@ defmodule Contexla.Platform.Web.McpController do
   defp validate_jsonrpc(_), do: {:error, :invalid_request}
 
   defp dispatch(_scope, "tools/list", _params) do
-    tools = platform_tools() ++ application_tools()
+    tools = platform_tools() ++ application_tools() ++ tool_package_tools()
     {:ok, %{tools: tools}}
   end
 
@@ -100,8 +100,15 @@ defmodule Contexla.Platform.Web.McpController do
     {:ok, %{content: [%{type: "text", text: text}], isError: false}}
   end
 
-  defp dispatch(scope, "tools/call", %{"name" => op_id, "arguments" => args})
-       when is_binary(op_id) do
+  defp dispatch(scope, "tools/call", %{"name" => name, "arguments" => args})
+       when is_binary(name) do
+    case Registry.fetch_tool(name) do
+      {:ok, definition} -> invoke_tool_package(scope, definition, args)
+      {:error, :not_found} -> invoke_application_operation(scope, name, args)
+    end
+  end
+
+  defp invoke_application_operation(scope, op_id, args) do
     instance_id = Map.get(args, "instance_id")
     input = Map.drop(args, ["instance_id"])
 
@@ -115,6 +122,35 @@ defmodule Contexla.Platform.Web.McpController do
         )
 
       mcp_result_from_invocation(result)
+    end
+  end
+
+  defp invoke_tool_package(scope, definition, args) do
+    instance_id = Map.get(args, "instance_id")
+    input = Map.drop(args, ["instance_id"])
+
+    if is_nil(instance_id) do
+      {:error, -32_602, "Missing required argument: instance_id"}
+    else
+      case ApplicationServices.request_tool(
+             scope.user.id,
+             instance_id,
+             definition.id,
+             definition.version,
+             input
+           ) do
+        {:ok, invocation} ->
+          text =
+            "Tool invocation queued.\ninvocation_id=#{invocation.id}\nstatus=#{invocation.status}"
+
+          {:ok, %{content: [%{type: "text", text: text}], isError: false}}
+
+        {:error, {:version_mismatch, actual, _requested}} ->
+          {:error, -32_603, "Tool version mismatch: registry has v#{actual}"}
+
+        {:error, reason} ->
+          {:error, -32_603, "Tool error: #{format_error(reason)}"}
+      end
     end
   end
 
@@ -180,6 +216,29 @@ defmodule Contexla.Platform.Web.McpController do
           inputSchema: with_instance_id(op.input_schema)
         }
       end)
+    end)
+  rescue
+    _ -> []
+  end
+
+  defp tool_package_tools do
+    Registry.tools()
+    |> Enum.map(fn definition ->
+      %{
+        name: definition.id,
+        description: "[Tool] #{definition.name || definition.id} v#{definition.version}",
+        inputSchema: %{
+          "type" => "object",
+          "properties" => %{
+            "instance_id" => %{
+              "type" => "string",
+              "description" => "Application Instance ID (from contexla.list_instances)"
+            }
+          },
+          "required" => ["instance_id"],
+          "additionalProperties" => true
+        }
+      }
     end)
   rescue
     _ -> []
