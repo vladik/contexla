@@ -1,0 +1,33 @@
+defmodule Contexla.Platform.ScheduledOperations.ScheduledOperation do
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  @foreign_key_type :binary_id
+
+  schema "scheduled_operations" do
+    field :application_instance_id, :binary_id
+    field :operation_id, :string
+    field :cron_expression, :string
+    field :enabled, :boolean, default: true
+    field :last_run_at, :utc_datetime
+
+    timestamps(type: :utc_datetime)
+  end
+
+  def changeset(sched, attrs) do
+    sched
+    |> cast(attrs, [:application_instance_id, :operation_id, :cron_expression, :enabled, :last_run_at])
+    |> validate_required([:application_instance_id, :operation_id, :cron_expression])
+    |> validate_cron_expression()
+  end
+
+  defp validate_cron_expression(changeset) do
+    validate_change(changeset, :cron_expression, fn _, expr ->
+      case String.split(String.trim(expr)) do
+        [_, _, _, _, _] -> []
+        _ -> [cron_expression: "must have exactly 5 fields (minute hour day month weekday)"]
+      end
+    end)
+  end
+end

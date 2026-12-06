@@ -34,7 +34,11 @@ config :contexla,
 config :contexla, Oban,
   engine: Oban.Engines.Basic,
   repo: Contexla.Platform.Repo,
-  queues: []
+  plugins: [
+    {Oban.Plugins.Cron,
+     crontab: [{"* * * * *", Contexla.Platform.ScheduledOperations.DispatcherWorker}]}
+  ],
+  queues: [default: 10]
 
 config :contexla_application_sdk,
   services: %{repo: Contexla.Platform.Repo, platform: Contexla.Platform.ApplicationServices}
