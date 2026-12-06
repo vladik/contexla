@@ -65,11 +65,44 @@ defmodule Contexla.Platform.ApplicationServices do
     Gateway.read(%{endpoint: endpoint, ref: entity_ref, options: %{}}, connection)
   end
 
-  def request_tool(_actor_id, _instance_id, _tool_id, _tool_version, _input, _opts \\ []),
-    do: {:error, :not_implemented}
+  def request_tool(actor_id, instance_id, tool_id, tool_version, input, _opts \\ []) do
+    alias Contexla.Platform.Packages.Registry
+    alias Contexla.Platform.ToolInvocations
+    alias Contexla.Platform.ToolInvocations.ToolDispatchWorker
 
-  def get_tool_invocation(_actor_id, _instance_id, _invocation_id),
-    do: {:error, :not_implemented}
+    with {:ok, definition} <- Registry.fetch_tool(tool_id),
+         :ok <- check_tool_version(definition, tool_version),
+         {:ok, inv} <-
+           ToolInvocations.create(%{
+             tool_id: tool_id,
+             tool_version: tool_version,
+             actor_user_id: actor_id,
+             application_instance_id: instance_id,
+             input: input
+           }) do
+      ToolDispatchWorker.new(
+        %{"invocation_id" => inv.id, "tool_id" => tool_id},
+        queue: definition.queue_name,
+        max_attempts: definition.max_attempts || 3
+      )
+      |> Oban.insert()
+
+      {:ok, inv}
+    end
+  end
+
+  def get_tool_invocation(_actor_id, _instance_id, invocation_id) do
+    alias Contexla.Platform.ToolInvocations
+    ToolInvocations.fetch_by_id(invocation_id)
+  end
+
+  defp check_tool_version(definition, requested_version) do
+    if definition.version == requested_version do
+      :ok
+    else
+      {:error, {:version_mismatch, definition.version, requested_version}}
+    end
+  end
 
   defp scope!(actor_id), do: Scope.for_user(Repo.get!(User, actor_id))
 end
