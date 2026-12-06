@@ -6,7 +6,7 @@ defmodule Contexla.Connectors.Sdk.Connector do
   @type field_spec :: %{
           key: atom(),
           label: String.t(),
-          type: :text | :password | :url | :textarea | :select | :number,
+          type: :text | :password | :url | :textarea | :select | :number | :oauth2,
           secret: boolean(),
           store: :settings | :credentials,
           section: :connection | :authentication | nil,
@@ -168,7 +168,8 @@ defmodule Contexla.Connectors.Sdk.Connector do
     open_connection: 1,
     close_connection: 1,
     check_connection: 1,
-    test_connection: 1
+    test_connection: 1,
+    oauth2_config: 0
   ]
 
   @doc "Read data using this connector. `state` is nil for stateless connectors."
@@ -200,6 +201,24 @@ defmodule Contexla.Connectors.Sdk.Connector do
 
   @doc "Health-check a live connection. Called periodically by the platform."
   @callback check_connection(state :: term()) :: :ok | {:error, term()}
+
+  @doc """
+  Returns the OAuth2 provider configuration for this connector.
+
+  Implement when the connector authenticates via OAuth2 Authorization Code flow.
+  The platform uses this to build the authorization URL and exchange tokens.
+  Client ID and secret are user-supplied via `settings_fields/0` using
+  `Contexla.Connectors.Sdk.Settings.Fields.oauth2_credentials/0`.
+
+  `extra_params` is merged into the authorization URL query string; use it for
+  provider-specific requirements such as `access_type: "offline"` (Google).
+  """
+  @callback oauth2_config() :: %{
+              authorization_url: String.t(),
+              token_url: String.t(),
+              scope: String.t(),
+              extra_params: map()
+            }
 
   @doc """
   Validate credentials from the UI without opening a persistent session.

@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
 
   alias Contexla.Platform.Connections
   alias Contexla.Platform.Connections.Connection
-  alias Contexla.Platform.Connections.Gateway
+  alias Contexla.Platform.Connections.{Gateway, OAuth}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -35,6 +35,10 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
 
   def handle_event("edit_conn", %{"id" => id}, socket) do
     connection = Connections.get_connection!(id)
+
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(Contexla.PubSub, "oauth:#{id}")
+    end
 
     {:noreply,
      socket
@@ -124,6 +128,38 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     {:noreply, load_connections(socket)}
   end
 
+  def handle_event("oauth2_authorize", _, socket) do
+    connection = socket.assigns.conn_editing
+    connector_key = socket.assigns.conn_connector_key
+    user_id = socket.assigns.current_scope.user.id
+    redirect_uri = url(~p"/oauth2/callback")
+
+    result =
+      with {:ok, definition} <- Gateway.connector_definition(connector_key),
+           {:ok, auth_url} <- OAuth.build_authorization_url(connection, definition, redirect_uri, user_id) do
+        {:ok, auth_url}
+      end
+
+    case result do
+      {:ok, auth_url} -> {:noreply, push_event(socket, "open_oauth_window", %{url: auth_url})}
+      _ -> {:noreply, socket}
+    end
+  end
+
+  @impl true
+  def handle_info(:oauth_complete, socket) do
+    updated_editing =
+      case socket.assigns.conn_editing do
+        %{id: id} when not is_nil(id) -> Connections.get_connection!(id)
+        other -> other
+      end
+
+    {:noreply,
+     socket
+     |> assign(:conn_editing, updated_editing)
+     |> load_connections()}
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -144,6 +180,8 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
         <%!-- Form panel --%>
         <div
           :if={@conn_form_state != nil}
+          id="conn-form-panel"
+          phx-hook="OAuthPopup"
           class="mb-5 rounded-2xl border border-border bg-surface p-5"
         >
           <h2 class="mb-4 text-sm font-semibold text-text">
@@ -212,8 +250,32 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
                     {opt_label}
                   </option>
                 </select>
+                <div :if={field.type == :oauth2} class="mt-1">
+                  <div :if={OAuth.connected?(@conn_editing)} class="flex items-center gap-3">
+                    <span class="text-sm text-green-600">
+                      <.icon name="hero-check-circle" class="inline size-4" /> Connected
+                    </span>
+                    <UIButton.button type="button" phx-click="oauth2_authorize" variant="ghost" size="sm">
+                      Re-authorize
+                    </UIButton.button>
+                  </div>
+                  <div :if={not OAuth.connected?(@conn_editing)}>
+                    <UIButton.button
+                      type="button"
+                      phx-click="oauth2_authorize"
+                      variant="soft"
+                      size="sm"
+                      disabled={@conn_form_state == :new}
+                    >
+                      Authorize access
+                    </UIButton.button>
+                    <p :if={@conn_form_state == :new} class="mt-1 text-xs text-text-muted">
+                      Save the connection first, then authorize.
+                    </p>
+                  </div>
+                </div>
                 <input
-                  :if={field.type != :select}
+                  :if={field.type != :select and field.type != :oauth2}
                   type={conn_input_type(field.type)}
                   name={conn_field_name(field)}
                   value={if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}

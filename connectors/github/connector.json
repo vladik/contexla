@@ -1,0 +1,11 @@
+{
+  "manifestVersion": 1,
+  "connectorId": "com.contexla.connector.github",
+  "connectorKey": "github",
+  "name": "GitHub",
+  "description": "Reads files and content from GitHub repositories using OAuth2. Authorizes with GitHub's OAuth2 flow — no personal access token required.",
+  "version": "0.1.0",
+  "otpApplication": "contexla_connector_github",
+  "entryModule": "Contexla.Connectors.Github.Package",
+  "sdkRequirement": "~> 0.1"
+}

@@ -11,6 +11,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   """
 
   alias Contexla.Platform.Connections.Connection
+  alias Contexla.Platform.Connections.OAuth
   alias Contexla.Platform.Connections.Gateway.{Guard, Sessions}
   alias Contexla.Platform.Packages.Registry
 
@@ -18,6 +19,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   @spec read(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
   def read(%{endpoint: _} = params, %Connection{} = connection) do
     with {:ok, definition} <- Registry.fetch_connector(connection.connector_key),
+         {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
       result =
         try do
@@ -66,6 +68,10 @@ defmodule Contexla.Platform.Connections.Gateway do
         {:error, {:unknown_connector, connection.connector_key}}
     end
   end
+
+  @doc "Returns the connector definition for a given key."
+  @spec connector_definition(String.t()) :: {:ok, map()} | {:error, :not_found}
+  def connector_definition(connector_key), do: Registry.fetch_connector(connector_key)
 
   @doc "Returns available connectors as [{connector_key, label}] for use in UI selectors."
   @spec available_connectors() :: [{String.t(), String.t()}]

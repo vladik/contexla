@@ -18,6 +18,7 @@ defmodule Contexla.Connectors.Sdk.Settings.Fields do
   - `bearer_token/0` — Bearer token only — section `:authentication`
   - `basic_auth/0` — Username + password only — section `:authentication`
   - `signing_secret/0` — HMAC-SHA256 signing secret + replay window — section `:authentication`
+  - `oauth2_credentials/0` — Client ID, client secret, and OAuth2 authorize button — section `:authentication`
 
   Every field includes `section:`, `store:`, `required:`, `hint:`, and `placeholder:`
   so connector authors don't need to set any of these manually.
@@ -209,6 +210,64 @@ defmodule Contexla.Connectors.Sdk.Settings.Fields do
         section: :authentication,
         required: false,
         hint: nil,
+        placeholder: nil,
+        options: nil,
+        show_when: nil
+      }
+    ]
+  end
+
+  @doc """
+  OAuth2 Authorization Code flow credentials: client ID, client secret, and
+  the platform-managed authorize button.
+
+  Combine with `endpoint/0` for a connector that also needs a base URL:
+
+      Settings.endpoint() ++ Settings.oauth2_credentials()
+
+  The `:oauth2_status` field (type `:oauth2`) is a sentinel — it renders as an
+  "Authorize" button in the UI rather than a text input. The platform stores
+  the resulting `access_token`, `refresh_token`, and `token_expires_at` in
+  `connection.credentials` automatically; connector authors do not declare
+  those fields.
+  """
+  def oauth2_credentials do
+    [
+      %{
+        key: :oauth2_client_id,
+        label: "Client ID",
+        type: :text,
+        secret: false,
+        store: :settings,
+        section: :authentication,
+        required: true,
+        hint: "OAuth2 application client ID from your provider's developer console.",
+        placeholder: nil,
+        options: nil,
+        show_when: nil
+      },
+      %{
+        key: :oauth2_client_secret,
+        label: "Client secret",
+        type: :password,
+        secret: true,
+        store: :credentials,
+        section: :authentication,
+        required: true,
+        hint: "OAuth2 application client secret. Stored encrypted.",
+        placeholder: nil,
+        options: nil,
+        show_when: nil
+      },
+      %{
+        key: :oauth2_status,
+        label: "Authorization",
+        type: :oauth2,
+        secret: false,
+        store: :credentials,
+        section: :authentication,
+        required: true,
+        hint: "Authorize access so the platform can read data on your behalf.",
         placeholder: nil,
         options: nil,
         show_when: nil

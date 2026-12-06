@@ -18,10 +18,42 @@ defmodule Contexla.Connectors.File.Package do
   def settings_fields, do: Settings.endpoint() ++ Settings.http_auth()
 
   @impl true
-  def read(%{endpoint: endpoint}, connection) do
+  def open_connection(connection) do
+    endpoint = (connection.settings || %{})["endpoint"] || ""
+
+    if endpoint == "" do
+      {:error, :missing_endpoint}
+    else
+      options =
+        [url: endpoint, retry: false, receive_timeout: 10_000, decode_body: false, method: :head]
+        |> Keyword.merge(auth_options(connection.credentials))
+        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+
+      case Req.request(options) do
+        {:ok, _} -> {:ok, %{base_endpoint: endpoint, credentials: connection.credentials || %{}}}
+        {:error, _} -> {:error, :connection_unavailable}
+      end
+    end
+  end
+
+  @impl true
+  def check_connection(%{base_endpoint: endpoint, credentials: credentials}) do
+    options =
+      [url: endpoint, retry: false, receive_timeout: 10_000, decode_body: false, method: :head]
+      |> Keyword.merge(auth_options(credentials))
+      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+
+    case Req.request(options) do
+      {:ok, _} -> :ok
+      {:error, _} -> {:error, :connection_unavailable}
+    end
+  end
+
+  @impl true
+  def read(%{endpoint: endpoint}, state) do
     options =
       [url: endpoint, retry: false, receive_timeout: 60_000, decode_body: false]
-      |> Keyword.merge(auth_options(connection.credentials))
+      |> Keyword.merge(auth_options(state.credentials))
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
     case Req.get(options) do
@@ -50,7 +82,7 @@ defmodule Contexla.Connectors.File.Package do
   end
 
   @impl true
-  def write(%{endpoint: endpoint, payload: payload} = params, connection) do
+  def write(%{endpoint: endpoint, payload: payload} = params, state) do
     method = Map.get(params, :method, :put)
 
     options =
@@ -63,7 +95,7 @@ defmodule Contexla.Connectors.File.Package do
         headers: [{"content-type", "application/octet-stream"}],
         decode_body: false
       ]
-      |> Keyword.merge(auth_options(connection.credentials))
+      |> Keyword.merge(auth_options(state.credentials))
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
     case Req.request(options) do

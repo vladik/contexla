@@ -230,6 +230,16 @@ installIconPickers()
 installAgentWorkspace()
 
 const Hooks = {
+  OAuthPopup: {
+    mounted() {
+      this.handleEvent("open_oauth_window", ({url}) => {
+        const w = 600, h = 700
+        const left = window.screenX + (window.outerWidth - w) / 2
+        const top = window.screenY + (window.outerHeight - h) / 2
+        window.open(url, "oauth_popup", `width=${w},height=${h},left=${left},top=${top},toolbar=no,menubar=no`)
+      })
+    },
+  },
   ToastDismiss: {
     mounted() {
       this.dismiss = () => {

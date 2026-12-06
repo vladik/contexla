@@ -36,6 +36,12 @@ defmodule Contexla.Platform.Web.Router do
     plug :accepts, ["json"]
   end
 
+  scope "/oauth2", Contexla.Platform.Web do
+    pipe_through :browser
+
+    get "/callback", OAuthController, :callback
+  end
+
   scope "/health", Contexla.Platform.Web do
     pipe_through :api
 

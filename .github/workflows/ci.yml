@@ -55,6 +55,9 @@ jobs:
           - name: Webhook Connector
             path: connectors/webhook
             connector: true
+          - name: GitHub Connector
+            path: connectors/github
+            connector: true
           - name: Shared UI
             path: ui/contexla_ui
     defaults:

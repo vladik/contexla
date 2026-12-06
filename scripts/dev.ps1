@@ -40,11 +40,13 @@ $env:CONTEXLA_APPLICATION_PACKAGES = @(
 Build-Package "connectors/http"
 Build-Package "connectors/file"
 Build-Package "connectors/webhook"
+Build-Package "connectors/github"
 
 $env:CONTEXLA_CONNECTOR_PACKAGES = @(
   "$(Ebin 'connectors/http'    'contexla_connector_http'   )|Contexla.Connectors.Http.Package",
   "$(Ebin 'connectors/file'    'contexla_connector_file'   )|Contexla.Connectors.File.Package",
-  "$(Ebin 'connectors/webhook' 'contexla_connector_webhook')|Contexla.Connectors.Webhook.Package"
+  "$(Ebin 'connectors/webhook' 'contexla_connector_webhook')|Contexla.Connectors.Webhook.Package",
+  "$(Ebin 'connectors/github'  'contexla_connector_github' )|Contexla.Connectors.Github.Package"
 ) -join ";"
 
 # ── Tools ─────────────────────────────────────────────────────────────────────
