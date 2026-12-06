@@ -13,6 +13,13 @@ defmodule Contexla.Platform.Connections do
 
   def get_connection!(id), do: Repo.get!(Connection, id)
 
+  def fetch_connection(id) do
+    case Repo.get(Connection, id) do
+      nil -> {:error, :not_found}
+      connection -> {:ok, connection}
+    end
+  end
+
   def create_connection(%Scope{} = scope, attrs) do
     result =
       %Connection{}

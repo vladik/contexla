@@ -3,6 +3,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
 
   alias Contexla.Platform.Connections
   alias Contexla.Platform.Connections.Connection
+  alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Connections.{Gateway, OAuth}
 
   @impl true
@@ -17,6 +18,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_field_values, %{})
      |> assign(:conn_test_result, nil)
      |> assign(:conn_manifest_defaults, %{})
+     |> assign(:conn_events, [])
      |> load_connections()}
   end
 
@@ -48,7 +50,8 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
      |> assign(:conn_test_result, nil)
      |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(connection.connector_key))
      |> assign(:conn_editing, connection)
-     |> assign(:conn_form, to_form(Connection.changeset(connection, %{})))}
+     |> assign(:conn_form, to_form(Connection.changeset(connection, %{})))
+     |> assign(:conn_events, ConnectionEvents.list_for_connection(connection.id, limit: 20))}
   end
 
   def handle_event("cancel_conn", _, socket) do
@@ -368,6 +371,41 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
               </span>
             </div>
           </.form>
+
+          <%!-- Recent connection activity (edit mode only) --%>
+          <details :if={@conn_form_state == :edit} class="mt-4 rounded-lg border border-border">
+            <summary class="cursor-pointer select-none px-4 py-2.5 text-sm font-medium text-text-muted hover:text-text">
+              Recent activity (last 20)
+            </summary>
+            <div class="border-t border-border">
+              <div :if={@conn_events == []} class="px-4 py-4 text-sm text-text-muted">
+                No activity recorded yet.
+              </div>
+              <div :if={@conn_events != []} class="divide-y divide-border">
+                <div
+                  :for={event <- @conn_events}
+                  class="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                >
+                  <div class="flex min-w-0 items-center gap-2">
+                    <span class={["inline-flex rounded-full px-2 py-0.5 font-medium", event_type_class(event.event_type)]}>
+                      {event.event_type}
+                    </span>
+                    <span :if={event.outcome} class={["inline-flex rounded-full px-2 py-0.5 font-medium", outcome_class(event.outcome)]}>
+                      {event.outcome}
+                    </span>
+                    <span :if={event.error_code} class="truncate text-danger">{event.error_code}</span>
+                  </div>
+                  <div class="shrink-0 text-end text-text-muted">
+                    <span :if={event.duration_ms}>
+                      {if event.duration_ms < 1000, do: "#{event.duration_ms}ms", else: "#{Float.round(event.duration_ms / 1000, 1)}s"}
+                      ·
+                    </span>
+                    <span>{format_event_time(event.inserted_at)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
 
         <%!-- Connections list --%>
@@ -464,6 +502,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
     |> assign(:conn_field_values, %{})
     |> assign(:conn_test_result, nil)
     |> assign(:conn_manifest_defaults, %{})
+    |> assign(:conn_events, [])
   end
 
   defp initial_field_values(connection) do
@@ -565,4 +604,18 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
 
     Map.put(params, "credentials", merged)
   end
+
+  defp event_type_class("read"), do: "bg-primary-subtle text-primary"
+  defp event_type_class("write"), do: "bg-primary-subtle text-primary"
+  defp event_type_class("circuit_open"), do: "bg-danger/10 text-danger"
+  defp event_type_class("circuit_close"), do: "bg-primary-subtle text-primary"
+  defp event_type_class("rate_limited"), do: "bg-amber-100 text-amber-700"
+  defp event_type_class(_), do: "bg-surface-raised text-text-muted"
+
+  defp outcome_class("ok"), do: "bg-primary-subtle text-primary"
+  defp outcome_class("error"), do: "bg-danger/10 text-danger"
+  defp outcome_class(_), do: "bg-surface-raised text-text-muted"
+
+  defp format_event_time(nil), do: "—"
+  defp format_event_time(%DateTime{} = dt), do: Calendar.strftime(dt, "%H:%M:%S")
 end

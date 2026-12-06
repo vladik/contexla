@@ -11,6 +11,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   """
 
   alias Contexla.Platform.Connections.Connection
+  alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Connections.OAuth
   alias Contexla.Platform.Connections.Gateway.{Guard, Sessions}
   alias Contexla.Platform.Packages.Registry
@@ -18,6 +19,25 @@ defmodule Contexla.Platform.Connections.Gateway do
   @doc "Read using the connector declared on the connection. Result includes :connector_key."
   @spec read(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
   def read(%{endpoint: _} = params, %Connection{} = connection) do
+    t0 = System.monotonic_time(:millisecond)
+    result = do_read(params, connection)
+    duration_ms = System.monotonic_time(:millisecond) - t0
+
+    _ =
+      ConnectionEvents.record(%{
+        connection_id: connection.id,
+        connector_key: connection.connector_key,
+        event_type: "read",
+        outcome: if(match?({:ok, _}, result), do: "ok", else: "error"),
+        error_code: extract_error_code(result),
+        duration_ms: duration_ms,
+        metadata: %{}
+      })
+
+    result
+  end
+
+  defp do_read(%{endpoint: _} = params, %Connection{} = connection) do
     with {:ok, definition} <- Registry.fetch_connector(connection.connector_key),
          {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
@@ -42,6 +62,11 @@ defmodule Contexla.Platform.Connections.Gateway do
       error -> error
     end
   end
+
+  defp extract_error_code({:ok, _}), do: nil
+  defp extract_error_code({:error, reason}) when is_atom(reason), do: Atom.to_string(reason)
+  defp extract_error_code({:error, {reason, _}}) when is_atom(reason), do: Atom.to_string(reason)
+  defp extract_error_code({:error, _}), do: "error"
 
   @doc "Tests connectivity for a connection without opening a persistent session."
   @spec test_connection(Connection.t()) :: :ok | {:error, term()}
