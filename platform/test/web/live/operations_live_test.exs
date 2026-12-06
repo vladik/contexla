@@ -12,7 +12,6 @@ defmodule Contexla.Platform.Test.Test.Web.OperationsLiveTest do
     assert html =~ "Installation health, execution activity, and support references"
     assert has_element?(view, "#operations-header")
     assert html =~ "System checks"
-    assert html =~ "Application Operations"
     assert html =~ "Background Jobs"
     assert html =~ "Audit Activity"
     assert has_element?(view, ~s(a[href="/operations/support-bundle"]), "Support bundle")

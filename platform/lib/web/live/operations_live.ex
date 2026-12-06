@@ -70,7 +70,7 @@ defmodule Contexla.Platform.Web.OperationsLive do
             <.stat
               label="Active execution"
               value={@snapshot.counts.running_operations}
-              hint="Running Operation Invocations"
+              hint="Currently running Operations"
             />
             <.stat
               label="Recorded failures"
@@ -170,43 +170,6 @@ defmodule Contexla.Platform.Web.OperationsLive do
               </div>
             </.panel>
           </div>
-
-          <.activity_panel
-            title="Application Operations"
-            description="Recent calls through the authoritative Application Operation boundary."
-            icon="hero-play-circle"
-            empty={@snapshot.operation_runs == []}
-          >
-            <div
-              :for={run <- @snapshot.operation_runs}
-              class="flex items-start justify-between gap-4 py-3 text-sm"
-            >
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium text-text">{run.operation_id}</span>
-                  <.status_pill status={run.status} />
-                </div>
-                <p class="mt-1 truncate text-xs text-text-muted">
-                  {run.application_id} · {run.application_version}
-                  <span :if={run.run_id}> · Run {short_id(run.run_id)}</span>
-                </p>
-                <p :if={error_code(run.error)} class="mt-1 text-xs text-danger">
-                  {error_code(run.error)}
-                </p>
-              </div>
-              <div class="shrink-0 text-end">
-                <a
-                  href={"/applications/#{run.application_instance_id}"}
-                  class="block max-w-48 truncate text-xs font-medium text-primary hover:underline"
-                >
-                  {run.application_instance.name}
-                </a>
-                <span class="mt-1 block text-xs text-text-muted">
-                  {format_time(run.started_at)} · {short_id(run.id)}
-                </span>
-              </div>
-            </div>
-          </.activity_panel>
 
           <div class="grid gap-4 xl:grid-cols-2">
             <.activity_panel
@@ -354,14 +317,6 @@ defmodule Contexla.Platform.Web.OperationsLive do
 
   defp format_time(%NaiveDateTime{} = datetime),
     do: Calendar.strftime(datetime, "%Y-%m-%d %H:%M:%S")
-
-  defp short_id(nil), do: "—"
-  defp short_id(id), do: id |> to_string() |> String.slice(0, 8)
-
-  defp error_code(nil), do: nil
-  defp error_code(%{"code" => code}) when is_binary(code), do: code
-  defp error_code(%{code: code}) when is_binary(code), do: code
-  defp error_code(_error), do: "operation_failed"
 
   defp worker_name(worker), do: worker |> String.split(".") |> List.last()
 

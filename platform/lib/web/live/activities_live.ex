@@ -1,6 +1,7 @@
 defmodule Contexla.Platform.Web.ActivitiesLive do
   use Contexla.Platform.Web, :live_view
 
+  alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.OperationRuns
   alias Contexla.Platform.Packages.Registry
 
@@ -14,25 +15,24 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
      socket
      |> assign(:page_title, "Activity Log")
      |> assign(:operation_names, load_operation_names())
-     |> load_invocations()}
+     |> load_activity()}
   end
 
   @impl true
   def handle_event("refresh", _params, socket) do
-    {:noreply, load_invocations(socket)}
+    {:noreply, load_activity(socket)}
   end
 
   @impl true
   def handle_info(:refresh, socket) do
     schedule_refresh()
-    {:noreply, load_invocations(socket)}
+    {:noreply, load_activity(socket)}
   end
 
-  defp load_invocations(socket) do
-    invocations =
-      OperationRuns.list_recent(socket.assigns.current_scope, limit: 50)
-
-    assign(socket, :invocations, invocations)
+  defp load_activity(socket) do
+    socket
+    |> assign(:operation_runs, OperationRuns.list_recent(socket.assigns.current_scope, limit: 50))
+    |> assign(:connection_events, ConnectionEvents.list_recent(50))
   end
 
   defp load_operation_names do
@@ -55,7 +55,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
         <:header>
           <.header id="activities-header" icon="hero-queue-list">
             Activity Log
-            <:subtitle>Recent Operation Invocations across your Application Instances</:subtitle>
+            <:subtitle>Recent Operation Runs and Connection Activity across your installation</:subtitle>
             <:actions>
               <UIButton.button phx-click="refresh" size="sm">
                 <.icon name="hero-arrow-path" class="size-4" /> Refresh
@@ -64,49 +64,86 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
           </.header>
         </:header>
 
-        <.panel
-          title="Operation Invocations"
-          description="Each entry is one call through the platform Operation boundary."
-          icon="hero-play-circle"
-        >
-          <div :if={@invocations == []} class="text-sm text-text-muted">
-            No invocations recorded yet. Run an Operation from an Application Instance to see activity here.
-          </div>
+        <div class="space-y-4">
+          <.panel
+            title="Operation Runs"
+            description="Each entry is one call through the platform Operation boundary."
+            icon="hero-play-circle"
+          >
+            <div :if={@operation_runs == []} class="text-sm text-text-muted">
+              No runs recorded yet. Invoke an Operation from an Application Instance to see activity here.
+            </div>
 
-          <div :if={@invocations != []} class="divide-y divide-border">
-            <div
-              :for={inv <- @invocations}
-              class="flex items-start justify-between gap-4 py-3 text-sm"
-            >
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium text-text">
-                    {Map.get(@operation_names, inv.operation_id, inv.operation_id)}
-                  </span>
-                  <.status_pill status={inv.status} />
+            <div :if={@operation_runs != []} class="divide-y divide-border">
+              <div
+                :for={run <- @operation_runs}
+                class="flex items-start justify-between gap-4 py-3 text-sm"
+              >
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-medium text-text">
+                      {Map.get(@operation_names, run.operation_id, run.operation_id)}
+                    </span>
+                    <.status_pill status={run.status} />
+                  </div>
+                  <p class="mt-1 truncate text-xs text-text-muted">
+                    {run.operation_id}
+                    <span :if={run.run_id}> · Run {short_id(run.run_id)}</span>
+                  </p>
                 </div>
-                <p class="mt-1 truncate text-xs text-text-muted">
-                  {inv.operation_id}
-                  <span :if={inv.run_id}> · Run {short_id(inv.run_id)}</span>
-                </p>
-              </div>
-              <div class="shrink-0 text-end">
-                <a
-                  href={"/applications/#{inv.application_instance_id}"}
-                  class="block max-w-48 truncate text-xs font-medium text-primary hover:underline"
-                >
-                  {inv.application_instance && inv.application_instance.name}
-                </a>
-                <span class="mt-1 block text-xs text-text-muted">
-                  {format_time(inv.started_at)}
-                  <span :if={inv.completed_at}>
-                    · {duration(inv.started_at, inv.completed_at)}
+                <div class="shrink-0 text-end">
+                  <a
+                    href={"/applications/#{run.application_instance_id}"}
+                    class="block max-w-48 truncate text-xs font-medium text-primary hover:underline"
+                  >
+                    {run.application_instance && run.application_instance.name}
+                  </a>
+                  <span class="mt-1 block text-xs text-text-muted">
+                    {format_time(run.started_at)}
+                    <span :if={run.completed_at}>
+                      · {duration(run.started_at, run.completed_at)}
+                    </span>
                   </span>
-                </span>
+                </div>
               </div>
             </div>
-          </div>
-        </.panel>
+          </.panel>
+
+          <.panel
+            title="Connection Activity"
+            description="Recent reads and circuit state changes across all connections."
+            icon="hero-link"
+          >
+            <div :if={@connection_events == []} class="text-sm text-text-muted">
+              No connection activity recorded yet. Gateway reads will appear here.
+            </div>
+
+            <div :if={@connection_events != []} class="divide-y divide-border">
+              <div
+                :for={event <- @connection_events}
+                class="flex items-center justify-between gap-4 py-2.5 text-sm"
+              >
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class={["inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium", event_type_class(event.event_type)]}>
+                    {event.event_type}
+                  </span>
+                  <span :if={event.outcome} class={["inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium", outcome_class(event.outcome)]}>
+                    {event.outcome}
+                  </span>
+                  <span class="truncate text-xs text-text-muted">{event.connector_key}</span>
+                  <span :if={event.error_code} class="truncate text-xs text-danger">{event.error_code}</span>
+                </div>
+                <div class="shrink-0 text-end text-xs text-text-muted">
+                  <span :if={event.duration_ms}>
+                    {if event.duration_ms < 1000, do: "#{event.duration_ms}ms", else: "#{Float.round(event.duration_ms / 1000, 1)}s"}
+                    ·
+                  </span>
+                  <span>{format_time(event.inserted_at)}</span>
+                </div>
+              </div>
+            </div>
+          </.panel>
+        </div>
       </.surface>
     </Layouts.app>
     """
@@ -129,6 +166,17 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   defp status_class(s) when s in [:running], do: "bg-surface-raised text-text-muted"
   defp status_class(s) when s in [:failed], do: "bg-danger/10 text-danger"
   defp status_class(_), do: "bg-surface-raised text-text-muted"
+
+  defp event_type_class("read"), do: "bg-primary-subtle text-primary"
+  defp event_type_class("write"), do: "bg-primary-subtle text-primary"
+  defp event_type_class("circuit_open"), do: "bg-danger/10 text-danger"
+  defp event_type_class("circuit_close"), do: "bg-primary-subtle text-primary"
+  defp event_type_class("rate_limited"), do: "bg-amber-100 text-amber-700"
+  defp event_type_class(_), do: "bg-surface-raised text-text-muted"
+
+  defp outcome_class("ok"), do: "bg-primary-subtle text-primary"
+  defp outcome_class("error"), do: "bg-danger/10 text-danger"
+  defp outcome_class(_), do: "bg-surface-raised text-text-muted"
 
   defp format_time(nil), do: "—"
 

@@ -15,6 +15,14 @@ defmodule Contexla.Platform.Connections.Events do
     |> Repo.insert()
   end
 
+  @spec list_recent(pos_integer()) :: [Event.t()]
+  def list_recent(limit) when is_integer(limit) and limit > 0 do
+    Event
+    |> order_by([e], desc: e.inserted_at)
+    |> limit(^limit)
+    |> Repo.all()
+  end
+
   @spec list_for_connection(Ecto.UUID.t(), keyword()) :: [Event.t()]
   def list_for_connection(connection_id, opts \\ []) do
     limit = Keyword.get(opts, :limit, 20)
