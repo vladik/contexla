@@ -15,7 +15,7 @@ defmodule Contexla.Platform.Web.McpController do
   import Ecto.Query, only: [from: 2]
 
   alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Repo}
-  alias Contexla.Platform.Accounts.{Scope, User}
+  alias Contexla.Platform.Accounts.{ApiTokens, Scope, User}
   alias Contexla.Platform.Packages.Registry
 
   def handle(conn, params) do
@@ -35,11 +35,6 @@ defmodule Contexla.Platform.Web.McpController do
           })
       end
     else
-      {:error, :disabled} ->
-        conn
-        |> put_status(404)
-        |> json(%{error: "MCP is not configured on this installation"})
-
       {:error, :unauthenticated} ->
         conn
         |> put_status(401)
@@ -59,19 +54,29 @@ defmodule Contexla.Platform.Web.McpController do
   end
 
   defp authenticate(conn) do
+    with ["Bearer " <> key] <- get_req_header(conn, "authorization") do
+      authenticate_key(conn, key)
+    else
+      _ -> {:error, :unauthenticated}
+    end
+  end
+
+  defp authenticate_key(_conn, key) do
     configured_key = Application.get_env(:contexla, :mcp_api_key)
 
-    if is_nil(configured_key) do
-      {:error, :disabled}
-    else
-      with ["Bearer " <> key] <- get_req_header(conn, "authorization"),
-           true <- Plug.Crypto.secure_compare(key, configured_key),
-           user when not is_nil(user) <-
-             Repo.one(from u in User, where: u.role == :admin, limit: 1) do
-        {:ok, Scope.for_user(user)}
-      else
-        _ -> {:error, :unauthenticated}
-      end
+    cond do
+      not is_nil(configured_key) and Plug.Crypto.secure_compare(key, configured_key) ->
+        user = Repo.one(from u in User, where: u.role == :admin, limit: 1)
+        if user, do: {:ok, Scope.for_user(user)}, else: {:error, :unauthenticated}
+
+      String.starts_with?(key, "ctx_") ->
+        case ApiTokens.verify(key) do
+          {:ok, user} -> {:ok, Scope.for_user(user)}
+          {:error, _} -> {:error, :unauthenticated}
+        end
+
+      true ->
+        {:error, :unauthenticated}
     end
   end
 
@@ -106,6 +111,14 @@ defmodule Contexla.Platform.Web.McpController do
       {:ok, definition} -> invoke_tool_package(scope, definition, args)
       {:error, :not_found} -> invoke_application_operation(scope, name, args)
     end
+  end
+
+  defp dispatch(_scope, "tools/call", _params) do
+    {:error, -32_602, "Invalid params: name and arguments are required"}
+  end
+
+  defp dispatch(_scope, method, _params) do
+    {:error, -32_601, "Method not found: #{method}"}
   end
 
   defp invoke_application_operation(scope, op_id, args) do
@@ -152,14 +165,6 @@ defmodule Contexla.Platform.Web.McpController do
           {:error, -32_603, "Tool error: #{format_error(reason)}"}
       end
     end
-  end
-
-  defp dispatch(_scope, "tools/call", _params) do
-    {:error, -32_602, "Invalid params: name and arguments are required"}
-  end
-
-  defp dispatch(_scope, method, _params) do
-    {:error, -32_601, "Method not found: #{method}"}
   end
 
   defp mcp_result_from_invocation({:ok, result, invocation}) do
