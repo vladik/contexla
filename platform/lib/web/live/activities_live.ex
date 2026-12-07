@@ -24,6 +24,26 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   end
 
   @impl true
+  def handle_event("rerun", %{"run_id" => run_id}, socket) do
+    case Enum.find(socket.assigns.operation_runs, &(&1.id == run_id)) do
+      nil ->
+        {:noreply, put_flash(socket, :error, "Run not found")}
+
+      run ->
+        case OperationRuns.invoke_system(run.application_instance_id, run.operation_id, run.input) do
+          {:ok, _, _} ->
+            {:noreply, socket |> put_flash(:info, "Re-run started") |> load_activity()}
+
+          {:error, reason, _} ->
+            {:noreply, put_flash(socket, :error, "Could not start re-run: #{inspect(reason)}")}
+
+          {:error, reason} ->
+            {:noreply, put_flash(socket, :error, "Could not start re-run: #{inspect(reason)}")}
+        end
+    end
+  end
+
+  @impl true
   def handle_info(:refresh, socket) do
     schedule_refresh()
     {:noreply, load_activity(socket)}
@@ -104,6 +124,15 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
                       · {duration(run.started_at, run.completed_at)}
                     </span>
                   </span>
+                  <UIButton.button
+                    :if={run.status == :failed}
+                    phx-click="rerun"
+                    phx-value-run_id={run.id}
+                    size="sm"
+                    class="mt-2"
+                  >
+                    Re-run
+                  </UIButton.button>
                 </div>
               </div>
             </div>

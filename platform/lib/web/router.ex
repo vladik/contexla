@@ -139,6 +139,7 @@ defmodule Contexla.Platform.Web.Router do
     live_session :installation_admin,
       on_mount: [{Contexla.Platform.Web.UserAuth, :require_admin}] do
       live "/operations", OperationsLive, :index
+      live "/admin/jobs", Admin.JobsLive, :index
     end
 
     get "/operations/support-bundle", SupportBundleController, :download

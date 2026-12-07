@@ -525,6 +525,9 @@ defmodule Contexla.Platform.Web.Layouts do
       current_path == "/operations" ->
         [%{label: "Operations", href: nil}]
 
+      current_path == "/admin/jobs" ->
+        [%{label: "Settings", href: "/settings"}, %{label: "Job Queue", href: nil}]
+
       String.starts_with?(current_path, "/users/settings") ->
         [%{label: "Account settings", href: nil}]
 
@@ -570,6 +573,9 @@ defmodule Contexla.Platform.Web.Layouts do
 
         current_path == "/operations" ->
           {"Operations", "Installation health and execution activity", "hero-command-line"}
+
+        current_path == "/admin/jobs" ->
+          {"Job Queue", "Failed and discarded background jobs", "hero-queue-list"}
 
         String.starts_with?(current_path, "/users/settings") ->
           {"Account settings", "Administrator account", "hero-user-circle"}

@@ -81,9 +81,14 @@ defmodule Contexla.Platform.Web.PlatformSettingsLive do
             icon="hero-user-circle"
           >
             <p class="text-sm text-text-muted">{@current_scope.user.email}</p>
-            <UIButton.button href="/users/settings" size="sm" class="mt-4">
-              Account settings
-            </UIButton.button>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <UIButton.button href="/users/settings" size="sm">
+                Account settings
+              </UIButton.button>
+              <UIButton.button href="/admin/jobs" size="sm" variant="soft">
+                <.icon name="hero-queue-list" class="size-4" /> Job queue
+              </UIButton.button>
+            </div>
           </.panel>
         </div>
       </.surface>
