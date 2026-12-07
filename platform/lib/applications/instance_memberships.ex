@@ -81,6 +81,16 @@ defmodule Contexla.Platform.Applications.InstanceMemberships do
     end
   end
 
+  @doc "Returns the role of a user on an instance, or nil if none."
+  def role_for(%User{role: :admin}, _instance_id), do: :owner
+
+  def role_for(%User{id: user_id}, instance_id) do
+    InstanceMembership
+    |> where([m], m.application_instance_id == ^instance_id and m.user_id == ^user_id)
+    |> select([m], m.role)
+    |> Repo.one()
+  end
+
   @doc "True if the user has any membership on the instance, or if user is admin."
   def member?(%User{role: :admin}, _instance_id), do: true
 

@@ -9,11 +9,11 @@ defmodule Contexla.Platform.Applications do
 
   import Ecto.Query, warn: false
 
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.{Scope, User}
   alias Contexla.Platform.Applications.{ApplicationInstance, InstanceMemberships}
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Packages.Registry
-  alias Contexla.Platform.Repo
+  alias Contexla.Platform.{PlatformSettings, Repo}
 
   @doc "Returns definitions for Applications installed in this release."
   def list_installed_applications(%Scope{user: %Contexla.Platform.Accounts.User{}}) do
@@ -109,10 +109,11 @@ defmodule Contexla.Platform.Applications do
   Application package.
   """
   def create_instance(
-        %Scope{user: %Contexla.Platform.Accounts.User{} = user} = scope,
+        %Scope{user: %User{role: role} = user} = scope,
         %{"application_id" => application_id} = attrs
       ) do
-    with {:ok, definition} <- Registry.fetch_application(application_id),
+    with :ok <- check_instance_creation_allowed(role),
+         {:ok, definition} <- Registry.fetch_application(application_id),
          config when is_map(config) <- Map.get(attrs, "config", %{}),
          {:ok, normalized_config} <- definition.entry_module.validate_instance_config(config) do
       attrs = Map.put(attrs, "config", normalized_config)
@@ -136,13 +137,14 @@ defmodule Contexla.Platform.Applications do
         {:ok, _} = InstanceMemberships.add_owner(instance.id, user.id)
       end)
     else
+      {:error, :creation_not_allowed} -> {:error, :creation_not_allowed}
       {:error, :not_found} -> {:error, :application_not_installed}
       {:error, reason} -> {:error, {:invalid_instance_config, reason}}
       _invalid_config -> {:error, {:invalid_instance_config, :must_be_a_map}}
     end
   end
 
-  def create_instance(%Scope{user: %Contexla.Platform.Accounts.User{}}, _attrs) do
+  def create_instance(%Scope{user: %User{}}, _attrs) do
     {:error, :application_id_required}
   end
 
@@ -152,8 +154,9 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  def update_instance_settings(%Scope{} = scope, id, attrs) do
-    with {:ok, instance} <- fetch_instance(scope, id) do
+  def update_instance_settings(%Scope{user: %User{} = user} = scope, id, attrs) do
+    with {:ok, instance} <- fetch_instance(scope, id),
+         :ok <- require_role(user, id, [:owner]) do
       changeset = ApplicationInstance.settings_changeset(instance, attrs)
 
       changed_fields =
@@ -171,8 +174,9 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  def update_instance_config(%Scope{} = scope, id, config) when is_map(config) do
+  def update_instance_config(%Scope{user: %User{} = user} = scope, id, config) when is_map(config) do
     with {:ok, instance} <- fetch_instance(scope, id),
+         :ok <- require_role(user, id, [:owner]),
          {:ok, definition} <- Registry.fetch_application(instance.application_id),
          {:ok, normalized_config} <- definition.entry_module.validate_instance_config(config) do
       changeset = ApplicationInstance.config_changeset(instance, normalized_config)
@@ -205,6 +209,24 @@ defmodule Contexla.Platform.Applications do
     case Registry.fetch_settings_surface(application_id) do
       {:ok, surface} -> surface.path
       {:error, :not_found} -> nil
+    end
+  end
+
+  defp require_role(user, instance_id, allowed_roles) do
+    if InstanceMemberships.role_for(user, instance_id) in allowed_roles do
+      :ok
+    else
+      {:error, :forbidden}
+    end
+  end
+
+  defp check_instance_creation_allowed(:admin), do: :ok
+
+  defp check_instance_creation_allowed(_role) do
+    if PlatformSettings.get("allow_user_instance_creation") == "true" do
+      :ok
+    else
+      {:error, :creation_not_allowed}
     end
   end
 end

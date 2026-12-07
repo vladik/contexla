@@ -74,7 +74,7 @@ defmodule Contexla.Applications.Sdk.PackageBuilder do
 
   defp validate_manifest(_manifest), do: {:error, :invalid_manifest}
 
-  defp valid_operations?(%{} = ops) do
+  defp valid_operations?(ops) do
     jobs = Map.get(ops, "jobs", [])
     commands = Map.get(ops, "commands", [])
     queries = Map.get(ops, "queries", [])
@@ -83,8 +83,6 @@ defmodule Contexla.Applications.Sdk.PackageBuilder do
       is_list(commands) and Enum.all?(commands, &valid_command?/1) and
       is_list(queries) and Enum.all?(queries, &valid_query?/1)
   end
-
-  defp valid_operations?(_), do: false
 
   defp valid_job?(op) when is_map(op) do
     is_binary(op["id"]) and op["id"] != "" and

@@ -75,7 +75,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
   def handle_event("add_schedule", %{"operation_id" => op_id, "cron" => cron}, socket) do
     instance = socket.assigns.instance
 
-    case ScheduledOperations.create(instance.id, %{operation_id: op_id, cron_expression: cron}) do
+    case ScheduledOperations.create(socket.assigns.current_scope, instance.id, %{operation_id: op_id, cron_expression: cron}) do
       {:ok, _} ->
         {:noreply,
          socket
@@ -93,13 +93,13 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   def handle_event("delete_schedule", %{"id" => id}, socket) do
     instance = socket.assigns.instance
-    ScheduledOperations.delete(id, instance.id)
+    ScheduledOperations.delete(socket.assigns.current_scope, id, instance.id)
     {:noreply, assign(socket, :schedules, ScheduledOperations.list_for_instance(instance.id))}
   end
 
   def handle_event("toggle_schedule", %{"id" => id, "enabled" => enabled}, socket) do
     instance = socket.assigns.instance
-    ScheduledOperations.update(id, instance.id, %{enabled: enabled == "true"})
+    ScheduledOperations.toggle(socket.assigns.current_scope, id, instance.id, enabled == "true")
     {:noreply, assign(socket, :schedules, ScheduledOperations.list_for_instance(instance.id))}
   end
 
