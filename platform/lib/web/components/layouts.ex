@@ -144,6 +144,18 @@ defmodule Contexla.Platform.Web.Layouts do
           </a>
 
           <a
+            href="/notifications"
+            data-sidebar-row
+            data-tooltip="Notifications"
+            data-tooltip-position="side"
+            aria-current={if @current_path == "/notifications", do: "page"}
+            class={nav_item_class(@current_path == "/notifications")}
+          >
+            <.icon name="hero-bell" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Notifications</span>
+          </a>
+
+          <a
             href="/applications"
             data-sidebar-row
             data-tooltip="Applications"
@@ -504,6 +516,9 @@ defmodule Contexla.Platform.Web.Layouts do
       current_path == "/connections" ->
         [%{label: "Connections", href: nil}]
 
+      current_path == "/notifications" ->
+        [%{label: "Notifications", href: nil}]
+
       current_path == "/settings" ->
         [%{label: "Settings", href: nil}]
 
@@ -546,6 +561,9 @@ defmodule Contexla.Platform.Web.Layouts do
 
         current_path == "/connections" ->
           {"Connections", "External system connections", "hero-link"}
+
+        current_path == "/notifications" ->
+          {"Notifications", "Notification groups and recipients", "hero-bell"}
 
         current_path == "/settings" ->
           {"Platform settings", "Installation configuration", "hero-cog-6-tooth"}

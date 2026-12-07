@@ -42,6 +42,12 @@ defmodule Contexla.Platform.Web.Router do
     get "/callback", OAuthController, :callback
   end
 
+  scope "/notifications", Contexla.Platform.Web do
+    pipe_through :browser
+
+    get "/verify/:token", NotificationVerificationController, :verify
+  end
+
   scope "/webhooks", Contexla.Platform.Web do
     pipe_through :api
 
@@ -114,6 +120,7 @@ defmodule Contexla.Platform.Web.Router do
       live "/applications/:instance_id/settings", ApplicationInstanceSettingsLive, :edit
       live "/activities", ActivitiesLive, :index
       live "/connections", ConnectionLive.Index, :index
+      live "/notifications", NotificationsLive, :index
       live "/settings", PlatformSettingsLive, :index
     end
 
