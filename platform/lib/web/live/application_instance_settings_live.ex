@@ -3,6 +3,8 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   alias Contexla.Platform.Applications
   alias Contexla.Platform.Applications.InstanceMemberships
+  alias Contexla.Platform.Notifications
+  alias Contexla.Platform.OutboundWebhooks
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.ScheduledOperations
 
@@ -26,7 +28,12 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
      |> assign(:sched_form_cron, "")
      |> assign(:memberships, InstanceMemberships.list_for_instance(instance_id))
      |> assign(:member_invite_email, "")
-     |> assign(:member_invite_role, "viewer")}
+     |> assign(:member_invite_role, "viewer")
+     |> assign(:outbound_endpoints, OutboundWebhooks.list_endpoints(instance_id))
+     |> assign(:selected_endpoint_id, nil)
+     |> assign(:endpoint_deliveries, [])
+     |> assign(:new_endpoint_secret, nil)
+     |> assign(:notification_groups_select, Notifications.list_for_select())}
   end
 
   @impl true
@@ -101,6 +108,65 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
     instance = socket.assigns.instance
     ScheduledOperations.toggle(socket.assigns.current_scope, id, instance.id, enabled == "true")
     {:noreply, assign(socket, :schedules, ScheduledOperations.list_for_instance(instance.id))}
+  end
+
+  def handle_event("add_endpoint", params, socket) do
+    instance = socket.assigns.instance
+    attrs = Map.take(params, ["name", "url", "events"])
+
+    case OutboundWebhooks.create_endpoint(instance.id, attrs) do
+      {:ok, raw_secret, _endpoint} ->
+        {:noreply,
+         socket
+         |> assign(:outbound_endpoints, OutboundWebhooks.list_endpoints(instance.id))
+         |> assign(:new_endpoint_secret, raw_secret)}
+
+      {:error, changeset} ->
+        error =
+          Enum.map_join(changeset.errors, ", ", fn {field, {msg, _}} -> "#{field}: #{msg}" end)
+
+        {:noreply, put_flash(socket, :error, "Could not add endpoint: #{error}")}
+    end
+  end
+
+  def handle_event("delete_endpoint", %{"id" => id}, socket) do
+    instance = socket.assigns.instance
+    OutboundWebhooks.delete_endpoint(id, instance.id)
+
+    selected =
+      if socket.assigns.selected_endpoint_id == id, do: nil, else: socket.assigns.selected_endpoint_id
+
+    {:noreply,
+     socket
+     |> assign(:outbound_endpoints, OutboundWebhooks.list_endpoints(instance.id))
+     |> assign(:selected_endpoint_id, selected)
+     |> assign(:endpoint_deliveries, if(selected, do: socket.assigns.endpoint_deliveries, else: []))
+     |> assign(:new_endpoint_secret, nil)}
+  end
+
+  def handle_event("toggle_endpoint", %{"id" => id, "enabled" => enabled}, socket) do
+    instance = socket.assigns.instance
+    OutboundWebhooks.toggle_endpoint(id, instance.id, enabled == "true")
+    {:noreply, assign(socket, :outbound_endpoints, OutboundWebhooks.list_endpoints(instance.id))}
+  end
+
+  def handle_event("select_endpoint", %{"id" => id}, socket) do
+    deliveries = OutboundWebhooks.list_deliveries(id)
+
+    {:noreply,
+     socket
+     |> assign(:selected_endpoint_id, id)
+     |> assign(:endpoint_deliveries, deliveries)}
+  end
+
+  def handle_event("redeliver_delivery", %{"id" => id}, socket) do
+    OutboundWebhooks.redeliver(id)
+    deliveries = OutboundWebhooks.list_deliveries(socket.assigns.selected_endpoint_id)
+    {:noreply, assign(socket, :endpoint_deliveries, deliveries)}
+  end
+
+  def handle_event("dismiss_endpoint_secret", _params, socket) do
+    {:noreply, assign(socket, :new_endpoint_secret, nil)}
   end
 
   def handle_event("save", %{"instance" => attrs}, socket) do
@@ -292,6 +358,79 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
               <p class="mt-1 text-xs text-text-muted">minute hour day month weekday</p>
             </div>
             <UIButton.button type="submit" variant="soft" size="sm">Add schedule</UIButton.button>
+          </form>
+        </.panel>
+
+        <.panel
+          title="Outbound Webhooks"
+          description="Register HTTP endpoints to receive events when operations complete or fail."
+          icon="hero-arrow-up-right"
+        >
+          <div :if={@new_endpoint_secret} class="mb-4 flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-700 dark:bg-emerald-950">
+            <.icon name="hero-check-circle" class="mt-0.5 size-5 shrink-0 text-emerald-600" />
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-medium text-emerald-800 dark:text-emerald-200">Signing secret — copy it now, it won't be shown again.</p>
+              <code class="mt-1 block break-all rounded bg-emerald-100 px-2 py-1 font-mono text-xs text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100">{@new_endpoint_secret}</code>
+              <p class="mt-1 text-xs text-emerald-700 dark:text-emerald-300">Use this to verify <code>X-Contexla-Signature: sha256=&lt;hmac&gt;</code> on incoming requests.</p>
+            </div>
+            <button phx-click="dismiss_endpoint_secret" class="shrink-0 text-emerald-600 hover:text-emerald-800">
+              <.icon name="hero-x-mark" class="size-4" />
+            </button>
+          </div>
+
+          <div :if={@outbound_endpoints != []} class="mb-4 divide-y divide-border rounded-lg border border-border">
+            <div :for={ep <- @outbound_endpoints} class="flex items-center gap-3 px-3 py-2.5 text-sm">
+              <button phx-click="select_endpoint" phx-value-id={ep.id} class="min-w-0 flex-1 text-left">
+                <span class={"block truncate font-mono text-xs #{if @selected_endpoint_id == ep.id, do: "text-primary font-medium", else: "text-text"}"}>{ep.url}</span>
+                <div class="mt-0.5 flex flex-wrap gap-1">
+                  <span :for={ev <- ep.events} class="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">{ev}</span>
+                </div>
+              </button>
+              <select
+                phx-change="toggle_endpoint"
+                phx-value-id={ep.id}
+                class="rounded border border-border bg-surface px-2 py-1 text-xs text-text"
+              >
+                <option value="true" selected={ep.enabled}>Enabled</option>
+                <option value="false" selected={not ep.enabled}>Disabled</option>
+              </select>
+              <button phx-click="delete_endpoint" phx-value-id={ep.id} class="shrink-0 text-red-600 hover:text-red-700">
+                <.icon name="hero-trash" class="size-4" />
+              </button>
+            </div>
+          </div>
+          <p :if={@outbound_endpoints == []} class="mb-4 text-sm text-text-muted">No endpoints configured.</p>
+
+          <div :if={@selected_endpoint_id} class="mb-4">
+            <p class="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">Recent deliveries</p>
+            <div :if={@endpoint_deliveries != []} class="divide-y divide-border rounded-lg border border-border">
+              <div :for={d <- @endpoint_deliveries} class="flex items-center gap-3 px-3 py-2 text-xs">
+                <span class={"size-2 shrink-0 rounded-full #{case d.status do "delivered" -> "bg-emerald-500"; "failed" -> "bg-red-500"; _ -> "bg-amber-400" end}"} />
+                <span class="flex-1 truncate text-text-muted">{d.event_type}</span>
+                <span :if={d.response_status} class="text-text-muted">HTTP {d.response_status}</span>
+                <button phx-click="redeliver_delivery" phx-value-id={d.id} class="font-medium text-primary hover:underline">Redeliver</button>
+              </div>
+            </div>
+            <p :if={@endpoint_deliveries == []} class="text-xs text-text-muted">No deliveries yet.</p>
+          </div>
+
+          <form phx-submit="add_endpoint" class="flex flex-wrap items-end gap-3">
+            <div class="flex-1">
+              <label class="mb-1.5 block text-sm font-medium text-text-muted">URL</label>
+              <input type="url" name="url" placeholder="https://..." required class="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium text-text-muted">Events</label>
+              <div class="flex gap-3">
+                <label class="flex items-center gap-1.5 text-sm">
+                  <input type="checkbox" name="events[]" value="operation.completed" checked /> Completed
+                </label>
+                <label class="flex items-center gap-1.5 text-sm">
+                  <input type="checkbox" name="events[]" value="operation.failed" /> Failed
+                </label>
+              </div>
+            </div>
+            <UIButton.button type="submit" variant="soft" size="sm">Add endpoint</UIButton.button>
           </form>
         </.panel>
 
