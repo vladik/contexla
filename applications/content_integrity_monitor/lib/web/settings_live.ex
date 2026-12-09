@@ -25,6 +25,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.SettingsLive do
          |> assign(instance: updated_instance, form: to_form(updated.config, as: :settings))
          |> put_flash(:info, "Settings saved.")}
 
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Only owners can change application settings.")}
+
       {:error, _reason} ->
         {:noreply, put_flash(socket, :error, "Settings could not be saved.")}
     end

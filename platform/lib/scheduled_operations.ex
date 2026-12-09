@@ -7,7 +7,7 @@ defmodule Contexla.Platform.ScheduledOperations do
   alias Contexla.Platform.ScheduledOperations.{CronMatcher, ScheduledOperation}
 
   def create(%Scope{user: %User{} = user}, instance_id, attrs) do
-    with :ok <- require_editor(user, instance_id) do
+    with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]) do
       %ScheduledOperation{}
       |> ScheduledOperation.changeset(Map.put(attrs, :application_instance_id, instance_id))
       |> Repo.insert()
@@ -22,7 +22,7 @@ defmodule Contexla.Platform.ScheduledOperations do
   end
 
   def update(%Scope{user: %User{} = user}, id, instance_id, attrs) do
-    with :ok <- require_editor(user, instance_id),
+    with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]),
          sched when not is_nil(sched) <-
            Repo.get_by(ScheduledOperation, id: id, application_instance_id: instance_id) do
       sched |> ScheduledOperation.changeset(attrs) |> Repo.update()
@@ -33,7 +33,7 @@ defmodule Contexla.Platform.ScheduledOperations do
   end
 
   def delete(%Scope{user: %User{} = user}, id, instance_id) do
-    with :ok <- require_editor(user, instance_id),
+    with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]),
          sched when not is_nil(sched) <-
            Repo.get_by(ScheduledOperation, id: id, application_instance_id: instance_id) do
       Repo.delete(sched)
@@ -44,7 +44,7 @@ defmodule Contexla.Platform.ScheduledOperations do
   end
 
   def toggle(%Scope{user: %User{} = user}, id, instance_id, enabled) when is_boolean(enabled) do
-    with :ok <- require_editor(user, instance_id),
+    with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]),
          sched when not is_nil(sched) <-
            Repo.get_by(ScheduledOperation, id: id, application_instance_id: instance_id) do
       sched |> ScheduledOperation.changeset(%{enabled: enabled}) |> Repo.update()
@@ -63,11 +63,5 @@ defmodule Contexla.Platform.ScheduledOperations do
     |> Enum.filter(&CronMatcher.matches?(&1.cron_expression, now))
   end
 
-  defp require_editor(user, instance_id) do
-    if InstanceMemberships.role_for(user, instance_id) in [:owner, :editor] do
-      :ok
-    else
-      {:error, :forbidden}
-    end
-  end
+
 end

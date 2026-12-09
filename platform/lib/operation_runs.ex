@@ -11,7 +11,7 @@ defmodule Contexla.Platform.OperationRuns do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Accounts.Scope
-  alias Contexla.Platform.OperationRuns.Run
+  alias Contexla.Platform.OperationRuns.{RerunWorker, Run}
   alias Contexla.Applications.Sdk.Error
   alias Contexla.Applications.Sdk.Instance, as: SDKInstance
   alias Contexla.Platform.{Applications, Repo}
@@ -40,6 +40,16 @@ defmodule Contexla.Platform.OperationRuns do
       end
 
     Repo.all(base)
+  end
+
+  @doc "Enqueues an async re-run of a previous operation via Oban, returning immediately."
+  def enqueue_rerun(instance_id, operation_id, input) when is_map(input) do
+    RerunWorker.new(%{
+      "instance_id" => instance_id,
+      "operation_id" => operation_id,
+      "input" => input
+    })
+    |> Oban.insert()
   end
 
   @doc """

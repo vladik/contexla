@@ -156,7 +156,7 @@ defmodule Contexla.Platform.Applications do
 
   def update_instance_settings(%Scope{user: %User{} = user} = scope, id, attrs) do
     with {:ok, instance} <- fetch_instance(scope, id),
-         :ok <- require_role(user, id, [:owner]) do
+         :ok <- InstanceMemberships.require_role(user, id, [:owner]) do
       changeset = ApplicationInstance.settings_changeset(instance, attrs)
 
       changed_fields =
@@ -176,7 +176,7 @@ defmodule Contexla.Platform.Applications do
 
   def update_instance_config(%Scope{user: %User{} = user} = scope, id, config) when is_map(config) do
     with {:ok, instance} <- fetch_instance(scope, id),
-         :ok <- require_role(user, id, [:owner]),
+         :ok <- InstanceMemberships.require_role(user, id, [:owner]),
          {:ok, definition} <- Registry.fetch_application(instance.application_id),
          {:ok, normalized_config} <- definition.entry_module.validate_instance_config(config) do
       changeset = ApplicationInstance.config_changeset(instance, normalized_config)
@@ -209,14 +209,6 @@ defmodule Contexla.Platform.Applications do
     case Registry.fetch_settings_surface(application_id) do
       {:ok, surface} -> surface.path
       {:error, :not_found} -> nil
-    end
-  end
-
-  defp require_role(user, instance_id, allowed_roles) do
-    if InstanceMemberships.role_for(user, instance_id) in allowed_roles do
-      :ok
-    else
-      {:error, :forbidden}
     end
   end
 

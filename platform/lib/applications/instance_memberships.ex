@@ -100,6 +100,11 @@ defmodule Contexla.Platform.Applications.InstanceMemberships do
     |> Repo.exists?()
   end
 
+  @doc "Returns :ok if the user has one of the allowed roles on the instance, else {:error, :forbidden}."
+  def require_role(user, instance_id, allowed_roles) do
+    if role_for(user, instance_id) in allowed_roles, do: :ok, else: {:error, :forbidden}
+  end
+
   @doc "Returns the ApplicationInstance IDs accessible to this user."
   def accessible_instance_ids(%User{role: :admin}) do
     ApplicationInstance

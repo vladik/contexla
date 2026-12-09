@@ -45,6 +45,9 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Web.SettingsLive do
          |> assign(instance: updated_instance, form: settings_form(updated.config))
          |> put_flash(:info, "Settings saved.")}
 
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Only owners can change application settings.")}
+
       {:error, _reason} ->
         {:noreply, put_flash(socket, :error, "Application settings could not be updated.")}
     end

@@ -176,25 +176,26 @@ defmodule Contexla.Platform.Web.NotificationsLive do
   end
 
   def handle_event("delete_group", %{"id" => id}, socket) do
-    case Notifications.fetch_group(id) do
-      {:ok, group} ->
-        {:ok, _} = Notifications.delete_group(group)
+    with {:ok, group} <- Notifications.fetch_group(id),
+         {:ok, _} <- Notifications.delete_group(group) do
+      selected =
+        if socket.assigns.selected_group && socket.assigns.selected_group.id == id,
+          do: nil,
+          else: socket.assigns.selected_group
 
-        selected =
-          if socket.assigns.selected_group && socket.assigns.selected_group.id == id,
-            do: nil,
-            else: socket.assigns.selected_group
-
-        {:noreply,
-         socket
-         |> assign(:groups, Notifications.list_groups())
-         |> assign(:selected_group, selected)
-         |> assign(:recipients, if(selected, do: socket.assigns.recipients, else: []))}
-
+      {:noreply,
+       socket
+       |> assign(:groups, Notifications.list_groups())
+       |> assign(:selected_group, selected)
+       |> assign(:recipients, if(selected, do: socket.assigns.recipients, else: []))}
+    else
       {:error, _} ->
-        {:noreply, socket}
+        {:noreply, put_flash(socket, :error, "Could not delete group.")}
     end
   end
+
+  def handle_event("add_recipient", _, %{assigns: %{selected_group: nil}} = socket),
+    do: {:noreply, socket}
 
   def handle_event("add_recipient", %{"channel" => channel, "address" => address}, socket) do
     group = socket.assigns.selected_group

@@ -30,15 +30,12 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
         {:noreply, put_flash(socket, :error, "Run not found")}
 
       run ->
-        case OperationRuns.invoke_system(run.application_instance_id, run.operation_id, run.input) do
-          {:ok, _, _} ->
-            {:noreply, socket |> put_flash(:info, "Re-run started") |> load_activity()}
-
-          {:error, reason, _} ->
-            {:noreply, put_flash(socket, :error, "Could not start re-run: #{inspect(reason)}")}
+        case OperationRuns.enqueue_rerun(run.application_instance_id, run.operation_id, run.input) do
+          {:ok, _job} ->
+            {:noreply, socket |> put_flash(:info, "Re-run enqueued") |> load_activity()}
 
           {:error, reason} ->
-            {:noreply, put_flash(socket, :error, "Could not start re-run: #{inspect(reason)}")}
+            {:noreply, put_flash(socket, :error, "Could not enqueue re-run: #{inspect(reason)}")}
         end
     end
   end
