@@ -8,18 +8,24 @@ defmodule Contexla.Platform.ScheduledOperations.DispatcherWorker do
 
   use Oban.Worker, queue: :default, max_attempts: 1
 
-  alias Contexla.Platform.Connections.WebhookSubscriptions.DispatchWorker
+  alias Contexla.Platform.OperationRuns.RerunWorker
   alias Contexla.Platform.ScheduledOperations
 
   @impl Oban.Worker
   def perform(%Oban.Job{}) do
     ScheduledOperations.due_now()
     |> Enum.each(fn sched ->
-      DispatchWorker.new(%{
-        "application_instance_id" => sched.application_instance_id,
+      args = %{
+        "instance_id" => sched.application_instance_id,
         "operation_id" => sched.operation_id,
-        "input" => %{}
-      })
+        "input" => %{},
+        "notification_group_id" => sched.notification_group_id,
+        "max_concurrent" => sched.max_concurrent,
+        "triggers_operation_id" => sched.triggers_operation_id,
+        "triggers_input_mapping" => sched.triggers_input_mapping
+      }
+
+      RerunWorker.new(args, max_attempts: sched.max_attempts || 3)
       |> Oban.insert()
     end)
 

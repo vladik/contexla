@@ -21,6 +21,9 @@ defmodule Contexla.Platform.OperationRuns.Run do
     field :output, :map
     field :error, :map
     field :run_id, :string
+    field :notification_group_id, :binary_id
+    field :triggers_operation_id, :string
+    field :triggers_input_mapping, :map
     field :started_at, :utc_datetime
     field :completed_at, :utc_datetime
 
@@ -44,6 +47,9 @@ defmodule Contexla.Platform.OperationRuns.Run do
       :approval_required,
       :approved_at,
       :input,
+      :notification_group_id,
+      :triggers_operation_id,
+      :triggers_input_mapping,
       :started_at
     ])
     |> validate_required([

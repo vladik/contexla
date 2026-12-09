@@ -14,7 +14,7 @@ defmodule Contexla.Platform.OperationRuns do
   alias Contexla.Platform.OperationRuns.{RerunWorker, Run}
   alias Contexla.Applications.Sdk.Error
   alias Contexla.Applications.Sdk.Instance, as: SDKInstance
-  alias Contexla.Platform.{Applications, Repo}
+  alias Contexla.Platform.{Applications, Notifications, Repo}
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.Schema
 
@@ -22,14 +22,17 @@ defmodule Contexla.Platform.OperationRuns do
   def list_recent(%Scope{} = scope, opts \\ []) do
     instance_id = Keyword.get(opts, :instance_id)
     limit = Keyword.get(opts, :limit, 20)
+    filter_status = Keyword.get(opts, :status)
+    before_started_at = Keyword.get(opts, :before_started_at)
+    before_id = Keyword.get(opts, :before_id)
 
     instances = Applications.list_instances(scope)
     visible_ids = MapSet.new(instances, & &1.id)
 
     base =
       Run
-      |> order_by([run], desc: run.started_at)
-      |> limit(^limit)
+      |> order_by([run], [desc: run.started_at, desc: run.id])
+      |> limit(^(limit + 1))
       |> preload(:application_instance)
 
     base =
@@ -39,18 +42,47 @@ defmodule Contexla.Platform.OperationRuns do
         where(base, [run], run.application_instance_id in ^MapSet.to_list(visible_ids))
       end
 
-    Repo.all(base)
+    base =
+      if filter_status do
+        where(base, [run], run.status == ^filter_status)
+      else
+        base
+      end
+
+    base =
+      if before_started_at && before_id do
+        where(
+          base,
+          [run],
+          run.started_at < ^before_started_at or
+            (run.started_at == ^before_started_at and run.id < ^before_id)
+        )
+      else
+        base
+      end
+
+    rows = Repo.all(base)
+    has_more = length(rows) > limit
+    {Enum.take(rows, limit), has_more}
   end
 
   @doc "Enqueues an async re-run of a previous operation via Oban, returning immediately."
-  def enqueue_rerun(instance_id, operation_id, input) when is_map(input) do
-    RerunWorker.new(%{
-      "instance_id" => instance_id,
-      "operation_id" => operation_id,
-      "input" => input
-    })
+  def enqueue_rerun(instance_id, operation_id, input, opts \\ []) when is_map(input) do
+    args =
+      %{
+        "instance_id" => instance_id,
+        "operation_id" => operation_id,
+        "input" => input
+      }
+      |> maybe_put_arg("notification_group_id", opts[:notification_group_id])
+      |> maybe_put_arg("max_concurrent", opts[:max_concurrent])
+
+    RerunWorker.new(args)
     |> Oban.insert()
   end
+
+  defp maybe_put_arg(map, _key, nil), do: map
+  defp maybe_put_arg(map, key, value), do: Map.put(map, key, value)
 
   @doc """
   Invokes an operation on behalf of a system actor (no authenticated user).
@@ -58,14 +90,25 @@ defmodule Contexla.Platform.OperationRuns do
   Used by webhook dispatch and scheduled operations. The run is created with
   `invoked_by_user_id: nil`. All other validation and execution rules apply.
   """
-  def invoke_system(instance_id, operation_id, input, _opts \\ []) when is_map(input) do
+  def invoke_system(instance_id, operation_id, input, opts \\ []) when is_map(input) do
+    notification_group_id = Keyword.get(opts, :notification_group_id)
+    max_concurrent = Keyword.get(opts, :max_concurrent)
+    triggers_operation_id = Keyword.get(opts, :triggers_operation_id)
+    triggers_input_mapping = Keyword.get(opts, :triggers_input_mapping)
+
     with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
          {:ok, {entry, definition}} <- Registry.fetch_application_entry(instance.application_id),
          operation when not is_nil(operation) <-
            Enum.find(definition.operations, &(&1.id == operation_id)),
          true <- function_exported?(entry, :execute_operation, 3),
          :ok <- Schema.validate(input, operation.input_schema),
-         {:ok, run} <- start_system_run(instance, operation, input) do
+         :ok <- check_concurrency(instance_id, operation_id, max_concurrent),
+         {:ok, run} <-
+           start_system_run(instance, operation, input,
+             notification_group_id: notification_group_id,
+             triggers_operation_id: triggers_operation_id,
+             triggers_input_mapping: triggers_input_mapping
+           ) do
       execute(entry, operation, instance, nil, input, run)
     else
       nil -> {:error, :operation_not_declared}
@@ -105,7 +148,7 @@ defmodule Contexla.Platform.OperationRuns do
 
   defp require_approval(_operation, _approved?), do: :ok
 
-  defp start_system_run(instance, operation, input) do
+  defp start_system_run(instance, operation, input, opts) do
     now = DateTime.utc_now(:second)
 
     attrs = %{
@@ -117,12 +160,30 @@ defmodule Contexla.Platform.OperationRuns do
       status: :running,
       approval_required: false,
       input: Schema.audit_projection(input, operation.input_schema),
+      notification_group_id: Keyword.get(opts, :notification_group_id),
+      triggers_operation_id: Keyword.get(opts, :triggers_operation_id),
+      triggers_input_mapping: Keyword.get(opts, :triggers_input_mapping),
       started_at: now
     }
 
     %Run{}
     |> Run.start_changeset(attrs)
     |> Repo.insert()
+  end
+
+  defp check_concurrency(_instance_id, _operation_id, nil), do: :ok
+
+  defp check_concurrency(instance_id, operation_id, max_concurrent) do
+    running =
+      Run
+      |> where(
+        [r],
+        r.application_instance_id == ^instance_id and r.operation_id == ^operation_id and
+          r.status == :running
+      )
+      |> Repo.aggregate(:count)
+
+    if running >= max_concurrent, do: {:error, :concurrency_limit}, else: :ok
   end
 
   defp start_run(scope, instance, operation, input, approved?) do
@@ -253,7 +314,27 @@ defmodule Contexla.Platform.OperationRuns do
       {:invocation_completed, completed}
     )
 
+    if completed.notification_group_id do
+      subject = "Operation #{status}: #{completed.operation_id}"
+      body = "Run #{completed.id} completed with status #{status}."
+      Task.start(fn -> Notifications.notify(completed.notification_group_id, subject, body, %{run_id: completed.id}) end)
+    end
+
+    if status == :succeeded and completed.triggers_operation_id do
+      mapping = completed.triggers_input_mapping || %{}
+      downstream_input = apply_input_mapping(output || %{}, mapping)
+      Task.start(fn -> enqueue_rerun(instance_id, completed.triggers_operation_id, downstream_input) end)
+    end
+
     completed
+  end
+
+  defp apply_input_mapping(output, mapping) when map_size(mapping) == 0, do: output
+
+  defp apply_input_mapping(output, mapping) do
+    Map.new(mapping, fn {target_key, source_key} ->
+      {target_key, Map.get(output, source_key)}
+    end)
   end
 
   defp instance_context(instance, actor_id) do

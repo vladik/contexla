@@ -36,7 +36,10 @@ config :contexla, Oban,
   repo: Contexla.Platform.Repo,
   plugins: [
     {Oban.Plugins.Cron,
-     crontab: [{"* * * * *", Contexla.Platform.ScheduledOperations.DispatcherWorker}]}
+     crontab: [
+       {"* * * * *", Contexla.Platform.ScheduledOperations.DispatcherWorker},
+       {"0 2 * * *", Contexla.Platform.DataRetentionWorker}
+     ]}
   ],
   queues: [default: 10]
 

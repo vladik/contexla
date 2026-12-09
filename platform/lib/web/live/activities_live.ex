@@ -6,6 +6,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   alias Contexla.Platform.Packages.Registry
 
   @refresh_interval 15_000
+  @page_size 25
 
   @impl true
   def mount(_params, _session, socket) do
@@ -15,11 +16,54 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
      socket
      |> assign(:page_title, "Activity Log")
      |> assign(:operation_names, load_operation_names())
+     |> assign(:filter_status, nil)
+     |> assign(:cursor, nil)
+     |> assign(:has_more, false)
+     |> assign(:operation_runs, [])
+     |> assign(:connection_events, [])}
+  end
+
+  @impl true
+  def handle_params(params, _uri, socket) do
+    status =
+      case params["status"] do
+        "running" -> :running
+        "succeeded" -> :succeeded
+        "failed" -> :failed
+        _ -> nil
+      end
+
+    {:noreply,
+     socket
+     |> assign(:filter_status, status)
+     |> assign(:cursor, nil)
+     |> assign(:operation_runs, [])
      |> load_activity()}
   end
 
   @impl true
   def handle_event("refresh", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:cursor, nil)
+     |> assign(:operation_runs, [])
+     |> load_activity()}
+  end
+
+  @impl true
+  def handle_event("filter_status", %{"status" => status}, socket) do
+    path =
+      if status == "" do
+        "/activities"
+      else
+        "/activity?status=#{status}"
+      end
+
+    {:noreply, push_patch(socket, to: path)}
+  end
+
+  @impl true
+  def handle_event("load_more", _params, socket) do
     {:noreply, load_activity(socket)}
   end
 
@@ -32,7 +76,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
       run ->
         case OperationRuns.enqueue_rerun(run.application_instance_id, run.operation_id, run.input) do
           {:ok, _job} ->
-            {:noreply, socket |> put_flash(:info, "Re-run enqueued") |> load_activity()}
+            {:noreply, socket |> put_flash(:info, "Re-run enqueued") |> assign(:cursor, nil) |> assign(:operation_runs, []) |> load_activity()}
 
           {:error, reason} ->
             {:noreply, put_flash(socket, :error, "Could not enqueue re-run: #{inspect(reason)}")}
@@ -43,13 +87,40 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   @impl true
   def handle_info(:refresh, socket) do
     schedule_refresh()
-    {:noreply, load_activity(socket)}
+    {:noreply,
+     socket
+     |> assign(:cursor, nil)
+     |> assign(:operation_runs, [])
+     |> load_activity()}
   end
 
   defp load_activity(socket) do
+    cursor = socket.assigns.cursor
+    filter_status = socket.assigns.filter_status
+
+    opts =
+      [limit: @page_size, status: filter_status]
+      |> maybe_add_cursor(cursor)
+
+    {new_runs, has_more} = OperationRuns.list_recent(socket.assigns.current_scope, opts)
+
+    next_cursor =
+      case List.last(new_runs) do
+        nil -> nil
+        last -> {last.started_at, last.id}
+      end
+
     socket
-    |> assign(:operation_runs, OperationRuns.list_recent(socket.assigns.current_scope, limit: 50))
+    |> assign(:operation_runs, socket.assigns.operation_runs ++ new_runs)
+    |> assign(:cursor, next_cursor)
+    |> assign(:has_more, has_more)
     |> assign(:connection_events, ConnectionEvents.list_recent(50))
+  end
+
+  defp maybe_add_cursor(opts, nil), do: opts
+
+  defp maybe_add_cursor(opts, {started_at, id}) do
+    opts ++ [before_started_at: started_at, before_id: id]
   end
 
   defp load_operation_names do
@@ -87,6 +158,17 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
             description="Each entry is one call through the platform Operation boundary."
             icon="hero-play-circle"
           >
+            <div class="mb-3 flex flex-wrap gap-1">
+              <button
+                :for={{label, value} <- [{"All", ""}, {"Running", "running"}, {"Succeeded", "succeeded"}, {"Failed", "failed"}]}
+                phx-click="filter_status"
+                phx-value-status={value}
+                class={"rounded-full px-3 py-1 text-xs font-medium transition-colors #{if status_active?(@filter_status, value), do: "bg-primary text-white", else: "bg-surface-raised text-text-muted hover:text-text"}"}
+              >
+                {label}
+              </button>
+            </div>
+
             <div :if={@operation_runs == []} class="text-sm text-text-muted">
               No runs recorded yet. Invoke an Operation from an Application Instance to see activity here.
             </div>
@@ -132,6 +214,12 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
                   </UIButton.button>
                 </div>
               </div>
+            </div>
+
+            <div :if={@has_more} class="mt-3 flex justify-center">
+              <UIButton.button phx-click="load_more" variant="soft" size="sm">
+                Load more
+              </UIButton.button>
             </div>
           </.panel>
 
@@ -187,6 +275,10 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
     </span>
     """
   end
+
+  defp status_active?(nil, ""), do: true
+  defp status_active?(nil, _), do: false
+  defp status_active?(status, value), do: to_string(status) == value
 
   defp status_class(s) when s in [:succeeded], do: "bg-primary-subtle text-primary"
   defp status_class(s) when s in [:running], do: "bg-surface-raised text-text-muted"

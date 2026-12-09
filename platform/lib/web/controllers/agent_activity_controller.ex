@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Web.AgentActivityController do
   def index(conn, params) do
     scope = conn.assigns.current_scope
     instance_id = params["instance_id"]
-    invocations = OperationRuns.list_recent(scope, instance_id: instance_id)
+    {invocations, _has_more} = OperationRuns.list_recent(scope, instance_id: instance_id)
     names = operation_name_map()
 
     items =

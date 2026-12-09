@@ -26,6 +26,10 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
      |> assign(:schedules, ScheduledOperations.list_for_instance(instance_id))
      |> assign(:sched_form_operation_id, "")
      |> assign(:sched_form_cron, "")
+     |> assign(:sched_form_notification_group_id, "")
+     |> assign(:sched_form_max_attempts, "3")
+     |> assign(:sched_form_max_concurrent, "")
+     |> assign(:sched_form_triggers_operation_id, "")
      |> assign(:memberships, InstanceMemberships.list_for_instance(instance_id))
      |> assign(:member_invite_email, "")
      |> assign(:member_invite_role, "viewer")
@@ -79,16 +83,39 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
     {:noreply, assign(socket, :memberships, InstanceMemberships.list_for_instance(instance.id))}
   end
 
-  def handle_event("add_schedule", %{"operation_id" => op_id, "cron" => cron}, socket) do
+  def handle_event("add_schedule", params, socket) do
     instance = socket.assigns.instance
 
-    case ScheduledOperations.create(socket.assigns.current_scope, instance.id, %{operation_id: op_id, cron_expression: cron}) do
+    max_attempts = parse_int(params["max_attempts"], 3)
+    max_concurrent = parse_int_nullable(params["max_concurrent"])
+
+    triggers_operation_id =
+      case params["triggers_operation_id"] do
+        "" -> nil
+        nil -> nil
+        v -> v
+      end
+
+    attrs = %{
+      operation_id: params["operation_id"],
+      cron_expression: params["cron"],
+      notification_group_id: nullify(params["notification_group_id"]),
+      max_attempts: max_attempts,
+      max_concurrent: max_concurrent,
+      triggers_operation_id: triggers_operation_id
+    }
+
+    case ScheduledOperations.create(socket.assigns.current_scope, instance.id, attrs) do
       {:ok, _} ->
         {:noreply,
          socket
          |> assign(:schedules, ScheduledOperations.list_for_instance(instance.id))
          |> assign(:sched_form_operation_id, "")
-         |> assign(:sched_form_cron, "")}
+         |> assign(:sched_form_cron, "")
+         |> assign(:sched_form_notification_group_id, "")
+         |> assign(:sched_form_max_attempts, "3")
+         |> assign(:sched_form_max_concurrent, "")
+         |> assign(:sched_form_triggers_operation_id, "")}
 
       {:error, changeset} ->
         error =
@@ -185,6 +212,30 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
         {:noreply, assign(socket, :form, to_form(changeset, as: :instance))}
     end
   end
+
+  defp parse_int(nil, default), do: default
+  defp parse_int("", default), do: default
+
+  defp parse_int(str, default) do
+    case Integer.parse(str) do
+      {n, ""} when n > 0 -> n
+      _ -> default
+    end
+  end
+
+  defp parse_int_nullable(nil), do: nil
+  defp parse_int_nullable(""), do: nil
+
+  defp parse_int_nullable(str) do
+    case Integer.parse(str) do
+      {n, ""} when n > 0 -> n
+      _ -> nil
+    end
+  end
+
+  defp nullify(nil), do: nil
+  defp nullify(""), do: nil
+  defp nullify(v), do: v
 
   @impl true
   def render(assigns) do
@@ -304,6 +355,15 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
                 <span class="font-mono text-xs">{sched.cron_expression}</span>
                 <span class="ml-2 text-text-muted">→</span>
                 <span class="ml-2 text-text">{sched.operation_id}</span>
+                <span :if={sched.max_attempts != 3} class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">
+                  {sched.max_attempts} attempts
+                </span>
+                <span :if={sched.max_concurrent} class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">
+                  max {sched.max_concurrent} concurrent
+                </span>
+                <span :if={sched.triggers_operation_id} class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">
+                  → {sched.triggers_operation_id}
+                </span>
               </div>
               <div class="flex shrink-0 gap-1">
                 <UIButton.button
@@ -356,6 +416,61 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
                 class="block w-44 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
               <p class="mt-1 text-xs text-text-muted">minute hour day month weekday</p>
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium text-text-muted">Max retries</label>
+              <select
+                name="max_attempts"
+                class="block rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >
+                <option value="1" selected={@sched_form_max_attempts == "1"}>1</option>
+                <option value="3" selected={@sched_form_max_attempts == "3"}>3 (default)</option>
+                <option value="5" selected={@sched_form_max_attempts == "5"}>5</option>
+                <option value="10" selected={@sched_form_max_attempts == "10"}>10</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium text-text-muted">Max concurrent</label>
+              <input
+                type="number"
+                name="max_concurrent"
+                value={@sched_form_max_concurrent}
+                placeholder="unlimited"
+                min="1"
+                class="block w-28 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium text-text-muted">On success, trigger</label>
+              <select
+                name="triggers_operation_id"
+                class="block rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >
+                <option value="">None</option>
+                <option
+                  :for={op <- @definition.operations}
+                  value={op.id}
+                  selected={@sched_form_triggers_operation_id == op.id}
+                >
+                  {op.name || op.id}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium text-text-muted">Notify group</label>
+              <select
+                name="notification_group_id"
+                class="block rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >
+                <option value="">None</option>
+                <option
+                  :for={{name, id} <- @notification_groups_select}
+                  value={id}
+                  selected={@sched_form_notification_group_id == id}
+                >
+                  {name}
+                </option>
+              </select>
             </div>
             <UIButton.button type="submit" variant="soft" size="sm">Add schedule</UIButton.button>
           </form>
