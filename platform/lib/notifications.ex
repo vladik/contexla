@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Notifications do
   import Ecto.Query
 
-  alias Contexla.Platform.Mailer
+  alias Contexla.Platform.{Mailer, PlatformSettings}
   alias Contexla.Platform.Notifications.{DeliveryWorker, Group, Recipient}
   alias Contexla.Platform.Repo
 
@@ -131,7 +131,7 @@ defmodule Contexla.Platform.Notifications do
     email =
       Swoosh.Email.new()
       |> Swoosh.Email.to(address)
-      |> Swoosh.Email.from({"Contexla", "contact@example.com"})
+      |> Swoosh.Email.from({"Contexla", from_address()})
       |> Swoosh.Email.subject(subject)
       |> Swoosh.Email.text_body(body)
 
@@ -148,6 +148,10 @@ defmodule Contexla.Platform.Notifications do
     |> Oban.insert()
   end
 
+  defp from_address do
+    PlatformSettings.get("notification_from_email") || "noreply@example.com"
+  end
+
   defp send_verification_email(recipient) do
     token = recipient.verification_token
     url = Contexla.Platform.Web.Endpoint.url() <> "/notifications/verify/#{token}"
@@ -155,7 +159,7 @@ defmodule Contexla.Platform.Notifications do
     email =
       Swoosh.Email.new()
       |> Swoosh.Email.to(recipient.address)
-      |> Swoosh.Email.from({"Contexla", "contact@example.com"})
+      |> Swoosh.Email.from({"Contexla", from_address()})
       |> Swoosh.Email.subject("Confirm your notification subscription")
       |> Swoosh.Email.text_body("""
 

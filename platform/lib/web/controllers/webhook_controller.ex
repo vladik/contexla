@@ -43,7 +43,8 @@ defmodule Contexla.Platform.Web.WebhookController do
       DispatchWorker.new(%{
         "application_instance_id" => sub.application_instance_id,
         "operation_id" => sub.operation_id,
-        "input" => input
+        "input" => input,
+        "notification_group_id" => sub.notification_group_id
       })
       |> Oban.insert()
     end)

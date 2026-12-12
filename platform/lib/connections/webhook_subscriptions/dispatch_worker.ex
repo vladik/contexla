@@ -12,14 +12,17 @@ defmodule Contexla.Platform.Connections.WebhookSubscriptions.DispatchWorker do
   alias Contexla.Platform.OperationRuns
 
   @impl Oban.Worker
-  def perform(%Oban.Job{
-        args: %{
-          "application_instance_id" => instance_id,
-          "operation_id" => operation_id,
-          "input" => input
-        }
-      }) do
-    case OperationRuns.invoke_system(instance_id, operation_id, input) do
+  def perform(%Oban.Job{args: args}) do
+    instance_id = args["application_instance_id"]
+    operation_id = args["operation_id"]
+    input = args["input"] || %{}
+
+    opts =
+      if args["notification_group_id"],
+        do: [notification_group_id: args["notification_group_id"]],
+        else: []
+
+    case OperationRuns.invoke_system(instance_id, operation_id, input, opts) do
       {:ok, _result, _run} -> :ok
       {:error, reason, _run} -> {:error, reason}
       {:error, reason} -> {:error, reason}
