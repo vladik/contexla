@@ -486,7 +486,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
             <div class="min-w-0 flex-1">
               <p class="text-sm font-medium text-emerald-800 dark:text-emerald-200">Signing secret — copy it now, it won't be shown again.</p>
               <code class="mt-1 block break-all rounded bg-emerald-100 px-2 py-1 font-mono text-xs text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100">{@new_endpoint_secret}</code>
-              <p class="mt-1 text-xs text-emerald-700 dark:text-emerald-300">Use this to verify <code>X-Contexla-Signature: sha256=&lt;hmac&gt;</code> on incoming requests.</p>
+              <p class="mt-1 text-xs text-emerald-700 dark:text-emerald-300">Decode the hex string to bytes, then compute <code>HMAC-SHA256(key, body)</code> to verify <code>X-Contexla-Signature: sha256=&lt;hex&gt;</code> on incoming requests.</p>
             </div>
             <button phx-click="dismiss_endpoint_secret" class="shrink-0 text-emerald-600 hover:text-emerald-800">
               <.icon name="hero-x-mark" class="size-4" />
