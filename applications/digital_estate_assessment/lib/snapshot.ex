@@ -20,22 +20,8 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Snapshot do
 
   def changeset(snapshot, attrs) do
     snapshot
-    |> cast(attrs, [
-      :assessment_run_id,
-      :target_key,
-      :adapter_id,
-      :adapter_version,
-      :collected_at,
-      :limitations
-    ])
-    |> validate_required([
-      :assessment_run_id,
-      :target_key,
-      :adapter_id,
-      :adapter_version,
-      :collected_at,
-      :limitations
-    ])
+    |> cast(attrs, [:assessment_run_id, :target_key, :collected_at, :limitations])
+    |> validate_required([:assessment_run_id, :target_key, :collected_at, :limitations])
     |> unique_constraint([:assessment_run_id, :target_key])
   end
 end

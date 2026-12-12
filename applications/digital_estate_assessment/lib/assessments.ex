@@ -23,10 +23,7 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Assessments do
   def start_run(%Instance{} = instance, artifact_id) do
     with :ok <- ensure_assessment_instance(instance),
          {:ok, artifact} <- Runtime.get_artifact(instance.actor_id, artifact_id),
-         :ok <- ensure_artifact_belongs_to_instance(artifact, instance),
-         adapter_id when is_binary(adapter_id) <- artifact.metadata["adapter_id"],
-         {:ok, {integration, adapter}} <- Runtime.fetch_adapter(adapter_id),
-         true <- function_exported?(adapter.module, :normalize_source, 2) do
+         :ok <- ensure_artifact_belongs_to_instance(artifact, instance) do
       repo().transaction(fn ->
         run =
           %AssessmentRun{}
@@ -35,8 +32,6 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Assessments do
             source_artifact_id: artifact.id,
             initiated_by_user_id: instance.actor_id,
             status: :queued,
-            adapter_id: adapter.id,
-            adapter_version: integration.version,
             rule_set_version: @rule_set_version
           })
           |> repo().insert!()
@@ -44,11 +39,6 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Assessments do
         {:ok, _job} = Runtime.enqueue(AssessmentWorker, %{"assessment_run_id" => run.id})
         run
       end)
-    else
-      false -> {:error, :adapter_cannot_normalize}
-      {:error, :not_found} -> {:error, :adapter_not_installed}
-      {:error, reason} -> {:error, reason}
-      _ -> {:error, :artifact_adapter_missing}
     end
   end
 
@@ -137,7 +127,6 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Assessments do
       "run" => %{
         "id" => result.run.id,
         "status" => to_string(result.run.status),
-        "adapter" => %{"id" => result.run.adapter_id, "version" => result.run.adapter_version},
         "rule_set_version" => result.run.rule_set_version,
         "started_at" => result.run.started_at,
         "completed_at" => result.run.completed_at,
@@ -235,7 +224,6 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Assessments do
     %{
       "target_key" => snapshot.target_key,
       "collected_at" => snapshot.collected_at,
-      "adapter" => %{"id" => snapshot.adapter_id, "version" => snapshot.adapter_version},
       "limitations" => snapshot.limitations
     }
   end

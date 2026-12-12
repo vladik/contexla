@@ -144,15 +144,6 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def import_source(actor_id, instance_id, contract, path, opts \\ []),
     do: platform().import_source(actor_id, instance_id, contract, path, opts)
 
-  @doc """
-  Looks up an installed adapter by its ID.
-
-  Returns `{:ok, {integration, adapter}}` when the adapter is available, or
-  `{:error, :not_found}` if no integration providing that adapter is installed.
-  """
-  @spec fetch_adapter(String.t()) :: {:ok, {struct(), struct()}} | {:error, :not_found}
-  def fetch_adapter(adapter_id), do: platform().fetch_adapter(adapter_id)
-
   @spec gateway_read(binary() | nil, String.t(), String.t() | nil) ::
           {:ok, map()} | {:error, term()}
   def gateway_read(connection_id, path_template, entity_ref \\ nil)

@@ -13,7 +13,8 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Executor do
     Relationship,
     Rules,
     Snapshot,
-    SnapshotComparison
+    SnapshotComparison,
+    SourceNormalizer
   }
 
   def perform(run_id) do
@@ -35,10 +36,9 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Executor do
   defp execute(run) do
     run = mark_running(run)
     {:ok, artifact} = Runtime.get_artifact(run.initiated_by_user_id, run.source_artifact_id)
+    path = Runtime.artifact_path(artifact)
 
-    with {:ok, {_integration, adapter}} <- Runtime.fetch_adapter(run.adapter_id),
-         path <- Runtime.artifact_path(artifact),
-         {:ok, normalized} <- adapter.module.normalize_source(path, []),
+    with {:ok, normalized} <- SourceNormalizer.normalize(path),
          {:ok, result} <- continue_with_composer(run, artifact, normalized) do
       result
     else
@@ -216,8 +216,6 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Executor do
     |> Snapshot.changeset(%{
       assessment_run_id: run.id,
       target_key: normalized.target_key,
-      adapter_id: normalized.adapter_id,
-      adapter_version: normalized.adapter_version,
       collected_at: normalized.collected_at,
       limitations: normalized.limitations
     })

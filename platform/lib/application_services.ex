@@ -69,8 +69,6 @@ defmodule Contexla.Platform.ApplicationServices do
     end
   end
 
-  def fetch_adapter(_adapter_id), do: {:error, :not_found}
-
   def gateway_read(connection_id, path_template, entity_ref) do
     alias Contexla.Platform.Connections
     alias Contexla.Platform.Connections.Gateway

@@ -33,8 +33,6 @@ defmodule Contexla.Applications.DigitalEstateAssessment.AssessmentRun do
       :source_artifact_id,
       :initiated_by_user_id,
       :status,
-      :adapter_id,
-      :adapter_version,
       :rule_set_version
     ])
     |> validate_required([
@@ -42,8 +40,6 @@ defmodule Contexla.Applications.DigitalEstateAssessment.AssessmentRun do
       :source_artifact_id,
       :initiated_by_user_id,
       :status,
-      :adapter_id,
-      :adapter_version,
       :rule_set_version
     ])
   end
