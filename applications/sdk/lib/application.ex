@@ -46,14 +46,24 @@ defmodule Contexla.Applications.Sdk.Application do
   @callback definition() :: Definition.t()
   @callback validate_instance_config(map()) :: {:ok, map()} | {:error, term()}
   @callback available_operations() :: [Operation.t()]
+
+  @doc "Returns adapter contract IDs required by this application. Auto-implemented by Manifest as `[]`."
   @callback required_adapter_contracts() :: [String.t()]
+
   @callback migrate_install(module()) :: :ok | {:error, term()}
 
+  @doc """
+  Executes a named operation for the given instance.
+
+  Implement this callback to handle platform-dispatched operations (commands,
+  queries, and jobs declared in `application.json`). Most applications implement
+  this in their Package module.
+  """
   @callback execute_operation(String.t(), Instance.t(), map()) ::
               {:ok, term()}
               | {:ok, term(), keyword()}
               | {:error, term()}
               | {:download, binary(), keyword()}
 
-  @optional_callbacks migrate_install: 1, execute_operation: 3
+  @optional_callbacks migrate_install: 1, execute_operation: 3, required_adapter_contracts: 0
 end

@@ -14,14 +14,20 @@
   },
   "maxAttempts": 3,
   "timeoutSeconds": 300,
-  "inputSchema": {
-    "type": "object",
-    "required": [],
-    "additionalProperties": false,
-    "properties": {}
-  },
-  "outputSchema": {
-    "type": "object",
-    "properties": {}
+  "operations": ["run"],
+  "operationSchemas": {
+    "run": {
+      "description": "Replace with what this operation does.",
+      "inputSchema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    }
   }
 }

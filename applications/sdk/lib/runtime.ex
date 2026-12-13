@@ -192,15 +192,27 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @spec list_connections() :: [map()]
   def list_connections(), do: platform().list_connections()
 
+  @typedoc """
+  Params for `gateway_write/3`.
+
+  - `method` — HTTP verb to use (required)
+  - `payload` — body map sent to the connection endpoint (optional)
+  """
+  @type gateway_write_params :: %{
+          required(:method) => :post | :put | :patch | :delete,
+          optional(:payload) => map()
+        }
+
   @doc """
   Writes data to a connection endpoint using the connection's configured connector.
 
-  `params` must include at minimum `method:` (`:post`, `:put`, `:patch`, `:delete`)
-  and optionally `body:` with the payload map.
+  `params` is a `t:gateway_write_params/0` map — `method:` is required,
+  `payload:` is optional.
 
   Returns `{:ok, result}` on success where `result` includes `:connector_key`.
   """
-  @spec gateway_write(binary() | nil, String.t(), map()) :: {:ok, map()} | {:error, term()}
+  @spec gateway_write(binary() | nil, String.t(), gateway_write_params()) ::
+          {:ok, map()} | {:error, term()}
   def gateway_write(nil, _path_template, _params), do: {:error, :no_connection}
   def gateway_write(connection_id, path_template, params),
     do: platform().gateway_write(connection_id, path_template, params)

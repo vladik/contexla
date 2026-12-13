@@ -1,5 +1,5 @@
 defmodule <%= web_module %>.CollectionLive do
-  use Contexla.Ui.ContexlaUi, :live_view
+  use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.Instance
 

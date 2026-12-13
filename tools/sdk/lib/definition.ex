@@ -11,8 +11,15 @@ defmodule Contexla.Tools.Sdk.Definition do
     :max_attempts,
     :timeout_seconds,
     operations: [],
+    operation_schemas: %{},
     system_requirements: []
   ]
+
+  @type operation_schema :: %{
+          description: String.t() | nil,
+          input_schema: map(),
+          output_schema: map()
+        }
 
   @type t :: %__MODULE__{
           id: String.t(),
@@ -25,6 +32,7 @@ defmodule Contexla.Tools.Sdk.Definition do
           max_attempts: pos_integer() | nil,
           timeout_seconds: pos_integer() | nil,
           operations: [String.t()],
+          operation_schemas: %{optional(String.t()) => operation_schema()},
           system_requirements: [%{name: String.t(), check: String.t()}]
         }
 end

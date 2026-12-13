@@ -31,6 +31,7 @@ defmodule Contexla.Tools.Sdk.Validator do
          max_attempts: manifest["maxAttempts"],
          timeout_seconds: manifest["timeoutSeconds"],
          operations: manifest["operations"] || [],
+         operation_schemas: parse_operation_schemas(manifest["operationSchemas"] || %{}),
          system_requirements: parse_system_requirements(manifest["systemRequirements"] || [])
        }}
     end
@@ -48,6 +49,19 @@ defmodule Contexla.Tools.Sdk.Validator do
   end
 
   defp parse_queue(_), do: {:error, :invalid_queue}
+
+  defp parse_operation_schemas(schemas) when is_map(schemas) do
+    Map.new(schemas, fn {op, schema} ->
+      {op,
+       %{
+         description: schema["description"],
+         input_schema: schema["inputSchema"] || %{},
+         output_schema: schema["outputSchema"] || %{}
+       }}
+    end)
+  end
+
+  defp parse_operation_schemas(_), do: %{}
 
   defp parse_system_requirements(reqs) when is_list(reqs) do
     Enum.map(reqs, fn %{"name" => name, "check" => check} = req ->

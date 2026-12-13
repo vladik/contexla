@@ -7,10 +7,12 @@ defmodule <%= module %>.Pipelines.Example do
 
   Use a Pipeline when steps are fast and cheap to re-run as a group.
 
-  Use a Workflow instead when:
+  Use a multi-job chain instead when:
   - Any step is expensive (OCR, external API, file processing)
   - Steps need independent retry budgets
   - Intermediate state must survive between steps
+
+  See: Contexla.Applications.Sdk.Worker for multi-job chain patterns.
 
   See: Contexla.Applications.Sdk.Pipeline
   """
