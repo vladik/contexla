@@ -65,6 +65,15 @@ defmodule Contexla.Applications.ContentFeeder.Workers.FetchWorker do
   end
 
   defp run_fetch(%Feed{} = feed, instance_id, user_id) do
+    if Runtime.in_maintenance?(instance_id, feed.id) do
+      Logger.info("Skipping feed #{feed.id}: active maintenance window")
+      :ok
+    else
+      run_fetch_unchecked(feed, instance_id, user_id)
+    end
+  end
+
+  defp run_fetch_unchecked(%Feed{} = feed, instance_id, user_id) do
     with :ok <- check_connection_health(feed) do
       {:ok, run} = Feeds.create_run(feed.id, instance_id, user_id)
 

@@ -23,6 +23,7 @@ defmodule Contexla.Applications.ContentFeeder.Feed do
     field :notification_group_id, :binary_id
     field :cron_expression, :string
     field :require_approval, :boolean, default: false
+    field :enrich_content, :boolean, default: false
     field :entry_count, :integer, default: 0
     field :last_fetched_at, :utc_datetime
     field :settings, :map, default: %{}
@@ -36,7 +37,7 @@ defmodule Contexla.Applications.ContentFeeder.Feed do
   @castable ~w(
     application_instance_id name url source_type status
     source_connection_id destination_connection_id destination_path
-    notification_group_id cron_expression require_approval settings
+    notification_group_id cron_expression require_approval enrich_content settings
     field_mappings filter_rules
   )a
 

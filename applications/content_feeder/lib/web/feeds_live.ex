@@ -23,7 +23,10 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
        pending_review: [],
        delivery_counts: %{},
        run_delivery_counts: %{},
+       maintenance_windows: [],
        show_form: false,
+       show_mw_form: false,
+       mw_form: build_mw_form(),
        editing_feed: nil,
        form: build_new_form()
      )}
@@ -150,6 +153,9 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
         {[], [], [], %{}, %{}}
       end
 
+    maintenance_windows =
+      if feed, do: Runtime.list_maintenance_windows(socket.assigns.instance.id, feed.id), else: []
+
     {:noreply,
      assign(socket,
        selected_feed: feed,
@@ -158,7 +164,9 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
        pending_review: pending_review,
        delivery_counts: delivery_counts,
        run_delivery_counts: run_delivery_counts,
+       maintenance_windows: maintenance_windows,
        show_form: false,
+       show_mw_form: false,
        editing_feed: nil
      )}
   end
@@ -203,6 +211,36 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
     feed = socket.assigns.selected_feed
     pending_review = Feeds.list_pending_review_entries(feed.id)
     {:noreply, assign(socket, pending_review: pending_review)}
+  end
+
+  def handle_event("add_mw", _, socket) do
+    {:noreply, assign(socket, show_mw_form: true, mw_form: build_mw_form())}
+  end
+
+  def handle_event("cancel_mw", _, socket) do
+    {:noreply, assign(socket, show_mw_form: false)}
+  end
+
+  def handle_event("save_mw", %{"mw" => params}, socket) do
+    instance = socket.assigns.instance
+    feed = socket.assigns.selected_feed
+    duration = String.to_integer(Map.get(params, "duration_minutes", "60")) * 60
+
+    Runtime.create_maintenance_window(instance.actor_id, instance.id, feed.id, %{
+      rrule: params["rrule"],
+      duration_seconds: duration
+    })
+
+    windows = Runtime.list_maintenance_windows(instance.id, feed.id)
+    {:noreply, assign(socket, maintenance_windows: windows, show_mw_form: false)}
+  end
+
+  def handle_event("delete_mw", %{"id" => window_id}, socket) do
+    instance = socket.assigns.instance
+    Runtime.delete_maintenance_window(instance.actor_id, instance.id, window_id)
+    feed = socket.assigns.selected_feed
+    windows = Runtime.list_maintenance_windows(instance.id, feed.id)
+    {:noreply, assign(socket, maintenance_windows: windows)}
   end
 
   # ── Render ─────────────────────────────────────────────────────────────
@@ -294,6 +332,11 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
                   field={@form[:require_approval]}
                   type="checkbox"
                   label="Require editorial approval before delivery"
+                />
+                <.input
+                  field={@form[:enrich_content]}
+                  type="checkbox"
+                  label="Enrich content via HTML parser (extracts clean text from entry URL before delivery)"
                 />
                 <.input
                   field={@form[:notification_group_id]}
@@ -417,6 +460,44 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
                   </div>
                 <% end %>
 
+                <div>
+                  <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-sm font-medium">Maintenance windows</h3>
+                    <%= unless @show_mw_form do %>
+                      <button phx-click="add_mw" class="text-xs px-2 py-0.5 rounded border border-border hover:bg-surface-raised">
+                        Add window
+                      </button>
+                    <% end %>
+                  </div>
+                  <%= if @show_mw_form do %>
+                    <.form for={@mw_form} id="mw-form" phx-submit="save_mw" class="space-y-2 p-3 rounded border border-border bg-surface-raised text-sm">
+                      <.input field={@mw_form[:rrule]} label="Recurrence rule (RFC 5545)" placeholder="FREQ=WEEKLY;BYDAY=SU;BYHOUR=2;BYMINUTE=0" />
+                      <.input field={@mw_form[:duration_minutes]} type="number" label="Duration (minutes)" placeholder="120" />
+                      <div class="flex gap-2">
+                        <.button type="submit" variant="primary" size="sm">Save</.button>
+                        <.button type="button" phx-click="cancel_mw" size="sm">Cancel</.button>
+                      </div>
+                    </.form>
+                  <% end %>
+                  <%= if Enum.empty?(@maintenance_windows) do %>
+                    <p class="text-xs text-text-muted">No maintenance windows configured.</p>
+                  <% else %>
+                    <div class="divide-y divide-border text-xs">
+                      <%= for w <- @maintenance_windows do %>
+                        <div class="py-1.5 flex items-center justify-between">
+                          <div>
+                            <span class="font-mono"><%= w.rrule %></span>
+                            <span class="text-text-muted ml-2"><%= div(w.duration_seconds, 60) %> min</span>
+                          </div>
+                          <button phx-click="delete_mw" phx-value-id={w.id} class="text-red-600 hover:text-red-800 ml-2">
+                            Remove
+                          </button>
+                        </div>
+                      <% end %>
+                    </div>
+                  <% end %>
+                </div>
+
                 <%= if !Enum.empty?(@runs) do %>
                   <div>
                     <h3 class="text-sm font-medium mb-2">Recent runs</h3>
@@ -467,6 +548,10 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
 
   # ── Helpers ────────────────────────────────────────────────────────────
 
+  defp build_mw_form do
+    to_form(%{"rrule" => "", "duration_minutes" => "60"}, as: :mw)
+  end
+
   defp build_new_form do
     to_form(
       %{
@@ -479,6 +564,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
         "destination_path" => "",
         "notification_group_id" => "",
         "require_approval" => false,
+        "enrich_content" => false,
         "filter_rules_json" => "[]",
         "field_mappings_json" => "[]"
       },
@@ -498,6 +584,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
         "destination_path" => feed.destination_path || "",
         "notification_group_id" => feed.notification_group_id || "",
         "require_approval" => feed.require_approval,
+        "enrich_content" => feed.enrich_content,
         "filter_rules_json" => Jason.encode!(feed.filter_rules || []),
         "field_mappings_json" => Jason.encode!(feed.field_mappings || [])
       },

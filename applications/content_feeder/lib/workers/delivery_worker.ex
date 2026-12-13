@@ -5,9 +5,15 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
   Oban handles retries (max 5). Entry status stays :pending during retries and
   is only set to :failed when all attempts are exhausted. On success: :delivered.
 
-  When no destination_connection_id is configured, the Feed has no delivery
-  target — the entry stays :pending. It will be delivered once a destination is
-  configured and delivery is re-triggered.
+  When `feed.enrich_content` is true and the entry has a URL, delivery is split
+  into two phases using the platform's html_parser tool:
+
+  1. Phase 1 (no `enrich_invocation_id` in args): requests html_parser `text`
+     operation for the entry URL, stores the invocation ID in args, reschedules.
+  2. Phase 2 (`enrich_invocation_id` present): polls the invocation; on success,
+     stores extracted text in `entry.raw["enriched_text"]` and proceeds to deliver.
+
+  If enrichment fails or times out, delivery proceeds with the original content.
   """
 
   use Oban.Worker,
@@ -24,7 +30,36 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
   alias Contexla.Applications.Sdk.Runtime
   alias Contexla.Applications.ContentFeeder.{Feed, Feeds, FieldMapper}
 
+  @html_parser_tool_id "com.contexla.tool.html-parser"
+  @html_parser_version "0.1.0"
+
+  # ── Phase 1: enrich (or skip enrichment and deliver directly) ──────────
+
   @impl Oban.Worker
+  def perform(%Oban.Job{
+        attempt: attempt,
+        max_attempts: max_attempts,
+        args: %{"entry_id" => entry_id, "feed_id" => feed_id, "instance_id" => instance_id} = args
+      })
+      when not is_map_key(args, "enrich_invocation_id") do
+    user_id = Map.get(args, "user_id")
+    entry = Feeds.get_entry!(entry_id)
+
+    if entry.status in [:delivered, :skipped] do
+      :ok
+    else
+      feed = Feeds.get_feed!(feed_id)
+
+      if feed.enrich_content && entry.url do
+        request_enrichment(entry, feed, args, instance_id, user_id, attempt, max_attempts)
+      else
+        do_deliver(entry, feed, instance_id, user_id, attempt, max_attempts)
+      end
+    end
+  end
+
+  # ── Phase 2: poll enrichment result then deliver ───────────────────────
+
   def perform(%Oban.Job{
         attempt: attempt,
         max_attempts: max_attempts,
@@ -32,7 +67,8 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
           %{
             "entry_id" => entry_id,
             "feed_id" => feed_id,
-            "instance_id" => instance_id
+            "instance_id" => instance_id,
+            "enrich_invocation_id" => inv_id
           } = args
       }) do
     user_id = Map.get(args, "user_id")
@@ -42,27 +78,22 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
       :ok
     else
       feed = Feeds.get_feed!(feed_id)
+      actor_id = user_id || "system"
 
-      case deliver(entry, feed, instance_id, user_id) do
-        :ok ->
-          Runtime.broadcast("content_feeder:#{instance_id}", {:entry_updated, entry_id})
+      case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
+        {:ok, %{status: :succeeded, output: output}} ->
+          enriched = put_in(entry.raw["enriched_text"], output["text"])
+          do_deliver(enriched, feed, instance_id, user_id, attempt, max_attempts)
+
+        {:ok, %{status: status}} when status in [:failed, :timed_out, :cancelled] ->
+          do_deliver(entry, feed, instance_id, user_id, attempt, max_attempts)
+
+        {:ok, _pending_or_running} ->
+          Runtime.enqueue(__MODULE__, args, schedule_in: 5)
           :ok
 
-        {:error, reason} when attempt >= max_attempts ->
-          Feeds.mark_entry_failed(entry)
-          Runtime.broadcast("content_feeder:#{instance_id}", {:entry_updated, entry_id})
-
-          Runtime.notify(
-            feed.notification_group_id,
-            "Entry delivery failed",
-            "Entry \"#{entry.title || entry.identity_key}\" from \"#{feed.name}\" could not be delivered after #{max_attempts} attempts.",
-            %{feed_id: feed.id, entry_id: entry.id}
-          )
-
-          {:error, reason}
-
-        {:error, reason} ->
-          {:error, reason}
+        {:error, _} ->
+          do_deliver(entry, feed, instance_id, user_id, attempt, max_attempts)
       end
     end
   end
@@ -74,6 +105,58 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
       "instance_id" => instance_id,
       "user_id" => user_id
     })
+  end
+
+  # ── Private ────────────────────────────────────────────────────────────
+
+  defp request_enrichment(entry, _feed, args, instance_id, user_id, attempt, max_attempts) do
+    actor_id = user_id || "system"
+
+    case Runtime.request_tool(actor_id, instance_id, @html_parser_tool_id, @html_parser_version, %{
+           "operation" => "text",
+           "url" => entry.url
+         }) do
+      {:ok, inv} ->
+        Runtime.enqueue(__MODULE__, Map.put(args, "enrich_invocation_id", inv.id), schedule_in: 5)
+        :ok
+
+      {:error, _} ->
+        feed = Feeds.get_feed!(args["feed_id"])
+        do_deliver(entry, feed, instance_id, user_id, attempt, max_attempts)
+    end
+  end
+
+  defp do_deliver(entry, feed, instance_id, user_id, attempt, max_attempts) do
+    case deliver(entry, feed, instance_id, user_id) do
+      :ok ->
+        Runtime.broadcast("content_feeder:#{instance_id}", {:entry_updated, entry.id})
+        :ok
+
+      {:error, reason} when attempt >= max_attempts ->
+        Feeds.mark_entry_failed(entry)
+        Runtime.broadcast("content_feeder:#{instance_id}", {:entry_updated, entry.id})
+
+        Runtime.notify(
+          feed.notification_group_id,
+          "Entry delivery failed",
+          "Entry \"#{entry.title || entry.identity_key}\" from \"#{feed.name}\" could not be delivered after #{max_attempts} attempts.",
+          %{feed_id: feed.id, entry_id: entry.id}
+        )
+
+        Task.start(fn ->
+          Runtime.record_audit_event(user_id || "system", instance_id, %{
+            action: "feeder.entry.failed",
+            resource_type: "entry",
+            resource_id: entry.id,
+            metadata: %{feed_id: feed.id, reason: inspect(reason)}
+          })
+        end)
+
+        {:error, reason}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
   end
 
   defp deliver(_entry, %Feed{destination_connection_id: nil}, _instance_id, _user_id) do

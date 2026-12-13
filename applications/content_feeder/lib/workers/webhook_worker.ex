@@ -34,27 +34,33 @@ defmodule Contexla.Applications.ContentFeeder.Workers.WebhookWorker do
     user_id = Map.get(args, "user_id")
     feed = Feeds.get_feed!(feed_id)
 
-    if feed.status == :paused do
-      Logger.info("Skipping paused webhook feed #{feed_id}")
-      :ok
-    else
-      case process(feed, instance_id, user_id, payload) do
-        :ok ->
-          :ok
+    cond do
+      feed.status == :paused ->
+        Logger.info("Skipping paused webhook feed #{feed_id}")
+        :ok
 
-        {:error, reason} when attempt >= max_attempts ->
-          Runtime.notify(
-            feed.notification_group_id,
-            "Webhook processing failed",
-            "\"#{feed.name}\" could not process incoming webhook: #{inspect(reason)}. All retry attempts exhausted.",
-            %{feed_id: feed.id}
-          )
+      Runtime.in_maintenance?(instance_id, feed.id) ->
+        Logger.info("Skipping webhook feed #{feed_id}: active maintenance window")
+        :ok
 
-          {:error, reason}
+      true ->
+        case process(feed, instance_id, user_id, payload) do
+          :ok ->
+            :ok
 
-        {:error, reason} ->
-          {:error, reason}
-      end
+          {:error, reason} when attempt >= max_attempts ->
+            Runtime.notify(
+              feed.notification_group_id,
+              "Webhook processing failed",
+              "\"#{feed.name}\" could not process incoming webhook: #{inspect(reason)}. All retry attempts exhausted.",
+              %{feed_id: feed.id}
+            )
+
+            {:error, reason}
+
+          {:error, reason} ->
+            {:error, reason}
+        end
     end
   end
 

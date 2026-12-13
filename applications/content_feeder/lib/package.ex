@@ -105,16 +105,38 @@ defmodule Contexla.Applications.ContentFeeder.Package do
     {:ok, approved} = Feeds.mark_entry_pending(entry)
     feed = Feeds.get_feed!(entry.feed_id)
     DeliveryWorker.enqueue(approved, feed, instance_id, actor_id)
+
+    Task.start(fn ->
+      Runtime.record_audit_event(actor_id, instance_id, %{
+        action: "feeder.entry.approved",
+        resource_type: "entry",
+        resource_id: entry_id,
+        metadata: %{feed_id: feed.id}
+      })
+    end)
+
+    :ok
   end
 
   # Reject a pending_review entry: mark :skipped, no delivery.
   def execute_operation(
         "feeder.entry.reject",
-        %Instance{},
+        %Instance{id: instance_id, actor_id: actor_id},
         %{"entry_id" => entry_id}
       ) do
     entry = Feeds.get_entry!(entry_id)
-    Feeds.mark_entry_skipped(entry)
+    {:ok, _} = Feeds.mark_entry_skipped(entry)
+
+    Task.start(fn ->
+      Runtime.record_audit_event(actor_id, instance_id, %{
+        action: "feeder.entry.rejected",
+        resource_type: "entry",
+        resource_id: entry_id,
+        metadata: %{feed_id: entry.feed_id}
+      })
+    end)
+
+    :ok
   end
 
   def execute_operation(_operation, %Instance{}, _input),
