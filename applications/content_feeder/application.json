@@ -1,0 +1,104 @@
+{
+  "manifestVersion": 2,
+  "applicationId": "com.contexla.application.content-feeder",
+  "name": "Content Feeder",
+  "icon": "hero-arrow-down-tray",
+  "version": "0.1.0",
+  "otpApplication": "content_feeder",
+  "entryModule": "Contexla.Applications.ContentFeeder.Package",
+  "sdkRequirement": "~> 0.1",
+  "databaseSchema": "content_feeder",
+  "description": "Pull content from external sources and distribute it to your CMS automatically.",
+  "configSchema": {
+    "purpose": {"type": "string", "required": true}
+  },
+  "queues": [
+    {"name": "default", "concurrency": 10}
+  ],
+  "tools": [],
+  "surfaces": [
+    {"id": "new", "path": "new", "label": "New Instance", "module": "Contexla.Applications.ContentFeeder.Web.NewLive", "role": "new"},
+    {"id": "index", "path": "index", "label": "Overview", "module": "Contexla.Applications.ContentFeeder.Web.IndexLive", "role": "instance", "default": true},
+    {"id": "feeds", "path": "feeds", "label": "Feeds", "module": "Contexla.Applications.ContentFeeder.Web.FeedsLive", "role": "instance"},
+    {"id": "settings", "path": "configuration", "label": "Settings", "module": "Contexla.Applications.ContentFeeder.Web.SettingsLive", "role": "instance", "kind": "settings"}
+  ],
+  "operations": {
+    "jobs": [
+      {
+        "id": "feeder.schedule.check",
+        "name": "Check feed schedules",
+        "description": "Evaluate cron expressions for all active feeds and enqueue due fetches.",
+        "queue": "default",
+        "maxAttempts": 1,
+        "timeoutSeconds": 30,
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "id": "feeder.feed.fetch",
+        "name": "Fetch feed",
+        "description": "Fetch a feed now, store new items, and update run history.",
+        "queue": "default",
+        "maxAttempts": 3,
+        "timeoutSeconds": 120,
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["feed_id"],
+          "additionalProperties": false,
+          "properties": {
+            "feed_id": {"type": "string", "description": "ID of the feed to fetch"}
+          }
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "feeder.feed.pause",
+        "name": "Pause feed",
+        "description": "Pause a feed so it is skipped during scheduled runs.",
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["feed_id"],
+          "additionalProperties": false,
+          "properties": {
+            "feed_id": {"type": "string"}
+          }
+        }
+      },
+      {
+        "id": "feeder.feed.resume",
+        "name": "Resume feed",
+        "description": "Resume a paused feed.",
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["feed_id"],
+          "additionalProperties": false,
+          "properties": {
+            "feed_id": {"type": "string"}
+          }
+        }
+      }
+    ],
+    "queries": [
+      {
+        "id": "feeder.feed.preview",
+        "name": "Preview feed",
+        "description": "Fetch a feed URL and return items without storing anything.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["feed_id"],
+          "additionalProperties": false,
+          "properties": {
+            "feed_id": {"type": "string"}
+          }
+        }
+      }
+    ]
+  }
+}

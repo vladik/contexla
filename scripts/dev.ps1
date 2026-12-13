@@ -31,11 +31,13 @@ function Ebin {
 Build-Package "applications/content_integrity_monitor"
 Build-Package "applications/digital_estate_assessment"
 Build-Package "applications/uptime_monitor"
+Build-Package "applications/content_feeder"
 
 $env:CONTEXLA_APPLICATION_PACKAGES = @(
   "$(Ebin 'applications/content_integrity_monitor' 'content_integrity_monitor')|Contexla.Applications.ContentIntegrityMonitor.Package",
-  "$(Ebin 'applications/digital_estate_assessment' 'contexla_estate')|Contexla.Applications.DigitalEstateAssessment.Package",
-  "$(Ebin 'applications/uptime_monitor'            'contexla_uptime'           )|Contexla.Applications.UptimeMonitor.Package"
+  "$(Ebin 'applications/digital_estate_assessment' 'contexla_estate'           )|Contexla.Applications.DigitalEstateAssessment.Package",
+  "$(Ebin 'applications/uptime_monitor'            'contexla_uptime'           )|Contexla.Applications.UptimeMonitor.Package",
+  "$(Ebin 'applications/content_feeder'            'content_feeder'            )|Contexla.Applications.ContentFeeder.Package"
 ) -join ";"
 
 # ── Connectors ────────────────────────────────────────────────────────────────
