@@ -1,6 +1,6 @@
-defmodule Contexla.Platform.ScheduledOperations.DispatcherWorker do
+defmodule Contexla.Platform.Scheduling.Operations.DispatcherWorker do
   @moduledoc """
-  Oban worker that fires Operations for all due scheduled_operations entries.
+  Oban worker that fires operations for all due scheduled_operations entries.
 
   Registered in the Oban Cron plugin as `* * * * *` so it runs at the start
   of every minute. Each due entry is dispatched as an independent Oban job.
@@ -9,11 +9,11 @@ defmodule Contexla.Platform.ScheduledOperations.DispatcherWorker do
   use Oban.Worker, queue: :default, max_attempts: 1
 
   alias Contexla.Platform.OperationRuns.RerunWorker
-  alias Contexla.Platform.ScheduledOperations
+  alias Contexla.Platform.Scheduling.Operations
 
   @impl Oban.Worker
   def perform(%Oban.Job{}) do
-    ScheduledOperations.due_now()
+    Operations.due_now()
     |> Enum.each(fn sched ->
       args = %{
         "instance_id" => sched.application_instance_id,

@@ -1,6 +1,8 @@
-defmodule Contexla.Platform.ScheduledOperations.ScheduledOperation do
+defmodule Contexla.Platform.Scheduling.Operations.Operation do
   use Ecto.Schema
   import Ecto.Changeset
+
+  alias Contexla.Platform.Scheduling.Cron
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -23,16 +25,28 @@ defmodule Contexla.Platform.ScheduledOperations.ScheduledOperation do
 
   def changeset(sched, attrs) do
     sched
-    |> cast(attrs, [:application_instance_id, :operation_id, :cron_expression, :enabled, :last_run_at, :notification_group_id, :max_attempts, :max_concurrent, :resource_id, :triggers_operation_id, :triggers_input_mapping])
+    |> cast(attrs, [
+      :application_instance_id,
+      :operation_id,
+      :cron_expression,
+      :enabled,
+      :last_run_at,
+      :notification_group_id,
+      :max_attempts,
+      :max_concurrent,
+      :resource_id,
+      :triggers_operation_id,
+      :triggers_input_mapping
+    ])
     |> validate_required([:application_instance_id, :operation_id, :cron_expression])
     |> validate_cron_expression()
   end
 
   defp validate_cron_expression(changeset) do
     validate_change(changeset, :cron_expression, fn _, expr ->
-      case String.split(String.trim(expr)) do
-        [_, _, _, _, _] -> []
-        _ -> [cron_expression: "must have exactly 5 fields (minute hour day month weekday)"]
+      case Cron.parse(expr) do
+        {:ok, _} -> []
+        {:error, msg} -> [cron_expression: "invalid cron expression: #{msg}"]
       end
     end)
   end

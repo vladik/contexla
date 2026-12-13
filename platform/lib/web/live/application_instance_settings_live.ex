@@ -6,7 +6,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
   alias Contexla.Platform.Notifications
   alias Contexla.Platform.OutboundWebhooks
   alias Contexla.Platform.Packages.Registry
-  alias Contexla.Platform.ScheduledOperations
+  alias Contexla.Platform.Scheduling.Operations, as: ScheduledOperations
 
   @impl true
   def mount(%{"instance_id" => instance_id}, _session, socket) do

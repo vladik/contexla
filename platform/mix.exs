@@ -70,6 +70,7 @@ defmodule Contexla.Platform.MixProject do
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 1.0"},
+      {:crontab, "~> 1.1"},
       {:jason, "~> 1.2"},
       {:req, "~> 0.7"},
       {:dns_cluster, "~> 0.2.0"},
