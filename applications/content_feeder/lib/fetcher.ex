@@ -117,8 +117,7 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
     link = text(node, "link") || guid
 
     %{
-      "identity_key" =>
-        guid || hash(inspect(node)),
+      "identity_key" => strip_fragment(guid) || hash(inspect(node)),
       "title" => text(node, "title"),
       "url" => link,
       "author" => text(node, "author") || text(node, "dc:creator"),
@@ -157,12 +156,26 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
   defp text(node, tag) do
     case Floki.find(node, tag) do
       [] -> nil
-      [first | _] -> first |> Floki.text() |> String.trim() |> empty_to_nil()
+      [first | _] -> first |> Floki.text() |> String.trim() |> strip_cdata() |> empty_to_nil()
     end
   end
 
   defp empty_to_nil(""), do: nil
   defp empty_to_nil(v), do: v
+
+  defp strip_cdata("<![CDATA[" <> rest),
+    do: rest |> String.replace_suffix("]]>", "") |> String.trim()
+
+  defp strip_cdata(text), do: text
+
+  defp strip_fragment(nil), do: nil
+
+  defp strip_fragment(url) do
+    case String.split(url, "#", parts: 2) do
+      [base, _] -> base
+      _ -> url
+    end
+  end
 
   defp parse_datetime(nil), do: nil
 

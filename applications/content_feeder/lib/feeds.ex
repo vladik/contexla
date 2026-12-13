@@ -103,7 +103,7 @@ defmodule Contexla.Applications.ContentFeeder.Feeds do
 
   def existing_identity_keys(feed_id, keys) do
     Entry
-    |> where(feed_id: ^feed_id, identity_key: ^keys)
+    |> where([e], e.feed_id == ^feed_id and e.identity_key in ^keys)
     |> select([e], e.identity_key)
     |> Runtime.repo!().all()
     |> MapSet.new()

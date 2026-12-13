@@ -307,7 +307,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
                 />
               </.form_section>
 
-              <.form_section title="Content Filters" description="Filter rules (AND logic). Leave empty to ingest all entries. Example: [{\"field\":\"title\",\"op\":\"contains\",\"value\":\"elixir\"}]. Supported ops: contains, not_contains, equals, not_equals, matches.">
+              <.form_section title="Content Filters" description={"Filter rules (AND logic). Leave empty to ingest all entries. Example: [{\"field\":\"title\",\"op\":\"contains\",\"value\":\"elixir\"}]. Supported ops: contains, not_contains, equals, not_equals, matches."}>
                 <.input
                   field={@form[:filter_rules_json]}
                   type="textarea"
@@ -317,7 +317,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
                 />
               </.form_section>
 
-              <.form_section title="Field Mapping" description="Remap and transform entry fields before delivery. Leave empty to deliver standard fields. Example: [{\"from\":\"summary\",\"to\":\"content\",\"transform\":\"strip_html\"}]. Transforms: strip_html, truncate_200, lowercase, uppercase, trim.">
+              <.form_section title="Field Mapping" description={"Remap and transform entry fields before delivery. Leave empty to deliver standard fields. Example: [{\"from\":\"summary\",\"to\":\"content\",\"transform\":\"strip_html\"}]. Transforms: strip_html, truncate_200, lowercase, uppercase, trim."}>
                 <.input
                   field={@form[:field_mappings_json]}
                   type="textarea"
@@ -503,14 +503,21 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
                     <h3 class="text-sm font-medium mb-2">Recent runs</h3>
                     <div class="divide-y divide-border text-sm">
                       <%= for run <- @runs do %>
-                        <div class="py-2 flex items-center justify-between">
-                          <div class="text-xs text-text-muted">
-                            <%= run.entries_new %> new · <%= run.entries_skipped %> skipped
-                            <%= if line = delivery_line(Map.get(@run_delivery_counts, run.id, %{})) do %>
-                              · <%= line %>
-                            <% end %>
+                        <div class="py-2">
+                          <div class="flex items-center justify-between">
+                            <div class="text-xs text-text-muted">
+                              <%= run.entries_new %> new · <%= run.entries_skipped %> skipped
+                              <%= if line = delivery_line(Map.get(@run_delivery_counts, run.id, %{})) do %>
+                                · <%= line %>
+                              <% end %>
+                            </div>
+                            <span class={"text-xs px-1.5 py-0.5 rounded #{run_status_class(run.status)}"}><%= run.status %></span>
                           </div>
-                          <span class={"text-xs px-1.5 py-0.5 rounded #{run_status_class(run.status)}"}><%= run.status %></span>
+                          <%= if run.status == :failed && run.error do %>
+                            <div class="mt-0.5 text-xs text-red-600 font-mono break-all">
+                              <%= get_in(run.error, ["reason"]) %>
+                            </div>
+                          <% end %>
                         </div>
                       <% end %>
                     </div>

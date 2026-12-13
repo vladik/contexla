@@ -77,14 +77,27 @@ defmodule Contexla.Applications.ContentFeeder.Workers.FetchWorker do
     with :ok <- check_connection_health(feed) do
       {:ok, run} = Feeds.create_run(feed.id, instance_id, user_id)
 
-      case Fetcher.fetch(feed) do
-        {:ok, raw_entries} ->
-          complete_fetch(feed, run, raw_entries, instance_id, user_id)
+      result =
+        try do
+          case Fetcher.fetch(feed) do
+            {:ok, raw_entries} ->
+              complete_fetch(feed, run, raw_entries, instance_id, user_id)
 
-        {:error, reason} ->
-          Feeds.complete_run(run, %{status: :failed, error: %{reason: inspect(reason)}})
-          {:error, reason}
-      end
+            {:error, reason} ->
+              Feeds.complete_run(run, %{status: :failed, error: %{reason: inspect(reason)}})
+              Runtime.broadcast("content_feeder:#{instance_id}", {:run_completed, run.id})
+              {:error, reason}
+          end
+        rescue
+          e ->
+            msg = Exception.format(:error, e, __STACKTRACE__)
+            Logger.error("FetchWorker crash for feed #{feed.id}: #{msg}")
+            Feeds.complete_run(run, %{status: :failed, error: %{reason: msg}})
+            Runtime.broadcast("content_feeder:#{instance_id}", {:run_completed, run.id})
+            {:error, msg}
+        end
+
+      result
     end
   end
 

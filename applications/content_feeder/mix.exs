@@ -25,7 +25,7 @@ defmodule Contexla.Applications.ContentFeeder.MixProject do
       {:oban, "~> 2.24"},
       {:jason, "~> 1.4"},
       {:req, "~> 0.7"},
-      {:floki, "~> 0.38.0"},
+      {:floki, "~> 0.37"},
       {:crontab, "~> 1.1"},
       {:bandit, "~> 1.15", only: [:dev, :test]}
     ]

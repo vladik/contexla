@@ -82,8 +82,8 @@ defmodule Contexla.Platform.ApplicationServices do
     connection = Connections.get_connection!(connection_id)
     endpoint = build_gateway_endpoint(connection, path_template, nil)
     method = Map.get(params, :method, Map.get(params, "method", :post))
-    body = Map.get(params, :body, Map.get(params, "body", %{}))
-    Gateway.write(%{endpoint: endpoint, method: method, body: body}, connection)
+    payload = Map.get(params, :payload, Map.get(params, "payload", Map.get(params, :body, Map.get(params, "body", %{}))))
+    Gateway.write(%{endpoint: endpoint, method: method, payload: payload}, connection)
   end
 
   def gateway_read(connection_id, path_template, entity_ref) do
