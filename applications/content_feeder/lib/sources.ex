@@ -1,9 +1,9 @@
 defmodule Contexla.Applications.ContentFeeder.Sources do
-  @moduledoc "Domain operations for sources, items, and runs."
+  @moduledoc "Domain operations for sources, entries, and runs."
 
   import Ecto.Query
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.ContentFeeder.{Source, Item, Run}
+  alias Contexla.Applications.ContentFeeder.{Source, Entry, Run}
 
   # ── Sources ────────────────────────────────────────────────────────────
 
@@ -34,46 +34,46 @@ defmodule Contexla.Applications.ContentFeeder.Sources do
     |> Runtime.repo!().update()
   end
 
-  def touch_source(%Source{} = source, item_count) do
+  def touch_source(%Source{} = source, entry_count) do
     source
-    |> Source.status_changeset(%{last_fetched_at: DateTime.utc_now(:second), item_count: item_count})
+    |> Source.status_changeset(%{last_fetched_at: DateTime.utc_now(:second), entry_count: entry_count})
     |> Runtime.repo!().update()
   end
 
-  # ── Items ──────────────────────────────────────────────────────────────
+  # ── Entries ────────────────────────────────────────────────────────────
 
-  def list_items(source_id, opts \\ []) do
+  def list_entries(source_id, opts \\ []) do
     limit = Keyword.get(opts, :limit, 50)
 
-    Item
+    Entry
     |> where(source_id: ^source_id)
-    |> order_by([i], desc: i.fetched_at)
+    |> order_by([e], desc: e.fetched_at)
     |> limit(^limit)
     |> Runtime.repo!().all()
   end
 
   def existing_identity_keys(source_id, keys) do
-    Item
+    Entry
     |> where(source_id: ^source_id, identity_key: ^keys)
-    |> select([i], i.identity_key)
+    |> select([e], e.identity_key)
     |> Runtime.repo!().all()
     |> MapSet.new()
   end
 
-  def insert_items(source_id, items) when is_list(items) do
+  def insert_entries(source_id, entries) when is_list(entries) do
     now = DateTime.utc_now(:second)
 
     changesets =
-      Enum.map(items, fn attrs ->
-        %Item{}
-        |> Item.create_changeset(Map.merge(attrs, %{"source_id" => source_id, "fetched_at" => now}))
+      Enum.map(entries, fn attrs ->
+        %Entry{}
+        |> Entry.create_changeset(Map.merge(attrs, %{"source_id" => source_id, "fetched_at" => now}))
       end)
 
     valid = Enum.filter(changesets, & &1.valid?)
 
     Enum.reduce(valid, {0, []}, fn cs, {count, acc} ->
       case Runtime.repo!().insert(cs, on_conflict: :nothing, conflict_target: [:source_id, :identity_key]) do
-        {:ok, item} -> {count + 1, [item | acc]}
+        {:ok, entry} -> {count + 1, [entry | acc]}
         {:error, _} -> {count, acc}
       end
     end)

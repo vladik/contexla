@@ -51,7 +51,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.IndexLive do
                 <div class="py-2 flex items-center justify-between">
                   <div>
                     <span class="font-medium"><%= run.source_id %></span>
-                    <span class="text-text-muted ml-2"><%= run.items_new %> new · <%= run.items_skipped %> skipped</span>
+                    <span class="text-text-muted ml-2"><%= run.entries_new %> new · <%= run.entries_skipped %> skipped</span>
                   </div>
                   <span class={"text-xs px-1.5 py-0.5 rounded #{run_badge_class(run.status)}"}><%= run.status %></span>
                 </div>

@@ -12,7 +12,7 @@ defmodule Contexla.Applications.ContentFeeder.Repo.Migrations.CreateContentFeede
       add :source_connection_id, :binary_id
       add :destination_connection_id, :binary_id
       add :cron_expression, :string
-      add :item_count, :integer, null: false, default: 0
+      add :entry_count, :integer, null: false, default: 0
       add :last_fetched_at, :utc_datetime
       add :settings, :map, null: false, default: %{}
       timestamps(type: :utc_datetime)
@@ -21,7 +21,7 @@ defmodule Contexla.Applications.ContentFeeder.Repo.Migrations.CreateContentFeede
     create unique_index(:sources, [:application_instance_id, :name], prefix: "content_feeder")
     create index(:sources, [:application_instance_id], prefix: "content_feeder")
 
-    create table(:items, primary_key: false, prefix: "content_feeder") do
+    create table(:entries, primary_key: false, prefix: "content_feeder") do
       add :id, :binary_id, primary_key: true
       add :source_id, references(:sources, type: :binary_id, on_delete: :delete_all), null: false
       add :identity_key, :string, null: false
@@ -37,9 +37,9 @@ defmodule Contexla.Applications.ContentFeeder.Repo.Migrations.CreateContentFeede
       timestamps(type: :utc_datetime)
     end
 
-    create unique_index(:items, [:source_id, :identity_key], prefix: "content_feeder")
-    create index(:items, [:source_id, :status], prefix: "content_feeder")
-    create index(:items, [:source_id, :fetched_at], prefix: "content_feeder")
+    create unique_index(:entries, [:source_id, :identity_key], prefix: "content_feeder")
+    create index(:entries, [:source_id, :status], prefix: "content_feeder")
+    create index(:entries, [:source_id, :fetched_at], prefix: "content_feeder")
 
     create table(:runs, primary_key: false, prefix: "content_feeder") do
       add :id, :binary_id, primary_key: true
@@ -47,9 +47,9 @@ defmodule Contexla.Applications.ContentFeeder.Repo.Migrations.CreateContentFeede
       add :application_instance_id, :binary_id, null: false
       add :initiated_by_user_id, :binary_id
       add :status, :string, null: false, default: "running"
-      add :items_fetched, :integer, null: false, default: 0
-      add :items_new, :integer, null: false, default: 0
-      add :items_skipped, :integer, null: false, default: 0
+      add :entries_fetched, :integer, null: false, default: 0
+      add :entries_new, :integer, null: false, default: 0
+      add :entries_skipped, :integer, null: false, default: 0
       add :error, :map
       add :started_at, :utc_datetime
       add :completed_at, :utc_datetime

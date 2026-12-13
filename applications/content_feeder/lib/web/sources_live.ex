@@ -14,7 +14,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.SourcesLive do
        instance: instance,
        sources: sources,
        selected_source: nil,
-       items: [],
+       entries: [],
        runs: [],
        show_form: false,
        form: build_form()
@@ -46,9 +46,9 @@ defmodule Contexla.Applications.ContentFeeder.Web.SourcesLive do
 
   def handle_event("select", %{"id" => id}, socket) do
     source = Enum.find(socket.assigns.sources, &(&1.id == id))
-    items = if source, do: Sources.list_items(source.id, limit: 20), else: []
+    entries = if source, do: Sources.list_entries(source.id, limit: 20), else: []
     runs = if source, do: Sources.list_runs(source.id, limit: 10), else: []
-    {:noreply, assign(socket, selected_source: source, items: items, runs: runs, show_form: false)}
+    {:noreply, assign(socket, selected_source: source, entries: entries, runs: runs, show_form: false)}
   end
 
   def handle_event("fetch", %{"id" => source_id}, socket) do
@@ -129,7 +129,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.SourcesLive do
                       <span class={"text-xs px-1.5 py-0.5 rounded #{status_class(source.status)}"}><%= source.status %></span>
                     </div>
                     <div class="text-xs text-text-muted mt-0.5 truncate"><%= source.url %></div>
-                    <div class="text-xs text-text-muted mt-0.5"><%= source.item_count %> items</div>
+                    <div class="text-xs text-text-muted mt-0.5"><%= source.entry_count %> entries</div>
                   </button>
                 <% end %>
               </div>
@@ -160,7 +160,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.SourcesLive do
                 </div>
 
                 <div class="grid grid-cols-3 gap-3">
-                  <.stat label="Items" value={@selected_source.item_count} />
+                  <.stat label="Entries" value={@selected_source.entry_count} />
                   <.stat label="Format" value={@selected_source.source_type} />
                   <.stat label="Schedule" value={@selected_source.cron_expression || "manual"} />
                 </div>
@@ -172,7 +172,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.SourcesLive do
                       <%= for run <- @runs do %>
                         <div class="py-2 flex items-center justify-between">
                           <span class="text-text-muted text-xs">
-                            <%= run.items_new %> new · <%= run.items_skipped %> skipped
+                            <%= run.entries_new %> new · <%= run.entries_skipped %> skipped
                           </span>
                           <span class={"text-xs px-1.5 py-0.5 rounded #{run_status_class(run.status)}"}><%= run.status %></span>
                         </div>
@@ -181,14 +181,14 @@ defmodule Contexla.Applications.ContentFeeder.Web.SourcesLive do
                   </div>
                 <% end %>
 
-                <%= if !Enum.empty?(@items) do %>
+                <%= if !Enum.empty?(@entries) do %>
                   <div>
-                    <h3 class="text-sm font-medium mb-2">Recent items</h3>
+                    <h3 class="text-sm font-medium mb-2">Recent entries</h3>
                     <div class="divide-y divide-border text-sm">
-                      <%= for item <- @items do %>
+                      <%= for entry <- @entries do %>
                         <div class="py-2">
-                          <div class="font-medium truncate"><%= item.title || item.url || item.identity_key %></div>
-                          <div class="text-xs text-text-muted"><%= Calendar.strftime(item.fetched_at, "%Y-%m-%d %H:%M") %></div>
+                          <div class="font-medium truncate"><%= entry.title || entry.url || entry.identity_key %></div>
+                          <div class="text-xs text-text-muted"><%= Calendar.strftime(entry.fetched_at, "%Y-%m-%d %H:%M") %></div>
                         </div>
                       <% end %>
                     </div>
@@ -196,7 +196,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.SourcesLive do
                 <% end %>
               </div>
             <% else %>
-              <.empty_state title="Select a source" description="Choose a source to see its items and run history." icon="hero-cursor-arrow-rays" />
+              <.empty_state title="Select a source" description="Choose a source to see its entries and run history." icon="hero-cursor-arrow-rays" />
             <% end %>
           </:detail>
         </.list_detail>

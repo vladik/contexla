@@ -20,10 +20,10 @@ defmodule Contexla.Applications.ContentFeeder.Source do
     field :source_connection_id, :binary_id
     field :destination_connection_id, :binary_id
     field :cron_expression, :string
-    field :item_count, :integer, default: 0
+    field :entry_count, :integer, default: 0
     field :last_fetched_at, :utc_datetime
     field :settings, :map, default: %{}
-    has_many :items, Contexla.Applications.ContentFeeder.Item
+    has_many :entries, Contexla.Applications.ContentFeeder.Entry
     has_many :runs, Contexla.Applications.ContentFeeder.Run
     timestamps(type: :utc_datetime)
   end
@@ -49,7 +49,7 @@ defmodule Contexla.Applications.ContentFeeder.Source do
 
   def status_changeset(source, attrs) do
     source
-    |> cast(attrs, [:status, :last_fetched_at, :item_count])
+    |> cast(attrs, [:status, :last_fetched_at, :entry_count])
     |> validate_required([:status])
   end
 end

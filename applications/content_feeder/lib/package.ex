@@ -81,7 +81,7 @@ defmodule Contexla.Applications.ContentFeeder.Package do
     source = Sources.get_source!(source_id)
 
     case Fetcher.fetch(source) do
-      {:ok, items} -> {:ok, %{items: Enum.take(items, 10), total: length(items)}}
+      {:ok, entries} -> {:ok, %{entries: Enum.take(entries, 10), total: length(entries)}}
       {:error, reason} -> {:error, reason}
     end
   end
