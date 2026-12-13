@@ -22,7 +22,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
   require Logger
 
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.ContentFeeder.{Feed, Feeds}
+  alias Contexla.Applications.ContentFeeder.{Feed, Feeds, FieldMapper}
 
   @impl Oban.Worker
   def perform(%Oban.Job{
@@ -106,7 +106,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
   end
 
   defp entry_payload(entry, feed) do
-    %{
+    base = %{
       "identity_key" => entry.identity_key,
       "title" => entry.title,
       "url" => entry.url,
@@ -117,5 +117,8 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
       "feed_id" => feed.id,
       "feed_name" => feed.name
     }
+
+    FieldMapper.apply(feed.field_mappings, base)
+    |> Map.merge(%{"feed_id" => feed.id, "feed_name" => feed.name})
   end
 end

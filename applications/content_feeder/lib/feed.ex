@@ -26,6 +26,8 @@ defmodule Contexla.Applications.ContentFeeder.Feed do
     field :entry_count, :integer, default: 0
     field :last_fetched_at, :utc_datetime
     field :settings, :map, default: %{}
+    field :field_mappings, {:array, :map}, default: []
+    field :filter_rules, {:array, :map}, default: []
     has_many :entries, Contexla.Applications.ContentFeeder.Entry, foreign_key: :feed_id
     has_many :runs, Contexla.Applications.ContentFeeder.Run, foreign_key: :feed_id
     timestamps(type: :utc_datetime)
@@ -35,6 +37,7 @@ defmodule Contexla.Applications.ContentFeeder.Feed do
     application_instance_id name url source_type status
     source_connection_id destination_connection_id destination_path
     notification_group_id cron_expression require_approval settings
+    field_mappings filter_rules
   )a
 
   def create_changeset(feed, attrs) do

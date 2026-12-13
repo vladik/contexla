@@ -97,6 +97,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
 
   def handle_event("validate", %{"feed" => params}, socket) do
     instance = socket.assigns.instance
+    params = decode_json_fields(params)
 
     changeset =
       case socket.assigns.editing_feed do
@@ -114,6 +115,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
 
   def handle_event("save", %{"feed" => params}, socket) do
     instance = socket.assigns.instance
+    params = decode_json_fields(params)
 
     result =
       case socket.assigns.editing_feed do
@@ -264,6 +266,26 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
                   field={@form[:destination_path]}
                   label="Destination path"
                   placeholder="/api/entries (default: /entries)"
+                />
+              </.form_section>
+
+              <.form_section title="Content Filters" description="Filter rules (AND logic). Leave empty to ingest all entries. Example: [{\"field\":\"title\",\"op\":\"contains\",\"value\":\"elixir\"}]. Supported ops: contains, not_contains, equals, not_equals, matches.">
+                <.input
+                  field={@form[:filter_rules_json]}
+                  type="textarea"
+                  label="Filter rules (JSON array)"
+                  placeholder="[]"
+                  rows={4}
+                />
+              </.form_section>
+
+              <.form_section title="Field Mapping" description="Remap and transform entry fields before delivery. Leave empty to deliver standard fields. Example: [{\"from\":\"summary\",\"to\":\"content\",\"transform\":\"strip_html\"}]. Transforms: strip_html, truncate_200, lowercase, uppercase, trim.">
+                <.input
+                  field={@form[:field_mappings_json]}
+                  type="textarea"
+                  label="Field mappings (JSON array)"
+                  placeholder="[]"
+                  rows={4}
                 />
               </.form_section>
 
@@ -456,7 +478,9 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
         "destination_connection_id" => "",
         "destination_path" => "",
         "notification_group_id" => "",
-        "require_approval" => false
+        "require_approval" => false,
+        "filter_rules_json" => "[]",
+        "field_mappings_json" => "[]"
       },
       as: :feed
     )
@@ -473,10 +497,26 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
         "destination_connection_id" => feed.destination_connection_id || "",
         "destination_path" => feed.destination_path || "",
         "notification_group_id" => feed.notification_group_id || "",
-        "require_approval" => feed.require_approval
+        "require_approval" => feed.require_approval,
+        "filter_rules_json" => Jason.encode!(feed.filter_rules || []),
+        "field_mappings_json" => Jason.encode!(feed.field_mappings || [])
       },
       as: :feed
     )
+  end
+
+  defp decode_json_fields(params) do
+    params
+    |> decode_json_field("filter_rules_json", "filter_rules")
+    |> decode_json_field("field_mappings_json", "field_mappings")
+    |> Map.drop(["filter_rules_json", "field_mappings_json"])
+  end
+
+  defp decode_json_field(params, json_key, dest_key) do
+    case Jason.decode(Map.get(params, json_key, "[]")) do
+      {:ok, list} when is_list(list) -> Map.put(params, dest_key, list)
+      _ -> Map.put(params, dest_key, [])
+    end
   end
 
   defp connection_options(connections) do

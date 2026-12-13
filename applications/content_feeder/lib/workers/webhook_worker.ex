@@ -17,7 +17,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.WebhookWorker do
   require Logger
 
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.ContentFeeder.{Feed, Feeds, Fetcher}
+  alias Contexla.Applications.ContentFeeder.{Feed, Feeds, Fetcher, ContentFilter}
   alias Contexla.Applications.ContentFeeder.Workers.DeliveryWorker
 
   @impl Oban.Worker
@@ -76,6 +76,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.WebhookWorker do
         existing = Feeds.existing_identity_keys(feed.id, keys)
 
         new_raw = Enum.reject(raw_entries, fn e -> MapSet.member?(existing, e["identity_key"]) end)
+        new_raw = Enum.filter(new_raw, &ContentFilter.passes?(feed.filter_rules, &1))
         skipped = length(raw_entries) - length(new_raw)
 
         initial_status = if feed.require_approval, do: "pending_review", else: "pending"

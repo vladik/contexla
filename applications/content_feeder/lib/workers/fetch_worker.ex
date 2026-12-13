@@ -25,7 +25,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.FetchWorker do
   require Logger
 
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.ContentFeeder.{Feed, Feeds}
+  alias Contexla.Applications.ContentFeeder.{Feed, Feeds, ContentFilter}
   alias Contexla.Applications.ContentFeeder.Fetcher
   alias Contexla.Applications.ContentFeeder.Workers.DeliveryWorker
 
@@ -84,6 +84,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.FetchWorker do
     existing = Feeds.existing_identity_keys(feed.id, keys)
 
     new_raw = Enum.reject(raw_entries, fn e -> MapSet.member?(existing, e["identity_key"]) end)
+    new_raw = Enum.filter(new_raw, &ContentFilter.passes?(feed.filter_rules, &1))
     skipped = length(raw_entries) - length(new_raw)
 
     initial_status = if feed.require_approval, do: "pending_review", else: "pending"
