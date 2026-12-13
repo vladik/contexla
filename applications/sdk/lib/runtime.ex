@@ -303,6 +303,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
   Call from a `Task.start` if you do not need the return value on the critical path.
   """
   @spec notify(binary() | nil, String.t(), String.t(), map()) :: :ok
+  def notify(nil, _subject, _body, _metadata), do: :ok
   def notify(group_id, subject, body, metadata \\ %{}),
     do: platform().notify(group_id, subject, body, metadata)
 
