@@ -166,12 +166,12 @@ defmodule Contexla.Platform.ApplicationServices do
     Maintenance.in_maintenance?(instance_id, resource_id)
   end
 
-  def record_audit_event(actor_id, instance_id, action, resource_type, resource_id, metadata) do
+  def record_audit_event(actor_id, instance_id, attrs) do
     AuditLog.record(scope!(actor_id), %{
-      action: action,
-      resource_type: resource_type,
-      resource_id: resource_id,
-      metadata: metadata,
+      action: attrs[:action] || attrs["action"],
+      resource_type: attrs[:resource_type] || attrs["resource_type"],
+      resource_id: attrs[:resource_id] || attrs["resource_id"],
+      metadata: attrs[:metadata] || attrs["metadata"] || %{},
       application_instance_id: instance_id
     })
   end

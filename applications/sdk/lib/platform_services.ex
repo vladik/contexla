@@ -73,13 +73,24 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
 
   @callback in_maintenance?(instance_id :: binary(), resource_id :: String.t()) :: boolean()
 
+  # Optional callbacks — added after the initial contract. Implementations that
+  # predate these (e.g. test doubles) are not required to define them.
+  @optional_callbacks record_audit_event: 3,
+                      notify: 4,
+                      list_connection_events: 2,
+                      connection_summary: 1,
+                      broadcast: 2,
+                      subscribe: 1
+
   @callback record_audit_event(
               actor_id :: binary(),
               instance_id :: binary() | nil,
-              action :: String.t(),
-              resource_type :: String.t(),
-              resource_id :: String.t(),
-              metadata :: map()
+              attrs :: %{
+                required(:action) => String.t(),
+                required(:resource_type) => String.t(),
+                required(:resource_id) => String.t(),
+                optional(:metadata) => map()
+              }
             ) :: {:ok, struct()} | {:error, term()}
 
   @callback notify(

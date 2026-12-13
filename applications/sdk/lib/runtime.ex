@@ -260,23 +260,26 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @doc """
   Records an audit event on behalf of an actor for an application instance.
 
-  `action` must match `^[a-z][a-z0-9_.-]+$` (e.g. `"issue.opened"`,
-  `"monitor.run.succeeded"`). `resource_id` identifies the specific resource
-  (e.g. monitor ID, run ID). `metadata` is stored as-is and may be empty.
+  `attrs` must include `:action`, `:resource_type`, and `:resource_id`.
+  `:action` must match `^[a-z][a-z0-9_.-]+$` (e.g. `"issue.opened"`).
+  `:metadata` is optional and stored as-is.
 
   Returns `{:ok, entry}` on success. Errors are non-fatal for most callers —
   consider fire-and-forget with `Task.start`.
+
+  ## Example
+
+      Runtime.record_audit_event(actor_id, instance_id, %{
+        action: "issue.opened",
+        resource_type: "monitor",
+        resource_id: monitor.id,
+        metadata: %{kind: "value_mismatch"}
+      })
   """
-  @spec record_audit_event(
-          actor_id :: binary(),
-          instance_id :: binary() | nil,
-          action :: String.t(),
-          resource_type :: String.t(),
-          resource_id :: String.t(),
-          metadata :: map()
-        ) :: {:ok, struct()} | {:error, term()}
-  def record_audit_event(actor_id, instance_id, action, resource_type, resource_id, metadata \\ %{}),
-    do: platform().record_audit_event(actor_id, instance_id, action, resource_type, resource_id, metadata)
+  @spec record_audit_event(binary(), binary() | nil, map()) ::
+          {:ok, struct()} | {:error, term()}
+  def record_audit_event(actor_id, instance_id, attrs),
+    do: platform().record_audit_event(actor_id, instance_id, attrs)
 
   @doc """
   Sends a notification to all verified recipients in the given group.
