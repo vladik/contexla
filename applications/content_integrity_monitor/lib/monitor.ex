@@ -19,7 +19,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitor do
     field(:status, Ecto.Enum, values: [:active, :disabled, :archived], default: :active)
     has_many(:sources, Contexla.Applications.ContentIntegrityMonitor.Source)
     has_many(:facts, Contexla.Applications.ContentIntegrityMonitor.Fact)
-    has_many(:schedule_windows, Contexla.Applications.ContentIntegrityMonitor.ScheduleWindow)
     timestamps(type: :utc_datetime)
   end
 

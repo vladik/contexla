@@ -9,7 +9,9 @@ defmodule Contexla.Platform.ApplicationServices do
     OperationRuns,
     Applications,
     Artifacts,
-    Repo
+    Repo,
+    ScheduledMaintenance,
+    ScheduledOperations
   }
 
   def create_instance(actor_id, attrs), do: Applications.create_instance(scope!(actor_id), attrs)
@@ -69,6 +71,17 @@ defmodule Contexla.Platform.ApplicationServices do
     end
   end
 
+  def gateway_write(connection_id, path_template, params) do
+    alias Contexla.Platform.Connections
+    alias Contexla.Platform.Connections.Gateway
+
+    connection = Connections.get_connection!(connection_id)
+    endpoint = build_gateway_endpoint(connection, path_template, nil)
+    method = Map.get(params, :method, Map.get(params, "method", :post))
+    body = Map.get(params, :body, Map.get(params, "body", %{}))
+    Gateway.write(%{endpoint: endpoint, method: method, body: body}, connection)
+  end
+
   def gateway_read(connection_id, path_template, entity_ref) do
     alias Contexla.Platform.Connections
     alias Contexla.Platform.Connections.Gateway
@@ -116,6 +129,37 @@ defmodule Contexla.Platform.ApplicationServices do
   def get_tool_invocation(_actor_id, _instance_id, invocation_id) do
     alias Contexla.Platform.ToolInvocations
     ToolInvocations.fetch_by_id(invocation_id)
+  end
+
+  def create_schedule(actor_id, instance_id, attrs) do
+    ScheduledOperations.create(scope!(actor_id), instance_id, attrs)
+  end
+
+  def list_schedules(instance_id, nil), do: ScheduledOperations.list_for_instance(instance_id)
+  def list_schedules(instance_id, resource_id), do: ScheduledOperations.list_for_resource(instance_id, resource_id)
+
+  def update_schedule(actor_id, instance_id, schedule_id, attrs) do
+    ScheduledOperations.update(scope!(actor_id), schedule_id, instance_id, attrs)
+  end
+
+  def delete_schedule(actor_id, instance_id, schedule_id) do
+    ScheduledOperations.delete(scope!(actor_id), schedule_id, instance_id)
+  end
+
+  def create_maintenance_window(actor_id, instance_id, resource_id, attrs) do
+    ScheduledMaintenance.create(scope!(actor_id), instance_id, Map.put(attrs, :resource_id, resource_id))
+  end
+
+  def list_maintenance_windows(instance_id, resource_id) do
+    ScheduledMaintenance.list_for_resource(instance_id, resource_id)
+  end
+
+  def delete_maintenance_window(actor_id, instance_id, window_id) do
+    ScheduledMaintenance.delete(scope!(actor_id), window_id, instance_id)
+  end
+
+  def in_maintenance?(instance_id, resource_id) do
+    ScheduledMaintenance.in_maintenance?(instance_id, resource_id)
   end
 
   defp build_gateway_endpoint(connection, path_template, entity_ref) do

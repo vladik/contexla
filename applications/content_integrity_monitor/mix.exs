@@ -29,7 +29,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.MixProject do
       {:oban, "~> 2.24"},
       {:req, "~> 0.7"},
       {:jason, "~> 1.4"},
-      {:cocktail, "~> 0.10"},
       {:bandit, "~> 1.15", only: [:dev, :test]}
     ]
   end

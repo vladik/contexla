@@ -14,6 +14,7 @@ defmodule Contexla.Platform.ScheduledOperations.ScheduledOperation do
     field :notification_group_id, :binary_id
     field :max_attempts, :integer, default: 3
     field :max_concurrent, :integer
+    field :resource_id, :string
     field :triggers_operation_id, :string
     field :triggers_input_mapping, :map
 
@@ -22,7 +23,7 @@ defmodule Contexla.Platform.ScheduledOperations.ScheduledOperation do
 
   def changeset(sched, attrs) do
     sched
-    |> cast(attrs, [:application_instance_id, :operation_id, :cron_expression, :enabled, :last_run_at, :notification_group_id, :max_attempts, :max_concurrent, :triggers_operation_id, :triggers_input_mapping])
+    |> cast(attrs, [:application_instance_id, :operation_id, :cron_expression, :enabled, :last_run_at, :notification_group_id, :max_attempts, :max_concurrent, :resource_id, :triggers_operation_id, :triggers_input_mapping])
     |> validate_required([:application_instance_id, :operation_id, :cron_expression])
     |> validate_cron_expression()
   end

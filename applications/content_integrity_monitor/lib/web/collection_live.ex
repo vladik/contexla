@@ -6,7 +6,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
   alias Contexla.Applications.ContentIntegrityMonitor.{
     Fact,
     Monitor,
-    ScheduleWindow,
     Source
   }
 
@@ -56,6 +55,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
        confirm_delete_target_id: nil,
        # Schedule tab
        schedule_form: nil,
+       maintenance_windows: [],
        window_form_state: nil,
        window_form: nil,
        # Mapping JSON view toggles
@@ -864,14 +864,14 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
     instance = socket.assigns.instance
     monitor = socket.assigns.selected_monitor
 
-    case Monitors.add_schedule_window(instance, monitor.id, attrs) do
+    case Runtime.create_maintenance_window(instance.actor_id, instance.id, monitor.id, attrs) do
       {:ok, _window} ->
-        {:ok, refreshed} = Monitors.get_monitor(instance, monitor.id)
+        windows = Runtime.list_maintenance_windows(instance.id, monitor.id)
 
         {:noreply,
          socket
          |> put_flash(:info, "Maintenance window saved.")
-         |> assign(selected_monitor: refreshed, window_form_state: nil, window_form: nil)}
+         |> assign(maintenance_windows: windows, window_form_state: nil, window_form: nil)}
 
       {:error, %Ecto.Changeset{} = cs} ->
         {:noreply, assign(socket, window_form: to_form(cs, as: :window))}
@@ -882,15 +882,17 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
   end
 
   def handle_event("delete_window", %{"id" => id}, socket) do
-    case Monitors.delete_schedule_window(socket.assigns.instance, id) do
-      :ok ->
-        {:ok, refreshed} =
-          Monitors.get_monitor(socket.assigns.instance, socket.assigns.selected_monitor.id)
+    instance = socket.assigns.instance
+    monitor = socket.assigns.selected_monitor
+
+    case Runtime.delete_maintenance_window(instance.actor_id, instance.id, id) do
+      {:ok, _} ->
+        windows = Runtime.list_maintenance_windows(instance.id, monitor.id)
 
         {:noreply,
          socket
          |> put_flash(:info, "Window deleted.")
-         |> assign(selected_monitor: refreshed)}
+         |> assign(maintenance_windows: windows)}
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Could not delete window.")}
@@ -1910,24 +1912,24 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
             </:actions>
 
             <div
-              :if={@selected_monitor.schedule_windows == [] && @window_form_state == nil}
+              :if={@maintenance_windows == [] && @window_form_state == nil}
               class="py-4 text-sm text-text-muted"
             >
               No maintenance windows configured.
             </div>
 
             <div
-              :if={@selected_monitor.schedule_windows != []}
+              :if={@maintenance_windows != []}
               class="divide-y divide-border"
             >
               <div
-                :for={window <- @selected_monitor.schedule_windows}
+                :for={window <- @maintenance_windows}
                 class="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"
               >
                 <div>
                   <p class="text-sm font-medium text-text">{window.label || "Unlabeled"}</p>
                   <p class="mt-0.5 text-xs text-text-muted">{window.duration_seconds}s duration</p>
-                  <p class="mt-0.5 font-mono text-xs text-text-muted">{window.rrule}</p>
+                  <p class="mt-0.5 font-mono text-xs text-text-muted">{window.cron_expression}</p>
                 </div>
                 <.button
                   phx-click="delete_window"
@@ -1952,23 +1954,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
                   label="Label (optional)"
                   placeholder="e.g. Weekend maintenance"
                 />
-                <div>
-                  <label class="block text-sm font-medium text-text">
-                    Recurrence (iCal RRULE)
-                  </label>
-                  <textarea
-                    name="window[rrule]"
-                    rows="3"
-                    placeholder={"DTSTART:20260101T020000Z\nRRULE:FREQ=WEEKLY;BYDAY=SA"}
-                    class="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-                  >{@window_form[:rrule].value}</textarea>
-                  <p
-                    :for={{msg, _opts} <- @window_form[:rrule].errors}
-                    class="mt-1 text-xs text-danger"
-                  >
-                    {msg}
-                  </p>
-                </div>
+                <.input
+                  field={@window_form[:cron_expression]}
+                  label="Cron expression"
+                  placeholder="e.g. 0 2 * * 6 — Saturdays at 2am UTC"
+                />
                 <.input
                   field={@window_form[:duration_seconds]}
                   type="number"
@@ -2044,6 +2034,17 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
       )
     else
       socket
+    end
+  end
+
+  defp initialize_tab(socket, :schedule) do
+    case socket.assigns.selected_monitor do
+      nil ->
+        socket
+
+      monitor ->
+        windows = Runtime.list_maintenance_windows(socket.assigns.instance.id, monitor.id)
+        assign(socket, maintenance_windows: windows)
     end
   end
 
@@ -2202,6 +2203,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
   end
 
   defp new_window_form do
-    to_form(ScheduleWindow.changeset(%ScheduleWindow{}, %{}), as: :window)
+    to_form(%{"label" => "", "cron_expression" => "", "duration_seconds" => ""}, as: :window)
   end
 end

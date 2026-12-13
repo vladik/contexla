@@ -11,7 +11,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
     Monitor,
     Observation,
     Run,
-    ScheduleWindow,
     Source,
     SourceCheck,
     TargetFactProfile
@@ -143,15 +142,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
     end
   end
 
-  def in_maintenance_window?(%Monitor{schedule_windows: %Ecto.Association.NotLoaded{}} = monitor) do
-    monitor = repo().preload(monitor, :schedule_windows)
-    in_maintenance_window?(monitor)
-  end
-
-  def in_maintenance_window?(%Monitor{schedule_windows: windows}) do
-    ScheduleWindow.any_active?(windows)
-  end
-
   # ---------------------------------------------------------------------------
   # Monitor management CRUD
   # ---------------------------------------------------------------------------
@@ -175,7 +165,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
   def get_monitor(%Instance{} = instance, monitor_id) do
     case repo().get_by(Monitor, id: monitor_id, application_instance_id: instance.id) do
       nil -> {:error, :not_found}
-      monitor -> {:ok, repo().preload(monitor, [:facts, :schedule_windows, sources: sorted_sources_query()])}
+      monitor -> {:ok, repo().preload(monitor, [:facts, sources: sorted_sources_query()])}
     end
   end
 
@@ -196,7 +186,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
       attrs = Map.put(attrs, "application_instance_id", instance.id)
 
       case %Monitor{} |> Monitor.changeset(attrs) |> repo().insert() do
-        {:ok, monitor} -> {:ok, repo().preload(monitor, [:facts, :schedule_windows, sources: sorted_sources_query()])}
+        {:ok, monitor} -> {:ok, repo().preload(monitor, [:facts, sources: sorted_sources_query()])}
         error -> error
       end
     end
@@ -206,7 +196,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
     with :ok <- ensure_instance(instance),
          {:ok, monitor} <- get_monitor(instance, monitor_id) do
       case monitor |> Monitor.changeset(attrs) |> repo().update() do
-        {:ok, updated} -> {:ok, repo().preload(updated, [:facts, :schedule_windows, sources: sorted_sources_query()])}
+        {:ok, updated} -> {:ok, repo().preload(updated, [:facts, sources: sorted_sources_query()])}
         error -> error
       end
     end
@@ -460,37 +450,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
     end
   end
 
-  def add_schedule_window(%Instance{} = instance, monitor_id, attrs) do
-    with :ok <- ensure_instance(instance) do
-      case repo().get_by(Monitor, id: monitor_id, application_instance_id: instance.id) do
-        nil ->
-          {:error, :not_found}
-
-        monitor ->
-          attrs = Map.put(attrs, "monitor_id", monitor.id)
-
-          %ScheduleWindow{}
-          |> ScheduleWindow.changeset(attrs)
-          |> repo().insert()
-      end
-    end
-  end
-
-  def delete_schedule_window(%Instance{} = instance, window_id) do
-    with :ok <- ensure_instance(instance) do
-      case scoped_window(instance.id, window_id) do
-        nil ->
-          {:error, :not_found}
-
-        window ->
-          case repo().delete(window) do
-            {:ok, _} -> :ok
-            error -> error
-          end
-      end
-    end
-  end
-
   # ---------------------------------------------------------------------------
   # Demo setup
   # ---------------------------------------------------------------------------
@@ -626,13 +585,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
     Fact
     |> join(:inner, [f], m in Monitor, on: m.id == f.monitor_id)
     |> where([f, m], f.id == ^fact_id and m.application_instance_id == ^instance_id)
-    |> repo().one()
-  end
-
-  defp scoped_window(instance_id, window_id) do
-    ScheduleWindow
-    |> join(:inner, [w], m in Monitor, on: m.id == w.monitor_id)
-    |> where([w, m], w.id == ^window_id and m.application_instance_id == ^instance_id)
     |> repo().one()
   end
 

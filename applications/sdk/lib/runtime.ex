@@ -192,6 +192,71 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @spec list_connections() :: [map()]
   def list_connections(), do: platform().list_connections()
 
+  @doc """
+  Writes data to a connection endpoint using the connection's configured connector.
+
+  `params` must include at minimum `method:` (`:post`, `:put`, `:patch`, `:delete`)
+  and optionally `body:` with the payload map.
+
+  Returns `{:ok, result}` on success where `result` includes `:connector_key`.
+  """
+  @spec gateway_write(binary() | nil, String.t(), map()) :: {:ok, map()} | {:error, term()}
+  def gateway_write(nil, _path_template, _params), do: {:error, :no_connection}
+  def gateway_write(connection_id, path_template, params),
+    do: platform().gateway_write(connection_id, path_template, params)
+
+  @doc "Creates a scheduled operation for the given instance. Optionally scoped to a `resource_id`."
+  @spec create_schedule(binary(), binary(), map()) :: {:ok, struct()} | {:error, term()}
+  def create_schedule(actor_id, instance_id, attrs),
+    do: platform().create_schedule(actor_id, instance_id, attrs)
+
+  @doc "Lists scheduled operations for an instance, optionally filtered by `resource_id`."
+  @spec list_schedules(binary(), String.t() | nil) :: [struct()]
+  def list_schedules(instance_id, resource_id \\ nil),
+    do: platform().list_schedules(instance_id, resource_id)
+
+  @doc "Updates a scheduled operation."
+  @spec update_schedule(binary(), binary(), binary(), map()) :: {:ok, struct()} | {:error, term()}
+  def update_schedule(actor_id, instance_id, schedule_id, attrs),
+    do: platform().update_schedule(actor_id, instance_id, schedule_id, attrs)
+
+  @doc "Deletes a scheduled operation."
+  @spec delete_schedule(binary(), binary(), binary()) :: {:ok, struct()} | {:error, term()}
+  def delete_schedule(actor_id, instance_id, schedule_id),
+    do: platform().delete_schedule(actor_id, instance_id, schedule_id)
+
+  @doc """
+  Creates a maintenance window for the given resource within an instance.
+
+  `resource_id` is the entity ID (e.g. feed ID, monitor ID) the window applies to.
+  `attrs` must include `rrule` (RFC 5545) and `duration_seconds`.
+  """
+  @spec create_maintenance_window(binary(), binary(), String.t(), map()) ::
+          {:ok, struct()} | {:error, term()}
+  def create_maintenance_window(actor_id, instance_id, resource_id, attrs),
+    do: platform().create_maintenance_window(actor_id, instance_id, resource_id, attrs)
+
+  @doc "Lists maintenance windows for a resource within an instance."
+  @spec list_maintenance_windows(binary(), String.t()) :: [struct()]
+  def list_maintenance_windows(instance_id, resource_id),
+    do: platform().list_maintenance_windows(instance_id, resource_id)
+
+  @doc "Deletes a maintenance window."
+  @spec delete_maintenance_window(binary(), binary(), binary()) ::
+          {:ok, struct()} | {:error, term()}
+  def delete_maintenance_window(actor_id, instance_id, window_id),
+    do: platform().delete_maintenance_window(actor_id, instance_id, window_id)
+
+  @doc """
+  Returns true if the given resource is currently within an active maintenance window.
+
+  Apps can call this before triggering a manual run to surface a warning to the user.
+  Scheduled runs are suppressed automatically — this is for advisory checks only.
+  """
+  @spec in_maintenance?(binary(), String.t()) :: boolean()
+  def in_maintenance?(instance_id, resource_id),
+    do: platform().in_maintenance?(instance_id, resource_id)
+
   defp platform, do: service!(:platform)
 
   defp service!(name) when is_atom(name) do

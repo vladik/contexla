@@ -41,9 +41,35 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
 
   @callback list_connections() :: [map()]
 
+  @callback gateway_write(connection_id :: binary(), path_template :: String.t(), params :: map()) ::
+              {:ok, map()} | {:error, term()}
+
   @callback request_tool(binary(), binary(), binary(), binary(), map(), keyword()) ::
               {:ok, struct()} | {:error, term()}
 
   @callback get_tool_invocation(binary(), binary(), binary()) ::
               {:ok, struct()} | {:error, term()}
+
+  @callback create_schedule(actor_id :: binary(), instance_id :: binary(), attrs :: map()) ::
+              {:ok, struct()} | {:error, term()}
+
+  @callback list_schedules(instance_id :: binary(), resource_id :: String.t() | nil) ::
+              [struct()]
+
+  @callback update_schedule(actor_id :: binary(), instance_id :: binary(), schedule_id :: binary(), attrs :: map()) ::
+              {:ok, struct()} | {:error, term()}
+
+  @callback delete_schedule(actor_id :: binary(), instance_id :: binary(), schedule_id :: binary()) ::
+              {:ok, struct()} | {:error, term()}
+
+  @callback create_maintenance_window(actor_id :: binary(), instance_id :: binary(), resource_id :: String.t(), attrs :: map()) ::
+              {:ok, struct()} | {:error, term()}
+
+  @callback list_maintenance_windows(instance_id :: binary(), resource_id :: String.t()) ::
+              [struct()]
+
+  @callback delete_maintenance_window(actor_id :: binary(), instance_id :: binary(), window_id :: binary()) ::
+              {:ok, struct()} | {:error, term()}
+
+  @callback in_maintenance?(instance_id :: binary(), resource_id :: String.t()) :: boolean()
 end
