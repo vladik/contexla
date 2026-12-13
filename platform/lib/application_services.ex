@@ -188,6 +188,14 @@ defmodule Contexla.Platform.ApplicationServices do
     ConnectionEvents.connection_summary(connection_id)
   end
 
+  def broadcast(topic, message) do
+    Phoenix.PubSub.broadcast(Contexla.PubSub, topic, message)
+  end
+
+  def subscribe(topic) do
+    Phoenix.PubSub.subscribe(Contexla.PubSub, topic)
+  end
+
   defp build_gateway_endpoint(connection, path_template, entity_ref) do
     [String.trim_trailing(connection.settings["endpoint"] || "", "/"), String.trim_leading(path_template || "", "/")]
     |> Enum.reject(&(&1 == ""))

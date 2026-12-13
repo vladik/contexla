@@ -92,4 +92,8 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback list_connection_events(connection_id :: binary(), opts :: keyword()) :: [struct()]
 
   @callback connection_summary(connection_id :: binary()) :: map()
+
+  @callback broadcast(topic :: String.t(), message :: term()) :: :ok | {:error, term()}
+
+  @callback subscribe(topic :: String.t()) :: :ok | {:error, term()}
 end

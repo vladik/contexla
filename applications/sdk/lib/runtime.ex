@@ -316,6 +316,26 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def connection_summary(connection_id),
     do: platform().connection_summary(connection_id)
 
+  @doc """
+  Broadcasts a message to all subscribers of `topic` via the platform PubSub server.
+
+  Use this instead of referencing `Phoenix.PubSub` or the platform's PubSub
+  server name directly. Topic naming is owned by the calling application —
+  use a namespaced prefix to avoid collisions (e.g. `"cim:monitor:\#{id}"`).
+  """
+  @spec broadcast(String.t(), term()) :: :ok | {:error, term()}
+  def broadcast(topic, message), do: platform().broadcast(topic, message)
+
+  @doc """
+  Subscribes the calling process to `topic` on the platform PubSub server.
+
+  Call from a LiveView `mount/3` to receive messages sent via `broadcast/2`.
+  The subscription is process-scoped and cleaned up automatically when the
+  process exits.
+  """
+  @spec subscribe(String.t()) :: :ok | {:error, term()}
+  def subscribe(topic), do: platform().subscribe(topic)
+
   defp platform, do: service!(:platform)
 
   defp service!(name) when is_atom(name) do
