@@ -16,10 +16,13 @@ defmodule Contexla.Applications.ContentFeeder.Test.PackageTest do
     ids = Enum.map(definition.operations, & &1.id) |> Enum.sort()
 
     assert ids == [
+      "feeder.entry.approve",
+      "feeder.entry.reject",
       "feeder.schedule.check",
       "feeder.source.fetch",
       "feeder.source.pause",
       "feeder.source.preview",
+      "feeder.source.receive",
       "feeder.source.resume"
     ]
   end

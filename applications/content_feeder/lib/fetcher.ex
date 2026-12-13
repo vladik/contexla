@@ -5,71 +5,110 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
   alias Contexla.Applications.ContentFeeder.Source
 
   @doc """
-  Fetches a source URL and returns a list of normalized item maps.
+  Fetches a source and returns a list of normalized entry maps.
 
-  When `source_connection_id` is set, the fetch goes through the platform
-  connection (auth, circuit breaking, event logging). When nil, falls back
-  to a direct HTTP call for public no-auth sources.
+  - JSON + connection: `gateway_read_all` — paginated, authenticated, circuit-broken.
+  - RSS/Atom + connection: `gateway_read` — authenticated fetch, app parses XML.
+  - Any type, no connection: direct HTTP, single page, no auth.
   """
   @spec fetch(Source.t()) :: {:ok, [map()]} | {:error, term()}
+  def fetch(%Source{source_connection_id: conn_id, source_type: :json, url: url})
+      when not is_nil(conn_id) do
+    case Runtime.gateway_read_all(conn_id, url, max_pages: 20) do
+      {:ok, %{items: items}} -> {:ok, normalize_connection_items(items)}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  def fetch(%Source{source_connection_id: conn_id, source_type: type, url: url})
+      when not is_nil(conn_id) do
+    case Runtime.gateway_read(conn_id, url) do
+      {:ok, %{raw: raw}} -> parse_xml(raw, xml_tag(type))
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   def fetch(%Source{source_connection_id: nil, source_type: type, url: url}) do
-    with {:ok, body} <- get(url) do
+    with {:ok, body} <- direct_get(url) do
       parse_body(type, body)
     end
   end
 
-  def fetch(%Source{source_connection_id: conn_id, source_type: type, url: url}) do
-    case Runtime.gateway_read(conn_id, url) do
-      {:ok, acquisition} ->
-        body = if type == :json, do: acquisition.data, else: acquisition.raw
-        parse_body(type, body)
-
-      {:error, reason} ->
-        {:error, reason}
-    end
-  end
-
-  @doc "Parses a feed body of the given type. Exposed for testing."
+  @doc "Parses a feed body of the given type. Used for the no-connection path and testing."
   @spec parse_body(atom(), term()) :: {:ok, [map()]} | {:error, term()}
   def parse_body(:rss, body), do: parse_xml(body, "item")
   def parse_body(:atom, body), do: parse_xml(body, "entry")
-  def parse_body(:json, body), do: parse_json(body)
 
-  defp get(url) do
-    case Req.get(url, receive_timeout: 15_000) do
-      {:ok, %{status: status, body: body}} when status in 200..299 -> {:ok, body}
-      {:ok, %{status: status}} -> {:error, {:http_error, status}}
-      {:error, reason} -> {:error, {:request_failed, reason}}
-    end
-  end
-
-  defp parse_json(body) when is_map(body) do
-    items =
-      (Map.get(body, "items") || Map.get(body, "data") || Map.get(body, "results") || [])
-      |> Enum.map(&normalize_json_item/1)
-
-    {:ok, items}
-  end
-
-  defp parse_json(body) when is_binary(body) do
+  def parse_body(:json, body) when is_binary(body) do
     case Jason.decode(body) do
-      {:ok, decoded} -> parse_json(decoded)
+      {:ok, decoded} -> parse_body(:json, decoded)
       {:error, _} -> {:error, :invalid_json}
     end
   end
 
-  defp parse_xml(body, item_tag) when is_binary(body) do
+  def parse_body(:json, body) do
+    {:ok, parse_json_feed(body)}
+  end
+
+  # Items returned by gateway_read_all via fetch_page. Each item is either:
+  # - a direct object (array-style API: GET /posts → [{...}, {...}])
+  # - a wrapper document (JSON Feed: {"items": [...]})
+  defp normalize_connection_items(items) when is_list(items) do
+    Enum.flat_map(items, fn
+      item when is_map(item) ->
+        cond do
+          is_list(Map.get(item, "items")) ->
+            Enum.map(Map.get(item, "items"), &normalize_json_item/1)
+
+          is_list(Map.get(item, "data")) ->
+            Enum.map(Map.get(item, "data"), &normalize_json_item/1)
+
+          is_list(Map.get(item, "results")) ->
+            Enum.map(Map.get(item, "results"), &normalize_json_item/1)
+
+          true ->
+            [normalize_json_item(item)]
+        end
+
+      _ ->
+        []
+    end)
+  end
+
+  # No-connection JSON: look for a known array key; return [] for unrecognized structure.
+  defp parse_json_feed(%{"items" => items}) when is_list(items),
+    do: Enum.map(items, &normalize_json_item/1)
+
+  defp parse_json_feed(%{"data" => data}) when is_list(data),
+    do: Enum.map(data, &normalize_json_item/1)
+
+  defp parse_json_feed(%{"results" => results}) when is_list(results),
+    do: Enum.map(results, &normalize_json_item/1)
+
+  defp parse_json_feed(list) when is_list(list),
+    do: Enum.map(list, &normalize_json_item/1)
+
+  defp parse_json_feed(_), do: []
+
+  defp parse_xml(body, tag) when is_binary(body) do
     case Floki.parse_document(body) do
       {:ok, doc} ->
-        items =
-          doc
-          |> Floki.find(item_tag)
-          |> Enum.map(&normalize_xml_item/1)
-
-        {:ok, items}
+        entries = doc |> Floki.find(tag) |> Enum.map(&normalize_xml_item/1)
+        {:ok, entries}
 
       {:error, _} ->
         {:error, :invalid_xml}
+    end
+  end
+
+  defp xml_tag(:rss), do: "item"
+  defp xml_tag(:atom), do: "entry"
+
+  defp direct_get(url) do
+    case Req.get(url, receive_timeout: 15_000) do
+      {:ok, %{status: s, body: body}} when s in 200..299 -> {:ok, body}
+      {:ok, %{status: s}} -> {:error, {:http_error, s}}
+      {:error, reason} -> {:error, {:request_failed, reason}}
     end
   end
 
@@ -78,12 +117,17 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
     link = text(node, "link") || guid
 
     %{
-      "identity_key" => guid || :crypto.hash(:sha256, inspect(node)) |> Base.encode16(case: :lower),
+      "identity_key" =>
+        guid || hash(inspect(node)),
       "title" => text(node, "title"),
       "url" => link,
       "author" => text(node, "author") || text(node, "dc:creator"),
-      "summary" => text(node, "description") || text(node, "summary") || text(node, "content"),
-      "published_at" => parse_datetime(text(node, "pubDate") || text(node, "published") || text(node, "updated")),
+      "summary" =>
+        text(node, "description") || text(node, "summary") || text(node, "content"),
+      "published_at" =>
+        parse_datetime(
+          text(node, "pubDate") || text(node, "published") || text(node, "updated")
+        ),
       "raw" => %{"source" => "xml"}
     }
   end
@@ -92,15 +136,23 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
     id = Map.get(item, "id") || Map.get(item, "guid") || Map.get(item, "url")
 
     %{
-      "identity_key" => to_string(id || :crypto.hash(:sha256, Jason.encode!(item)) |> Base.encode16(case: :lower)),
+      "identity_key" => to_string(id || hash(Jason.encode!(item))),
       "title" => Map.get(item, "title"),
       "url" => Map.get(item, "url") || Map.get(item, "link"),
       "author" => Map.get(item, "author"),
-      "summary" => Map.get(item, "summary") || Map.get(item, "description") || Map.get(item, "content"),
-      "published_at" => parse_datetime(Map.get(item, "date_published") || Map.get(item, "published_at") || Map.get(item, "created_at")),
+      "summary" =>
+        Map.get(item, "summary") || Map.get(item, "description") || Map.get(item, "content"),
+      "published_at" =>
+        parse_datetime(
+          Map.get(item, "date_published") ||
+            Map.get(item, "published_at") ||
+            Map.get(item, "created_at")
+        ),
       "raw" => item
     }
   end
+
+  defp hash(data), do: :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
 
   defp text(node, tag) do
     case Floki.find(node, tag) do

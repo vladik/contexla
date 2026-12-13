@@ -1,5 +1,5 @@
 defmodule Contexla.Applications.ContentFeeder.Source do
-  @moduledoc "A configured content source pulled on a schedule."
+  @moduledoc "A configured content source pulled on a schedule or via webhook."
 
   use Ecto.Schema
   import Ecto.Changeset
@@ -8,7 +8,7 @@ defmodule Contexla.Applications.ContentFeeder.Source do
   @foreign_key_type :binary_id
   @schema_prefix "content_feeder"
 
-  @source_types ~w(rss atom json)a
+  @source_types ~w(rss atom json webhook)a
   @statuses ~w(active paused)a
 
   schema "sources" do
@@ -19,7 +19,10 @@ defmodule Contexla.Applications.ContentFeeder.Source do
     field :status, Ecto.Enum, values: @statuses, default: :active
     field :source_connection_id, :binary_id
     field :destination_connection_id, :binary_id
+    field :destination_path, :string
+    field :notification_group_id, :binary_id
     field :cron_expression, :string
+    field :require_approval, :boolean, default: false
     field :entry_count, :integer, default: 0
     field :last_fetched_at, :utc_datetime
     field :settings, :map, default: %{}
@@ -28,22 +31,27 @@ defmodule Contexla.Applications.ContentFeeder.Source do
     timestamps(type: :utc_datetime)
   end
 
+  @castable ~w(
+    application_instance_id name url source_type status
+    source_connection_id destination_connection_id destination_path
+    notification_group_id cron_expression require_approval settings
+  )a
+
   def create_changeset(source, attrs) do
     source
-    |> cast(attrs, [
-      :application_instance_id,
-      :name,
-      :url,
-      :source_type,
-      :status,
-      :source_connection_id,
-      :destination_connection_id,
-      :cron_expression,
-      :settings
-    ])
-    |> validate_required([:application_instance_id, :name, :url, :source_type])
+    |> cast(nilify_empty_ids(attrs), @castable)
+    |> validate_required([:application_instance_id, :name, :source_type])
     |> validate_length(:name, min: 1, max: 255)
-    |> validate_format(:url, ~r/^https?:\/\/.+/)
+    |> validate_url_unless_webhook()
+    |> unique_constraint([:application_instance_id, :name])
+  end
+
+  def update_changeset(source, attrs) do
+    source
+    |> cast(nilify_empty_ids(attrs), @castable -- [:application_instance_id])
+    |> validate_required([:name, :source_type])
+    |> validate_length(:name, min: 1, max: 255)
+    |> validate_url_unless_webhook()
     |> unique_constraint([:application_instance_id, :name])
   end
 
@@ -51,5 +59,31 @@ defmodule Contexla.Applications.ContentFeeder.Source do
     source
     |> cast(attrs, [:status, :last_fetched_at, :entry_count])
     |> validate_required([:status])
+  end
+
+  defp validate_url_unless_webhook(changeset) do
+    case get_field(changeset, :source_type) do
+      :webhook ->
+        changeset
+
+      _ ->
+        changeset
+        |> validate_required([:url])
+        |> validate_format(:url, ~r/^https?:\/\/.+/)
+    end
+  end
+
+  # Form selects submit "" for unset connections; treat as nil so binary_id cast doesn't error.
+  defp nilify_empty_ids(attrs) when is_map(attrs) do
+    Enum.reduce(
+      ~w(source_connection_id destination_connection_id notification_group_id),
+      attrs,
+      fn key, acc ->
+        case Map.get(acc, key) do
+          "" -> Map.put(acc, key, nil)
+          _ -> acc
+        end
+      end
+    )
   end
 end

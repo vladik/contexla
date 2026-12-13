@@ -1,7 +1,7 @@
 defmodule Contexla.Applications.ContentFeeder.Web.IndexLive do
   use Contexla.UI.Layout, :live_view
 
-  alias Contexla.Applications.Sdk.Instance
+  alias Contexla.Applications.Sdk.{Instance, Runtime}
   alias Contexla.Applications.ContentFeeder.Sources
 
   @impl true
@@ -10,8 +10,19 @@ defmodule Contexla.Applications.ContentFeeder.Web.IndexLive do
     sources = Sources.list_sources(instance.id)
     recent_runs = Sources.recent_runs(instance.id, limit: 5)
 
+    Runtime.subscribe("content_feeder:#{instance.id}")
+
     {:ok, assign(socket, instance: instance, sources: sources, recent_runs: recent_runs)}
   end
+
+  @impl true
+  def handle_info({:run_completed, _run_id}, socket) do
+    sources = Sources.list_sources(socket.assigns.instance.id)
+    recent_runs = Sources.recent_runs(socket.assigns.instance.id, limit: 5)
+    {:noreply, assign(socket, sources: sources, recent_runs: recent_runs)}
+  end
+
+  def handle_info(_, socket), do: {:noreply, socket}
 
   @impl true
   def render(assigns) do
@@ -50,7 +61,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.IndexLive do
               <%= for run <- @recent_runs do %>
                 <div class="py-2 flex items-center justify-between">
                   <div>
-                    <span class="font-medium"><%= run.source_id %></span>
+                    <span class="font-medium"><%= run.source && run.source.name || "—" %></span>
                     <span class="text-text-muted ml-2"><%= run.entries_new %> new · <%= run.entries_skipped %> skipped</span>
                   </div>
                   <span class={"text-xs px-1.5 py-0.5 rounded #{run_badge_class(run.status)}"}><%= run.status %></span>

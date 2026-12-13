@@ -3,7 +3,7 @@
   "applicationId": "com.contexla.application.content-feeder",
   "name": "Content Feeder",
   "icon": "hero-arrow-down-tray",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "otpApplication": "content_feeder",
   "entryModule": "Contexla.Applications.ContentFeeder.Package",
   "sdkRequirement": "~> 0.1",
@@ -13,7 +13,8 @@
     "purpose": {"type": "string", "required": true}
   },
   "queues": [
-    {"name": "default", "concurrency": 10}
+    {"name": "default", "concurrency": 10},
+    {"name": "delivery", "concurrency": 20}
   ],
   "tools": [],
   "surfaces": [
@@ -40,7 +41,7 @@
       {
         "id": "feeder.source.fetch",
         "name": "Fetch source",
-        "description": "Fetch a source now, store new items, and update run history.",
+        "description": "Fetch a source now, dedup entries, and fan out to delivery workers.",
         "queue": "default",
         "maxAttempts": 3,
         "timeoutSeconds": 120,
@@ -51,6 +52,24 @@
           "additionalProperties": false,
           "properties": {
             "source_id": {"type": "string", "description": "ID of the source to fetch"}
+          }
+        }
+      },
+      {
+        "id": "feeder.source.receive",
+        "name": "Receive webhook",
+        "description": "Process an inbound webhook payload for a webhook-type source.",
+        "queue": "default",
+        "maxAttempts": 3,
+        "timeoutSeconds": 60,
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["connection_id", "payload"],
+          "additionalProperties": false,
+          "properties": {
+            "connection_id": {"type": "string"},
+            "payload": {"type": "object"}
           }
         }
       }
@@ -83,13 +102,41 @@
             "source_id": {"type": "string"}
           }
         }
+      },
+      {
+        "id": "feeder.entry.approve",
+        "name": "Approve entry",
+        "description": "Approve a pending-review entry and enqueue it for delivery.",
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["entry_id"],
+          "additionalProperties": false,
+          "properties": {
+            "entry_id": {"type": "string"}
+          }
+        }
+      },
+      {
+        "id": "feeder.entry.reject",
+        "name": "Reject entry",
+        "description": "Reject a pending-review entry. It will not be delivered.",
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["entry_id"],
+          "additionalProperties": false,
+          "properties": {
+            "entry_id": {"type": "string"}
+          }
+        }
       }
     ],
     "queries": [
       {
         "id": "feeder.source.preview",
         "name": "Preview source",
-        "description": "Fetch a source URL and return items without storing anything.",
+        "description": "Fetch a source URL and return entries without storing anything.",
         "inputSchema": {
           "type": "object",
           "required": ["source_id"],

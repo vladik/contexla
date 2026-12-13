@@ -8,7 +8,12 @@ defmodule Contexla.Applications.ContentFeeder.Entry do
   @foreign_key_type :binary_id
   @schema_prefix "content_feeder"
 
-  @statuses ~w(pending delivered skipped failed)a
+  # pending_review: held for editorial approval before delivery
+  # pending: ready for delivery (default)
+  # delivered: written to destination
+  # skipped: rejected or no destination configured
+  # failed: delivery exhausted all retries
+  @statuses ~w(pending_review pending delivered skipped failed)a
 
   schema "entries" do
     field :identity_key, :string
@@ -22,6 +27,7 @@ defmodule Contexla.Applications.ContentFeeder.Entry do
     field :fetched_at, :utc_datetime
     field :delivered_at, :utc_datetime
     belongs_to :source, Contexla.Applications.ContentFeeder.Source
+    belongs_to :run, Contexla.Applications.ContentFeeder.Run
     timestamps(type: :utc_datetime)
   end
 
@@ -29,6 +35,7 @@ defmodule Contexla.Applications.ContentFeeder.Entry do
     entry
     |> cast(attrs, [
       :source_id,
+      :run_id,
       :identity_key,
       :title,
       :url,
