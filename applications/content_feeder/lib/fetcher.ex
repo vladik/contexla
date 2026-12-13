@@ -125,7 +125,7 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
         text(node, "description") || text(node, "summary") || text(node, "content"),
       "published_at" =>
         parse_datetime(
-          text(node, "pubDate") || text(node, "published") || text(node, "updated")
+          text(node, "pubdate") || text(node, "published") || text(node, "updated")
         ),
       "raw" => %{"source" => "xml"}
     }
@@ -181,8 +181,57 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
 
   defp parse_datetime(str) do
     case DateTime.from_iso8601(str) do
-      {:ok, dt, _} -> DateTime.truncate(dt, :second)
-      _ -> nil
+      {:ok, dt, _} ->
+        DateTime.truncate(dt, :second)
+
+      _ ->
+        case parse_rfc2822(str) do
+          {:ok, dt} -> DateTime.truncate(dt, :second)
+          _ -> nil
+        end
     end
   end
+
+  @months %{
+    "Jan" => 1, "Feb" => 2, "Mar" => 3, "Apr" => 4,
+    "May" => 5, "Jun" => 6, "Jul" => 7, "Aug" => 8,
+    "Sep" => 9, "Oct" => 10, "Nov" => 11, "Dec" => 12
+  }
+
+  # Parses RFC 2822 dates: "Mon, 13 Dec 2026 20:00:00 +0000" / "GMT" / "UTC"
+  defp parse_rfc2822(str) do
+    pattern = ~r/(?:\w+,\s+)?(\d{1,2})\s+(\w{3})\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\s+([\+\-]\d{4}|[A-Z]{2,5})/
+
+    case Regex.run(pattern, str, capture: :all_but_first) do
+      [day, mon, year, h, m, s, tz] ->
+        with month when not is_nil(month) <- Map.get(@months, mon),
+             {:ok, naive} <-
+               NaiveDateTime.new(
+                 String.to_integer(year), month, String.to_integer(day),
+                 String.to_integer(h), String.to_integer(m), String.to_integer(s)
+               ),
+             {:ok, utc} <- DateTime.from_naive(naive, "Etc/UTC") do
+          {:ok, DateTime.add(utc, -tz_offset_seconds(tz), :second)}
+        else
+          _ -> {:error, :invalid_rfc2822}
+        end
+
+      _ ->
+        {:error, :no_match}
+    end
+  end
+
+  defp tz_offset_seconds(tz) when tz in ~w(GMT UTC UT Z), do: 0
+
+  defp tz_offset_seconds("+" <> rest) do
+    String.to_integer(String.slice(rest, 0, 2)) * 3600 +
+      String.to_integer(String.slice(rest, 2, 2)) * 60
+  end
+
+  defp tz_offset_seconds("-" <> rest) do
+    -(String.to_integer(String.slice(rest, 0, 2)) * 3600 +
+        String.to_integer(String.slice(rest, 2, 2)) * 60)
+  end
+
+  defp tz_offset_seconds(_), do: 0
 end

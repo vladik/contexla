@@ -53,7 +53,7 @@ defmodule Contexla.Applications.ContentFeeder.FieldMapper do
 
   defp apply_transform(value, "strip_html") when is_binary(value) do
     case Floki.parse_document(value) do
-      {:ok, doc} -> Floki.text(doc, sep: " ") |> String.trim()
+      {:ok, doc} -> Floki.text(doc, sep: "") |> String.trim()
       _ -> value
     end
   end
