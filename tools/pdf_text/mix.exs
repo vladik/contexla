@@ -21,7 +21,7 @@ defmodule Contexla.Tools.PdfText.MixProject do
       {:contexla_tool_sdk, path: "../sdk"},
       {:oban, "~> 2.24"},
       {:jason, "~> 1.4"},
-      {:req, "~> 0.5"}
+      {:req, "~> 0.7"}
     ]
   end
 

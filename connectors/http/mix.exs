@@ -21,7 +21,7 @@ defmodule Contexla.Connectors.Http.MixProject do
   defp deps do
     [
       {:contexla_connector_sdk, path: "../sdk"},
-      {:req, "~> 0.5"}
+      {:req, "~> 0.7"}
     ]
   end
 end
