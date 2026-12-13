@@ -80,9 +80,18 @@ defmodule Contexla.Tools.WebBrowser.PlaywrightServer do
     {:noreply, %{state | next_id: id + 1, pending: Map.put(state.pending, id, {from, :call})}}
   end
 
+  @max_buffer_bytes 50 * 1024 * 1024
+
   @impl true
   def handle_info({port, {:data, {:noeol, chunk}}}, %{port: port} = state) do
-    {:noreply, %{state | buffer: state.buffer <> chunk}}
+    new_buffer = state.buffer <> chunk
+
+    if byte_size(new_buffer) > @max_buffer_bytes do
+      Logger.warning("WebBrowser: response exceeded #{@max_buffer_bytes} bytes, dropping buffer")
+      {:noreply, %{state | buffer: ""}}
+    else
+      {:noreply, %{state | buffer: new_buffer}}
+    end
   end
 
   def handle_info({port, {:data, {:eol, chunk}}}, %{port: port} = state) do
@@ -95,13 +104,13 @@ defmodule Contexla.Tools.WebBrowser.PlaywrightServer do
     Logger.warning("WebBrowser: Node.js process exited (status #{code})")
     fail_all_pending(state.pending, {:error, :node_process_exited})
     error = state.error || "node process exited with status #{code}"
-    {:noreply, %{state | port: nil, pending: %{}, error: error}}
+    {:noreply, %{state | port: nil, pending: %{}, buffer: "", error: error}}
   end
 
   def handle_info({port, :closed}, %{port: port} = state) do
     Logger.warning("WebBrowser: Node.js process closed")
     fail_all_pending(state.pending, {:error, :node_process_closed})
-    {:noreply, %{state | port: nil, pending: %{}, error: "node process closed unexpectedly"}}
+    {:noreply, %{state | port: nil, pending: %{}, buffer: "", error: "node process closed unexpectedly"}}
   end
 
   def handle_info(_msg, state), do: {:noreply, state}

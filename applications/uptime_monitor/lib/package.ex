@@ -60,10 +60,19 @@ defmodule Contexla.Applications.UptimeMonitor.Package do
     targets = Targets.list(instance.id)
 
     results =
-      Enum.map(targets, fn target ->
-        {status, response_time_ms, error} = probe(target, instance)
-        {:ok, _} = Targets.record_check(target.id, instance.id, status, response_time_ms, error)
-        %{"target_id" => target.id, "name" => target.name, "status" => to_string(status)}
+      targets
+      |> Task.async_stream(
+        fn target ->
+          {status, response_time_ms, error} = probe(target, instance)
+          {:ok, _} = Targets.record_check(target.id, instance.id, status, response_time_ms, error)
+          %{"target_id" => target.id, "name" => target.name, "status" => to_string(status)}
+        end,
+        timeout: 35_000,
+        on_timeout: :kill_task
+      )
+      |> Enum.map(fn
+        {:ok, result} -> result
+        {:exit, _} -> %{"status" => "timeout"}
       end)
 
     {:ok, %{"checked" => length(targets), "results" => results}}

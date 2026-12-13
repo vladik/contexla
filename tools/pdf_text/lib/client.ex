@@ -29,7 +29,7 @@ defmodule Contexla.Tools.PdfText.Client do
   end
 
   defp download(url, path) do
-    case Req.get(url, into: File.stream!(path)) do
+    case Req.get(url, into: File.stream!(path), receive_timeout: 120_000) do
       {:ok, %{status: 200}} -> {:ok, path}
       {:ok, %{status: status}} -> {:error, {:http_error, status}}
       {:error, reason} -> {:error, reason}
