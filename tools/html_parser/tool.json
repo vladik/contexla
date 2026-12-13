@@ -1,0 +1,195 @@
+{
+  "manifestVersion": 1,
+  "toolId": "com.contexla.tool.html-parser",
+  "name": "HTML Parser",
+  "icon": "hero-code-bracket",
+  "version": "0.1.0",
+  "otpApplication": "html_parser",
+  "entryModule": "Contexla.Tools.HtmlParser.Package",
+  "sdkRequirement": "~> 0.1",
+  "description": "Parses HTML documents and exposes Floki-based querying and extraction capabilities. Accepts a URL (fetched by the tool) or a raw HTML string. No system requirements — pure Elixir via Floki/html5ever.",
+  "queue": {
+    "name": "html_parser",
+    "concurrency": 10
+  },
+  "maxAttempts": 3,
+  "timeoutSeconds": 30,
+  "operations": ["parse", "find", "text", "attribute", "filter", "to_html"],
+  "inputSchema": {
+    "type": "object",
+    "description": "Every operation requires either 'url' (the tool fetches) or 'html' (caller provides the string). Exactly one must be present. Operation-specific fields are listed per operation below.",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": ["parse", "find", "text", "attribute", "filter", "to_html"],
+        "description": "The operation to execute."
+      },
+      "url": {
+        "type": "string",
+        "description": "URL of the HTML document to fetch and parse. Mutually exclusive with 'html'. Maximum response size: 5 MB."
+      },
+      "html": {
+        "type": "string",
+        "description": "Raw HTML string to parse directly. Mutually exclusive with 'url'."
+      },
+      "selector": {
+        "type": "string",
+        "description": "CSS selector string. Required for: find, attribute, filter. Optional for: text (defaults to full document)."
+      },
+      "name": {
+        "type": "string",
+        "description": "Attribute name to extract. Required for: attribute (the 'name' key identifies which attribute, e.g. \"href\", \"src\", \"data-id\")."
+      },
+      "sep": {
+        "type": "string",
+        "description": "Separator string inserted between text nodes when extracting text. Optional for: text. Default: empty string."
+      },
+      "deep": {
+        "type": "boolean",
+        "description": "When true, recursively extracts text from all descendant nodes. Optional for: text. Default: true."
+      },
+      "encode": {
+        "type": "boolean",
+        "description": "When true, HTML entities in the output are encoded (e.g. '&' becomes '&amp;'). Optional for: to_html. Default: false."
+      }
+    },
+    "required": ["operation"],
+    "additionalProperties": false
+  },
+  "operationSchemas": {
+    "parse": {
+      "description": "Parses an HTML document into an html_tree (Floki's internal representation). Returns a JSON-serializable tree of [tag, attributes, children] arrays. Useful for inspecting document structure or passing a pre-parsed tree to other tools.",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": {"type": "string"},
+          "html": {"type": "string"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "tree": {
+            "type": "array",
+            "description": "List of html_node values. Each node is either a [tag, attributes, children] array (html_tag), a string (html_text), or a {:comment, text} tuple serialized as [\":comment\", text]."
+          },
+          "node_count": {
+            "type": "integer",
+            "description": "Total number of top-level nodes in the parsed tree."
+          }
+        }
+      }
+    },
+    "find": {
+      "description": "Finds all nodes matching a CSS selector. Returns a list of matching html_node values with their text content, serialized HTML, and attributes extracted for convenience.",
+      "inputSchema": {
+        "required": ["operation", "selector"],
+        "properties": {
+          "url": {"type": "string"},
+          "html": {"type": "string"},
+          "selector": {"type": "string"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "description": "Matching html_node values.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tag": {"type": "string", "description": "HTML tag name, e.g. \"a\", \"div\", \"h1\"."},
+                "attributes": {
+                  "type": "array",
+                  "description": "List of [name, value] pairs from the node's html_attributes.",
+                  "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}
+                },
+                "text": {"type": "string", "description": "Full text content of the node and its descendants (Floki.text/1)."},
+                "html": {"type": "string", "description": "Serialized HTML of the node (Floki.raw_html/1)."}
+              }
+            }
+          },
+          "count": {"type": "integer", "description": "Number of matching nodes."}
+        }
+      }
+    },
+    "text": {
+      "description": "Extracts text content from the document or from nodes matching an optional CSS selector. Wraps Floki.text/2.",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": {"type": "string"},
+          "html": {"type": "string"},
+          "selector": {"type": "string", "description": "Optional. When provided, text is extracted only from matching nodes."},
+          "sep": {"type": "string"},
+          "deep": {"type": "boolean"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {"type": "string", "description": "Extracted text content."},
+          "length": {"type": "integer", "description": "Character count of the extracted text."}
+        }
+      }
+    },
+    "attribute": {
+      "description": "Returns the values of a named attribute from all nodes matching a CSS selector. Wraps Floki.attribute/3.",
+      "inputSchema": {
+        "required": ["operation", "selector", "name"],
+        "properties": {
+          "url": {"type": "string"},
+          "html": {"type": "string"},
+          "selector": {"type": "string"},
+          "name": {"type": "string"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "array",
+            "description": "Attribute values from all matching nodes. Nodes where the attribute is absent are omitted.",
+            "items": {"type": "string"}
+          },
+          "count": {"type": "integer"}
+        }
+      }
+    },
+    "filter": {
+      "description": "Removes all nodes matching a CSS selector from the document and returns the remaining HTML. Wraps Floki.filter_out/2 + Floki.raw_html/1. Useful for stripping navigation, ads, scripts, or other boilerplate before further processing.",
+      "inputSchema": {
+        "required": ["operation", "selector"],
+        "properties": {
+          "url": {"type": "string"},
+          "html": {"type": "string"},
+          "selector": {"type": "string"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "html": {"type": "string", "description": "HTML with matching nodes removed."}
+        }
+      }
+    },
+    "to_html": {
+      "description": "Parses and re-serializes HTML, normalizing the document structure. Wraps Floki.parse_document/1 + Floki.raw_html/1. Useful for normalizing malformed HTML before further processing.",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": {"type": "string"},
+          "html": {"type": "string"},
+          "encode": {"type": "boolean"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "html": {"type": "string", "description": "Normalized HTML string."}
+        }
+      }
+    }
+  }
+}
