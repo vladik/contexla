@@ -1,55 +1,55 @@
-defmodule Contexla.Applications.ContentFeeder.Sources do
-  @moduledoc "Domain operations for sources, entries, and runs."
+defmodule Contexla.Applications.ContentFeeder.Feeds do
+  @moduledoc "Domain operations for feeds, entries, and runs."
 
   import Ecto.Query
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.ContentFeeder.{Source, Entry, Run}
+  alias Contexla.Applications.ContentFeeder.{Feed, Entry, Run}
 
-  # ── Sources ────────────────────────────────────────────────────────────
+  # ── Feeds ─────────────────────────────────────────────────────────────
 
-  def list_sources(instance_id) do
-    Source
+  def list_feeds(instance_id) do
+    Feed
     |> where(application_instance_id: ^instance_id)
-    |> order_by([s], s.name)
+    |> order_by([f], f.name)
     |> Runtime.repo!().all()
   end
 
-  def get_source!(id), do: Runtime.repo!().get!(Source, id)
+  def get_feed!(id), do: Runtime.repo!().get!(Feed, id)
 
-  def get_source_by_connection(instance_id, connection_id) do
-    Source
+  def get_feed_by_connection(instance_id, connection_id) do
+    Feed
     |> where(application_instance_id: ^instance_id, source_connection_id: ^connection_id)
     |> limit(1)
     |> Runtime.repo!().one()
   end
 
-  def create_source(instance_id, attrs) do
-    %Source{}
-    |> Source.create_changeset(Map.put(attrs, "application_instance_id", instance_id))
+  def create_feed(instance_id, attrs) do
+    %Feed{}
+    |> Feed.create_changeset(Map.put(attrs, "application_instance_id", instance_id))
     |> Runtime.repo!().insert()
   end
 
-  def update_source(%Source{} = source, attrs) do
-    source
-    |> Source.update_changeset(attrs)
+  def update_feed(%Feed{} = feed, attrs) do
+    feed
+    |> Feed.update_changeset(attrs)
     |> Runtime.repo!().update()
   end
 
-  def pause_source(%Source{} = source) do
-    source
-    |> Source.status_changeset(%{status: :paused})
+  def pause_feed(%Feed{} = feed) do
+    feed
+    |> Feed.status_changeset(%{status: :paused})
     |> Runtime.repo!().update()
   end
 
-  def resume_source(%Source{} = source) do
-    source
-    |> Source.status_changeset(%{status: :active})
+  def resume_feed(%Feed{} = feed) do
+    feed
+    |> Feed.status_changeset(%{status: :active})
     |> Runtime.repo!().update()
   end
 
-  def touch_source(%Source{} = source, entry_count) do
-    source
-    |> Source.status_changeset(%{last_fetched_at: DateTime.utc_now(:second), entry_count: entry_count})
+  def touch_feed(%Feed{} = feed, entry_count) do
+    feed
+    |> Feed.status_changeset(%{last_fetched_at: DateTime.utc_now(:second), entry_count: entry_count})
     |> Runtime.repo!().update()
   end
 
@@ -57,26 +57,26 @@ defmodule Contexla.Applications.ContentFeeder.Sources do
 
   def get_entry!(id), do: Runtime.repo!().get!(Entry, id)
 
-  def list_entries(source_id, opts \\ []) do
+  def list_entries(feed_id, opts \\ []) do
     limit = Keyword.get(opts, :limit, 50)
 
     Entry
-    |> where(source_id: ^source_id)
+    |> where(feed_id: ^feed_id)
     |> order_by([e], desc: e.fetched_at)
     |> limit(^limit)
     |> Runtime.repo!().all()
   end
 
-  def list_pending_review_entries(source_id) do
+  def list_pending_review_entries(feed_id) do
     Entry
-    |> where(source_id: ^source_id, status: :pending_review)
+    |> where(feed_id: ^feed_id, status: :pending_review)
     |> order_by([e], asc: e.fetched_at)
     |> Runtime.repo!().all()
   end
 
-  def delivery_summary(source_id) do
+  def delivery_summary(feed_id) do
     Entry
-    |> where(source_id: ^source_id)
+    |> where(feed_id: ^feed_id)
     |> group_by([e], e.status)
     |> select([e], {e.status, count(e.id)})
     |> Runtime.repo!().all()
@@ -101,9 +101,9 @@ defmodule Contexla.Applications.ContentFeeder.Sources do
     |> Map.new(fn {run_id, pairs} -> {run_id, Map.new(pairs)} end)
   end
 
-  def existing_identity_keys(source_id, keys) do
+  def existing_identity_keys(feed_id, keys) do
     Entry
-    |> where(source_id: ^source_id, identity_key: ^keys)
+    |> where(feed_id: ^feed_id, identity_key: ^keys)
     |> select([e], e.identity_key)
     |> Runtime.repo!().all()
     |> MapSet.new()
@@ -116,21 +116,21 @@ defmodule Contexla.Applications.ContentFeeder.Sources do
 
   Returns `{count, entries}` where `entries` contains only newly inserted rows.
   """
-  def insert_entries(source_id, entries, run_id \\ nil) when is_list(entries) do
+  def insert_entries(feed_id, entries, run_id \\ nil) when is_list(entries) do
     now = DateTime.utc_now(:second)
 
     changesets =
       Enum.map(entries, fn attrs ->
         %Entry{}
         |> Entry.create_changeset(
-          Map.merge(attrs, %{"source_id" => source_id, "run_id" => run_id, "fetched_at" => now})
+          Map.merge(attrs, %{"feed_id" => feed_id, "run_id" => run_id, "fetched_at" => now})
         )
       end)
 
     valid = Enum.filter(changesets, & &1.valid?)
 
     Enum.reduce(valid, {0, []}, fn cs, {count, acc} ->
-      case Runtime.repo!().insert(cs, on_conflict: :nothing, conflict_target: [:source_id, :identity_key]) do
+      case Runtime.repo!().insert(cs, on_conflict: :nothing, conflict_target: [:feed_id, :identity_key]) do
         {:ok, %Entry{id: nil}} -> {count, acc}
         {:ok, entry} -> {count + 1, [entry | acc]}
         {:error, _} -> {count, acc}
@@ -138,9 +138,9 @@ defmodule Contexla.Applications.ContentFeeder.Sources do
     end)
   end
 
-  def count_entries(source_id) do
+  def count_entries(feed_id) do
     Entry
-    |> where(source_id: ^source_id)
+    |> where(feed_id: ^feed_id)
     |> select([e], count(e.id))
     |> Runtime.repo!().one()
   end
@@ -171,10 +171,10 @@ defmodule Contexla.Applications.ContentFeeder.Sources do
 
   # ── Runs ───────────────────────────────────────────────────────────────
 
-  def create_run(source_id, instance_id, user_id) do
+  def create_run(feed_id, instance_id, user_id) do
     %Run{}
     |> Run.create_changeset(%{
-      source_id: source_id,
+      feed_id: feed_id,
       application_instance_id: instance_id,
       initiated_by_user_id: user_id,
       status: :running,
@@ -189,11 +189,11 @@ defmodule Contexla.Applications.ContentFeeder.Sources do
     |> Runtime.repo!().update()
   end
 
-  def list_runs(source_id, opts \\ []) do
+  def list_runs(feed_id, opts \\ []) do
     limit = Keyword.get(opts, :limit, 20)
 
     Run
-    |> where(source_id: ^source_id)
+    |> where(feed_id: ^feed_id)
     |> order_by([r], desc: r.inserted_at)
     |> limit(^limit)
     |> Runtime.repo!().all()
@@ -206,7 +206,7 @@ defmodule Contexla.Applications.ContentFeeder.Sources do
     |> where(application_instance_id: ^instance_id)
     |> order_by([r], desc: r.inserted_at)
     |> limit(^limit)
-    |> preload(:source)
+    |> preload(:feed)
     |> Runtime.repo!().all()
   end
 end

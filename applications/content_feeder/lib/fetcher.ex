@@ -2,17 +2,17 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
   @moduledoc "Fetches and parses content from RSS, Atom, and JSON sources."
 
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.ContentFeeder.Source
+  alias Contexla.Applications.ContentFeeder.Feed
 
   @doc """
-  Fetches a source and returns a list of normalized entry maps.
+  Fetches a feed and returns a list of normalized entry maps.
 
   - JSON + connection: `gateway_read_all` — paginated, authenticated, circuit-broken.
   - RSS/Atom + connection: `gateway_read` — authenticated fetch, app parses XML.
   - Any type, no connection: direct HTTP, single page, no auth.
   """
-  @spec fetch(Source.t()) :: {:ok, [map()]} | {:error, term()}
-  def fetch(%Source{source_connection_id: conn_id, source_type: :json, url: url})
+  @spec fetch(Feed.t()) :: {:ok, [map()]} | {:error, term()}
+  def fetch(%Feed{source_connection_id: conn_id, source_type: :json, url: url})
       when not is_nil(conn_id) do
     case Runtime.gateway_read_all(conn_id, url, max_pages: 20) do
       {:ok, %{items: items}} -> {:ok, normalize_connection_items(items)}
@@ -20,7 +20,7 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
     end
   end
 
-  def fetch(%Source{source_connection_id: conn_id, source_type: type, url: url})
+  def fetch(%Feed{source_connection_id: conn_id, source_type: type, url: url})
       when not is_nil(conn_id) do
     case Runtime.gateway_read(conn_id, url) do
       {:ok, %{raw: raw}} -> parse_xml(raw, xml_tag(type))
@@ -28,7 +28,7 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
     end
   end
 
-  def fetch(%Source{source_connection_id: nil, source_type: type, url: url}) do
+  def fetch(%Feed{source_connection_id: nil, source_type: type, url: url}) do
     with {:ok, body} <- direct_get(url) do
       parse_body(type, body)
     end

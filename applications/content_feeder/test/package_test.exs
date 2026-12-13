@@ -18,12 +18,12 @@ defmodule Contexla.Applications.ContentFeeder.Test.PackageTest do
     assert ids == [
       "feeder.entry.approve",
       "feeder.entry.reject",
-      "feeder.schedule.check",
-      "feeder.source.fetch",
-      "feeder.source.pause",
-      "feeder.source.preview",
-      "feeder.source.receive",
-      "feeder.source.resume"
+      "feeder.feed.fetch",
+      "feeder.feed.pause",
+      "feeder.feed.preview",
+      "feeder.feed.receive",
+      "feeder.feed.resume",
+      "feeder.schedule.check"
     ]
   end
 
@@ -31,7 +31,7 @@ defmodule Contexla.Applications.ContentFeeder.Test.PackageTest do
     definition = Package.definition()
     surface_ids = Enum.map(definition.surfaces, & &1.id) |> Enum.sort()
 
-    assert surface_ids == [:index, :new, :settings, :sources]
+    assert surface_ids == [:feeds, :index, :new, :settings]
   end
 
   test "validates valid instance config" do

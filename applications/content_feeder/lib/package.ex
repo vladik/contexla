@@ -4,7 +4,7 @@ defmodule Contexla.Applications.ContentFeeder.Package do
   use Contexla.Applications.Sdk.Manifest
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.ContentFeeder.{Sources, Fetcher}
+  alias Contexla.Applications.ContentFeeder.{Feeds, Fetcher}
   alias Contexla.Applications.ContentFeeder.Workers.{FetchWorker, SchedulerWorker, WebhookWorker, DeliveryWorker}
 
   @scheduler_cron "* * * * *"
@@ -44,54 +44,54 @@ defmodule Contexla.Applications.ContentFeeder.Package do
   end
 
   def execute_operation(
-        "feeder.source.fetch",
+        "feeder.feed.fetch",
         %Instance{id: instance_id, actor_id: actor_id},
-        %{"source_id" => source_id}
+        %{"feed_id" => feed_id}
       ) do
-    source = Sources.get_source!(source_id)
+    feed = Feeds.get_feed!(feed_id)
     ensure_scheduler_schedule(actor_id, instance_id)
-    FetchWorker.enqueue(source, instance_id)
+    FetchWorker.enqueue(feed, instance_id)
   end
 
   def execute_operation(
-        "feeder.source.pause",
+        "feeder.feed.pause",
         %Instance{},
-        %{"source_id" => source_id}
+        %{"feed_id" => feed_id}
       ) do
-    source_id |> Sources.get_source!() |> Sources.pause_source()
+    feed_id |> Feeds.get_feed!() |> Feeds.pause_feed()
   end
 
   def execute_operation(
-        "feeder.source.resume",
+        "feeder.feed.resume",
         %Instance{},
-        %{"source_id" => source_id}
+        %{"feed_id" => feed_id}
       ) do
-    source_id |> Sources.get_source!() |> Sources.resume_source()
+    feed_id |> Feeds.get_feed!() |> Feeds.resume_feed()
   end
 
   def execute_operation(
-        "feeder.source.preview",
+        "feeder.feed.preview",
         %Instance{},
-        %{"source_id" => source_id}
+        %{"feed_id" => feed_id}
       ) do
-    source = Sources.get_source!(source_id)
+    feed = Feeds.get_feed!(feed_id)
 
-    case Fetcher.fetch(source) do
+    case Fetcher.fetch(feed) do
       {:ok, entries} -> {:ok, %{entries: Enum.take(entries, 10), total: length(entries)}}
       {:error, reason} -> {:error, reason}
     end
   end
 
   # Called by the platform when an HTTP connection associated with a webhook
-  # Source receives an inbound request. Routes the payload to WebhookWorker.
+  # Feed receives an inbound request. Routes the payload to WebhookWorker.
   def execute_operation(
-        "feeder.source.receive",
+        "feeder.feed.receive",
         %Instance{id: instance_id, actor_id: actor_id},
         %{"connection_id" => connection_id, "payload" => payload}
       ) do
-    case Sources.get_source_by_connection(instance_id, connection_id) do
-      nil -> {:error, :no_source_for_connection}
-      source -> WebhookWorker.enqueue(source, payload, instance_id, actor_id)
+    case Feeds.get_feed_by_connection(instance_id, connection_id) do
+      nil -> {:error, :no_feed_for_connection}
+      feed -> WebhookWorker.enqueue(feed, payload, instance_id, actor_id)
     end
   end
 
@@ -101,10 +101,10 @@ defmodule Contexla.Applications.ContentFeeder.Package do
         %Instance{id: instance_id, actor_id: actor_id},
         %{"entry_id" => entry_id}
       ) do
-    entry = Sources.get_entry!(entry_id)
-    {:ok, approved} = Sources.mark_entry_pending(entry)
-    source = Sources.get_source!(entry.source_id)
-    DeliveryWorker.enqueue(approved, source, instance_id, actor_id)
+    entry = Feeds.get_entry!(entry_id)
+    {:ok, approved} = Feeds.mark_entry_pending(entry)
+    feed = Feeds.get_feed!(entry.feed_id)
+    DeliveryWorker.enqueue(approved, feed, instance_id, actor_id)
   end
 
   # Reject a pending_review entry: mark :skipped, no delivery.
@@ -113,8 +113,8 @@ defmodule Contexla.Applications.ContentFeeder.Package do
         %Instance{},
         %{"entry_id" => entry_id}
       ) do
-    entry = Sources.get_entry!(entry_id)
-    Sources.mark_entry_skipped(entry)
+    entry = Feeds.get_entry!(entry_id)
+    Feeds.mark_entry_skipped(entry)
   end
 
   def execute_operation(_operation, %Instance{}, _input),

@@ -8,7 +8,7 @@
   "entryModule": "Contexla.Applications.ContentFeeder.Package",
   "sdkRequirement": "~> 0.1",
   "databaseSchema": "content_feeder",
-  "description": "Pull content from external sources and distribute it to your CMS automatically.",
+  "description": "Pull content from external feeds and distribute it to your CMS automatically.",
   "configSchema": {
     "purpose": {"type": "string", "required": true}
   },
@@ -20,15 +20,15 @@
   "surfaces": [
     {"id": "new", "path": "new", "label": "New Instance", "module": "Contexla.Applications.ContentFeeder.Web.NewLive", "role": "new"},
     {"id": "index", "path": "index", "label": "Overview", "module": "Contexla.Applications.ContentFeeder.Web.IndexLive", "role": "instance", "default": true},
-    {"id": "sources", "path": "sources", "label": "Sources", "module": "Contexla.Applications.ContentFeeder.Web.SourcesLive", "role": "instance"},
+    {"id": "feeds", "path": "feeds", "label": "Feeds", "module": "Contexla.Applications.ContentFeeder.Web.FeedsLive", "role": "instance"},
     {"id": "settings", "path": "configuration", "label": "Settings", "module": "Contexla.Applications.ContentFeeder.Web.SettingsLive", "role": "instance", "kind": "settings"}
   ],
   "operations": {
     "jobs": [
       {
         "id": "feeder.schedule.check",
-        "name": "Check source schedules",
-        "description": "Evaluate cron expressions for all active sources and enqueue due fetches.",
+        "name": "Check feed schedules",
+        "description": "Evaluate cron expressions for all active feeds and enqueue due fetches.",
         "queue": "default",
         "maxAttempts": 1,
         "timeoutSeconds": 30,
@@ -39,26 +39,26 @@
         }
       },
       {
-        "id": "feeder.source.fetch",
-        "name": "Fetch source",
-        "description": "Fetch a source now, dedup entries, and fan out to delivery workers.",
+        "id": "feeder.feed.fetch",
+        "name": "Fetch feed",
+        "description": "Fetch a feed now, dedup entries, and fan out to delivery workers.",
         "queue": "default",
         "maxAttempts": 3,
         "timeoutSeconds": 120,
         "requiresApproval": false,
         "inputSchema": {
           "type": "object",
-          "required": ["source_id"],
+          "required": ["feed_id"],
           "additionalProperties": false,
           "properties": {
-            "source_id": {"type": "string", "description": "ID of the source to fetch"}
+            "feed_id": {"type": "string", "description": "ID of the feed to fetch"}
           }
         }
       },
       {
-        "id": "feeder.source.receive",
+        "id": "feeder.feed.receive",
         "name": "Receive webhook",
-        "description": "Process an inbound webhook payload for a webhook-type source.",
+        "description": "Process an inbound webhook payload for a webhook-type feed.",
         "queue": "default",
         "maxAttempts": 3,
         "timeoutSeconds": 60,
@@ -76,30 +76,30 @@
     ],
     "commands": [
       {
-        "id": "feeder.source.pause",
-        "name": "Pause source",
-        "description": "Pause a source so it is skipped during scheduled runs.",
+        "id": "feeder.feed.pause",
+        "name": "Pause feed",
+        "description": "Pause a feed so it is skipped during scheduled runs.",
         "requiresApproval": false,
         "inputSchema": {
           "type": "object",
-          "required": ["source_id"],
+          "required": ["feed_id"],
           "additionalProperties": false,
           "properties": {
-            "source_id": {"type": "string"}
+            "feed_id": {"type": "string"}
           }
         }
       },
       {
-        "id": "feeder.source.resume",
-        "name": "Resume source",
-        "description": "Resume a paused source.",
+        "id": "feeder.feed.resume",
+        "name": "Resume feed",
+        "description": "Resume a paused feed.",
         "requiresApproval": false,
         "inputSchema": {
           "type": "object",
-          "required": ["source_id"],
+          "required": ["feed_id"],
           "additionalProperties": false,
           "properties": {
-            "source_id": {"type": "string"}
+            "feed_id": {"type": "string"}
           }
         }
       },
@@ -134,15 +134,15 @@
     ],
     "queries": [
       {
-        "id": "feeder.source.preview",
-        "name": "Preview source",
-        "description": "Fetch a source URL and return entries without storing anything.",
+        "id": "feeder.feed.preview",
+        "name": "Preview feed",
+        "description": "Fetch a feed URL and return entries without storing anything.",
         "inputSchema": {
           "type": "object",
-          "required": ["source_id"],
+          "required": ["feed_id"],
           "additionalProperties": false,
           "properties": {
-            "source_id": {"type": "string"}
+            "feed_id": {"type": "string"}
           }
         }
       }

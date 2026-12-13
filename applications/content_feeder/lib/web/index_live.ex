@@ -2,24 +2,24 @@ defmodule Contexla.Applications.ContentFeeder.Web.IndexLive do
   use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.ContentFeeder.Sources
+  alias Contexla.Applications.ContentFeeder.Feeds
 
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
     instance = Instance.from_session!(data)
-    sources = Sources.list_sources(instance.id)
-    recent_runs = Sources.recent_runs(instance.id, limit: 5)
+    feeds = Feeds.list_feeds(instance.id)
+    recent_runs = Feeds.recent_runs(instance.id, limit: 5)
 
     Runtime.subscribe("content_feeder:#{instance.id}")
 
-    {:ok, assign(socket, instance: instance, sources: sources, recent_runs: recent_runs)}
+    {:ok, assign(socket, instance: instance, feeds: feeds, recent_runs: recent_runs)}
   end
 
   @impl true
   def handle_info({:run_completed, _run_id}, socket) do
-    sources = Sources.list_sources(socket.assigns.instance.id)
-    recent_runs = Sources.recent_runs(socket.assigns.instance.id, limit: 5)
-    {:noreply, assign(socket, sources: sources, recent_runs: recent_runs)}
+    feeds = Feeds.list_feeds(socket.assigns.instance.id)
+    recent_runs = Feeds.recent_runs(socket.assigns.instance.id, limit: 5)
+    {:noreply, assign(socket, feeds: feeds, recent_runs: recent_runs)}
   end
 
   def handle_info(_, socket), do: {:noreply, socket}
@@ -36,32 +36,32 @@ defmodule Contexla.Applications.ContentFeeder.Web.IndexLive do
       <:navigation>
         <.tabs id="application-navigation">
           <:tab label="Overview" icon="hero-home" navigate={"/applications/#{@instance.id}"} selected />
-          <:tab label="Sources" icon="hero-rss" navigate={"/applications/#{@instance.id}/sources"} />
+          <:tab label="Feeds" icon="hero-rss" navigate={"/applications/#{@instance.id}/feeds"} />
         </.tabs>
       </:navigation>
       <div class="grid gap-4 sm:grid-cols-3">
-        <.stat label="Sources" value={length(@sources)} />
-        <.stat label="Active" value={Enum.count(@sources, &(&1.status == :active))} />
+        <.stat label="Feeds" value={length(@feeds)} />
+        <.stat label="Active" value={Enum.count(@feeds, &(&1.status == :active))} />
         <.stat label="Recent runs" value={length(@recent_runs)} />
       </div>
-      <%= if Enum.empty?(@sources) do %>
+      <%= if Enum.empty?(@feeds) do %>
         <div class="mt-6">
           <.empty_state
-            title="No sources configured"
-            description="Go to Sources to add your first content source."
+            title="No feeds configured"
+            description="Go to Feeds to add your first content feed."
           />
         </div>
       <% else %>
         <div class="mt-6 space-y-2">
           <h2 class="text-sm font-medium text-text-muted">Recent runs</h2>
           <%= if Enum.empty?(@recent_runs) do %>
-            <p class="text-sm text-text-muted">No runs yet. Fetch a source to get started.</p>
+            <p class="text-sm text-text-muted">No runs yet. Fetch a feed to get started.</p>
           <% else %>
             <div class="divide-y divide-border text-sm">
               <%= for run <- @recent_runs do %>
                 <div class="py-2 flex items-center justify-between">
                   <div>
-                    <span class="font-medium"><%= run.source && run.source.name || "—" %></span>
+                    <span class="font-medium"><%= run.feed && run.feed.name || "—" %></span>
                     <span class="text-text-muted ml-2"><%= run.entries_new %> new · <%= run.entries_skipped %> skipped</span>
                   </div>
                   <span class={"text-xs px-1.5 py-0.5 rounded #{run_badge_class(run.status)}"}><%= run.status %></span>
