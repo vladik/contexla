@@ -1,10 +1,10 @@
 defmodule Contexla.Applications.ContentFeeder.Workers.SchedulerWorker do
   @moduledoc """
-  Periodic worker that enqueues FetchWorker for every active feed whose
+  Periodic worker that enqueues FetchWorker for every active source whose
   cron expression matches the current time.
 
-  Runs every minute via the platform schedule. Each instance's feeds are
-  evaluated independently so a slow feed does not block others.
+  Runs every minute via the platform schedule. Each instance's sources are
+  evaluated independently so a slow source does not block others.
   """
 
   use Oban.Worker,
@@ -13,19 +13,19 @@ defmodule Contexla.Applications.ContentFeeder.Workers.SchedulerWorker do
 
   import Ecto.Query
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.ContentFeeder.{Feed, Workers.FetchWorker}
+  alias Contexla.Applications.ContentFeeder.{Source, Workers.FetchWorker}
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"instance_id" => instance_id}}) do
     now = DateTime.utc_now()
 
-    Feed
+    Source
     |> where(application_instance_id: ^instance_id, status: :active)
-    |> where([f], not is_nil(f.cron_expression))
+    |> where([s], not is_nil(s.cron_expression))
     |> Runtime.repo!().all()
-    |> Enum.each(fn feed ->
-      if cron_matches?(feed.cron_expression, now) do
-        FetchWorker.enqueue(feed, instance_id)
+    |> Enum.each(fn source ->
+      if cron_matches?(source.cron_expression, now) do
+        FetchWorker.enqueue(source, instance_id)
       end
     end)
 

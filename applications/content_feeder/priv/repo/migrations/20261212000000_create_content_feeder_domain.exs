@@ -2,13 +2,14 @@ defmodule Contexla.Applications.ContentFeeder.Repo.Migrations.CreateContentFeede
   use Ecto.Migration
 
   def change do
-    create table(:feeds, primary_key: false, prefix: "content_feeder") do
+    create table(:sources, primary_key: false, prefix: "content_feeder") do
       add :id, :binary_id, primary_key: true
       add :application_instance_id, :binary_id, null: false
       add :name, :string, null: false
       add :url, :string, null: false
       add :source_type, :string, null: false, default: "rss"
       add :status, :string, null: false, default: "active"
+      add :source_connection_id, :binary_id
       add :destination_connection_id, :binary_id
       add :cron_expression, :string
       add :item_count, :integer, null: false, default: 0
@@ -17,12 +18,12 @@ defmodule Contexla.Applications.ContentFeeder.Repo.Migrations.CreateContentFeede
       timestamps(type: :utc_datetime)
     end
 
-    create unique_index(:feeds, [:application_instance_id, :name], prefix: "content_feeder")
-    create index(:feeds, [:application_instance_id], prefix: "content_feeder")
+    create unique_index(:sources, [:application_instance_id, :name], prefix: "content_feeder")
+    create index(:sources, [:application_instance_id], prefix: "content_feeder")
 
-    create table(:feed_items, primary_key: false, prefix: "content_feeder") do
+    create table(:items, primary_key: false, prefix: "content_feeder") do
       add :id, :binary_id, primary_key: true
-      add :feed_id, references(:feeds, type: :binary_id, on_delete: :delete_all), null: false
+      add :source_id, references(:sources, type: :binary_id, on_delete: :delete_all), null: false
       add :identity_key, :string, null: false
       add :title, :string
       add :url, :string
@@ -36,13 +37,13 @@ defmodule Contexla.Applications.ContentFeeder.Repo.Migrations.CreateContentFeede
       timestamps(type: :utc_datetime)
     end
 
-    create unique_index(:feed_items, [:feed_id, :identity_key], prefix: "content_feeder")
-    create index(:feed_items, [:feed_id, :status], prefix: "content_feeder")
-    create index(:feed_items, [:feed_id, :fetched_at], prefix: "content_feeder")
+    create unique_index(:items, [:source_id, :identity_key], prefix: "content_feeder")
+    create index(:items, [:source_id, :status], prefix: "content_feeder")
+    create index(:items, [:source_id, :fetched_at], prefix: "content_feeder")
 
     create table(:runs, primary_key: false, prefix: "content_feeder") do
       add :id, :binary_id, primary_key: true
-      add :feed_id, references(:feeds, type: :binary_id, on_delete: :delete_all), null: false
+      add :source_id, references(:sources, type: :binary_id, on_delete: :delete_all), null: false
       add :application_instance_id, :binary_id, null: false
       add :initiated_by_user_id, :binary_id
       add :status, :string, null: false, default: "running"
@@ -55,7 +56,7 @@ defmodule Contexla.Applications.ContentFeeder.Repo.Migrations.CreateContentFeede
       timestamps(type: :utc_datetime)
     end
 
-    create index(:runs, [:feed_id], prefix: "content_feeder")
+    create index(:runs, [:source_id], prefix: "content_feeder")
     create index(:runs, [:application_instance_id], prefix: "content_feeder")
   end
 end

@@ -1,5 +1,5 @@
-defmodule Contexla.Applications.ContentFeeder.FeedItem do
-  @moduledoc "One content item ingested from a Feed. Identity key prevents duplicates."
+defmodule Contexla.Applications.ContentFeeder.Item do
+  @moduledoc "One content item ingested from a Source. Identity key prevents duplicates."
 
   use Ecto.Schema
   import Ecto.Changeset
@@ -10,7 +10,7 @@ defmodule Contexla.Applications.ContentFeeder.FeedItem do
 
   @statuses ~w(pending delivered skipped failed)a
 
-  schema "feed_items" do
+  schema "items" do
     field :identity_key, :string
     field :title, :string
     field :url, :string
@@ -21,14 +21,14 @@ defmodule Contexla.Applications.ContentFeeder.FeedItem do
     field :status, Ecto.Enum, values: @statuses, default: :pending
     field :fetched_at, :utc_datetime
     field :delivered_at, :utc_datetime
-    belongs_to :feed, Contexla.Applications.ContentFeeder.Feed
+    belongs_to :source, Contexla.Applications.ContentFeeder.Source
     timestamps(type: :utc_datetime)
   end
 
   def create_changeset(item, attrs) do
     item
     |> cast(attrs, [
-      :feed_id,
+      :source_id,
       :identity_key,
       :title,
       :url,
@@ -39,8 +39,8 @@ defmodule Contexla.Applications.ContentFeeder.FeedItem do
       :status,
       :fetched_at
     ])
-    |> validate_required([:feed_id, :identity_key, :fetched_at])
-    |> unique_constraint([:feed_id, :identity_key])
+    |> validate_required([:source_id, :identity_key, :fetched_at])
+    |> unique_constraint([:source_id, :identity_key])
   end
 
   def delivery_changeset(item, attrs) do

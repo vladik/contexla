@@ -1,5 +1,5 @@
-defmodule Contexla.Applications.ContentFeeder.Feed do
-  @moduledoc "A configured content source that is fetched on a schedule."
+defmodule Contexla.Applications.ContentFeeder.Source do
+  @moduledoc "A configured content source pulled on a schedule."
 
   use Ecto.Schema
   import Ecto.Changeset
@@ -11,30 +11,32 @@ defmodule Contexla.Applications.ContentFeeder.Feed do
   @source_types ~w(rss atom json)a
   @statuses ~w(active paused)a
 
-  schema "feeds" do
+  schema "sources" do
     field :application_instance_id, :binary_id
     field :name, :string
     field :url, :string
     field :source_type, Ecto.Enum, values: @source_types, default: :rss
     field :status, Ecto.Enum, values: @statuses, default: :active
+    field :source_connection_id, :binary_id
     field :destination_connection_id, :binary_id
     field :cron_expression, :string
     field :item_count, :integer, default: 0
     field :last_fetched_at, :utc_datetime
     field :settings, :map, default: %{}
-    has_many :items, Contexla.Applications.ContentFeeder.FeedItem
+    has_many :items, Contexla.Applications.ContentFeeder.Item
     has_many :runs, Contexla.Applications.ContentFeeder.Run
     timestamps(type: :utc_datetime)
   end
 
-  def create_changeset(feed, attrs) do
-    feed
+  def create_changeset(source, attrs) do
+    source
     |> cast(attrs, [
       :application_instance_id,
       :name,
       :url,
       :source_type,
       :status,
+      :source_connection_id,
       :destination_connection_id,
       :cron_expression,
       :settings
@@ -45,8 +47,8 @@ defmodule Contexla.Applications.ContentFeeder.Feed do
     |> unique_constraint([:application_instance_id, :name])
   end
 
-  def status_changeset(feed, attrs) do
-    feed
+  def status_changeset(source, attrs) do
+    source
     |> cast(attrs, [:status, :last_fetched_at, :item_count])
     |> validate_required([:status])
   end

@@ -1,5 +1,5 @@
 defmodule Contexla.Applications.ContentFeeder.Run do
-  @moduledoc "One fetch execution of a Feed."
+  @moduledoc "One fetch execution of a Source."
 
   use Ecto.Schema
   import Ecto.Changeset
@@ -20,14 +20,14 @@ defmodule Contexla.Applications.ContentFeeder.Run do
     field :error, :map
     field :started_at, :utc_datetime
     field :completed_at, :utc_datetime
-    belongs_to :feed, Contexla.Applications.ContentFeeder.Feed
+    belongs_to :source, Contexla.Applications.ContentFeeder.Source
     timestamps(type: :utc_datetime)
   end
 
   def create_changeset(run, attrs) do
     run
-    |> cast(attrs, [:feed_id, :application_instance_id, :initiated_by_user_id, :status, :started_at])
-    |> validate_required([:feed_id, :application_instance_id, :status])
+    |> cast(attrs, [:source_id, :application_instance_id, :initiated_by_user_id, :status, :started_at])
+    |> validate_required([:source_id, :application_instance_id, :status])
   end
 
   def complete_changeset(run, attrs) do

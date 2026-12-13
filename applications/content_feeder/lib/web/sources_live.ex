@@ -1,19 +1,19 @@
-defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
+defmodule Contexla.Applications.ContentFeeder.Web.SourcesLive do
   use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.Instance
-  alias Contexla.Applications.ContentFeeder.{Feeds, Workers.FetchWorker}
+  alias Contexla.Applications.ContentFeeder.{Sources, Workers.FetchWorker}
 
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
     instance = Instance.from_session!(data)
-    feeds = Feeds.list_feeds(instance.id)
+    sources = Sources.list_sources(instance.id)
 
     {:ok,
      assign(socket,
        instance: instance,
-       feeds: feeds,
-       selected_feed: nil,
+       sources: sources,
+       selected_source: nil,
        items: [],
        runs: [],
        show_form: false,
@@ -28,84 +28,84 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
   def handle_event("cancel", _, socket),
     do: {:noreply, assign(socket, show_form: false)}
 
-  def handle_event("validate", %{"feed" => params}, socket),
-    do: {:noreply, assign(socket, :form, to_form(params, as: :feed))}
+  def handle_event("validate", %{"source" => params}, socket),
+    do: {:noreply, assign(socket, :form, to_form(params, as: :source))}
 
-  def handle_event("save", %{"feed" => params}, socket) do
+  def handle_event("save", %{"source" => params}, socket) do
     instance = socket.assigns.instance
 
-    case Feeds.create_feed(instance.id, params) do
-      {:ok, _feed} ->
-        feeds = Feeds.list_feeds(instance.id)
-        {:noreply, assign(socket, feeds: feeds, show_form: false)}
+    case Sources.create_source(instance.id, params) do
+      {:ok, _source} ->
+        sources = Sources.list_sources(instance.id)
+        {:noreply, assign(socket, sources: sources, show_form: false)}
 
       {:error, changeset} ->
-        {:noreply, assign(socket, :form, to_form(changeset, as: :feed))}
+        {:noreply, assign(socket, :form, to_form(changeset, as: :source))}
     end
   end
 
   def handle_event("select", %{"id" => id}, socket) do
-    feed = Enum.find(socket.assigns.feeds, &(&1.id == id))
-    items = if feed, do: Feeds.list_items(feed.id, limit: 20), else: []
-    runs = if feed, do: Feeds.list_runs(feed.id, limit: 10), else: []
-    {:noreply, assign(socket, selected_feed: feed, items: items, runs: runs, show_form: false)}
+    source = Enum.find(socket.assigns.sources, &(&1.id == id))
+    items = if source, do: Sources.list_items(source.id, limit: 20), else: []
+    runs = if source, do: Sources.list_runs(source.id, limit: 10), else: []
+    {:noreply, assign(socket, selected_source: source, items: items, runs: runs, show_form: false)}
   end
 
-  def handle_event("fetch", %{"id" => feed_id}, socket) do
+  def handle_event("fetch", %{"id" => source_id}, socket) do
     instance = socket.assigns.instance
-    feed = Feeds.get_feed!(feed_id)
-    FetchWorker.enqueue(feed, instance.id, instance.actor_id)
+    source = Sources.get_source!(source_id)
+    FetchWorker.enqueue(source, instance.id, instance.actor_id)
 
     {:noreply,
      socket
-     |> put_flash(:info, "Fetch queued for \"#{feed.name}\".")
-     |> assign(:selected_feed, feed)}
+     |> put_flash(:info, "Fetch queued for \"#{source.name}\".")
+     |> assign(:selected_source, source)}
   end
 
-  def handle_event("pause", %{"id" => feed_id}, socket) do
-    feed_id |> Feeds.get_feed!() |> Feeds.pause_feed()
-    feeds = Feeds.list_feeds(socket.assigns.instance.id)
-    selected = Enum.find(feeds, &(&1.id == feed_id))
-    {:noreply, assign(socket, feeds: feeds, selected_feed: selected)}
+  def handle_event("pause", %{"id" => source_id}, socket) do
+    source_id |> Sources.get_source!() |> Sources.pause_source()
+    sources = Sources.list_sources(socket.assigns.instance.id)
+    selected = Enum.find(sources, &(&1.id == source_id))
+    {:noreply, assign(socket, sources: sources, selected_source: selected)}
   end
 
-  def handle_event("resume", %{"id" => feed_id}, socket) do
-    feed_id |> Feeds.get_feed!() |> Feeds.resume_feed()
-    feeds = Feeds.list_feeds(socket.assigns.instance.id)
-    selected = Enum.find(feeds, &(&1.id == feed_id))
-    {:noreply, assign(socket, feeds: feeds, selected_feed: selected)}
+  def handle_event("resume", %{"id" => source_id}, socket) do
+    source_id |> Sources.get_source!() |> Sources.resume_source()
+    sources = Sources.list_sources(socket.assigns.instance.id)
+    selected = Enum.find(sources, &(&1.id == source_id))
+    {:noreply, assign(socket, sources: sources, selected_source: selected)}
   end
 
   @impl true
   def render(assigns) do
     ~H"""
-    <.application_frame id="application-feeds" icon="hero-arrow-down-tray" title={@instance.name} subtitle="Feeds" flash={assigns[:flash]}>
+    <.application_frame id="application-sources" icon="hero-arrow-down-tray" title={@instance.name} subtitle="Sources" flash={assigns[:flash]}>
       <:actions>
-        <button phx-click="new" class="grid size-8 place-items-center text-text-muted hover:text-text" aria-label="Add feed">
+        <button phx-click="new" class="grid size-8 place-items-center text-text-muted hover:text-text" aria-label="Add source">
           <.icon name="hero-plus" class="size-4" />
         </button>
       </:actions>
       <:navigation>
         <.tabs id="application-navigation">
           <:tab label="Overview" icon="hero-home" navigate={"/applications/#{@instance.id}"} />
-          <:tab label="Feeds" icon="hero-rss" navigate={"/applications/#{@instance.id}/feeds"} selected />
+          <:tab label="Sources" icon="hero-rss" navigate={"/applications/#{@instance.id}/sources"} selected />
         </.tabs>
       </:navigation>
 
       <%= if @show_form do %>
-        <.panel title="Add feed" description="Configure a content source to fetch on a schedule.">
-          <.form for={@form} id="add-feed-form" phx-change="validate" phx-submit="save">
+        <.panel title="Add source" description="Configure a content source to fetch on a schedule.">
+          <.form for={@form} id="add-source-form" phx-change="validate" phx-submit="save">
             <.form_layout>
               <.form_section title="Source">
                 <.input field={@form[:name]} label="Name" placeholder="e.g. BBC News" required />
                 <.input field={@form[:url]} label="URL" placeholder="https://feeds.bbci.co.uk/news/rss.xml" required />
-                <.input field={@form[:source_type]} type="select" label="Type" options={[RSS: "rss", Atom: "atom", JSON: "json"]} />
+                <.input field={@form[:source_type]} type="select" label="Format" options={[RSS: "rss", Atom: "atom", JSON: "json"]} />
               </.form_section>
               <.form_section title="Schedule" description="Cron expression for automatic fetching. Leave blank to fetch manually only.">
                 <.input field={@form[:cron_expression]} label="Cron expression" placeholder="0 * * * * (every hour)" />
               </.form_section>
               <:actions>
-                <.button type="submit" variant="primary">Add feed</.button>
+                <.button type="submit" variant="primary">Add source</.button>
                 <.button type="button" phx-click="cancel">Cancel</.button>
               </:actions>
             </.form_layout>
@@ -114,45 +114,45 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
       <% else %>
         <.list_detail>
           <:list>
-            <%= if Enum.empty?(@feeds) do %>
-              <.empty_state title="No feeds yet" description="Click + to add your first content source." />
+            <%= if Enum.empty?(@sources) do %>
+              <.empty_state title="No sources yet" description="Click + to add your first content source." />
             <% else %>
               <div class="divide-y divide-border">
-                <%= for feed <- @feeds do %>
+                <%= for source <- @sources do %>
                   <button
                     phx-click="select"
-                    phx-value-id={feed.id}
-                    class={"w-full text-left px-4 py-3 hover:bg-surface-raised #{if @selected_feed && @selected_feed.id == feed.id, do: "bg-surface-raised"}"}
+                    phx-value-id={source.id}
+                    class={"w-full text-left px-4 py-3 hover:bg-surface-raised #{if @selected_source && @selected_source.id == source.id, do: "bg-surface-raised"}"}
                   >
                     <div class="flex items-center justify-between">
-                      <span class="font-medium text-sm truncate"><%= feed.name %></span>
-                      <span class={"text-xs px-1.5 py-0.5 rounded #{status_class(feed.status)}"}><%= feed.status %></span>
+                      <span class="font-medium text-sm truncate"><%= source.name %></span>
+                      <span class={"text-xs px-1.5 py-0.5 rounded #{status_class(source.status)}"}><%= source.status %></span>
                     </div>
-                    <div class="text-xs text-text-muted mt-0.5 truncate"><%= feed.url %></div>
-                    <div class="text-xs text-text-muted mt-0.5"><%= feed.item_count %> items</div>
+                    <div class="text-xs text-text-muted mt-0.5 truncate"><%= source.url %></div>
+                    <div class="text-xs text-text-muted mt-0.5"><%= source.item_count %> items</div>
                   </button>
                 <% end %>
               </div>
             <% end %>
           </:list>
           <:detail>
-            <%= if @selected_feed do %>
+            <%= if @selected_source do %>
               <div class="p-4 space-y-4">
                 <div class="flex items-start justify-between">
                   <div>
-                    <h2 class="text-base font-semibold"><%= @selected_feed.name %></h2>
-                    <p class="text-xs text-text-muted break-all mt-0.5"><%= @selected_feed.url %></p>
+                    <h2 class="text-base font-semibold"><%= @selected_source.name %></h2>
+                    <p class="text-xs text-text-muted break-all mt-0.5"><%= @selected_source.url %></p>
                   </div>
                   <div class="flex gap-2">
-                    <button phx-click="fetch" phx-value-id={@selected_feed.id} class="text-xs px-2 py-1 rounded bg-primary text-white hover:bg-primary/90">
+                    <button phx-click="fetch" phx-value-id={@selected_source.id} class="text-xs px-2 py-1 rounded bg-primary text-white hover:bg-primary/90">
                       Fetch now
                     </button>
-                    <%= if @selected_feed.status == :active do %>
-                      <button phx-click="pause" phx-value-id={@selected_feed.id} class="text-xs px-2 py-1 rounded border border-border hover:bg-surface-raised">
+                    <%= if @selected_source.status == :active do %>
+                      <button phx-click="pause" phx-value-id={@selected_source.id} class="text-xs px-2 py-1 rounded border border-border hover:bg-surface-raised">
                         Pause
                       </button>
                     <% else %>
-                      <button phx-click="resume" phx-value-id={@selected_feed.id} class="text-xs px-2 py-1 rounded border border-border hover:bg-surface-raised">
+                      <button phx-click="resume" phx-value-id={@selected_source.id} class="text-xs px-2 py-1 rounded border border-border hover:bg-surface-raised">
                         Resume
                       </button>
                     <% end %>
@@ -160,9 +160,9 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
                 </div>
 
                 <div class="grid grid-cols-3 gap-3">
-                  <.stat label="Items" value={@selected_feed.item_count} />
-                  <.stat label="Type" value={@selected_feed.source_type} />
-                  <.stat label="Schedule" value={@selected_feed.cron_expression || "manual"} />
+                  <.stat label="Items" value={@selected_source.item_count} />
+                  <.stat label="Format" value={@selected_source.source_type} />
+                  <.stat label="Schedule" value={@selected_source.cron_expression || "manual"} />
                 </div>
 
                 <%= if !Enum.empty?(@runs) do %>
@@ -196,7 +196,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
                 <% end %>
               </div>
             <% else %>
-              <.empty_state title="Select a feed" description="Choose a feed to see its items and run history." icon="hero-cursor-arrow-rays" />
+              <.empty_state title="Select a source" description="Choose a source to see its items and run history." icon="hero-cursor-arrow-rays" />
             <% end %>
           </:detail>
         </.list_detail>
@@ -206,7 +206,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
   end
 
   defp build_form do
-    to_form(%{"name" => "", "url" => "", "source_type" => "rss", "cron_expression" => ""}, as: :feed)
+    to_form(%{"name" => "", "url" => "", "source_type" => "rss", "cron_expression" => ""}, as: :source)
   end
 
   defp status_class(:active), do: "text-green-700 bg-green-50"

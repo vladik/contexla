@@ -4,7 +4,7 @@ defmodule Contexla.Applications.ContentFeeder.Package do
   use Contexla.Applications.Sdk.Manifest
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.ContentFeeder.{Feeds, Fetcher}
+  alias Contexla.Applications.ContentFeeder.{Sources, Fetcher}
   alias Contexla.Applications.ContentFeeder.Workers.{FetchWorker, SchedulerWorker}
 
   @scheduler_cron "* * * * *"
@@ -48,39 +48,39 @@ defmodule Contexla.Applications.ContentFeeder.Package do
   end
 
   def execute_operation(
-        "feeder.feed.fetch",
+        "feeder.source.fetch",
         %Instance{id: instance_id, actor_id: actor_id},
-        %{"feed_id" => feed_id}
+        %{"source_id" => source_id}
       ) do
-    feed = Feeds.get_feed!(feed_id)
+    source = Sources.get_source!(source_id)
     ensure_scheduler_schedule(actor_id, instance_id)
-    FetchWorker.enqueue(feed, instance_id)
+    FetchWorker.enqueue(source, instance_id)
   end
 
   def execute_operation(
-        "feeder.feed.pause",
+        "feeder.source.pause",
         %Instance{},
-        %{"feed_id" => feed_id}
+        %{"source_id" => source_id}
       ) do
-    feed_id |> Feeds.get_feed!() |> Feeds.pause_feed()
+    source_id |> Sources.get_source!() |> Sources.pause_source()
   end
 
   def execute_operation(
-        "feeder.feed.resume",
+        "feeder.source.resume",
         %Instance{},
-        %{"feed_id" => feed_id}
+        %{"source_id" => source_id}
       ) do
-    feed_id |> Feeds.get_feed!() |> Feeds.resume_feed()
+    source_id |> Sources.get_source!() |> Sources.resume_source()
   end
 
   def execute_operation(
-        "feeder.feed.preview",
+        "feeder.source.preview",
         %Instance{},
-        %{"feed_id" => feed_id}
+        %{"source_id" => source_id}
       ) do
-    feed = Feeds.get_feed!(feed_id)
+    source = Sources.get_source!(source_id)
 
-    case Fetcher.fetch(feed) do
+    case Fetcher.fetch(source) do
       {:ok, items} -> {:ok, %{items: Enum.take(items, 10), total: length(items)}}
       {:error, reason} -> {:error, reason}
     end
@@ -89,8 +89,6 @@ defmodule Contexla.Applications.ContentFeeder.Package do
   def execute_operation(_operation, %Instance{}, _input),
     do: {:error, :unsupported_operation}
 
-  # Lazily registers a per-instance `* * * * *` schedule for the scheduler
-  # check the first time any feed operation runs for this instance.
   defp ensure_scheduler_schedule(actor_id, instance_id) do
     existing = Runtime.list_schedules(instance_id, instance_id)
 

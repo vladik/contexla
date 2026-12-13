@@ -1,16 +1,31 @@
 defmodule Contexla.Applications.ContentFeeder.Fetcher do
   @moduledoc "Fetches and parses content from RSS, Atom, and JSON sources."
 
-  alias Contexla.Applications.ContentFeeder.Feed
+  alias Contexla.Applications.Sdk.Runtime
+  alias Contexla.Applications.ContentFeeder.Source
 
   @doc """
-  Fetches a feed URL and returns a list of normalized item maps.
-  Each item has at minimum an `identity_key` field.
+  Fetches a source URL and returns a list of normalized item maps.
+
+  When `source_connection_id` is set, the fetch goes through the platform
+  connection (auth, circuit breaking, event logging). When nil, falls back
+  to a direct HTTP call for public no-auth sources.
   """
-  @spec fetch(Feed.t()) :: {:ok, [map()]} | {:error, term()}
-  def fetch(%Feed{source_type: type, url: url}) do
+  @spec fetch(Source.t()) :: {:ok, [map()]} | {:error, term()}
+  def fetch(%Source{source_connection_id: nil, source_type: type, url: url}) do
     with {:ok, body} <- get(url) do
       parse_body(type, body)
+    end
+  end
+
+  def fetch(%Source{source_connection_id: conn_id, source_type: type, url: url}) do
+    case Runtime.gateway_read(conn_id, url) do
+      {:ok, acquisition} ->
+        body = if type == :json, do: acquisition.data, else: acquisition.raw
+        parse_body(type, body)
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
