@@ -72,4 +72,24 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
               {:ok, struct()} | {:error, term()}
 
   @callback in_maintenance?(instance_id :: binary(), resource_id :: String.t()) :: boolean()
+
+  @callback record_audit_event(
+              actor_id :: binary(),
+              instance_id :: binary() | nil,
+              action :: String.t(),
+              resource_type :: String.t(),
+              resource_id :: String.t(),
+              metadata :: map()
+            ) :: {:ok, struct()} | {:error, term()}
+
+  @callback notify(
+              group_id :: binary(),
+              subject :: String.t(),
+              body :: String.t(),
+              metadata :: map()
+            ) :: :ok
+
+  @callback list_connection_events(connection_id :: binary(), opts :: keyword()) :: [struct()]
+
+  @callback connection_summary(connection_id :: binary()) :: map()
 end

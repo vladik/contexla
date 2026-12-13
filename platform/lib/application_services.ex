@@ -6,12 +6,16 @@ defmodule Contexla.Platform.ApplicationServices do
   alias Contexla.Platform.Accounts.{Scope, User}
 
   alias Contexla.Platform.{
+    AuditLog,
+    Connections,
+    Notifications,
     OperationRuns,
     Applications,
     Artifacts,
     Repo
   }
 
+  alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Scheduling.{Maintenance, Operations}
 
   def create_instance(actor_id, attrs), do: Applications.create_instance(scope!(actor_id), attrs)
@@ -160,6 +164,28 @@ defmodule Contexla.Platform.ApplicationServices do
 
   def in_maintenance?(instance_id, resource_id) do
     Maintenance.in_maintenance?(instance_id, resource_id)
+  end
+
+  def record_audit_event(actor_id, instance_id, action, resource_type, resource_id, metadata) do
+    AuditLog.record(scope!(actor_id), %{
+      action: action,
+      resource_type: resource_type,
+      resource_id: resource_id,
+      metadata: metadata,
+      application_instance_id: instance_id
+    })
+  end
+
+  def notify(group_id, subject, body, metadata) do
+    Notifications.notify(group_id, subject, body, metadata)
+  end
+
+  def list_connection_events(connection_id, opts) do
+    ConnectionEvents.list_for_connection(connection_id, opts)
+  end
+
+  def connection_summary(connection_id) do
+    ConnectionEvents.connection_summary(connection_id)
   end
 
   defp build_gateway_endpoint(connection, path_template, entity_ref) do

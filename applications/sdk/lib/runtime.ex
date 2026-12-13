@@ -257,6 +257,65 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def in_maintenance?(instance_id, resource_id),
     do: platform().in_maintenance?(instance_id, resource_id)
 
+  @doc """
+  Records an audit event on behalf of an actor for an application instance.
+
+  `action` must match `^[a-z][a-z0-9_.-]+$` (e.g. `"issue.opened"`,
+  `"monitor.run.succeeded"`). `resource_id` identifies the specific resource
+  (e.g. monitor ID, run ID). `metadata` is stored as-is and may be empty.
+
+  Returns `{:ok, entry}` on success. Errors are non-fatal for most callers —
+  consider fire-and-forget with `Task.start`.
+  """
+  @spec record_audit_event(
+          actor_id :: binary(),
+          instance_id :: binary() | nil,
+          action :: String.t(),
+          resource_type :: String.t(),
+          resource_id :: String.t(),
+          metadata :: map()
+        ) :: {:ok, struct()} | {:error, term()}
+  def record_audit_event(actor_id, instance_id, action, resource_type, resource_id, metadata \\ %{}),
+    do: platform().record_audit_event(actor_id, instance_id, action, resource_type, resource_id, metadata)
+
+  @doc """
+  Sends a notification to all verified recipients in the given group.
+
+  Email recipients receive a plain-text email. Webhook URL recipients receive
+  an HTTP POST via the outbound webhook queue. Passes through immediately for
+  `nil` group IDs (no-op).
+
+  Call from a `Task.start` if you do not need the return value on the critical path.
+  """
+  @spec notify(binary() | nil, String.t(), String.t(), map()) :: :ok
+  def notify(group_id, subject, body, metadata \\ %{}),
+    do: platform().notify(group_id, subject, body, metadata)
+
+  @doc """
+  Lists recent events recorded for a connection (reads, writes, webhook receipts).
+
+  ## Options
+
+  - `limit:` — maximum number of events to return (default 20)
+  """
+  @spec list_connection_events(binary(), keyword()) :: [struct()]
+  def list_connection_events(connection_id, opts \\ []),
+    do: platform().list_connection_events(connection_id, opts)
+
+  @doc """
+  Returns aggregated statistics for a connection: total call count, error rate,
+  and average duration in milliseconds.
+
+  Returns `%{total: integer, error_rate: float, avg_duration_ms: float | nil}`.
+  """
+  @spec connection_summary(binary()) :: %{
+          total: non_neg_integer(),
+          error_rate: float(),
+          avg_duration_ms: float() | nil
+        }
+  def connection_summary(connection_id),
+    do: platform().connection_summary(connection_id)
+
   defp platform, do: service!(:platform)
 
   defp service!(name) when is_atom(name) do

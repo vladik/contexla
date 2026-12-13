@@ -3,7 +3,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
 
   import Ecto.Query, warn: false
 
-  alias Contexla.Applications.Sdk.{Error, Runtime}
+  alias Contexla.Applications.Sdk.{ApplicationRun, Error, Runtime}
 
   alias Contexla.Applications.ContentIntegrityMonitor.{
     ComparisonPolicy,
@@ -26,11 +26,10 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
   end
 
   defp execute_safely(run) do
-    execute(run)
-  rescue
-    _error -> fail(run, :integrity_run_exception)
-  catch
-    kind, reason -> fail(run, {kind, reason})
+    ApplicationRun.perform_safely(
+      fn -> execute(run) end,
+      fn reason -> fail(run, reason) end
+    )
   end
 
   defp execute(run) do

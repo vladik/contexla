@@ -3,7 +3,7 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Executor do
 
   import Ecto.Query, warn: false
 
-  alias Contexla.Applications.Sdk.{Error, Runtime}
+  alias Contexla.Applications.Sdk.{ApplicationRun, Error, Runtime}
 
   alias Contexla.Applications.DigitalEstateAssessment.{
     AssessmentRun,
@@ -26,11 +26,10 @@ defmodule Contexla.Applications.DigitalEstateAssessment.Executor do
   end
 
   defp execute_safely(run) do
-    execute(run)
-  rescue
-    _error -> fail(run, :assessment_exception)
-  catch
-    kind, reason -> fail(run, {kind, reason})
+    ApplicationRun.perform_safely(
+      fn -> execute(run) end,
+      fn reason -> fail(run, reason) end
+    )
   end
 
   defp execute(run) do
