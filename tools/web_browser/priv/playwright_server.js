@@ -177,8 +177,7 @@ async function handleRequest({ id, operation, params }) {
         break;
       }
 
-      case 'html':
-      case 'dom_snapshot': {
+      case 'html': {
         result = await withPage(params, async (page) => {
           return { html: await page.content() };
         });

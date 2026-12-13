@@ -7,7 +7,7 @@
   "otpApplication": "web_browser",
   "entryModule": "Contexla.Tools.WebBrowser.Package",
   "sdkRequirement": "~> 0.1",
-  "description": "Renders web pages in a headless Chromium browser and exposes multiple inspection and capture operations.",
+  "description": "Renders web pages in a headless Chromium browser and exposes multiple inspection and capture operations. Accepts a URL (browser navigates) or raw HTML string (rendered directly — no network request).",
   "queue": {
     "name": "web_browser",
     "concurrency": 2
@@ -19,14 +19,13 @@
     "pdf",
     "accessibility",
     "html",
-    "dom_snapshot",
+    "scrape",
+    "markdown",
     "inspect_links",
     "inspect_metadata",
     "console_errors",
     "network_requests",
-    "execute_script",
-    "scrape",
-    "markdown"
+    "execute_script"
   ],
   "systemRequirements": [
     {
@@ -34,5 +33,367 @@
       "check": "node --version",
       "installHint": "https://nodejs.org"
     }
-  ]
+  ],
+  "inputSchema": {
+    "type": "object",
+    "description": "Every operation requires either 'url' (browser navigates) or 'html' (rendered in-process). Shared options apply to all operations unless noted otherwise.",
+    "required": ["operation"],
+    "additionalProperties": false,
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": ["screenshot", "pdf", "accessibility", "html", "scrape", "markdown", "inspect_links", "inspect_metadata", "console_errors", "network_requests", "execute_script"],
+        "description": "The operation to execute."
+      },
+      "url": {
+        "type": "string",
+        "description": "URL to navigate to. Mutually exclusive with 'html'."
+      },
+      "html": {
+        "type": "string",
+        "description": "Raw HTML to render directly (no network request). Mutually exclusive with 'url'. Not supported by: console_errors, network_requests."
+      },
+      "auth": {
+        "type": "object",
+        "description": "Optional HTTP authentication. Supports 'bearer' or 'basic'.",
+        "properties": {
+          "type": { "type": "string", "enum": ["bearer", "basic"] },
+          "credentials": { "type": "object" }
+        }
+      },
+      "viewport": {
+        "type": "object",
+        "description": "Override viewport dimensions.",
+        "properties": {
+          "width": { "type": "integer" },
+          "height": { "type": "integer" },
+          "device_scale_factor": { "type": "number" }
+        }
+      },
+      "device": {
+        "type": "string",
+        "description": "Named Playwright device preset (e.g. \"iPhone 12\", \"iPad\"). Overrides viewport and user agent."
+      },
+      "dark_mode": {
+        "type": "boolean",
+        "description": "Render with prefers-color-scheme: dark."
+      },
+      "wait_until": {
+        "type": "string",
+        "enum": ["load", "domcontentloaded", "networkidle", "commit"],
+        "description": "Navigation event to wait for before capturing. Default: 'load'."
+      },
+      "navigation_timeout_ms": {
+        "type": "integer",
+        "description": "Navigation timeout in milliseconds. Default: 30000."
+      },
+      "waitForSelector": {
+        "type": "string",
+        "description": "CSS selector to wait for before capturing — useful for SPAs that load content after the page event."
+      },
+      "addScriptTag": {
+        "description": "Script tag(s) to inject before capture.",
+        "oneOf": [
+          { "type": "object" },
+          { "type": "array", "items": { "type": "object" } }
+        ]
+      },
+      "selector": {
+        "type": "string",
+        "description": "CSS selector for element-scoped capture. Used by: screenshot."
+      },
+      "full_page": {
+        "type": "boolean",
+        "description": "Capture full scrollable page. Used by: screenshot. Default: false."
+      },
+      "omit_background": {
+        "type": "boolean",
+        "description": "Omit white background, allows transparency. Used by: screenshot."
+      },
+      "format": {
+        "type": "string",
+        "description": "Paper format for PDF. Default: 'A4'. Used by: pdf."
+      },
+      "print_background": {
+        "type": "boolean",
+        "description": "Print background graphics. Used by: pdf."
+      },
+      "elements": {
+        "type": "array",
+        "description": "List of CSS selectors to scrape. Used by: scrape.",
+        "items": {
+          "type": "object",
+          "required": ["selector"],
+          "properties": {
+            "selector": { "type": "string" }
+          }
+        }
+      },
+      "script": {
+        "type": "string",
+        "description": "JavaScript expression to evaluate in the page context. Used by: execute_script."
+      }
+    }
+  },
+  "operationSchemas": {
+    "screenshot": {
+      "description": "Renders a page and returns a base64-encoded PNG screenshot. Optionally scoped to a CSS selector or full-page.",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" },
+          "selector": { "type": "string" },
+          "full_page": { "type": "boolean" },
+          "omit_background": { "type": "boolean" },
+          "viewport": { "type": "object" },
+          "device": { "type": "string" },
+          "dark_mode": { "type": "boolean" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "screenshot": { "type": "string", "description": "Base64-encoded PNG image." },
+          "content_type": { "type": "string", "description": "Always 'image/png'." },
+          "partial": { "type": "boolean", "description": "True if navigation timed out but a partial capture was returned." }
+        }
+      }
+    },
+    "pdf": {
+      "description": "Renders a page and returns a base64-encoded PDF.",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" },
+          "format": { "type": "string" },
+          "print_background": { "type": "boolean" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "pdf": { "type": "string", "description": "Base64-encoded PDF document." },
+          "content_type": { "type": "string", "description": "Always 'application/pdf'." }
+        }
+      }
+    },
+    "accessibility": {
+      "description": "Returns the Playwright accessibility tree snapshot — a hierarchical representation of roles, names, and states for all interactive elements.",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "accessibility": { "type": "object", "description": "Playwright accessibility snapshot tree." }
+        }
+      }
+    },
+    "html": {
+      "description": "Returns the full rendered HTML of the page after JavaScript execution. Equivalent to `document.documentElement.outerHTML`.",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" },
+          "wait_until": { "type": "string" },
+          "waitForSelector": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "html": { "type": "string", "description": "Full rendered HTML string." },
+          "partial": { "type": "boolean" }
+        }
+      }
+    },
+    "scrape": {
+      "description": "Extracts structured data from one or more CSS selectors. For each selector, returns all matching elements with their text, innerHTML, bounding box, and attributes.",
+      "inputSchema": {
+        "required": ["operation", "elements"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["selector"],
+              "properties": { "selector": { "type": "string" } }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "elements": {
+            "type": "array",
+            "description": "One entry per selector in the input.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "selector": { "type": "string" },
+                "results": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": { "type": "string" },
+                      "html": { "type": "string" },
+                      "attributes": { "type": "array" },
+                      "width": { "type": "number" },
+                      "height": { "type": "number" },
+                      "top": { "type": "number" },
+                      "left": { "type": "number" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "markdown": {
+      "description": "Renders a page and converts the body HTML to Markdown using Turndown. Strips scripts, styles, and noscript elements. Uses ATX headings, fenced code blocks, and dash bullets.",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" },
+          "wait_until": { "type": "string" },
+          "waitForSelector": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "markdown": { "type": "string", "description": "Markdown representation of the page body." }
+        }
+      }
+    },
+    "inspect_links": {
+      "description": "Returns all anchor links on the page with their resolved href and trimmed text content (up to 200 characters).",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": { "type": "string" },
+                "text": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "inspect_metadata": {
+      "description": "Extracts page metadata: title, meta description, Open Graph title/description, and canonical URL.",
+      "inputSchema": {
+        "required": ["operation"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "title": { "type": "string" },
+              "description": { "type": ["string", "null"] },
+              "og_title": { "type": ["string", "null"] },
+              "og_description": { "type": ["string", "null"] },
+              "canonical": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "console_errors": {
+      "description": "Navigates to a URL and captures all console error messages emitted during page load. Only works with 'url' (not 'html').",
+      "inputSchema": {
+        "required": ["operation", "url"],
+        "properties": {
+          "url": { "type": "string" },
+          "wait_until": { "type": "string" },
+          "navigation_timeout_ms": { "type": "integer" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "List of console error message strings."
+          }
+        }
+      }
+    },
+    "network_requests": {
+      "description": "Navigates to a URL and captures all network requests made during page load. Only works with 'url' (not 'html').",
+      "inputSchema": {
+        "required": ["operation", "url"],
+        "properties": {
+          "url": { "type": "string" },
+          "wait_until": { "type": "string" },
+          "navigation_timeout_ms": { "type": "integer" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": { "type": "string" },
+                "method": { "type": "string" },
+                "resource_type": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "execute_script": {
+      "description": "Navigates to a page and evaluates a JavaScript expression in the page context. Returns the serialized result.",
+      "inputSchema": {
+        "required": ["operation", "script"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" },
+          "script": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "output": { "description": "Serialized return value of the evaluated script." }
+        }
+      }
+    }
+  }
 }
