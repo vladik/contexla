@@ -80,10 +80,22 @@ config :phoenix_live_view,
 # Packages (applications, connectors, tools) are registered via environment variables.
 # Use scripts/dev.ps1 to compile all packages and start the platform in one command.
 
-# Intelligence providers are registered directly (not via env var — they are platform-level).
-# ANTHROPIC_API_KEY must be set in the environment before starting the platform.
+# Intelligence providers are registered directly (not via env var — they are platform-level mix deps).
+# Configure which providers are active by editing this list.
+# Anthropic: set ANTHROPIC_API_KEY in the environment.
+# Ollama: install Ollama locally (https://ollama.com) and run `ollama pull llama3.3`.
 config :contexla,
-  intelligence_providers: [Contexla.Intelligence.Providers.Anthropic.Provider]
+  intelligence_providers: [
+    Contexla.Intelligence.Providers.Anthropic.Provider,
+    Contexla.Intelligence.Providers.Ollama.Provider
+  ]
 
 config :contexla_intelligence_provider_anthropic,
   api_key: System.get_env("ANTHROPIC_API_KEY")
+
+# Ollama runs locally — no API key needed.
+# Change base_url if Ollama is on a different host/port.
+# Change models to match what you have installed (run `ollama list`).
+config :contexla_intelligence_provider_ollama,
+  base_url: "http://localhost:11434",
+  models: ["llama3.3", "llama3.1", "qwen2.5"]

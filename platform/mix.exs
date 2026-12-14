@@ -43,6 +43,9 @@ defmodule Contexla.Platform.MixProject do
     [
       {:pbkdf2_elixir, "~> 2.0"},
       {:swoosh, "~> 1.19"},
+      {:contexla_intelligence_provider_anthropic, path: "../intelligence/providers/anthropic"},
+      {:contexla_intelligence_provider_ollama, path: "../intelligence/providers/ollama"},
+      {:contexla_intelligence_provider_sdk, path: "../intelligence/providers/sdk"},
       {:contexla_application_sdk, path: "../applications/sdk"},
       {:contexla_tool_sdk, path: "../tools/sdk"},
       {:contexla_connector_sdk, path: "../connectors/sdk"},
