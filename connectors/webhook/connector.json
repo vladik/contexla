@@ -4,6 +4,7 @@
   "connectorKey": "webhook",
   "name": "Webhook",
   "description": "Receives inbound webhook events. Verifies HMAC-SHA256 request signatures and optionally rejects replayed requests using timestamp headers.",
+  "skills": "Use when an external system pushes events to the platform (GitHub push, Stripe payment, CMS publish). Capability: receive. Subscribe a Feed to its connection_id to process inbound events. The connection stores the HMAC signing secret.",
   "version": "0.1.0",
   "otpApplication": "contexla_connector_webhook",
   "entryModule": "Contexla.Connectors.Webhook.Package",

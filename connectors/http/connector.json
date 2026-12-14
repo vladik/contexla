@@ -4,6 +4,7 @@
   "connectorKey": "http",
   "name": "HTTP",
   "description": "Generic HTTP connector. Reads from and writes to any HTTP or REST endpoint. JSON responses are automatically parsed to structured data.",
+  "skills": "Use for REST APIs, JSON/XML feeds, and any URL-based data source. Capabilities: read (GET), write (POST/PUT/PATCH/DELETE). JSON responses auto-parse to structured data. The connection stores base URL and auth headers — supply the path in the feed endpoint field.",
   "version": "0.1.0",
   "otpApplication": "contexla_connector_http",
   "entryModule": "Contexla.Connectors.Http.Package",

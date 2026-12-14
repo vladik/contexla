@@ -118,8 +118,18 @@ defmodule Contexla.Platform.Web.McpController do
         "No Connections configured."
       else
         Enum.map_join(connections, "\n", fn c ->
-          desc = if c.description && c.description != "", do: "  — #{c.description}", else: ""
-          "id=#{c.id}  name=#{c.name}  connector=#{c.connector_key}#{desc}"
+          connector_meta =
+            case Registry.fetch_connector(c.connector_key) do
+              {:ok, def} ->
+                caps = Enum.map_join(def.capabilities, ",", &to_string/1)
+                " capabilities=#{caps}  connector_desc=#{def.description}"
+
+              _ ->
+                ""
+            end
+
+          desc = if c.description && c.description != "", do: "  desc=#{c.description}", else: ""
+          "id=#{c.id}  name=#{c.name}  connector=#{c.connector_key}#{desc}#{connector_meta}"
         end)
       end
 

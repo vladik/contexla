@@ -11,6 +11,9 @@ defmodule Contexla.Connectors.Sdk.Definition do
     :max_concurrency,
     :rate_limit_per_minute,
     :failure_threshold,
+    description: "",
+    skills: "",
+    capabilities: [],
     health_check_interval_ms: 60_000
   ]
 
@@ -24,6 +27,9 @@ defmodule Contexla.Connectors.Sdk.Definition do
           max_concurrency: pos_integer() | nil,
           rate_limit_per_minute: pos_integer() | nil,
           failure_threshold: pos_integer() | nil,
+          description: String.t(),
+          skills: String.t(),
+          capabilities: [atom()],
           health_check_interval_ms: pos_integer()
         }
 end

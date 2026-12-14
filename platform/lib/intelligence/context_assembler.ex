@@ -6,6 +6,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   - Platform capabilities overview
   - Skills text from Application instances visible to the scope
   - Skills text from registered Tool packages
+  - Registered Connector capabilities and skills
   - Optional focused instance context
   """
 
@@ -25,7 +26,8 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
     [
       platform_section(),
       applications_section(scope, focused_instance),
-      tools_section()
+      tools_section(),
+      connectors_section()
     ]
     |> Enum.reject(&(&1 == ""))
     |> Enum.join("\n\n")
@@ -88,5 +90,24 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
     if entries == [],
       do: "",
       else: "## Available Tools\n\n" <> Enum.join(entries, "\n\n")
+  end
+
+  defp connectors_section do
+    definitions = Packages.Registry.connectors()
+
+    entries =
+      Enum.map(definitions, fn definition ->
+        caps = Enum.map_join(definition.capabilities, ", ", &to_string/1)
+        skills = String.trim(definition.skills || "")
+        header = "### #{definition.name} (key: #{definition.connector_key}, capabilities: #{caps})"
+
+        if skills != "",
+          do: "#{header}\n#{skills}",
+          else: header
+      end)
+
+    if entries == [],
+      do: "",
+      else: "## Available Connectors\n\n" <> Enum.join(entries, "\n\n")
   end
 end
