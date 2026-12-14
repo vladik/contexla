@@ -132,6 +132,18 @@ defmodule Contexla.Platform.Web.Layouts do
           </a>
 
           <a
+            href="/approvals"
+            data-sidebar-row
+            data-tooltip="Approvals"
+            data-tooltip-position="side"
+            aria-current={if @current_path == "/approvals", do: "page"}
+            class={nav_item_class(@current_path == "/approvals")}
+          >
+            <.icon name="hero-check-circle" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Approvals</span>
+          </a>
+
+          <a
             href="/activities"
             data-sidebar-row
             data-tooltip="Activity Log"
@@ -512,6 +524,9 @@ defmodule Contexla.Platform.Web.Layouts do
       String.starts_with?(current_path, "/agent") ->
         [%{label: "Agent", href: nil}]
 
+      current_path == "/approvals" ->
+        [%{label: "Approvals", href: nil}]
+
       current_path == "/connections" ->
         [%{label: "Connections", href: nil}]
 
@@ -563,6 +578,9 @@ defmodule Contexla.Platform.Web.Layouts do
 
         String.starts_with?(current_path, "/agent") ->
           {"Agent", "AI workspace", "hero-sparkles"}
+
+        current_path == "/approvals" ->
+          {"Approvals", "Pending agent approval requests", "hero-check-circle"}
 
         current_path == "/connections" ->
           {"Connections", "External system connections", "hero-link"}

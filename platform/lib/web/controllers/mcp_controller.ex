@@ -20,6 +20,7 @@ defmodule Contexla.Platform.Web.McpController do
   import Ecto.Query, only: [from: 2]
 
   alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Connections, Repo, ToolInvocations}
+  alias Contexla.Platform.{AgentApprovalRequests}
   alias Contexla.Platform.Accounts.{ApiTokens, Scope, User}
   alias Contexla.Platform.Packages.Registry
 
@@ -166,6 +167,37 @@ defmodule Contexla.Platform.Web.McpController do
     end
   end
 
+  defp dispatch(_scope, "tools/call", %{
+         "name" => "contexla.get_approval",
+         "arguments" => args
+       }) do
+    case Map.get(args, "request_id") do
+      nil ->
+        {:error, -32_602, "Missing required argument: request_id"}
+
+      request_id ->
+        case AgentApprovalRequests.get_request(request_id) do
+          {:ok, req} ->
+            parts = ["id=#{req.id}", "status=#{req.status}", "operation_id=#{req.operation_id}"]
+
+            parts =
+              if req.run_id,
+                do: parts ++ ["run_id=#{req.run_id}"],
+                else: parts
+
+            parts =
+              if req.resolved_at,
+                do: parts ++ ["resolved_at=#{req.resolved_at}"],
+                else: parts
+
+            {:ok, %{content: [%{type: "text", text: Enum.join(parts, "\n")}], isError: false}}
+
+          {:error, :not_found} ->
+            {:error, -32_602, "Approval request not found: #{request_id}"}
+        end
+    end
+  end
+
   defp dispatch(scope, "tools/call", %{
          "name" => "contexla.get_operation_run",
          "arguments" => args
@@ -238,10 +270,33 @@ defmodule Contexla.Platform.Web.McpController do
       result =
         OperationRuns.invoke(scope, instance_id, op_id, input,
           transport: :command,
-          approved: true
+          approved: false
         )
 
-      mcp_result_from_invocation(result)
+      case result do
+        {:error, {:approval_required, _}} ->
+          case AgentApprovalRequests.create_request(%{
+                 requested_by_user_id: scope.user.id,
+                 instance_id: instance_id,
+                 operation_id: op_id,
+                 input: input
+               }) do
+            {:ok, req} ->
+              text =
+                "Operation '#{op_id}' requires human approval.\n" <>
+                  "approval_request_id=#{req.id}\n" <>
+                  "A human must approve this in the Contexla approval queue.\n" <>
+                  "Call contexla.get_approval with this request_id to check the decision."
+
+              {:ok, %{content: [%{type: "text", text: text}], isError: false}}
+
+            {:error, _} ->
+              {:error, -32_603, "Failed to create approval request for '#{op_id}'"}
+          end
+
+        other ->
+          mcp_result_from_invocation(other)
+      end
     end
   end
 
@@ -341,6 +396,24 @@ defmodule Contexla.Platform.Web.McpController do
             }
           },
           "required" => ["invocation_id"],
+          "additionalProperties" => false
+        }
+      },
+      %{
+        name: "contexla.get_approval",
+        description:
+          "Poll the status of an approval request by ID. " <>
+            "Returns pending, approved (with run_id), or rejected. " <>
+            "Call after receiving an approval_request_id from a requires-approval operation.",
+        inputSchema: %{
+          "type" => "object",
+          "properties" => %{
+            "request_id" => %{
+              "type" => "string",
+              "description" => "Approval request ID returned when an operation required approval"
+            }
+          },
+          "required" => ["request_id"],
           "additionalProperties" => false
         }
       },

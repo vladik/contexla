@@ -120,6 +120,7 @@ defmodule Contexla.Platform.Web.Router do
       live "/applications/:instance_id/settings", ApplicationInstanceSettingsLive, :edit
       live "/agent", AgentLive, :index
       live "/agent/:session_id", AgentLive, :show
+      live "/approvals", ApprovalsLive, :index
       live "/activities", ActivitiesLive, :index
       live "/connections", ConnectionLive.Index, :index
       live "/notifications", NotificationsLive, :index
