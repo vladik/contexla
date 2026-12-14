@@ -1,8 +1,7 @@
 defmodule Contexla.Platform.Web.ApprovalsLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.{AgentApprovalRequests, Applications}
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.AgentApprovalRequests
 
   @impl true
   def mount(_params, _session, socket) do

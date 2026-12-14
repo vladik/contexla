@@ -2,15 +2,20 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
+  alias Contexla.Platform.Intelligence.Runner
   alias Contexla.Platform.OperationRuns
   alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.Web.AiExplainComponent
 
   @refresh_interval 15_000
   @page_size 25
 
   @impl true
   def mount(_params, _session, socket) do
-    if connected?(socket), do: schedule_refresh()
+    if connected?(socket) do
+      schedule_refresh()
+      Phoenix.PubSub.subscribe(Contexla.PubSub, "activity:platform")
+    end
 
     {:ok,
      socket
@@ -20,7 +25,8 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
      |> assign(:cursor, nil)
      |> assign(:has_more, false)
      |> assign(:operation_runs, [])
-     |> assign(:connection_events, [])}
+     |> assign(:connection_events, [])
+     |> assign(:diagnoses, %{})}
   end
 
   @impl true
@@ -94,6 +100,35 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
      |> load_activity()}
   end
 
+  def handle_info({:invocation_completed, run}, socket) do
+    if run.status == :failed do
+      scope = socket.assigns.current_scope
+      lv_pid = self()
+
+      Task.start(fn ->
+        result =
+          Runner.run(
+            [%{role: :user, content: diagnosis_prompt(run)}],
+            scope: scope,
+            tools: :none,
+            system: diagnosis_system()
+          )
+
+        send(lv_pid, {:ai_diagnosis, run.id, result})
+      end)
+    end
+
+    {:noreply, socket}
+  end
+
+  def handle_info({:ai_diagnosis, run_id, {:ok, text}}, socket) do
+    {:noreply, update(socket, :diagnoses, &Map.put(&1, run_id, text))}
+  end
+
+  def handle_info({:ai_diagnosis, _run_id, _error}, socket) do
+    {:noreply, socket}
+  end
+
   defp load_activity(socket) do
     cursor = socket.assigns.cursor
     filter_status = socket.assigns.filter_status
@@ -134,6 +169,33 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   end
 
   defp schedule_refresh, do: Process.send_after(self(), :refresh, @refresh_interval)
+
+  defp diagnosis_system do
+    """
+    You are an expert at diagnosing issues in content automation and integration pipelines.
+    Explain what went wrong in this operation run in 2-4 sentences. Be specific about the cause.
+    If you can suggest a concrete fix, include it briefly.
+    Write in plain language, not technical jargon.
+    """
+  end
+
+  defp diagnosis_prompt(run) do
+    error_text =
+      case run.error do
+        nil -> "No error details recorded."
+        err when is_map(err) -> Jason.encode!(err, pretty: true)
+        err -> inspect(err)
+      end
+
+    """
+    Why did this operation fail?
+
+    Operation: #{run.operation_id}
+    Status: #{run.status}
+    Started: #{run.started_at}
+    Error: #{error_text}
+    """
+  end
 
   @impl true
   def render(assigns) do
@@ -212,6 +274,14 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
                   >
                     Re-run
                   </UIButton.button>
+                  <.live_component
+                    :if={run.status == :failed}
+                    module={AiExplainComponent}
+                    id={"explain-#{run.id}"}
+                    run={run}
+                    scope={@current_scope}
+                    preloaded={Map.get(@diagnoses, run.id)}
+                  />
                 </div>
               </div>
             </div>

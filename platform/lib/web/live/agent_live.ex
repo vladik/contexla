@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Web.AgentLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.{Intelligence, AgentSessions}
-  alias Contexla.Platform.Intelligence.ContextAssembler
+  alias Contexla.Platform.Intelligence.Runner
 
   @impl true
   def mount(_params, _session, socket) do
@@ -16,6 +16,7 @@ defmodule Contexla.Platform.Web.AgentLive do
      |> assign(:turns, [])
      |> assign(:input, "")
      |> assign(:pending, false)
+     |> assign(:tool_steps, [])
      |> assign(:provider, Intelligence.default_provider())}
   end
 
@@ -105,11 +106,21 @@ defmodule Contexla.Platform.Web.AgentLive do
       turns = socket.assigns.turns ++ [user_turn]
 
       lv_pid = self()
-      system_prompt = ContextAssembler.build(scope)
       history = build_message_history(turns)
 
+      on_tool_call = fn name, _input ->
+        send(lv_pid, {:agent_tool_step, session.id, name})
+      end
+
       Task.start(fn ->
-        result = provider.module.complete(history, model: session.model, system: system_prompt)
+        result =
+          Runner.run(history,
+            scope: scope,
+            tools: :all,
+            model: session.model,
+            on_tool_call: on_tool_call
+          )
+
         send(lv_pid, {:llm_response, session.id, result})
       end)
 
@@ -118,6 +129,7 @@ defmodule Contexla.Platform.Web.AgentLive do
        |> assign(:session, session)
        |> assign(:sessions, sessions)
        |> assign(:turns, turns)
+       |> assign(:tool_steps, [])
        |> assign(:input, "")
        |> assign(:pending, true)
        |> push_event("scroll_bottom", %{})}
@@ -125,6 +137,15 @@ defmodule Contexla.Platform.Web.AgentLive do
   end
 
   @impl true
+  def handle_info({:agent_tool_step, session_id, name}, socket) do
+    if socket.assigns.session && socket.assigns.session.id == session_id do
+      steps = socket.assigns.tool_steps ++ [name]
+      {:noreply, assign(socket, :tool_steps, steps)}
+    else
+      {:noreply, socket}
+    end
+  end
+
   def handle_info({:llm_response, session_id, result}, socket) do
     if socket.assigns.session && socket.assigns.session.id == session_id do
       text =
@@ -139,6 +160,7 @@ defmodule Contexla.Platform.Web.AgentLive do
       {:noreply,
        socket
        |> assign(:turns, turns)
+       |> assign(:tool_steps, [])
        |> assign(:pending, false)
        |> push_event("scroll_bottom", %{})}
     else
@@ -237,10 +259,23 @@ defmodule Contexla.Platform.Web.AgentLive do
                   <span class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary">
                     <.icon name="hero-sparkles" class="size-3.5" />
                   </span>
-                  <div class="mt-1.5 flex gap-1">
-                    <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:0ms]" />
-                    <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:150ms]" />
-                    <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
+                  <div class="mt-1 min-w-0">
+                    <div :if={@tool_steps == []} class="mt-0.5 flex gap-1">
+                      <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:0ms]" />
+                      <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:150ms]" />
+                      <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
+                    </div>
+                    <div :if={@tool_steps != []} class="space-y-0.5">
+                      <div :for={step <- @tool_steps} class="flex items-center gap-1.5 text-xs text-text-muted">
+                        <.icon name="hero-wrench-screwdriver" class="size-3 shrink-0 text-primary" />
+                        <code class="font-mono">{step}</code>
+                      </div>
+                      <div class="flex gap-1 pt-0.5">
+                        <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:0ms]" />
+                        <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:150ms]" />
+                        <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

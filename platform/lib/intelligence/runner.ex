@@ -1,0 +1,160 @@
+defmodule Contexla.Platform.Intelligence.Runner do
+  @moduledoc """
+  Unified execution layer for all AI surfaces.
+
+  Every surface — inline explain components, the agent chat page, background agents —
+  calls this module. The agentic loop (tool_use → dispatch → tool_result → continue)
+  is implemented once here.
+  """
+
+  alias Contexla.Platform.Intelligence
+  alias Contexla.Platform.Intelligence.{ContextAssembler, Tools}
+
+  @default_max_turns 10
+
+  @doc """
+  Runs an AI task and returns the final text response.
+
+  Options:
+  - `scope:`        %Scope{}                       Required for tool dispatch and context assembly
+  - `tools:`        :all | :none | [tool_name]     Tools to expose; default :none
+  - `context:`      %{instance: ..., page: ...}    Extra context hints for the system prompt
+  - `system:`       String.t()                     Override the assembled system prompt entirely
+  - `model:`        String.t()                     Model to use; defaults to provider default
+  - `max_turns:`    integer                        Agentic loop limit; default 10
+  - `on_tool_call:` (name, input -> any)           Callback fired before each tool dispatch
+  """
+  @spec run([map()], keyword()) :: {:ok, String.t()} | {:error, term()}
+  def run(messages, opts \\ []) do
+    provider = Intelligence.default_provider()
+
+    if is_nil(provider) do
+      {:error, :no_provider}
+    else
+      scope = Keyword.get(opts, :scope)
+      model = Keyword.get(opts, :model, List.first(provider.models))
+      max_turns = Keyword.get(opts, :max_turns, @default_max_turns)
+      on_tool_call = Keyword.get(opts, :on_tool_call)
+      system = build_system(scope, opts)
+      tool_specs = build_tool_specs(scope, Keyword.get(opts, :tools, :none))
+
+      loop(messages, provider, system, tool_specs, model, scope, max_turns, on_tool_call)
+    end
+  end
+
+  # --- Loop ---
+
+  defp loop(_messages, _provider, _system, _tool_specs, _model, _scope, 0, _on_tool_call) do
+    {:error, :max_turns}
+  end
+
+  defp loop(messages, provider, system, tool_specs, model, scope, turns_left, on_tool_call) do
+    call_opts =
+      [model: model, system: system]
+      |> then(fn opts ->
+        if tool_specs != [], do: Keyword.put(opts, :tool_specs, tool_specs), else: opts
+      end)
+
+    case provider.module.complete(messages, call_opts) do
+      {:ok, completion} ->
+        handle_completion(
+          completion,
+          messages,
+          provider,
+          system,
+          tool_specs,
+          model,
+          scope,
+          turns_left - 1,
+          on_tool_call
+        )
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp handle_completion(
+         %{stop_reason: :tool_use, content: blocks},
+         messages,
+         provider,
+         system,
+         tool_specs,
+         model,
+         scope,
+         turns_left,
+         on_tool_call
+       )
+       when is_list(blocks) do
+    tool_use_blocks = Enum.filter(blocks, &(block_type(&1) == "tool_use"))
+
+    assistant_msg = %{role: :assistant, content: blocks}
+
+    tool_results =
+      Enum.map(tool_use_blocks, fn block ->
+        id = block[:id] || block["id"]
+        name = block[:name] || block["name"]
+        input = block[:input] || block["input"] || %{}
+
+        if is_function(on_tool_call, 2), do: on_tool_call.(name, input)
+
+        result_text =
+          if scope do
+            case Tools.dispatch(scope, name, input) do
+              {:ok, text} -> text
+              {:error, text} -> "Error: #{text}"
+            end
+          else
+            "Error: tool calls require a scope"
+          end
+
+        %{type: :tool_result, tool_use_id: id, content: result_text}
+      end)
+
+    user_msg = %{role: :user, content: tool_results}
+    new_messages = messages ++ [assistant_msg, user_msg]
+    loop(new_messages, provider, system, tool_specs, model, scope, turns_left, on_tool_call)
+  end
+
+  defp handle_completion(%{content: content}, _messages, _provider, _system, _tool_specs, _model, _scope, _turns_left, _on_tool_call) do
+    {:ok, extract_text(content)}
+  end
+
+  # --- Helpers ---
+
+  defp build_system(scope, opts) do
+    cond do
+      system = Keyword.get(opts, :system) ->
+        system
+
+      scope ->
+        context = Keyword.get(opts, :context, %{})
+        ContextAssembler.build(scope, instance: Map.get(context, :instance))
+
+      true ->
+        ""
+    end
+  end
+
+  defp build_tool_specs(_scope, :none), do: []
+  defp build_tool_specs(scope, :all) when not is_nil(scope), do: Tools.specs(scope)
+  defp build_tool_specs(scope, names) when is_list(names) and not is_nil(scope) do
+    scope |> Tools.specs() |> Enum.filter(&Enum.member?(names, &1.name))
+  end
+
+  defp build_tool_specs(_scope, _), do: []
+
+  defp extract_text(text) when is_binary(text), do: text
+
+  defp extract_text(blocks) when is_list(blocks) do
+    blocks
+    |> Enum.filter(&(block_type(&1) == "text"))
+    |> Enum.map_join("\n", fn b -> b[:text] || b["text"] || "" end)
+  end
+
+  defp extract_text(_), do: ""
+
+  defp block_type(%{type: type}) when is_atom(type), do: Atom.to_string(type)
+  defp block_type(%{"type" => type}) when is_binary(type), do: type
+  defp block_type(_), do: ""
+end

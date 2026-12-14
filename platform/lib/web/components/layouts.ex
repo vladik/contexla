@@ -334,7 +334,11 @@ defmodule Contexla.Platform.Web.Layouts do
           {render_slot(@inner_block)}
         </div>
       </main>
-      <.agent_workspace current_path={@current_path} instances={@instances} />
+      <.agent_workspace
+        current_scope={@current_scope}
+        current_path={@current_path}
+        instances={@instances}
+      />
       <button
         id="agent-workspace-backdrop"
         type="button"
@@ -347,6 +351,7 @@ defmodule Contexla.Platform.Web.Layouts do
   end
 
   @doc "Renders the platform-owned Agent workspace shell."
+  attr :current_scope, :map, required: true
   attr :current_path, :string, required: true
   attr :instances, :list, required: true
 
@@ -401,26 +406,14 @@ defmodule Contexla.Platform.Web.Layouts do
           </div>
         </div>
 
-        <section class="flex min-h-0 flex-1 flex-col">
-          <div class="flex flex-1 items-center justify-center overflow-y-auto p-6 text-center">
-            <div class="max-w-64">
-              <span class="mx-auto grid size-11 place-items-center rounded-2xl border border-border bg-surface-raised text-text-muted">
-                <.icon name="hero-sparkles" class="size-5" />
-              </span>
-              <h3 class="mt-3 text-sm font-semibold text-text">Contexla Agent</h3>
-              <p class="mt-1.5 text-xs leading-5 text-text-muted">
-                Ask questions, delegate tasks, and operate the platform by conversation.
-              </p>
-              <a
-                href="/agent"
-                class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
-              >
-                <.icon name="hero-arrow-right" class="size-3.5" />
-                Open Agent
-              </a>
-            </div>
-          </div>
-        </section>
+        <.live_component
+          module={Contexla.Platform.Web.AiPanelComponent}
+          id="agent-panel"
+          current_scope={@current_scope}
+          current_path={@current_path}
+          instances={@instances}
+          context={@context}
+        />
 
       </div>
     </aside>

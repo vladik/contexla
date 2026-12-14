@@ -1,0 +1,401 @@
+defmodule Contexla.Platform.Intelligence.Tools do
+  @moduledoc """
+  Central tool registry for AI agents.
+
+  Provides tool specs (for LLM context) and dispatch (for executing tool calls).
+  Used by Intelligence.Runner, AgentLive, background agents, and McpController.
+  """
+
+  alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Connections, ToolInvocations}
+  alias Contexla.Platform.AgentApprovalRequests
+  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Packages.Registry
+
+  @doc """
+  Returns all tool specs for the given scope.
+  Format: [%{name: string, description: string, input_schema: map}]
+  """
+  @spec specs(Scope.t()) :: [map()]
+  def specs(%Scope{}) do
+    platform_specs() ++ application_specs() ++ tool_package_specs()
+  end
+
+  @doc """
+  Dispatches a tool call by name. Returns {:ok, result_text} or {:error, error_text}.
+  The result text is formatted for LLM consumption as a tool_result content block.
+  """
+  @spec dispatch(Scope.t(), String.t(), map()) :: {:ok, String.t()} | {:error, String.t()}
+  def dispatch(%Scope{} = scope, name, input) do
+    case name do
+      "contexla.list_instances" -> list_instances(scope)
+      "contexla.list_connections" -> list_connections()
+      "contexla.get_invocation" -> get_invocation(Map.get(input, "invocation_id"))
+      "contexla.get_approval" -> get_approval(Map.get(input, "request_id"))
+      "contexla.get_operation_run" -> get_operation_run(scope, Map.get(input, "run_id"))
+      _ ->
+        case parse_name(name) do
+          {:tool, tool_id, op} -> invoke_tool_package(scope, tool_id, op, input)
+          :application_operation -> invoke_app_operation(scope, name, input)
+        end
+    end
+  end
+
+  # --- Specs ---
+
+  defp platform_specs do
+    [
+      %{
+        name: "contexla.list_instances",
+        description:
+          "List all configured Application Instances with their IDs. " <>
+            "Call this first to get instance_id values required by other operations.",
+        input_schema: %{
+          "type" => "object",
+          "properties" => %{},
+          "required" => [],
+          "additionalProperties" => false
+        }
+      },
+      %{
+        name: "contexla.list_connections",
+        description:
+          "List all configured Connections with their IDs, names, and connector types. " <>
+            "Use to find connection IDs when configuring feeds or integrations.",
+        input_schema: %{
+          "type" => "object",
+          "properties" => %{},
+          "required" => [],
+          "additionalProperties" => false
+        }
+      },
+      %{
+        name: "contexla.get_invocation",
+        description: "Poll the status and result of a Tool invocation by ID.",
+        input_schema: %{
+          "type" => "object",
+          "properties" => %{
+            "invocation_id" => %{
+              "type" => "string",
+              "description" => "Tool invocation ID returned when a tool operation was called"
+            }
+          },
+          "required" => ["invocation_id"],
+          "additionalProperties" => false
+        }
+      },
+      %{
+        name: "contexla.get_approval",
+        description:
+          "Poll the status of an approval request by ID. " <>
+            "Returns pending, approved (with run_id), or rejected. " <>
+            "Call after receiving an approval_request_id from a requires-approval operation.",
+        input_schema: %{
+          "type" => "object",
+          "properties" => %{
+            "request_id" => %{
+              "type" => "string",
+              "description" => "Approval request ID returned when an operation required approval"
+            }
+          },
+          "required" => ["request_id"],
+          "additionalProperties" => false
+        }
+      },
+      %{
+        name: "contexla.get_operation_run",
+        description: "Get the status and output of an Application Operation run by ID.",
+        input_schema: %{
+          "type" => "object",
+          "properties" => %{
+            "run_id" => %{
+              "type" => "string",
+              "description" => "Operation run ID returned when an operation was invoked"
+            }
+          },
+          "required" => ["run_id"],
+          "additionalProperties" => false
+        }
+      }
+    ]
+  end
+
+  defp application_specs do
+    Registry.applications()
+    |> Enum.flat_map(fn definition ->
+      Enum.map(definition.operations, fn op ->
+        base_description = "[#{definition.name}] #{op.description || op.name}"
+
+        description =
+          if map_size(op.output_schema) > 0,
+            do: "#{base_description}\nReturns: #{Jason.encode!(op.output_schema)}",
+            else: base_description
+
+        %{
+          name: op.id,
+          description: description,
+          input_schema: with_instance_id(op.input_schema)
+        }
+      end)
+    end)
+  rescue
+    _ -> []
+  end
+
+  defp tool_package_specs do
+    Registry.tools()
+    |> Enum.flat_map(fn definition ->
+      manifest = definition.entry_module.__manifest__()
+      op_schemas = Map.get(manifest, "operationSchemas", %{})
+      tool_description = Map.get(manifest, "description", definition.name)
+
+      Enum.map(definition.operations, fn op_name ->
+        op_schema = Map.get(op_schemas, op_name, %{})
+        op_description = Map.get(op_schema, "description", "#{op_name} operation")
+
+        input_schema =
+          op_schema
+          |> Map.get("inputSchema", %{})
+          |> strip_operation_field()
+
+        %{
+          name: "#{definition.id}/#{op_name}",
+          description: "[Tool: #{definition.name}] #{op_description}\n#{tool_description}",
+          input_schema: with_instance_id(input_schema)
+        }
+      end)
+    end)
+  rescue
+    _ -> []
+  end
+
+  # --- Dispatch ---
+
+  defp list_instances(%Scope{} = scope) do
+    instances = Applications.list_navigation_instances(scope)
+
+    text =
+      if instances == [] do
+        "No Application Instances configured."
+      else
+        Enum.map_join(instances, "\n", fn inst ->
+          "id=#{inst.id}  name=#{inst.name}  application=#{inst.application_id}"
+        end)
+      end
+
+    {:ok, text}
+  end
+
+  defp list_connections do
+    connections = Connections.list_connections()
+
+    text =
+      if connections == [] do
+        "No Connections configured."
+      else
+        Enum.map_join(connections, "\n", fn c ->
+          connector_meta =
+            case Registry.fetch_connector(c.connector_key) do
+              {:ok, def} ->
+                caps = Enum.map_join(def.capabilities, ",", &to_string/1)
+                " capabilities=#{caps}  connector_desc=#{def.description}"
+
+              _ ->
+                ""
+            end
+
+          desc = if c.description && c.description != "", do: "  desc=#{c.description}", else: ""
+          "id=#{c.id}  name=#{c.name}  connector=#{c.connector_key}#{desc}#{connector_meta}"
+        end)
+      end
+
+    {:ok, text}
+  end
+
+  defp get_invocation(nil), do: {:error, "Missing required argument: invocation_id"}
+
+  defp get_invocation(inv_id) do
+    case ToolInvocations.fetch_by_id(inv_id) do
+      {:ok, inv} ->
+        parts = [
+          "id=#{inv.id}",
+          "tool_id=#{inv.tool_id}",
+          "status=#{inv.status}",
+          "started_at=#{inv.started_at}",
+          "completed_at=#{inv.completed_at}"
+        ]
+
+        parts = if inv.output, do: parts ++ ["output=#{Jason.encode!(inv.output, pretty: true)}"], else: parts
+        parts = if inv.error, do: parts ++ ["error=#{Jason.encode!(inv.error)}"], else: parts
+        {:ok, Enum.join(parts, "\n")}
+
+      {:error, :not_found} ->
+        {:error, "Invocation not found: #{inv_id}"}
+    end
+  end
+
+  defp get_approval(nil), do: {:error, "Missing required argument: request_id"}
+
+  defp get_approval(request_id) do
+    case AgentApprovalRequests.get_request(request_id) do
+      {:ok, req} ->
+        parts = ["id=#{req.id}", "status=#{req.status}", "operation_id=#{req.operation_id}"]
+        parts = if req.run_id, do: parts ++ ["run_id=#{req.run_id}"], else: parts
+        parts = if req.resolved_at, do: parts ++ ["resolved_at=#{req.resolved_at}"], else: parts
+        {:ok, Enum.join(parts, "\n")}
+
+      {:error, :not_found} ->
+        {:error, "Approval request not found: #{request_id}"}
+    end
+  end
+
+  defp get_operation_run(_scope, nil), do: {:error, "Missing required argument: run_id"}
+
+  defp get_operation_run(scope, run_id) do
+    case OperationRuns.fetch_run(scope, run_id) do
+      {:ok, run} ->
+        parts = [
+          "id=#{run.id}",
+          "operation_id=#{run.operation_id}",
+          "status=#{run.status}",
+          "started_at=#{run.started_at}",
+          "completed_at=#{run.completed_at}"
+        ]
+
+        parts = if run.output, do: parts ++ ["output=#{Jason.encode!(run.output, pretty: true)}"], else: parts
+        parts = if run.error, do: parts ++ ["error=#{Jason.encode!(run.error)}"], else: parts
+        {:ok, Enum.join(parts, "\n")}
+
+      {:error, :not_found} ->
+        {:error, "Run not found: #{run_id}"}
+    end
+  end
+
+  defp invoke_app_operation(%Scope{} = scope, op_id, args) do
+    instance_id = Map.get(args, "instance_id")
+    input = Map.drop(args, ["instance_id"])
+
+    if is_nil(instance_id) do
+      {:error, "Missing required argument: instance_id"}
+    else
+      result =
+        OperationRuns.invoke(scope, instance_id, op_id, input,
+          transport: :command,
+          approved: false
+        )
+
+      case result do
+        {:error, {:approval_required, _}} ->
+          case AgentApprovalRequests.create_request(%{
+                 requested_by_user_id: scope.user.id,
+                 instance_id: instance_id,
+                 operation_id: op_id,
+                 input: input
+               }) do
+            {:ok, req} ->
+              text =
+                "Operation '#{op_id}' requires human approval.\n" <>
+                  "approval_request_id=#{req.id}\n" <>
+                  "A human must approve this in the Contexla approval queue.\n" <>
+                  "Call contexla.get_approval with this request_id to check the decision."
+
+              {:ok, text}
+
+            {:error, _} ->
+              {:error, "Failed to create approval request for '#{op_id}'"}
+          end
+
+        other ->
+          text_from_run(other)
+      end
+    end
+  end
+
+  defp invoke_tool_package(%Scope{} = scope, tool_id, operation, args) do
+    case Registry.fetch_tool(tool_id) do
+      {:ok, definition} ->
+        instance_id = Map.get(args, "instance_id")
+        input = args |> Map.drop(["instance_id"]) |> Map.put("operation", operation)
+
+        if is_nil(instance_id) do
+          {:error, "Missing required argument: instance_id"}
+        else
+          case ApplicationServices.request_tool(
+                 scope.user.id,
+                 instance_id,
+                 definition.id,
+                 definition.version,
+                 input
+               ) do
+            {:ok, invocation} ->
+              {:ok,
+               "Tool invocation queued.\ninvocation_id=#{invocation.id}\nstatus=#{invocation.status}"}
+
+            {:error, {:version_mismatch, actual, _}} ->
+              {:error, "Tool version mismatch: registry has v#{actual}"}
+
+            {:error, reason} ->
+              {:error, "Tool error: #{format_error(reason)}"}
+          end
+        end
+
+      {:error, :not_found} ->
+        {:error, "Tool not found: #{tool_id}"}
+    end
+  end
+
+  defp text_from_run({:ok, result, invocation}) do
+    {:ok, "Succeeded. invocation_id=#{invocation.id}\n#{Jason.encode!(result, pretty: true)}"}
+  end
+
+  defp text_from_run({:download, _contents, _opts, invocation}) do
+    {:ok, "Download produced. invocation_id=#{invocation.id}"}
+  end
+
+  defp text_from_run({:error, reason, invocation}) do
+    {:error, "Failed: #{format_error(reason)}. invocation_id=#{invocation.id}"}
+  end
+
+  defp text_from_run({:error, reason}) do
+    {:error, "Operation error: #{format_error(reason)}"}
+  end
+
+  # --- Helpers ---
+
+  defp parse_name(name) do
+    case String.split(name, "/", parts: 2) do
+      [tool_id, op] when op != "" -> {:tool, tool_id, op}
+      _ -> :application_operation
+    end
+  end
+
+  defp with_instance_id(schema) do
+    id_prop = %{
+      "instance_id" => %{
+        "type" => "string",
+        "description" => "Application Instance ID (from contexla.list_instances)"
+      }
+    }
+
+    existing_props = Map.get(schema, "properties", %{})
+    existing_required = Map.get(schema, "required", [])
+
+    Map.merge(schema, %{
+      "properties" => Map.merge(id_prop, existing_props),
+      "required" => ["instance_id" | Enum.reject(existing_required, &(&1 == "instance_id"))]
+    })
+  end
+
+  defp strip_operation_field(schema) do
+    schema
+    |> Map.update("properties", %{}, &Map.delete(&1, "operation"))
+    |> Map.update("required", [], &Enum.reject(&1, fn k -> k == "operation" end))
+  end
+
+  defp format_error(:operation_not_declared), do: "operation not declared"
+  defp format_error(:operation_not_executable), do: "operation not executable"
+  defp format_error(:instance_not_found), do: "instance not found"
+  defp format_error({:approval_required, _}), do: "approval required"
+  defp format_error({:schema_validation_failed, _}), do: "input schema validation failed"
+  defp format_error(reason) when is_atom(reason), do: to_string(reason)
+  defp format_error(reason), do: inspect(reason)
+end
