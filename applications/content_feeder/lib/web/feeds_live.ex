@@ -2,7 +2,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
   use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.ContentFeeder.{Feed, Feeds, Workers.FetchWorker, Workers.DeliveryWorker}
+  alias Contexla.Applications.ContentFeeder.{Feed, Feeds, Package, Workers.FetchWorker, Workers.DeliveryWorker}
 
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
@@ -127,7 +127,10 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
       end
 
     case result do
-      {:ok, _} ->
+      {:ok, saved_feed} ->
+        if saved_feed.cron_expression do
+          Package.ensure_scheduler_schedule(instance.actor_id, instance.id)
+        end
         feeds = Feeds.list_feeds(instance.id)
         {:noreply, assign(socket, feeds: feeds, show_form: false, editing_feed: nil)}
 
@@ -174,6 +177,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
   def handle_event("fetch", %{"id" => feed_id}, socket) do
     instance = socket.assigns.instance
     feed = Feeds.get_feed!(feed_id)
+    Package.ensure_scheduler_schedule(instance.actor_id, instance.id)
     FetchWorker.enqueue(feed, instance.id, instance.actor_id)
 
     {:noreply,

@@ -71,9 +71,15 @@ defmodule Contexla.Applications.ContentFeeder.Feed do
         changeset
 
       _ ->
+        has_connection = not is_nil(get_field(changeset, :source_connection_id))
+
         changeset
         |> validate_required([:url])
-        |> validate_format(:url, ~r/^https?:\/\/.+/)
+        |> then(fn cs ->
+          if has_connection,
+            do: cs,
+            else: validate_format(cs, :url, ~r/^https?:\/\/.+/)
+        end)
     end
   end
 

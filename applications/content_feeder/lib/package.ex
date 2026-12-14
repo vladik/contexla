@@ -142,7 +142,7 @@ defmodule Contexla.Applications.ContentFeeder.Package do
   def execute_operation(_operation, %Instance{}, _input),
     do: {:error, :unsupported_operation}
 
-  defp ensure_scheduler_schedule(actor_id, instance_id) do
+  def ensure_scheduler_schedule(actor_id, instance_id) do
     existing = Runtime.list_schedules(instance_id, instance_id)
 
     if Enum.empty?(existing) do
