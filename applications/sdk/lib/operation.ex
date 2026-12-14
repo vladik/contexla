@@ -60,7 +60,8 @@ defmodule Contexla.Applications.Sdk.Operation do
     max_attempts: nil,
     timeout_seconds: nil,
     requires_approval: false,
-    input_schema: %{"type" => "object", "properties" => %{}}
+    input_schema: %{"type" => "object", "properties" => %{}},
+    output_schema: %{}
   ]
 
   @type t :: %__MODULE__{
@@ -72,7 +73,8 @@ defmodule Contexla.Applications.Sdk.Operation do
           max_attempts: pos_integer() | nil,
           timeout_seconds: pos_integer() | nil,
           requires_approval: boolean(),
-          input_schema: map()
+          input_schema: map(),
+          output_schema: map()
         }
 
   @spec validate(t()) :: :ok | {:error, term()}

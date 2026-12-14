@@ -9,6 +9,7 @@
   "sdkRequirement": "~> 0.1",
   "databaseSchema": "content_feeder",
   "description": "Pull content from external feeds and distribute it to your CMS automatically.",
+  "skills": "Use feeder.feed.fetch to pull new entries from a feed now. Use feeder.schedule.check to trigger schedule evaluation across all feeds. Use feeder.feed.pause / feeder.feed.resume to control whether a feed runs on its schedule. Use feeder.entry.approve to release a pending-review entry for delivery; use feeder.entry.reject to discard it. Use feeder.feed.preview to inspect what a feed would return without storing anything. When a user asks to 'run' or 'sync' a feed, prefer feeder.feed.fetch with the feed_id.",
   "configSchema": {
     "purpose": {"type": "string", "required": true}
   },

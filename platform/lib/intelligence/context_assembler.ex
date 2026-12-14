@@ -1,0 +1,92 @@
+defmodule Contexla.Platform.Intelligence.ContextAssembler do
+  @moduledoc """
+  Assembles a system prompt for an LLM agent session.
+
+  Combines:
+  - Platform capabilities overview
+  - Skills text from Application instances visible to the scope
+  - Skills text from registered Tool packages
+  - Optional focused instance context
+  """
+
+  alias Contexla.Platform.{Applications, Packages}
+  alias Contexla.Platform.Accounts.Scope
+
+  @doc """
+  Builds a system prompt string for a new agent session.
+
+  Options:
+  - `:instance` — an `ApplicationInstance` to highlight as the current context
+  """
+  @spec build(Scope.t(), keyword()) :: String.t()
+  def build(%Scope{} = scope, opts \\ []) do
+    focused_instance = Keyword.get(opts, :instance)
+
+    [
+      platform_section(),
+      applications_section(scope, focused_instance),
+      tools_section()
+    ]
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.join("\n\n")
+  end
+
+  defp platform_section do
+    """
+    You are an AI agent operating within the Contexla platform. \
+    Contexla installs and runs trusted Application packages (such as Content Feeder, Uptime Monitor) \
+    backed by Tool packages (such as HTML Parser). \
+    You have access to platform built-in tools (contexla.*) and the operations exposed by \
+    each installed Application instance. Use these tools to fulfil user requests. \
+    Prefer targeted operations over broad exploration. Confirm before taking irreversible actions.\
+    """
+  end
+
+  defp applications_section(scope, focused_instance) do
+    instances = Applications.list_instances(scope)
+
+    entries =
+      Enum.flat_map(instances, fn instance ->
+        case Packages.Registry.fetch_application(instance.application_id) do
+          {:ok, definition} ->
+            label =
+              if focused_instance && focused_instance.id == instance.id,
+                do: "#{instance.name} [current] (#{instance.application_id})",
+                else: "#{instance.name} (#{instance.application_id})"
+
+            skills = String.trim(definition.skills || "")
+
+            entry =
+              if skills != "",
+                do: "### #{label}\n#{skills}",
+                else: "### #{label}"
+
+            [entry]
+
+          _ ->
+            []
+        end
+      end)
+
+    if entries == [],
+      do: "",
+      else: "## Installed Application Instances\n\n" <> Enum.join(entries, "\n\n")
+  end
+
+  defp tools_section do
+    definitions = Packages.Registry.tools()
+
+    entries =
+      Enum.map(definitions, fn definition ->
+        skills = String.trim(definition.skills || "")
+
+        if skills != "",
+          do: "### #{definition.name} (#{definition.id})\n#{skills}",
+          else: "### #{definition.name} (#{definition.id})"
+      end)
+
+    if entries == [],
+      do: "",
+      else: "## Available Tools\n\n" <> Enum.join(entries, "\n\n")
+  end
+end

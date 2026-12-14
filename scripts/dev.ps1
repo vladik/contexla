@@ -53,6 +53,9 @@ $env:CONTEXLA_CONNECTOR_PACKAGES = @(
   "$(Ebin 'connectors/github'  'contexla_connector_github' )|Contexla.Connectors.Github.Package"
 ) -join ";"
 
+# ── Intelligence Providers ────────────────────────────────────────────────────
+Build-Package "intelligence/providers/anthropic"
+
 # ── Tools ─────────────────────────────────────────────────────────────────────
 Build-Package "tools/html_parser"
 Build-Package "tools/pdf_text"

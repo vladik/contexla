@@ -2,19 +2,24 @@ defmodule Contexla.Platform.Web.McpController do
   @moduledoc """
   MCP (Model Context Protocol) JSON-RPC 2.0 endpoint.
 
-  Exposes Application Operations as discoverable tools for AI agents.
+  Exposes Application Operations and Tool packages as discoverable tools for AI agents.
   Requires CONTEXLA_MCP_API_KEY environment variable to be set.
 
   Supported methods:
-    tools/list  — returns all Operations as MCP tool definitions
-    tools/call  — invokes an Operation through the platform boundary
+    tools/list  — returns all Operations and Tool operations as MCP tool definitions
+    tools/call  — invokes an Operation or Tool through the platform boundary
+
+  Tool naming conventions:
+    - Application operations:        "{operation_id}"          e.g. "feeder.feed.fetch"
+    - Tool package operations:       "{tool_id}/{operation}"   e.g. "com.contexla.tool.html-parser/extract"
+    - Platform built-ins:            "contexla.*"              e.g. "contexla.list_instances"
   """
 
   use Contexla.Platform.Web, :controller
 
   import Ecto.Query, only: [from: 2]
 
-  alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Repo}
+  alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Connections, Repo, ToolInvocations}
   alias Contexla.Platform.Accounts.{ApiTokens, Scope, User}
   alias Contexla.Platform.Packages.Registry
 
@@ -105,11 +110,96 @@ defmodule Contexla.Platform.Web.McpController do
     {:ok, %{content: [%{type: "text", text: text}], isError: false}}
   end
 
+  defp dispatch(_scope, "tools/call", %{"name" => "contexla.list_connections"}) do
+    connections = Connections.list_connections()
+
+    text =
+      if connections == [] do
+        "No Connections configured."
+      else
+        Enum.map_join(connections, "\n", fn c ->
+          desc = if c.description && c.description != "", do: "  — #{c.description}", else: ""
+          "id=#{c.id}  name=#{c.name}  connector=#{c.connector_key}#{desc}"
+        end)
+      end
+
+    {:ok, %{content: [%{type: "text", text: text}], isError: false}}
+  end
+
+  defp dispatch(_scope, "tools/call", %{
+         "name" => "contexla.get_invocation",
+         "arguments" => args
+       }) do
+    case Map.get(args, "invocation_id") do
+      nil ->
+        {:error, -32_602, "Missing required argument: invocation_id"}
+
+      inv_id ->
+        case ToolInvocations.fetch_by_id(inv_id) do
+          {:ok, inv} ->
+            parts = [
+              "id=#{inv.id}",
+              "tool_id=#{inv.tool_id}",
+              "status=#{inv.status}",
+              "started_at=#{inv.started_at}",
+              "completed_at=#{inv.completed_at}"
+            ]
+
+            parts = if inv.output, do: parts ++ ["output=#{Jason.encode!(inv.output, pretty: true)}"], else: parts
+            parts = if inv.error, do: parts ++ ["error=#{Jason.encode!(inv.error)}"], else: parts
+
+            {:ok, %{content: [%{type: "text", text: Enum.join(parts, "\n")}], isError: false}}
+
+          {:error, :not_found} ->
+            {:error, -32_602, "Invocation not found: #{inv_id}"}
+        end
+    end
+  end
+
+  defp dispatch(scope, "tools/call", %{
+         "name" => "contexla.get_operation_run",
+         "arguments" => args
+       }) do
+    case Map.get(args, "run_id") do
+      nil ->
+        {:error, -32_602, "Missing required argument: run_id"}
+
+      run_id ->
+        case OperationRuns.fetch_run(scope, run_id) do
+          {:ok, run} ->
+            parts = [
+              "id=#{run.id}",
+              "operation_id=#{run.operation_id}",
+              "status=#{run.status}",
+              "started_at=#{run.started_at}",
+              "completed_at=#{run.completed_at}"
+            ]
+
+            parts = if run.output, do: parts ++ ["output=#{Jason.encode!(run.output, pretty: true)}"], else: parts
+            parts = if run.error, do: parts ++ ["error=#{Jason.encode!(run.error)}"], else: parts
+
+            {:ok, %{content: [%{type: "text", text: Enum.join(parts, "\n")}], isError: false}}
+
+          {:error, :not_found} ->
+            {:error, -32_602, "Run not found: #{run_id}"}
+        end
+    end
+  end
+
   defp dispatch(scope, "tools/call", %{"name" => name, "arguments" => args})
        when is_binary(name) do
-    case Registry.fetch_tool(name) do
-      {:ok, definition} -> invoke_tool_package(scope, definition, args)
-      {:error, :not_found} -> invoke_application_operation(scope, name, args)
+    case parse_tool_call(name) do
+      {:tool, tool_id, operation} ->
+        case Registry.fetch_tool(tool_id) do
+          {:ok, definition} ->
+            invoke_tool_package(scope, definition, Map.put(args, "operation", operation))
+
+          {:error, :not_found} ->
+            {:error, -32_601, "Tool not found: #{tool_id}"}
+        end
+
+      :application_operation ->
+        invoke_application_operation(scope, name, args)
     end
   end
 
@@ -119,6 +209,13 @@ defmodule Contexla.Platform.Web.McpController do
 
   defp dispatch(_scope, method, _params) do
     {:error, -32_601, "Method not found: #{method}"}
+  end
+
+  defp parse_tool_call(name) do
+    case String.split(name, "/", parts: 2) do
+      [tool_id, operation] when operation != "" -> {:tool, tool_id, operation}
+      _ -> :application_operation
+    end
   end
 
   defp invoke_application_operation(scope, op_id, args) do
@@ -207,6 +304,50 @@ defmodule Contexla.Platform.Web.McpController do
           "required" => [],
           "additionalProperties" => false
         }
+      },
+      %{
+        name: "contexla.list_connections",
+        description:
+          "List all configured Connections with their IDs, names, and connector types. " <>
+            "Use to find connection IDs when configuring feeds or integrations.",
+        inputSchema: %{
+          "type" => "object",
+          "properties" => %{},
+          "required" => [],
+          "additionalProperties" => false
+        }
+      },
+      %{
+        name: "contexla.get_invocation",
+        description:
+          "Poll the status and result of a Tool invocation by ID. " <>
+            "Call after a tool operation to check whether it completed and retrieve its output.",
+        inputSchema: %{
+          "type" => "object",
+          "properties" => %{
+            "invocation_id" => %{
+              "type" => "string",
+              "description" => "Tool invocation ID returned when a tool operation was called"
+            }
+          },
+          "required" => ["invocation_id"],
+          "additionalProperties" => false
+        }
+      },
+      %{
+        name: "contexla.get_operation_run",
+        description: "Get the status and output of an Application Operation run by ID.",
+        inputSchema: %{
+          "type" => "object",
+          "properties" => %{
+            "run_id" => %{
+              "type" => "string",
+              "description" => "Operation run ID returned when an operation was invoked"
+            }
+          },
+          "required" => ["run_id"],
+          "additionalProperties" => false
+        }
       }
     ]
   end
@@ -215,9 +356,18 @@ defmodule Contexla.Platform.Web.McpController do
     Registry.applications()
     |> Enum.flat_map(fn definition ->
       Enum.map(definition.operations, fn op ->
+        base_description = "[#{definition.name}] #{op.description || op.name}"
+
+        description =
+          if map_size(op.output_schema) > 0 do
+            "#{base_description}\nReturns: #{Jason.encode!(op.output_schema)}"
+          else
+            base_description
+          end
+
         %{
           name: op.id,
-          description: "[#{definition.name}] #{op.description || op.name}",
+          description: description,
           inputSchema: with_instance_id(op.input_schema)
         }
       end)
@@ -228,25 +378,35 @@ defmodule Contexla.Platform.Web.McpController do
 
   defp tool_package_tools do
     Registry.tools()
-    |> Enum.map(fn definition ->
-      %{
-        name: definition.id,
-        description: "[Tool] #{definition.name || definition.id} v#{definition.version}",
-        inputSchema: %{
-          "type" => "object",
-          "properties" => %{
-            "instance_id" => %{
-              "type" => "string",
-              "description" => "Application Instance ID (from contexla.list_instances)"
-            }
-          },
-          "required" => ["instance_id"],
-          "additionalProperties" => true
+    |> Enum.flat_map(fn definition ->
+      manifest = definition.entry_module.__manifest__()
+      op_schemas = Map.get(manifest, "operationSchemas", %{})
+      tool_description = Map.get(manifest, "description", definition.name)
+
+      Enum.map(definition.operations, fn op_name ->
+        op_schema = Map.get(op_schemas, op_name, %{})
+        op_description = Map.get(op_schema, "description", "#{op_name} operation")
+
+        input_schema =
+          op_schema
+          |> Map.get("inputSchema", %{})
+          |> strip_operation_field()
+
+        %{
+          name: "#{definition.id}/#{op_name}",
+          description: "[Tool: #{definition.name}] #{op_description}\n#{tool_description}",
+          inputSchema: with_instance_id(input_schema)
         }
-      }
+      end)
     end)
   rescue
     _ -> []
+  end
+
+  defp strip_operation_field(schema) do
+    schema
+    |> Map.update("properties", %{}, &Map.delete(&1, "operation"))
+    |> Map.update("required", [], &Enum.reject(&1, fn k -> k == "operation" end))
   end
 
   defp with_instance_id(schema) do

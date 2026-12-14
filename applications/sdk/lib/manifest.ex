@@ -67,6 +67,7 @@ defmodule Contexla.Applications.Sdk.Manifest do
       otp_application: String.to_atom(manifest["otpApplication"]),
       entry_module: entry_module,
       description: Map.get(manifest, "description", ""),
+      skills: Map.get(manifest, "skills", ""),
       database_schema: Map.get(manifest, "databaseSchema"),
       config_schema: Map.get(manifest, "configSchema", %{}),
       queues: to_queues(manifest),
@@ -98,7 +99,8 @@ defmodule Contexla.Applications.Sdk.Manifest do
       max_attempts: Map.get(op, "maxAttempts", 3),
       timeout_seconds: Map.get(op, "timeoutSeconds", 60),
       requires_approval: Map.get(op, "requiresApproval", false),
-      input_schema: Map.get(op, "inputSchema", %{"type" => "object", "properties" => %{}})
+      input_schema: Map.get(op, "inputSchema", %{"type" => "object", "properties" => %{}}),
+      output_schema: Map.get(op, "outputSchema", %{})
     }
   end
 
@@ -109,7 +111,8 @@ defmodule Contexla.Applications.Sdk.Manifest do
       type: :command,
       description: Map.get(op, "description", ""),
       requires_approval: Map.get(op, "requiresApproval", false),
-      input_schema: Map.get(op, "inputSchema", %{"type" => "object", "properties" => %{}})
+      input_schema: Map.get(op, "inputSchema", %{"type" => "object", "properties" => %{}}),
+      output_schema: Map.get(op, "outputSchema", %{})
     }
   end
 
@@ -119,7 +122,8 @@ defmodule Contexla.Applications.Sdk.Manifest do
       name: Map.get(op, "name", op["id"]),
       type: :query,
       description: Map.get(op, "description", ""),
-      input_schema: Map.get(op, "inputSchema", %{"type" => "object", "properties" => %{}})
+      input_schema: Map.get(op, "inputSchema", %{"type" => "object", "properties" => %{}}),
+      output_schema: Map.get(op, "outputSchema", %{})
     }
   end
 

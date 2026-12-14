@@ -30,6 +30,8 @@ defmodule Contexla.Tools.Sdk.Validator do
          queue_concurrency: queue_concurrency,
          max_attempts: manifest["maxAttempts"],
          timeout_seconds: manifest["timeoutSeconds"],
+         description: Map.get(manifest, "description", ""),
+         skills: Map.get(manifest, "skills", ""),
          operations: manifest["operations"] || [],
          operation_schemas: parse_operation_schemas(manifest["operationSchemas"] || %{}),
          system_requirements: parse_system_requirements(manifest["systemRequirements"] || [])

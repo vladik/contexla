@@ -66,6 +66,22 @@ defmodule Contexla.Platform.OperationRuns do
     {Enum.take(rows, limit), has_more}
   end
 
+  @doc "Fetches a single Run by ID, returning it only if visible to the given scope."
+  def fetch_run(%Scope{} = scope, run_id) do
+    instances = Applications.list_instances(scope)
+    visible_ids = MapSet.new(instances, & &1.id)
+
+    case Repo.get(Run, run_id) do
+      nil ->
+        {:error, :not_found}
+
+      run ->
+        if MapSet.member?(visible_ids, run.application_instance_id),
+          do: {:ok, run},
+          else: {:error, :not_found}
+    end
+  end
+
   @doc "Enqueues an async re-run of a previous operation via Oban, returning immediately."
   def enqueue_rerun(instance_id, operation_id, input, opts \\ []) when is_map(input) do
     args =

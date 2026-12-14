@@ -8,6 +8,7 @@
   "entryModule": "Contexla.Tools.HtmlParser.Package",
   "sdkRequirement": "~> 0.1",
   "description": "Parses HTML documents and exposes Floki-based querying and extraction capabilities. Accepts a URL (fetched by the tool) or a raw HTML string. No system requirements — pure Elixir via Floki/html5ever.",
+  "skills": "Use extract when you need multiple named fields from a page (headline, body, author, etc.) — it makes one HTTP request and returns all results keyed by label. Use find when you need the full node list (tag, attributes, HTML) for a single selector. Use attribute to collect all href or src values matching a selector. Use filter to strip unwanted elements (nav, ads, scripts) before further processing. Use to_html to normalize malformed HTML. Never call parse alone unless you need the raw Floki tree.",
   "queue": {
     "name": "html_parser",
     "concurrency": 10

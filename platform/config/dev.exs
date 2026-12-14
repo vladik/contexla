@@ -79,3 +79,11 @@ config :phoenix_live_view,
 
 # Packages (applications, connectors, tools) are registered via environment variables.
 # Use scripts/dev.ps1 to compile all packages and start the platform in one command.
+
+# Intelligence providers are registered directly (not via env var — they are platform-level).
+# ANTHROPIC_API_KEY must be set in the environment before starting the platform.
+config :contexla,
+  intelligence_providers: [Contexla.Intelligence.Providers.Anthropic.Provider]
+
+config :contexla_intelligence_provider_anthropic,
+  api_key: System.get_env("ANTHROPIC_API_KEY")

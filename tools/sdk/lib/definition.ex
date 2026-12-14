@@ -10,6 +10,8 @@ defmodule Contexla.Tools.Sdk.Definition do
     :queue_concurrency,
     :max_attempts,
     :timeout_seconds,
+    description: "",
+    skills: "",
     operations: [],
     operation_schemas: %{},
     system_requirements: []
@@ -31,6 +33,8 @@ defmodule Contexla.Tools.Sdk.Definition do
           queue_concurrency: pos_integer(),
           max_attempts: pos_integer() | nil,
           timeout_seconds: pos_integer() | nil,
+          description: String.t(),
+          skills: String.t(),
           operations: [String.t()],
           operation_schemas: %{optional(String.t()) => operation_schema()},
           system_requirements: [%{name: String.t(), check: String.t()}]
