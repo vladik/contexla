@@ -8,7 +8,7 @@ defmodule Contexla.Tools.HtmlParser.Package do
 
   - `parse`     — parse HTML into an html_tree (Floki.parse_document/2)
   - `find`      — find nodes by CSS selector (Floki.find/2)
-  - `text`      — extract text content (Floki.text/2)
+  - `extract`   — extract text from multiple CSS selectors in one pass
   - `attribute` — extract attribute values by selector and name (Floki.attribute/3)
   - `filter`    — remove nodes matching a selector (Floki.filter_out/2)
   - `to_html`   — parse and re-serialize HTML (Floki.raw_html/1)
@@ -61,10 +61,9 @@ defmodule Contexla.Tools.HtmlParser.Package do
 
   defp dispatch("parse", p, o), do: Operations.Parse.run(p, o)
   defp dispatch("find", p, o), do: Operations.Find.run(p, o)
-  defp dispatch("text", p, o), do: Operations.Text.run(p, o)
+  defp dispatch("extract", p, o), do: Operations.Extract.run(p, o)
   defp dispatch("attribute", p, o), do: Operations.Attribute.run(p, o)
   defp dispatch("filter", p, o), do: Operations.Filter.run(p, o)
   defp dispatch("to_html", p, o), do: Operations.ToHtml.run(p, o)
-  defp dispatch("extract", p, o), do: Operations.Extract.run(p, o)
   defp dispatch(op, _p, _o), do: {:error, {:unknown_operation, op}}
 end

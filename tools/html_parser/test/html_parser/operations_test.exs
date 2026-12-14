@@ -1,7 +1,7 @@
 defmodule Contexla.Tools.HtmlParser.OperationsTest do
   use ExUnit.Case, async: true
 
-  alias Contexla.Tools.HtmlParser.Operations.{Parse, Find, Text, Attribute, Filter, ToHtml}
+  alias Contexla.Tools.HtmlParser.Operations.{Parse, Find, Extract, Attribute, Filter, ToHtml}
 
   @simple_html """
   <html>
@@ -56,24 +56,34 @@ defmodule Contexla.Tools.HtmlParser.OperationsTest do
     end
   end
 
-  describe "Text.run/2" do
-    test "extracts all text from document" do
-      assert {:ok, %{"text" => text}} = Text.run(@input, [])
-      assert String.contains?(text, "Hello World")
-      assert String.contains?(text, "First paragraph.")
+  describe "Extract.run/2" do
+    test "extracts text for multiple selectors" do
+      params = Map.put(@input, "selectors", %{"heading" => "h1", "nav" => "nav"})
+      assert {:ok, result} = Extract.run(params, [])
+      assert String.contains?(result["heading"], "Hello World")
+      assert String.contains?(result["nav"], "Home")
     end
 
-    test "extracts text scoped to selector" do
-      params = Map.merge(@input, %{"selector" => "article"})
-      assert {:ok, %{"text" => text}} = Text.run(params, [])
+    test "scopes each selector independently" do
+      params = Map.put(@input, "selectors", %{"body" => "article"})
+      assert {:ok, %{"body" => text}} = Extract.run(params, [])
       assert String.contains?(text, "Hello World")
       refute String.contains?(text, "Home")
     end
 
+    test "returns empty string for unmatched selector" do
+      params = Map.put(@input, "selectors", %{"missing" => "table"})
+      assert {:ok, %{"missing" => ""}} = Extract.run(params, [])
+    end
+
     test "respects custom sep" do
-      params = Map.merge(@input, %{"selector" => "article", "sep" => "\n"})
-      assert {:ok, %{"text" => text}} = Text.run(params, [])
+      params = Map.merge(@input, %{"selectors" => %{"body" => "article"}, "sep" => "\n"})
+      assert {:ok, %{"body" => text}} = Extract.run(params, [])
       assert String.contains?(text, "\n")
+    end
+
+    test "returns error when selectors missing" do
+      assert {:error, _} = Extract.run(@input, [])
     end
   end
 

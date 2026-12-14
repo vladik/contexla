@@ -54,6 +54,7 @@ $env:CONTEXLA_CONNECTOR_PACKAGES = @(
 ) -join ";"
 
 # ── Tools ─────────────────────────────────────────────────────────────────────
+Build-Package "tools/html_parser"
 Build-Package "tools/pdf_text"
 
 Write-Host "==> Building tools/web_browser" -ForegroundColor Cyan
@@ -82,6 +83,7 @@ if (Test-Path $wbPrivDest) {
 }
 
 $env:CONTEXLA_TOOL_PACKAGES = @(
+  "$(Ebin 'tools/html_parser' 'html_parser')|Contexla.Tools.HtmlParser.Package",
   "$(Ebin 'tools/pdf_text'    'pdf_text'   )|Contexla.Tools.PdfText.Package",
   "$(Ebin 'tools/web_browser' 'web_browser')|Contexla.Tools.WebBrowser.Package"
 ) -join ";"

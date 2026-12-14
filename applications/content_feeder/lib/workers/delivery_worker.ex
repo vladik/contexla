@@ -84,9 +84,8 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
       :ok
     else
       feed = Feeds.get_feed!(feed_id)
-      actor_id = user_id || "system"
 
-      case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
+      case Runtime.get_tool_invocation(user_id, instance_id, inv_id) do
         {:ok, %{status: :succeeded, output: output}} ->
           enriched = %{entry | raw: Map.merge(entry.raw || %{}, output)}
           do_deliver(enriched, feed, instance_id, user_id, attempt, max_attempts)
@@ -116,9 +115,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
   # ── Private ────────────────────────────────────────────────────────────
 
   defp request_enrichment(entry, feed, args, instance_id, user_id, attempt, max_attempts) do
-    actor_id = user_id || "system"
-
-    case Runtime.request_tool(actor_id, instance_id, @html_parser_tool_id, @html_parser_version, %{
+    case Runtime.request_tool(user_id, instance_id, @html_parser_tool_id, @html_parser_version, %{
            "operation" => "extract",
            "url" => entry.url,
            "selectors" => feed.content_selectors

@@ -14,14 +14,14 @@
   },
   "maxAttempts": 3,
   "timeoutSeconds": 30,
-  "operations": ["parse", "find", "text", "attribute", "filter", "to_html", "extract"],
+  "operations": ["parse", "find", "extract", "attribute", "filter", "to_html"],
   "inputSchema": {
     "type": "object",
     "description": "Every operation requires either 'url' (the tool fetches) or 'html' (caller provides the string). Exactly one must be present. Operation-specific fields are listed per operation below.",
     "properties": {
       "operation": {
         "type": "string",
-        "enum": ["parse", "find", "text", "attribute", "filter", "to_html"],
+        "enum": ["parse", "find", "extract", "attribute", "filter", "to_html"],
         "description": "The operation to execute."
       },
       "url": {
@@ -34,7 +34,7 @@
       },
       "selector": {
         "type": "string",
-        "description": "CSS selector string. Required for: find, attribute, filter. Optional for: text (defaults to full document)."
+        "description": "CSS selector string. Required for: find, attribute, filter."
       },
       "name": {
         "type": "string",
@@ -42,11 +42,7 @@
       },
       "sep": {
         "type": "string",
-        "description": "Separator string inserted between text nodes when extracting text. Optional for: text. Default: empty string."
-      },
-      "deep": {
-        "type": "boolean",
-        "description": "When true, recursively extracts text from all descendant nodes. Optional for: text. Default: true."
+        "description": "Separator string inserted between text nodes. Optional for: extract. Default: empty string."
       },
       "encode": {
         "type": "boolean",
@@ -116,26 +112,6 @@
             }
           },
           "count": {"type": "integer", "description": "Number of matching nodes."}
-        }
-      }
-    },
-    "text": {
-      "description": "Extracts text content from the document or from nodes matching an optional CSS selector. Wraps Floki.text/2.",
-      "inputSchema": {
-        "required": ["operation"],
-        "properties": {
-          "url": {"type": "string"},
-          "html": {"type": "string"},
-          "selector": {"type": "string", "description": "Optional. When provided, text is extracted only from matching nodes."},
-          "sep": {"type": "string"},
-          "deep": {"type": "boolean"}
-        }
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "text": {"type": "string", "description": "Extracted text content."},
-          "length": {"type": "integer", "description": "Character count of the extracted text."}
         }
       }
     },

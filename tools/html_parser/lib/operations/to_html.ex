@@ -24,7 +24,7 @@ defmodule Contexla.Tools.HtmlParser.Operations.ToHtml do
 
     with {:ok, html} <- Client.get_html(params),
          {:ok, doc} <- Floki.parse_document(html) do
-      {:ok, %{"html" => Floki.raw_html(doc, encode_entities: encode_entities)}}
+      {:ok, %{"html" => Floki.raw_html(doc, encode: encode_entities)}}
     else
       {:error, reason} -> {:error, reason}
     end
