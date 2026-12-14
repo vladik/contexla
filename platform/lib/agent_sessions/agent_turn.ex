@@ -1,0 +1,21 @@
+defmodule Contexla.Platform.AgentSessions.AgentTurn do
+  use Ecto.Schema
+  import Ecto.Changeset
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  @foreign_key_type :binary_id
+
+  schema "agent_turns" do
+    belongs_to :agent_session, Contexla.Platform.AgentSessions.AgentSession
+    field :role, :string
+    field :content, :string
+    timestamps(type: :utc_datetime, updated_at: false)
+  end
+
+  def changeset(turn, attrs) do
+    turn
+    |> cast(attrs, [:agent_session_id, :role, :content])
+    |> validate_required([:agent_session_id, :role, :content])
+    |> validate_inclusion(:role, ["user", "assistant"])
+  end
+end

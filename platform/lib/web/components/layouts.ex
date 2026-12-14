@@ -120,6 +120,18 @@ defmodule Contexla.Platform.Web.Layouts do
           </p>
 
           <a
+            href="/agent"
+            data-sidebar-row
+            data-tooltip="Agent"
+            data-tooltip-position="side"
+            aria-current={if String.starts_with?(@current_path, "/agent"), do: "page"}
+            class={nav_item_class(String.starts_with?(@current_path, "/agent"))}
+          >
+            <.icon name="hero-sparkles" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Agent</span>
+          </a>
+
+          <a
             href="/activities"
             data-sidebar-row
             data-tooltip="Activity Log"
@@ -381,35 +393,19 @@ defmodule Contexla.Platform.Web.Layouts do
           <div class="flex flex-1 items-center justify-center overflow-y-auto p-6 text-center">
             <div class="max-w-64">
               <span class="mx-auto grid size-11 place-items-center rounded-2xl border border-border bg-surface-raised text-text-muted">
-                <.icon name="hero-cpu-chip" class="size-5" />
+                <.icon name="hero-sparkles" class="size-5" />
               </span>
-              <h3 class="mt-3 text-sm font-semibold text-text">AI is not configured</h3>
+              <h3 class="mt-3 text-sm font-semibold text-text">Contexla Agent</h3>
               <p class="mt-1.5 text-xs leading-5 text-text-muted">
-                Contexla Applications and manual Operations remain available. When an approved AI provider is configured, this workspace will help operate the current context.
+                Ask questions, delegate tasks, and operate the platform by conversation.
               </p>
-            </div>
-          </div>
-          <div class="shrink-0 border-t border-border p-3">
-            <label for="agent-prompt" class="sr-only">Ask Contexla Agent</label>
-            <div class="rounded-xl border border-border bg-surface-raised p-2">
-              <textarea
-                id="agent-prompt"
-                rows="3"
-                disabled
-                placeholder="Ask about this context or delegate a task..."
-                class="block w-full resize-none border-0 bg-transparent px-1.5 py-1 text-sm text-text outline-none placeholder:text-text-muted disabled:cursor-not-allowed disabled:opacity-70"
-              />
-              <div class="mt-1 flex items-center justify-between gap-2">
-                <span class="px-1 text-[10px] text-text-muted">Provider required</span>
-                <button
-                  type="button"
-                  disabled
-                  class="grid size-8 place-items-center rounded-lg bg-primary text-white opacity-45"
-                  aria-label="Send message"
-                >
-                  <.icon name="hero-arrow-up" class="size-4" />
-                </button>
-              </div>
+              <a
+                href="/agent"
+                class="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-white transition-opacity hover:opacity-90"
+              >
+                <.icon name="hero-arrow-right" class="size-3.5" />
+                Open Agent
+              </a>
             </div>
           </div>
         </section>
@@ -513,6 +509,9 @@ defmodule Contexla.Platform.Web.Layouts do
       instance ->
         [%{label: "Applications", href: "/applications"}, %{label: instance.name, href: nil}]
 
+      String.starts_with?(current_path, "/agent") ->
+        [%{label: "Agent", href: nil}]
+
       current_path == "/connections" ->
         [%{label: "Connections", href: nil}]
 
@@ -561,6 +560,9 @@ defmodule Contexla.Platform.Web.Layouts do
       cond do
         String.starts_with?(current_path, "/applications/new") ->
           {"New Application Instance", "Application setup", "hero-plus"}
+
+        String.starts_with?(current_path, "/agent") ->
+          {"Agent", "AI workspace", "hero-sparkles"}
 
         current_path == "/connections" ->
           {"Connections", "External system connections", "hero-link"}

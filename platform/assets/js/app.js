@@ -230,6 +230,28 @@ installIconPickers()
 installAgentWorkspace()
 
 const Hooks = {
+  ScrollBottom: {
+    mounted() {
+      this.scrollToBottom()
+      this.handleEvent("scroll_bottom", () => this.scrollToBottom())
+    },
+    updated() {
+      this.scrollToBottom()
+    },
+    scrollToBottom() {
+      this.el.scrollTop = this.el.scrollHeight
+    },
+  },
+  CtrlEnterSubmit: {
+    mounted() {
+      this.el.addEventListener("keydown", e => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault()
+          this.el.closest("form")?.requestSubmit()
+        }
+      })
+    },
+  },
   OAuthPopup: {
     mounted() {
       this.handleEvent("open_oauth_window", ({url}) => {
