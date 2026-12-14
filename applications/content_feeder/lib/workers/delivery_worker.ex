@@ -5,13 +5,17 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
   Oban handles retries (max 5). Entry status stays :pending during retries and
   is only set to :failed when all attempts are exhausted. On success: :delivered.
 
-  When `feed.enrich_content` is true and the entry has a URL, delivery is split
-  into two phases using the platform's html_parser tool:
+  When `feed.content_selectors` is a non-empty map, delivery is split into two
+  phases using the platform's html_parser tool:
 
-  1. Phase 1 (no `enrich_invocation_id` in args): requests html_parser `text`
-     operation for the entry URL, stores the invocation ID in args, reschedules.
+  1. Phase 1 (no `enrich_invocation_id` in args): requests html_parser `extract`
+     operation for the entry URL with the feed's selector map, stores the
+     invocation ID in args, reschedules.
   2. Phase 2 (`enrich_invocation_id` present): polls the invocation; on success,
-     stores extracted text in `entry.raw["enriched_text"]` and proceeds to deliver.
+     merges all extracted keys into `entry.raw` and proceeds to deliver.
+
+  Selector results land in `entry.raw` under their user-defined label keys.
+  Use field mappings to promote any of them to top-level delivery fields.
 
   If enrichment fails or times out, delivery proceeds with the original content.
   """
@@ -50,7 +54,9 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
     else
       feed = Feeds.get_feed!(feed_id)
 
-      if feed.enrich_content && entry.url do
+      selectors = feed.content_selectors || %{}
+
+      if map_size(selectors) > 0 && entry.url do
         request_enrichment(entry, feed, args, instance_id, user_id, attempt, max_attempts)
       else
         do_deliver(entry, feed, instance_id, user_id, attempt, max_attempts)
@@ -82,7 +88,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
 
       case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
         {:ok, %{status: :succeeded, output: output}} ->
-          enriched = put_in(entry.raw["enriched_text"], output["text"])
+          enriched = %{entry | raw: Map.merge(entry.raw || %{}, output)}
           do_deliver(enriched, feed, instance_id, user_id, attempt, max_attempts)
 
         {:ok, %{status: status}} when status in [:failed, :timed_out, :cancelled] ->
@@ -109,12 +115,13 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
 
   # ── Private ────────────────────────────────────────────────────────────
 
-  defp request_enrichment(entry, _feed, args, instance_id, user_id, attempt, max_attempts) do
+  defp request_enrichment(entry, feed, args, instance_id, user_id, attempt, max_attempts) do
     actor_id = user_id || "system"
 
     case Runtime.request_tool(actor_id, instance_id, @html_parser_tool_id, @html_parser_version, %{
-           "operation" => "text",
-           "url" => entry.url
+           "operation" => "extract",
+           "url" => entry.url,
+           "selectors" => feed.content_selectors
          }) do
       {:ok, inv} ->
         Runtime.enqueue(__MODULE__, Map.put(args, "enrich_invocation_id", inv.id), schedule_in: 5)

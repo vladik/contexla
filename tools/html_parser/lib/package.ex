@@ -65,5 +65,6 @@ defmodule Contexla.Tools.HtmlParser.Package do
   defp dispatch("attribute", p, o), do: Operations.Attribute.run(p, o)
   defp dispatch("filter", p, o), do: Operations.Filter.run(p, o)
   defp dispatch("to_html", p, o), do: Operations.ToHtml.run(p, o)
+  defp dispatch("extract", p, o), do: Operations.Extract.run(p, o)
   defp dispatch(op, _p, _o), do: {:error, {:unknown_operation, op}}
 end

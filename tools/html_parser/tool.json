@@ -14,7 +14,7 @@
   },
   "maxAttempts": 3,
   "timeoutSeconds": 30,
-  "operations": ["parse", "find", "text", "attribute", "filter", "to_html"],
+  "operations": ["parse", "find", "text", "attribute", "filter", "to_html", "extract"],
   "inputSchema": {
     "type": "object",
     "description": "Every operation requires either 'url' (the tool fetches) or 'html' (caller provides the string). Exactly one must be present. Operation-specific fields are listed per operation below.",
@@ -51,6 +51,11 @@
       "encode": {
         "type": "boolean",
         "description": "When true, HTML entities in the output are encoded (e.g. '&' becomes '&amp;'). Optional for: to_html. Default: false."
+      },
+      "selectors": {
+        "type": "object",
+        "description": "Map of user-defined label => CSS selector string. Required for: extract. Each selector is applied to the same parsed document; results are returned under the same label keys.",
+        "additionalProperties": {"type": "string"}
       }
     },
     "required": ["operation"],
@@ -189,6 +194,27 @@
         "properties": {
           "html": {"type": "string", "description": "Normalized HTML string."}
         }
+      }
+    },
+    "extract": {
+      "description": "Extracts text from multiple CSS selectors in a single HTTP request. Output keys match the keys provided in selectors. Useful for extracting article body, related links, author, and other named sections from a webpage in one pass.",
+      "inputSchema": {
+        "required": ["operation", "selectors"],
+        "properties": {
+          "url": {"type": "string"},
+          "html": {"type": "string"},
+          "selectors": {
+            "type": "object",
+            "description": "Map of label => CSS selector. Each selector is run against the same parsed document.",
+            "additionalProperties": {"type": "string"}
+          },
+          "sep": {"type": "string", "description": "Separator between text nodes. Default: empty string."}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "description": "Map with the same keys as selectors. Each value is the concatenated text of all matching nodes. Empty string when selector matches nothing.",
+        "additionalProperties": {"type": "string"}
       }
     }
   }

@@ -331,16 +331,21 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
                 />
               </.form_section>
 
+              <.form_section title="Content Extraction" description={"Extract text from the article page before delivery using CSS selectors. Leave empty to skip. Example: {\"body\":\"article.story-body\",\"related\":\".related-content a\"}. Results are merged into entry.raw and can be mapped to delivery fields."}>
+                <.input
+                  field={@form[:content_selectors_json]}
+                  type="textarea"
+                  label="Content selectors (JSON object)"
+                  placeholder="{}"
+                  rows={3}
+                />
+              </.form_section>
+
               <.form_section title="Approval & Notifications">
                 <.input
                   field={@form[:require_approval]}
                   type="checkbox"
                   label="Require editorial approval before delivery"
-                />
-                <.input
-                  field={@form[:enrich_content]}
-                  type="checkbox"
-                  label="Enrich content via HTML parser (extracts clean text from entry URL before delivery)"
                 />
                 <.input
                   field={@form[:notification_group_id]}
@@ -575,7 +580,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
         "destination_path" => "",
         "notification_group_id" => "",
         "require_approval" => false,
-        "enrich_content" => false,
+        "content_selectors_json" => "{}",
         "filter_rules_json" => "[]",
         "field_mappings_json" => "[]"
       },
@@ -595,7 +600,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
         "destination_path" => feed.destination_path || "",
         "notification_group_id" => feed.notification_group_id || "",
         "require_approval" => feed.require_approval,
-        "enrich_content" => feed.enrich_content,
+        "content_selectors_json" => Jason.encode!(feed.content_selectors || %{}),
         "filter_rules_json" => Jason.encode!(feed.filter_rules || []),
         "field_mappings_json" => Jason.encode!(feed.field_mappings || [])
       },
@@ -605,15 +610,23 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
 
   defp decode_json_fields(params) do
     params
-    |> decode_json_field("filter_rules_json", "filter_rules")
-    |> decode_json_field("field_mappings_json", "field_mappings")
-    |> Map.drop(["filter_rules_json", "field_mappings_json"])
+    |> decode_json_list("filter_rules_json", "filter_rules")
+    |> decode_json_list("field_mappings_json", "field_mappings")
+    |> decode_json_map("content_selectors_json", "content_selectors")
+    |> Map.drop(["filter_rules_json", "field_mappings_json", "content_selectors_json"])
   end
 
-  defp decode_json_field(params, json_key, dest_key) do
+  defp decode_json_list(params, json_key, dest_key) do
     case Jason.decode(Map.get(params, json_key, "[]")) do
       {:ok, list} when is_list(list) -> Map.put(params, dest_key, list)
       _ -> Map.put(params, dest_key, [])
+    end
+  end
+
+  defp decode_json_map(params, json_key, dest_key) do
+    case Jason.decode(Map.get(params, json_key, "{}")) do
+      {:ok, map} when is_map(map) -> Map.put(params, dest_key, map)
+      _ -> Map.put(params, dest_key, %{})
     end
   end
 
