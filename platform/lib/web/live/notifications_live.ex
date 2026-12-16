@@ -19,7 +19,7 @@ defmodule Contexla.Platform.Web.NotificationsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="notifications-header" icon="hero-bell">

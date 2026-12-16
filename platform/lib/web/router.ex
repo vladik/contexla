@@ -89,7 +89,10 @@ defmodule Contexla.Platform.Web.Router do
     pipe_through [:browser, :require_authenticated_user]
 
     live_session :require_authenticated_user,
-      on_mount: [{Contexla.Platform.Web.UserAuth, :require_authenticated}] do
+      on_mount: [
+        {Contexla.Platform.Web.UserAuth, :require_authenticated},
+        {Contexla.Platform.Web.UserAuth, :assign_navigation}
+      ] do
       live "/users/settings", UserLive.Settings, :edit
       live "/users/settings/confirm-email/:token", UserLive.Settings, :confirm_email
     end
@@ -113,7 +116,10 @@ defmodule Contexla.Platform.Web.Router do
          :execute
 
     live_session :platform,
-      on_mount: [{Contexla.Platform.Web.UserAuth, :require_authenticated}] do
+      on_mount: [
+        {Contexla.Platform.Web.UserAuth, :require_authenticated},
+        {Contexla.Platform.Web.UserAuth, :assign_navigation}
+      ] do
       live "/", ApplicationLive.Index, :index
       live "/applications", ApplicationLive.Index, :index
       live "/applications/new", ApplicationLive.New, :new
@@ -140,7 +146,10 @@ defmodule Contexla.Platform.Web.Router do
     ]
 
     live_session :installation_admin,
-      on_mount: [{Contexla.Platform.Web.UserAuth, :require_admin}] do
+      on_mount: [
+        {Contexla.Platform.Web.UserAuth, :require_admin},
+        {Contexla.Platform.Web.UserAuth, :assign_navigation}
+      ] do
       live "/operations", OperationsLive, :index
       live "/admin/jobs", Admin.JobsLive, :index
     end

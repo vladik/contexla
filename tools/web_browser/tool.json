@@ -8,6 +8,7 @@
   "entryModule": "Contexla.Tools.WebBrowser.Package",
   "sdkRequirement": "~> 0.1",
   "description": "Renders web pages in a headless Chromium browser and exposes multiple inspection and capture operations. Accepts a URL (browser navigates) or raw HTML string (rendered directly — no network request).",
+  "skills": "When presenting accessibility results, report every violation and incomplete check in full — never summarise or omit nodes. For each violation, list every affected node individually with: its CSS selector, the actual HTML element, the specific failure message, and any structured data (e.g. contrast ratio, foreground/background colors, font size, expected ratio). For color-contrast issues include fgColor, bgColor, contrastRatio, and expectedContrastRatio from the data field. For link-in-text-block issues include nodeColor, parentColor, and contrastRatio. Show related_nodes when present. Format the output as a structured list mirroring what browser DevTools accessibility panels show — one entry per node, not one entry per rule.",
   "queue": {
     "name": "web_browser",
     "concurrency": 2
@@ -180,7 +181,7 @@
       }
     },
     "accessibility": {
-      "description": "Returns the Playwright accessibility tree snapshot — a hierarchical representation of roles, names, and states for all interactive elements.",
+      "description": "Runs an axe-core WCAG 2.1 AA audit on the page and returns violations and incomplete checks. Each violation includes: id, impact, description, help, wcag criterion, wcag_urls, nodes_count, and a nodes array. Each node includes: selector (CSS), html (element markup), failure_summary, message (specific failure reason), data (structured values e.g. contrastRatio, fgColor, bgColor, fontSize for color-contrast), and related_nodes (ancestor context). Incomplete checks follow the same structure.",
       "inputSchema": {
         "required": ["operation"],
         "properties": {

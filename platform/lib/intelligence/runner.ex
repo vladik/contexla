@@ -26,7 +26,14 @@ defmodule Contexla.Platform.Intelligence.Runner do
   """
   @spec run([map()], keyword()) :: {:ok, String.t()} | {:error, term()}
   def run(messages, opts \\ []) do
-    provider = Intelligence.default_provider()
+    provider =
+      case Keyword.get(opts, :provider_key) do
+        nil -> Intelligence.default_provider()
+        key -> case Intelligence.fetch_provider(key) do
+          {:ok, p} -> p
+          _ -> Intelligence.default_provider()
+        end
+      end
 
     if is_nil(provider) do
       {:error, :no_provider}

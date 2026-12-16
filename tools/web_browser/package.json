@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "dependencies": {
+    "axe-core": "^4.14.1",
     "playwright": "1.65.1",
     "turndown": "^7.0.0"
   }

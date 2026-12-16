@@ -40,7 +40,7 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
     url = "#{base_url}/v1/chat/completions"
     body = build_request(messages, opts)
 
-    case Req.post(url, json: body, receive_timeout: 120_000) do
+    case Req.post(url, json: body, receive_timeout: 300_000) do
       {:ok, %{status: 200, body: body}} ->
         {:ok, parse_completion(body)}
 
@@ -74,7 +74,7 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
     result =
       Req.post(url,
         json: body,
-        receive_timeout: 120_000,
+        receive_timeout: 300_000,
         into: fn {:data, data}, {req, resp} ->
           data
           |> String.split("\n", trim: true)

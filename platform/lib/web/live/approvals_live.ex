@@ -55,7 +55,7 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
       <.surface flash={@flash}>
         <:header>
           <.header id="approvals-header" icon="hero-check-circle">

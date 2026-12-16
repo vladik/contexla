@@ -290,6 +290,13 @@
   flex-direction: column;
 }
 
+#ai-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .agent-workspace-tab {
   display: inline-flex;
   align-items: center;
@@ -308,24 +315,23 @@
 
 @media (min-width: 64rem) {
   .agent-workspace {
-    position: relative;
-    inset: auto;
     z-index: 20;
-    width: 0;
-    height: 100%;
-    flex: 0 0 auto;
-    border-inline-start-width: 0;
+    width: 24rem;
     box-shadow: none;
-    transform: none;
-    transition: width 180ms ease, visibility 0s linear 180ms;
   }
 
-  .agent-workspace-inner { width: 24rem; }
+  /* Animate padding in both directions only when the aside is actually in the page */
+  #contexla-platform-shell:has(#agent-workspace) {
+    transition: padding-inline-end 180ms ease;
+  }
 
-  .agent-workspace-open .agent-workspace {
-    width: 24rem;
-    border-inline-start-width: 1px;
-    transition-delay: 0s;
+  .agent-workspace-open #contexla-platform-shell:has(#agent-workspace) {
+    padding-inline-end: 24rem;
+  }
+
+  /* Hide the toggle button on pages where the aside isn't rendered */
+  #contexla-platform-shell:not(:has(#agent-workspace)) [data-agent-workspace-toggle] {
+    display: none;
   }
 
   #agent-workspace-backdrop { display: none !important; }

@@ -178,47 +178,54 @@ const installIconPickers = () => {
 }
 
 const installAgentWorkspace = () => {
-  const workspace = document.querySelector("[data-agent-workspace]")
-  const backdrop = document.querySelector("#agent-workspace-backdrop")
-  const toggles = document.querySelectorAll("[data-agent-workspace-toggle]")
-  const closeTriggers = document.querySelectorAll("[data-agent-workspace-close]")
-  if (!workspace || !backdrop || toggles.length === 0) return
-
-  let open = localStorage.getItem("agent-workspace-open") === "true"
+  let open = false
   let returnFocus = null
 
+  const workspace = () => document.querySelector("[data-agent-workspace]")
+  const backdrop = () => document.querySelector("#agent-workspace-backdrop")
+  const toggles = () => document.querySelectorAll("[data-agent-workspace-toggle]")
+
   const render = () => {
+    const ws = workspace()
     document.documentElement.classList.toggle("agent-workspace-open", open)
-    workspace.setAttribute("aria-hidden", String(!open))
-    workspace.inert = !open
-    toggles.forEach(toggle => toggle.setAttribute("aria-expanded", String(open)))
-    backdrop.classList.toggle("hidden", !open)
+    if (ws) {
+      ws.setAttribute("aria-hidden", String(!open))
+      ws.inert = !open
+    }
+    toggles().forEach(t => t.setAttribute("aria-expanded", String(open)))
+    backdrop()?.classList.toggle("hidden", !open)
   }
 
   const setOpen = (nextOpen, trigger = null) => {
     open = nextOpen
-    localStorage.setItem("agent-workspace-open", String(open))
-
-    if (open) {
-      returnFocus = trigger || document.activeElement
-    }
-
+    if (open) returnFocus = trigger || document.activeElement
     render()
-
-    if (open && trigger) {
-      workspace.querySelector("[data-agent-workspace-close]")?.focus()
+    const ws = workspace()
+    if (open && ws) {
+      ws.querySelector("[data-agent-workspace-close]")?.focus()
     } else if (!open && returnFocus instanceof HTMLElement) {
       returnFocus.focus()
       returnFocus = null
     }
   }
 
-  toggles.forEach(toggle => toggle.addEventListener("click", () => setOpen(!open, toggle)))
-  closeTriggers.forEach(trigger => trigger.addEventListener("click", () => setOpen(false)))
+  // Event delegation — works even when the aside isn't in the DOM yet
+  document.addEventListener("click", event => {
+    if (event.target.closest("[data-agent-workspace-toggle]")) setOpen(!open, event.target.closest("[data-agent-workspace-toggle]"))
+    else if (event.target.closest("[data-agent-workspace-close]")) setOpen(false)
+  })
 
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && open) setOpen(false)
   })
+
+  // Close on any LiveView navigation (detail.to distinguishes navigation from form submits)
+  window.addEventListener("phx:page-loading-start", ({detail}) => {
+    if (detail?.to) setOpen(false)
+  })
+
+  // Re-sync aria/inert after LiveView renders or patches the aside into the DOM
+  window.addEventListener("phx:page-loading-stop", render)
 
   render()
 }

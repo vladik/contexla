@@ -6,11 +6,19 @@ defmodule Contexla.Platform.Web.Layouts do
 
   attr :flash, :map, required: true
   attr :current_scope, :map, default: nil
+  attr :current_path, :string, default: "/"
+  attr :instances, :list, default: []
   slot :inner_block, required: true
 
   def app(assigns) do
     ~H"""
     {render_slot(@inner_block)}
+    <.agent_workspace
+      :if={@current_scope}
+      current_scope={@current_scope}
+      current_path={@current_path}
+      instances={@instances}
+    />
     <Contexla.UI.Kit.Toast.toast flash={@flash} id="platform-toast-group" />
     """
   end
@@ -334,26 +342,14 @@ defmodule Contexla.Platform.Web.Layouts do
           {render_slot(@inner_block)}
         </div>
       </main>
-      <.agent_workspace
-        current_scope={@current_scope}
-        current_path={@current_path}
-        instances={@instances}
-      />
-      <button
-        id="agent-workspace-backdrop"
-        type="button"
-        data-agent-workspace-close
-        class="fixed inset-0 z-40 hidden bg-[#0F1330]/45 backdrop-blur-[2px] lg:hidden"
-        aria-label="Close Contexla Agent"
-      />
     </div>
     """
   end
 
   @doc "Renders the platform-owned Agent workspace shell."
   attr :current_scope, :map, required: true
-  attr :current_path, :string, required: true
-  attr :instances, :list, required: true
+  attr :current_path, :string, default: "/"
+  attr :instances, :list, default: []
 
   def agent_workspace(assigns) do
     assigns = assign(assigns, :context, agent_context(assigns.current_path, assigns.instances))
@@ -408,15 +404,21 @@ defmodule Contexla.Platform.Web.Layouts do
 
         <.live_component
           module={Contexla.Platform.Web.AiPanelComponent}
-          id="agent-panel"
+          id="ai-panel"
           current_scope={@current_scope}
-          current_path={@current_path}
-          instances={@instances}
-          context={@context}
+          current_path="/"
+          instances={[]}
         />
 
       </div>
     </aside>
+    <button
+      id="agent-workspace-backdrop"
+      type="button"
+      data-agent-workspace-close
+      class="fixed inset-0 z-40 hidden bg-[#0F1330]/45 backdrop-blur-[2px] lg:hidden"
+      aria-label="Close Contexla Agent"
+    />
     """
   end
 

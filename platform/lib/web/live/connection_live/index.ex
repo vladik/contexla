@@ -236,7 +236,7 @@ defmodule Contexla.Platform.Web.ConnectionLive.Index do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
       <.surface>
         <:header>
           <.header id="connections-page-header" icon="hero-link">

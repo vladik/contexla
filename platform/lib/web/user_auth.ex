@@ -216,6 +216,27 @@ defmodule Contexla.Platform.Web.UserAuth do
     {:cont, mount_current_scope(socket, session)}
   end
 
+  def on_mount(:assign_navigation, _params, _session, socket) do
+    instances =
+      case socket.assigns[:current_scope] do
+        %Contexla.Platform.Accounts.Scope{user: %Contexla.Platform.Accounts.User{}} = scope ->
+          Contexla.Platform.Applications.list_navigation_instances(scope)
+
+        _ ->
+          []
+      end
+
+    socket =
+      socket
+      |> Phoenix.Component.assign(:navigation_instances, instances)
+      |> Phoenix.Component.assign(:current_path, "/")
+      |> Phoenix.LiveView.attach_hook(:navigation_path, :handle_params, fn _params, url, socket ->
+        {:cont, Phoenix.Component.assign(socket, :current_path, URI.parse(url).path)}
+      end)
+
+    {:cont, socket}
+  end
+
   def on_mount(:require_authenticated, _params, session, socket) do
     socket = mount_current_scope(socket, session)
 

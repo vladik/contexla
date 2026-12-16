@@ -117,12 +117,16 @@ defmodule Contexla.Platform.Web.AgentLive do
           Runner.run(history,
             scope: scope,
             tools: :all,
+            provider_key: session.provider_key,
             model: session.model,
-            on_tool_call: on_tool_call
+            on_tool_call: on_tool_call,
+            max_turns: 6
           )
 
         send(lv_pid, {:llm_response, session.id, result})
       end)
+
+      Process.send_after(self(), {:llm_timeout, session.id}, 360_000)
 
       {:noreply,
        socket
@@ -146,11 +150,27 @@ defmodule Contexla.Platform.Web.AgentLive do
     end
   end
 
+  def handle_info({:llm_timeout, session_id}, socket) do
+    if socket.assigns.session && socket.assigns.session.id == session_id &&
+         socket.assigns.pending do
+      {:ok, turn} =
+        AgentSessions.append_turn(session_id, "assistant", "The request timed out. Please try a more specific question.")
+
+      {:noreply,
+       socket
+       |> assign(:turns, socket.assigns.turns ++ [turn])
+       |> assign(:tool_steps, [])
+       |> assign(:pending, false)}
+    else
+      {:noreply, socket}
+    end
+  end
+
   def handle_info({:llm_response, session_id, result}, socket) do
     if socket.assigns.session && socket.assigns.session.id == session_id do
       text =
         case result do
-          {:ok, completion} -> extract_text(completion.content)
+          {:ok, text} when is_binary(text) -> text
           {:error, reason} -> "I encountered an error: #{format_error(reason)}"
         end
 
@@ -171,7 +191,7 @@ defmodule Contexla.Platform.Web.AgentLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
       <div class="flex h-full overflow-hidden">
         <%!-- Sessions sidebar --%>
         <aside class="hidden w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex">
@@ -355,15 +375,6 @@ defmodule Contexla.Platform.Web.AgentLive do
     Enum.map(turns, fn turn ->
       %{role: String.to_atom(turn.role), content: turn.content}
     end)
-  end
-
-  defp extract_text(content) when is_binary(content), do: content
-
-  defp extract_text(blocks) when is_list(blocks) do
-    blocks
-    |> Enum.filter(fn b -> b[:type] == :text || b["type"] == "text" end)
-    |> Enum.map(fn b -> b[:text] || b["text"] || "" end)
-    |> Enum.join("\n")
   end
 
   defp format_error({:api_error, status, msg}), do: "API error #{status}: #{msg}"

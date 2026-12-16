@@ -24,6 +24,45 @@ try {
   // turndown is optional — markdown operation will error if missing
 }
 
+// Maps the numeric suffix of axe-core WCAG tags (e.g. "131" from "wcag131") to W3C Understanding page slugs.
+const WCAG_SLUG = {
+  '111': 'non-text-content', '121': 'audio-only-and-video-only-prerecorded',
+  '122': 'captions-prerecorded', '123': 'audio-description-or-media-alternative-prerecorded',
+  '124': 'captions-live', '125': 'audio-description-prerecorded',
+  '131': 'info-and-relationships', '132': 'meaningful-sequence',
+  '133': 'sensory-characteristics', '134': 'orientation', '135': 'identify-input-purpose',
+  '136': 'identify-purpose', '141': 'use-of-color', '142': 'audio-control',
+  '143': 'contrast-minimum', '144': 'resize-text', '145': 'images-of-text',
+  '1410': 'reflow', '1411': 'non-text-contrast', '1412': 'text-spacing',
+  '1413': 'content-on-hover-or-focus', '211': 'keyboard', '212': 'no-keyboard-trap',
+  '214': 'character-key-shortcuts', '221': 'timing-adjustable', '222': 'pause-stop-hide',
+  '231': 'three-flashes-or-below-threshold', '241': 'bypass-blocks', '242': 'page-titled',
+  '243': 'focus-order', '244': 'link-purpose-in-context', '245': 'multiple-ways',
+  '246': 'headings-and-labels', '247': 'focus-visible', '251': 'pointer-gestures',
+  '252': 'pointer-cancellation', '253': 'label-in-name', '254': 'motion-actuation',
+  '311': 'language-of-page', '312': 'language-of-parts', '321': 'on-focus',
+  '322': 'on-input', '323': 'consistent-navigation', '324': 'consistent-identification',
+  '331': 'error-identification', '332': 'labels-or-instructions', '333': 'error-suggestion',
+  '334': 'error-prevention-legal-financial-data', '411': 'parsing',
+  '412': 'name-role-value', '413': 'status-messages',
+};
+
+function wcagReferences(tags) {
+  return (tags || [])
+    .filter(t => /^wcag\d+$/.test(t))
+    .map(t => {
+      const code = t.slice(4);
+      const slug = WCAG_SLUG[code];
+      if (!slug) return null;
+      const p = code[0];
+      const criterion = code.length <= 3
+        ? `${p}.${code[1]}.${code[2]}`
+        : `${p}.${code[1]}.${code.slice(2)}`;
+      return { criterion, url: `https://www.w3.org/WAI/WCAG21/Understanding/${slug}` };
+    })
+    .filter(Boolean);
+}
+
 const readline = require('readline');
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
@@ -171,8 +210,58 @@ async function handleRequest({ id, operation, params }) {
 
       case 'accessibility': {
         result = await withPage(params, async (page) => {
-          const snapshot = await page.accessibility.snapshot();
-          return { accessibility: snapshot };
+          await page.addScriptTag({ path: require.resolve('axe-core') });
+          const axeResult = await page.evaluate(() =>
+            axe.run(document, { resultTypes: ['violations', 'incomplete'] })
+          );
+          const mapRefs = refs => refs.length > 0
+            ? { wcag: refs.map(r => r.criterion), wcag_urls: refs.map(r => r.url) }
+            : { wcag: ['best-practice'] };
+
+          const truncate = (str, len) => str && str.length > len ? str.slice(0, len) + '…' : str;
+          const mapNode = n => {
+            const check = [...(n.any || []), ...(n.all || []), ...(n.none || [])][0];
+            return {
+              selector: n.target.join(', '),
+              html: truncate(n.html, 300),
+              failure_summary: n.failureSummary || null,
+              message: check?.message || null,
+              data: check?.data || null,
+              related_nodes: (n.any?.[0]?.relatedNodes || []).map(r => ({
+                selector: r.target.join(', '),
+                html: truncate(r.html, 150)
+              }))
+            };
+          };
+
+          const violations = axeResult.violations.map(v => ({
+            id: v.id,
+            impact: v.impact,
+            description: v.description,
+            help: v.help,
+            help_url: v.helpUrl,
+            ...mapRefs(wcagReferences(v.tags)),
+            nodes_count: v.nodes.length,
+            nodes: v.nodes.map(mapNode)
+          }));
+          const incomplete = axeResult.incomplete.map(v => ({
+            id: v.id,
+            impact: v.impact,
+            description: v.description,
+            help: v.help,
+            help_url: v.helpUrl,
+            ...mapRefs(wcagReferences(v.tags)),
+            nodes_count: v.nodes.length,
+            nodes: v.nodes.map(mapNode)
+          }));
+          return {
+            url: page.url(),
+            violations_count: violations.length,
+            incomplete_count: incomplete.length,
+            violations,
+            incomplete
+          };
+
         });
         break;
       }

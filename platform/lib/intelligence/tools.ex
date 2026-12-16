@@ -156,11 +156,12 @@ defmodule Contexla.Platform.Intelligence.Tools do
           op_schema
           |> Map.get("inputSchema", %{})
           |> strip_operation_field()
+          |> with_optional_instance_id()
 
         %{
           name: "#{definition.id}/#{op_name}",
           description: "[Tool: #{definition.name}] #{op_description}\n#{tool_description}",
-          input_schema: with_instance_id(input_schema)
+          input_schema: input_schema
         }
       end)
     end)
@@ -310,38 +311,87 @@ defmodule Contexla.Platform.Intelligence.Tools do
     end
   end
 
+  @tool_poll_interval_ms 500
+  @tool_poll_timeout_ms 45_000
+
   defp invoke_tool_package(%Scope{} = scope, tool_id, operation, args) do
     case Registry.fetch_tool(tool_id) do
       {:ok, definition} ->
         instance_id = Map.get(args, "instance_id")
         input = args |> Map.drop(["instance_id"]) |> Map.put("operation", operation)
 
-        if is_nil(instance_id) do
-          {:error, "Missing required argument: instance_id"}
-        else
-          case ApplicationServices.request_tool(
-                 scope.user.id,
-                 instance_id,
-                 definition.id,
-                 definition.version,
-                 input
-               ) do
-            {:ok, invocation} ->
-              {:ok,
-               "Tool invocation queued.\ninvocation_id=#{invocation.id}\nstatus=#{invocation.status}"}
-
-            {:error, {:version_mismatch, actual, _}} ->
-              {:error, "Tool version mismatch: registry has v#{actual}"}
-
-            {:error, reason} ->
-              {:error, "Tool error: #{format_error(reason)}"}
+        resolved_id =
+          cond do
+            valid_uuid?(instance_id) -> instance_id
+            true -> auto_instance_id(scope)
           end
+
+        cond do
+          is_nil(resolved_id) ->
+            {:error, "No application instances found. Create one at /applications/new first."}
+
+          not valid_uuid?(resolved_id) ->
+            {:error,
+             "'#{resolved_id}' is not a valid instance ID. Call contexla.list_instances to get the actual IDs, then retry with a real one from that list."}
+
+          true ->
+            try do
+              case ApplicationServices.request_tool(
+                     scope.user.id,
+                     resolved_id,
+                     definition.id,
+                     definition.version,
+                     input
+                   ) do
+                {:ok, invocation} ->
+                  poll_invocation(invocation.id, deadline())
+
+                {:error, {:version_mismatch, actual, _}} ->
+                  {:error, "Tool version mismatch: registry has v#{actual}"}
+
+                {:error, reason} ->
+                  {:error, "Tool error: #{format_error(reason)}"}
+              end
+            rescue
+              e -> {:error, "Tool invocation failed: #{Exception.message(e)}"}
+            end
         end
 
       {:error, :not_found} ->
         {:error, "Tool not found: #{tool_id}"}
     end
   end
+
+  defp poll_invocation(inv_id, deadline) do
+    case ToolInvocations.fetch_by_id(inv_id) do
+      {:ok, %{status: :succeeded, output: output}} ->
+        {:ok, Jason.encode!(output || %{}, pretty: true)}
+
+      {:ok, %{status: :failed, error: error}} ->
+        {:error, "Tool failed: #{inspect(error)}"}
+
+      {:ok, %{status: status}} when status in [:timed_out, :cancelled] ->
+        {:error, "Tool invocation #{status}"}
+
+      {:ok, _pending_or_running} ->
+        if System.monotonic_time(:millisecond) >= deadline do
+          {:error, "Tool invocation timed out after #{div(@tool_poll_timeout_ms, 1000)}s"}
+        else
+          Process.sleep(@tool_poll_interval_ms)
+          poll_invocation(inv_id, deadline)
+        end
+
+      {:error, :not_found} ->
+        {:error, "Invocation not found: #{inv_id}"}
+    end
+  end
+
+  defp deadline, do: System.monotonic_time(:millisecond) + @tool_poll_timeout_ms
+
+  defp valid_uuid?(id) when is_binary(id),
+    do: String.match?(id, ~r/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+
+  defp valid_uuid?(_), do: false
 
   defp text_from_run({:ok, result, invocation}) do
     {:ok, "Succeeded. invocation_id=#{invocation.id}\n#{Jason.encode!(result, pretty: true)}"}
@@ -383,6 +433,27 @@ defmodule Contexla.Platform.Intelligence.Tools do
       "properties" => Map.merge(id_prop, existing_props),
       "required" => ["instance_id" | Enum.reject(existing_required, &(&1 == "instance_id"))]
     })
+  end
+
+  defp with_optional_instance_id(schema) do
+    id_prop = %{
+      "instance_id" => %{
+        "type" => "string",
+        "description" =>
+          "Application Instance ID. Optional — if omitted, an available instance is selected automatically."
+      }
+    }
+
+    existing_props = Map.get(schema, "properties", %{})
+
+    Map.merge(schema, %{"properties" => Map.merge(id_prop, existing_props)})
+  end
+
+  defp auto_instance_id(%Scope{} = scope) do
+    case Applications.list_navigation_instances(scope) do
+      [instance | _] -> instance.id
+      [] -> nil
+    end
   end
 
   defp strip_operation_field(schema) do
