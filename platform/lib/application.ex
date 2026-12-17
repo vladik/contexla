@@ -8,7 +8,7 @@ defmodule Contexla.Platform.Application do
   @impl true
   def start(_type, _args) do
     Contexla.Platform.Connections.Events.TelemetryHandler.attach()
-    Contexla.Platform.Background.JobEventHandler.attach()
+    Contexla.Platform.Background.Jobs.attach()
 
     children = [
       Contexla.Platform.Web.Telemetry,

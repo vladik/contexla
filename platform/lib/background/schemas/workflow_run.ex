@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Background.Workflows.WorkflowRun do
+defmodule Contexla.Platform.Background.Schemas.WorkflowRun do
   use Ecto.Schema
 
   import Ecto.Changeset
@@ -12,7 +12,7 @@ defmodule Contexla.Platform.Background.Workflows.WorkflowRun do
 
   @statuses ~w(running done failed)a
 
-  schema "background_workflow_runs" do
+  schema "workflow_runs" do
     field :type, :string
     field :status, Ecto.Enum, values: @statuses, default: :running
     field :jobs_total, :integer

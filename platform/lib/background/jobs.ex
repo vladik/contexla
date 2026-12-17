@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Background.JobEventHandler do
+defmodule Contexla.Platform.Background.Jobs do
   @moduledoc """
   Reacts to job lifecycle events.
 
@@ -49,7 +49,7 @@ defmodule Contexla.Platform.Background.JobEventHandler do
              }
            }) do
         {:ok, _} -> :ok
-        {:error, reason} -> Logger.warning("JobEventHandler: failed to record discard — #{inspect(reason)}")
+        {:error, reason} -> Logger.warning("Background.Jobs: failed to record discard — #{inspect(reason)}")
       end
     end
 
