@@ -29,7 +29,7 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
   use GenServer
   require Logger
 
-  alias Contexla.Platform.Telemetry.Emitter
+  alias Contexla.Platform.Telemetry
 
   @table :connection_guards
   @circuit_cooldown_s 30
@@ -352,7 +352,7 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
   end
 
   defp emit_telemetry(event, connection_id) do
-    Emitter.emit([:contexla, :connection, event], %{}, %{connection_id: connection_id})
+    Telemetry.emit([:contexla, :connection, event], %{}, %{connection_id: connection_id})
   end
 
   defp parse_int(nil), do: nil

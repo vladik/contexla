@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Telemetry.Emitter do
+defmodule Contexla.Platform.Telemetry do
   @moduledoc "Emit telemetry events without calling :telemetry directly."
 
   @spec emit(list(atom()), map(), map()) :: :ok
