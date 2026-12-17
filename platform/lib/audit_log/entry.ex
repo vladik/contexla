@@ -36,7 +36,7 @@ defmodule Contexla.Platform.AuditLog.Entry do
       :actor_user_id,
       :application_instance_id
     ])
-    |> validate_required([:action, :resource_type, :resource_id, :metadata, :actor_user_id])
+    |> validate_required([:action, :resource_type, :resource_id, :metadata])
     |> validate_format(:action, ~r/^[a-z][a-z0-9_.-]+$/)
     |> validate_length(:action, max: 120)
     |> validate_length(:resource_type, max: 80)

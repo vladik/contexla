@@ -36,6 +36,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.IndexLive do
       <:navigation>
         <.tabs id="application-navigation">
           <:tab label="Overview" icon="hero-home" navigate={"/applications/#{@instance.id}"} selected />
+          <:tab label="Runs" icon="hero-queue-list" navigate={"/applications/#{@instance.id}/runs"} />
           <:tab label="Feeds" icon="hero-rss" navigate={"/applications/#{@instance.id}/feeds"} />
         </.tabs>
       </:navigation>
@@ -59,13 +60,16 @@ defmodule Contexla.Applications.ContentFeeder.Web.IndexLive do
           <% else %>
             <div class="divide-y divide-border text-sm">
               <%= for run <- @recent_runs do %>
-                <div class="py-2 flex items-center justify-between">
+                <.link
+                  navigate={"/applications/#{@instance.id}/runs?run_id=#{run.id}"}
+                  class="py-2 flex items-center justify-between hover:bg-surface-raised px-1 -mx-1 rounded"
+                >
                   <div>
                     <span class="font-medium"><%= run.feed && run.feed.name || "—" %></span>
                     <span class="text-text-muted ml-2"><%= run.entries_new %> new · <%= run.entries_skipped %> skipped</span>
                   </div>
                   <span class={"text-xs px-1.5 py-0.5 rounded #{run_badge_class(run.status)}"}><%= run.status %></span>
-                </div>
+                </.link>
               <% end %>
             </div>
           <% end %>

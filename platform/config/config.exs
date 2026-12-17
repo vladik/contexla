@@ -42,7 +42,14 @@ config :contexla, Oban,
        {"*/5 * * * *", Contexla.Platform.Connections.CheckWorker}
      ]}
   ],
-  queues: [default: 10, content_integrity_monitor_default: 5, contexla_estate_default: 5]
+  queues: [
+    default: 10,
+    content_integrity_monitor_default: 5,
+    contexla_estate_default: 5,
+    website_health_default: 5,
+    content_feeder_default: 5,
+    content_feeder_delivery: 5
+  ]
 
 config :contexla_application_sdk,
   services: %{repo: Contexla.Platform.Repo, platform: Contexla.Platform.ApplicationServices}

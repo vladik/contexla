@@ -3,7 +3,7 @@
   "applicationId": "com.contexla.application.content-feeder",
   "name": "Content Feeder",
   "icon": "hero-arrow-down-tray",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "otpApplication": "content_feeder",
   "entryModule": "Contexla.Applications.ContentFeeder.Package",
   "sdkRequirement": "~> 0.1",
@@ -21,6 +21,7 @@
   "surfaces": [
     {"id": "new", "path": "new", "label": "New Instance", "module": "Contexla.Applications.ContentFeeder.Web.NewLive", "role": "new"},
     {"id": "index", "path": "index", "label": "Overview", "module": "Contexla.Applications.ContentFeeder.Web.IndexLive", "role": "instance", "default": true},
+    {"id": "runs", "path": "runs", "label": "Runs", "module": "Contexla.Applications.ContentFeeder.Web.RunsLive", "role": "instance"},
     {"id": "feeds", "path": "feeds", "label": "Feeds", "module": "Contexla.Applications.ContentFeeder.Web.FeedsLive", "role": "instance"},
     {"id": "settings", "path": "configuration", "label": "Settings", "module": "Contexla.Applications.ContentFeeder.Web.SettingsLive", "role": "instance", "kind": "settings"}
   ],

@@ -16,6 +16,13 @@ defmodule Contexla.Platform.AuditLog do
     |> Repo.insert()
   end
 
+  @spec record_system(map()) :: {:ok, Entry.t()} | {:error, Ecto.Changeset.t()}
+  def record_system(attrs) when is_map(attrs) do
+    %Entry{}
+    |> Entry.create_changeset(attrs)
+    |> Repo.insert()
+  end
+
   @spec list_recent(Scope.t(), pos_integer()) :: [Entry.t()]
   def list_recent(%Scope{user: %User{}}, limit) when is_integer(limit) and limit > 0 do
     Entry

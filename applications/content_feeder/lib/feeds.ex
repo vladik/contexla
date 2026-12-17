@@ -171,6 +171,26 @@ defmodule Contexla.Applications.ContentFeeder.Feeds do
 
   # ── Runs ───────────────────────────────────────────────────────────────
 
+  def get_run(run_id) do
+    Run
+    |> where([r], r.id == ^run_id)
+    |> preload(:feed)
+    |> Runtime.repo!().one()
+  end
+
+  def entries_for_run(run_id, opts \\ []) do
+    limit = Keyword.get(opts, :limit, 100)
+
+    Entry
+    |> where([e], e.run_id == ^run_id)
+    |> order_by([e], [
+      asc: fragment("CASE status WHEN 'failed' THEN 0 WHEN 'pending' THEN 1 WHEN 'pending_review' THEN 2 ELSE 3 END"),
+      asc: e.inserted_at
+    ])
+    |> limit(^limit)
+    |> Runtime.repo!().all()
+  end
+
   def create_run(feed_id, instance_id, user_id) do
     %Run{}
     |> Run.create_changeset(%{
