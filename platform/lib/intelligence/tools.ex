@@ -6,7 +6,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   Used by Intelligence.Runner, AgentLive, background agents, and McpController.
   """
 
-  alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Connections, ToolInvocations}
+  alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Connections, Tools}
   alias Contexla.Platform.AgentApprovalRequests
   alias Contexla.Platform.Accounts.Scope
   alias Contexla.Platform.Packages.Registry
@@ -215,7 +215,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp get_invocation(nil), do: {:error, "Missing required argument: invocation_id"}
 
   defp get_invocation(inv_id) do
-    case ToolInvocations.fetch_by_id(inv_id) do
+    case Tools.fetch_by_id(inv_id) do
       {:ok, inv} ->
         parts = [
           "id=#{inv.id}",
@@ -363,7 +363,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   end
 
   defp poll_invocation(inv_id, deadline) do
-    case ToolInvocations.fetch_by_id(inv_id) do
+    case Tools.fetch_by_id(inv_id) do
       {:ok, %{status: :succeeded, output: output}} ->
         {:ok, Jason.encode!(output || %{}, pretty: true)}
 

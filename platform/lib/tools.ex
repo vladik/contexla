@@ -1,6 +1,6 @@
-defmodule Contexla.Platform.ToolInvocations do
+defmodule Contexla.Platform.Tools do
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.ToolInvocations.Invocation
+  alias Contexla.Platform.Tools.Invocation
 
   def create(attrs) do
     %Invocation{}

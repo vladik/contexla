@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.ToolInvocations.ToolDispatchWorker do
+defmodule Contexla.Platform.Tools.DispatchWorker do
   @moduledoc """
   Worker that executes a registered tool on behalf of a requesting application.
 
@@ -10,7 +10,7 @@ defmodule Contexla.Platform.ToolInvocations.ToolDispatchWorker do
   use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
 
   alias Contexla.Platform.Packages.Registry
-  alias Contexla.Platform.ToolInvocations
+  alias Contexla.Platform.Tools
 
   @impl true
   def perform(%Job{
@@ -18,9 +18,9 @@ defmodule Contexla.Platform.ToolInvocations.ToolDispatchWorker do
         attempt: attempt,
         max_attempts: max_attempts
       }) do
-    with {:ok, inv} <- ToolInvocations.fetch_by_id(inv_id),
+    with {:ok, inv} <- Tools.fetch_by_id(inv_id),
          {:ok, definition} <- Registry.fetch_tool(tool_id) do
-      ToolInvocations.mark_running(inv_id)
+      Tools.mark_running(inv_id)
 
       result =
         try do
@@ -33,11 +33,11 @@ defmodule Contexla.Platform.ToolInvocations.ToolDispatchWorker do
 
       case {result, attempt >= max_attempts} do
         {{:ok, _} = ok, _} ->
-          ToolInvocations.complete(inv_id, ok)
+          Tools.complete(inv_id, ok)
           :ok
 
         {{:error, _} = error, true} ->
-          ToolInvocations.complete(inv_id, error)
+          Tools.complete(inv_id, error)
           error
 
         {{:error, _} = error, false} ->

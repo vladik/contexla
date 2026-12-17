@@ -1,9 +1,11 @@
-defmodule Contexla.Platform.ToolInvocations.Invocation do
+defmodule Contexla.Platform.Tools.Invocation do
   use Ecto.Schema
   import Ecto.Changeset
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
+
+  @type t :: %__MODULE__{}
 
   schema "tool_invocations" do
     field :tool_id, :string

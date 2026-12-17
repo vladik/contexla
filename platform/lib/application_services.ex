@@ -107,8 +107,8 @@ defmodule Contexla.Platform.ApplicationServices do
 
   def request_tool(actor_id, instance_id, tool_id, tool_version, input, opts \\ []) do
     alias Contexla.Platform.Packages.Registry
-    alias Contexla.Platform.ToolInvocations
-    alias Contexla.Platform.ToolInvocations.ToolDispatchWorker
+    alias Contexla.Platform.Tools
+    alias Contexla.Platform.Tools.DispatchWorker
 
     location = Keyword.get(opts, :location)
 
@@ -116,7 +116,7 @@ defmodule Contexla.Platform.ApplicationServices do
          :ok <- check_tool_version(definition, tool_version),
          :ok <- check_location(location, definition.queue_name),
          {:ok, inv} <-
-           ToolInvocations.create(%{
+           Tools.create(%{
              tool_id: tool_id,
              tool_version: tool_version,
              actor_user_id: actor_id,
@@ -125,7 +125,7 @@ defmodule Contexla.Platform.ApplicationServices do
            }) do
       queue = location_queue(definition.queue_name, location)
 
-      ToolDispatchWorker.new(
+      DispatchWorker.new(
         %{"invocation_id" => inv.id, "tool_id" => tool_id},
         queue: queue,
         max_attempts: definition.max_attempts || 3
@@ -137,8 +137,8 @@ defmodule Contexla.Platform.ApplicationServices do
   end
 
   def get_tool_invocation(_actor_id, _instance_id, invocation_id) do
-    alias Contexla.Platform.ToolInvocations
-    ToolInvocations.fetch_by_id(invocation_id)
+    alias Contexla.Platform.Tools
+    Tools.fetch_by_id(invocation_id)
   end
 
   def create_schedule(actor_id, instance_id, attrs) do

@@ -55,7 +55,7 @@ config :contexla_application_sdk,
   services: %{repo: Contexla.Platform.Repo, platform: Contexla.Platform.ApplicationServices}
 
 config :contexla_tool_sdk,
-  services: %{platform: Contexla.Platform.ToolInvocations.ToolPlatformServices}
+  services: %{platform: Contexla.Platform.Tools.PlatformServices}
 
 # Configure the endpoint
 config :contexla, Contexla.Platform.Web.Endpoint,
