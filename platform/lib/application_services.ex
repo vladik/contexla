@@ -15,6 +15,7 @@ defmodule Contexla.Platform.ApplicationServices do
     Repo
   }
 
+  alias Contexla.Platform.Background.Queue
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Scheduling.{Maintenance, Operations}
 
@@ -42,7 +43,7 @@ defmodule Contexla.Platform.ApplicationServices do
   end
 
   def enqueue(worker, args, options) when is_atom(worker) and is_map(args) and is_list(options) do
-    worker.new(args, options) |> Oban.insert()
+    worker.new(args, options) |> Queue.enqueue()
   end
 
   def list_connections do
@@ -129,7 +130,7 @@ defmodule Contexla.Platform.ApplicationServices do
         queue: queue,
         max_attempts: definition.max_attempts || 3
       )
-      |> Oban.insert()
+      |> Queue.enqueue()
 
       {:ok, inv}
     end

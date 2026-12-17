@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.Notifications.DeliveryWorker do
-  use Oban.Worker, queue: :default, max_attempts: 3
+  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
 
   alias Contexla.Platform.Notifications.Recipient
   alias Contexla.Platform.Repo

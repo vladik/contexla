@@ -1,7 +1,7 @@
 defmodule Contexla.Applications.WebsiteHealth.Workers.NotifyWorker do
   @moduledoc "Fires a notification when a run produces rule violations."
 
-  use Oban.Worker, queue: :website_health_default, max_attempts: 3
+  use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
 
   alias Contexla.Applications.Sdk.Runtime
   alias Contexla.Applications.WebsiteHealth.Runs

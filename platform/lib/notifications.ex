@@ -1,6 +1,7 @@
 defmodule Contexla.Platform.Notifications do
   import Ecto.Query
 
+  alias Contexla.Platform.Background.Queue
   alias Contexla.Platform.{Mailer, PlatformSettings}
   alias Contexla.Platform.Notifications.{DeliveryWorker, Group, Recipient}
   alias Contexla.Platform.Repo
@@ -145,7 +146,7 @@ defmodule Contexla.Platform.Notifications do
       body: body,
       metadata: metadata || %{}
     })
-    |> Oban.insert()
+    |> Queue.enqueue()
   end
 
   defp from_address do

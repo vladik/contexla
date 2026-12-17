@@ -20,7 +20,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
   If enrichment fails or times out, delivery proceeds with the original content.
   """
 
-  use Oban.Worker,
+  use Contexla.Applications.Sdk.Worker,
     queue: :content_feeder_delivery,
     max_attempts: 5,
     unique: [

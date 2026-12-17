@@ -8,11 +8,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     atomically increments the run counter. The last job inserts AggregateWorker.
   """
 
-  use Oban.Worker, queue: :website_health_default, max_attempts: 10
+  use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 10
 
   require Logger
 
-  alias Contexla.Applications.Sdk.{Runtime, Worker}
+  alias Contexla.Platform.Background.Queue
+  alias Contexla.Applications.Sdk.{Runtime, Worker, Workflow}
   alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.{AggregateWorker, ScreenshotUploadWorker}
 
@@ -30,12 +31,14 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       "profile_name" => profile_name
     } = args
 
+    wf_run_id = Map.get(args, "workflow_run_id")
+
     case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
       {:ok, %{status: :succeeded, output: output}} ->
-        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:ok, output})
+        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:ok, output}, wf_run_id)
 
       {:ok, %{status: status}} when status in [:failed, :timed_out, :cancelled] ->
-        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, to_string(status)})
+        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, to_string(status)}, wf_run_id)
 
       {:ok, _} ->
         Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
@@ -43,7 +46,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
       {:error, reason} ->
         Logger.warning("SnapshotWorker: get_tool_invocation failed: #{inspect(reason)}")
-        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, inspect(reason)})
+        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, inspect(reason)}, wf_run_id)
     end
   end
 
@@ -55,6 +58,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       "page_id" => page_id,
       "profile_name" => profile_name
     } = args
+
+    wf_run_id = Map.get(args, "workflow_run_id")
 
     Runs.update_step(run_id, "#{page_id}:#{profile_name}", :running)
 
@@ -91,7 +96,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
       {:error, reason} ->
         Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
-        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, inspect(reason)})
+        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, inspect(reason)}, wf_run_id)
     end
   end
 
@@ -129,7 +134,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end)
   end
 
-  defp save_result(run_id, instance_id, actor_id, page_id, profile_name, result) do
+  defp save_result(run_id, instance_id, actor_id, page_id, profile_name, result, wf_run_id \\ nil) do
     {status, response_time_ms, error, extra_opts, screenshot_base64} =
       case result do
         {:ok, output} -> extract_metrics(output)
@@ -165,7 +170,13 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         Logger.error("SnapshotWorker: failed to record check: #{inspect(reason)}")
     end
 
-    complete_job(run_id, instance_id, actor_id)
+    result = complete_job(run_id, instance_id, actor_id)
+
+    if wf_run_id do
+      Workflow.step_done(wf_run_id)
+    end
+
+    result
   end
 
   defp maybe_enqueue_screenshot_upload(_, nil, _, _, _), do: :ok
@@ -185,7 +196,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         end
 
     if should_upload do
-      Oban.insert(
+      Queue.enqueue(
         ScreenshotUploadWorker.new(%{
           "check_result_id" => check_result_id,
           "screenshot_base64" => base64,
@@ -211,7 +222,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end)
     |> Ecto.Multi.run(:maybe_aggregate, fn _repo, %{run: run} ->
       if run.jobs_completed >= run.jobs_total do
-        Oban.insert(
+        Queue.enqueue(
           AggregateWorker.new(%{
             "run_id" => run_id,
             "instance_id" => instance_id,

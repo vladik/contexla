@@ -10,7 +10,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.WebhookWorker do
   Notifications fire only on the final attempt.
   """
 
-  use Oban.Worker,
+  use Contexla.Applications.Sdk.Worker,
     queue: :content_feeder_default,
     max_attempts: 3
 

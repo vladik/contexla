@@ -11,6 +11,7 @@ defmodule Contexla.Platform.OperationRuns do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Background.Queue
   alias Contexla.Platform.OperationRuns.{RerunWorker, Run}
   alias Contexla.Applications.Sdk.Error
   alias Contexla.Applications.Sdk.Instance, as: SDKInstance
@@ -94,7 +95,7 @@ defmodule Contexla.Platform.OperationRuns do
       |> maybe_put_arg("max_concurrent", opts[:max_concurrent])
 
     RerunWorker.new(args)
-    |> Oban.insert()
+    |> Queue.enqueue()
   end
 
   defp maybe_put_arg(map, _key, nil), do: map

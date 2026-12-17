@@ -7,7 +7,7 @@ defmodule Contexla.Platform.ToolInvocations.ToolDispatchWorker do
   the registry at runtime — no compile-time dependency on any tool package.
   """
 
-  use Oban.Worker, queue: :default, max_attempts: 3
+  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
 
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.ToolInvocations

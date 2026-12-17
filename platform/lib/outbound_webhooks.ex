@@ -1,6 +1,7 @@
 defmodule Contexla.Platform.OutboundWebhooks do
   import Ecto.Query
 
+  alias Contexla.Platform.Background.Queue
   alias Contexla.Platform.OutboundWebhooks.{Delivery, DeliveryWorker, Endpoint}
   alias Contexla.Platform.Repo
 
@@ -88,7 +89,7 @@ defmodule Contexla.Platform.OutboundWebhooks do
 
       case %Delivery{} |> Delivery.changeset(delivery_attrs) |> Repo.insert() do
         {:ok, delivery} ->
-          DeliveryWorker.new(%{delivery_id: delivery.id}) |> Oban.insert()
+          DeliveryWorker.new(%{delivery_id: delivery.id}) |> Queue.enqueue()
 
         _ ->
           :ok
@@ -117,7 +118,7 @@ defmodule Contexla.Platform.OutboundWebhooks do
 
         case Repo.insert(new_delivery) do
           {:ok, new_del} ->
-            DeliveryWorker.new(%{delivery_id: new_del.id}) |> Oban.insert()
+            DeliveryWorker.new(%{delivery_id: new_del.id}) |> Queue.enqueue()
             {:ok, new_del}
 
           err ->

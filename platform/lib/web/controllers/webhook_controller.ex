@@ -1,6 +1,7 @@
 defmodule Contexla.Platform.Web.WebhookController do
   use Contexla.Platform.Web, :controller
 
+  alias Contexla.Platform.Background.Queue
   alias Contexla.Platform.Connections
   alias Contexla.Platform.Connections.Gateway
   alias Contexla.Platform.Connections.WebhookSubscriptions
@@ -46,7 +47,7 @@ defmodule Contexla.Platform.Web.WebhookController do
         "input" => input,
         "notification_group_id" => sub.notification_group_id
       })
-      |> Oban.insert()
+      |> Queue.enqueue()
     end)
   end
 

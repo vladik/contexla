@@ -21,7 +21,7 @@ defmodule <%= module %>.Workers.NotifyWorker do
 
       Ecto.Multi.new()
       |> Ecto.Multi.run(:complete, fn _repo, _changes -> complete(record_id) end)
-      |> Oban.insert(:next, AnotherWorker.new(%{"record_id" => record_id}))
+      |> Background.Queue.in_multi(:next, AnotherWorker.new(%{"record_id" => record_id}))
       |> Runtime.repo!().transaction()
       |> Worker.normalize_transaction()
 
@@ -31,7 +31,7 @@ defmodule <%= module %>.Workers.NotifyWorker do
   notification, update a downstream system, mark a record as done, etc.
   """
 
-  use Oban.Worker,
+  use Contexla.Applications.Sdk.Worker,
     queue: :"<%= project %>_default",
     max_attempts: 3
 

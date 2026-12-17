@@ -9,7 +9,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.ProposeChecksWorker do
   broadcast so the SettingsLive can display them reactively.
   """
 
-  use Oban.Worker, queue: :website_health_default, max_attempts: 3
+  use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
 
   require Logger
 

@@ -7,7 +7,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.SchedulerWorker do
   evaluated independently so a slow feed does not block others.
   """
 
-  use Oban.Worker,
+  use Contexla.Applications.Sdk.Worker,
     queue: :content_feeder_default,
     max_attempts: 1
 

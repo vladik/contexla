@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.OperationRuns.RerunWorker do
-  use Oban.Worker, queue: :default, max_attempts: 1
+  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 1
 
   alias Contexla.Platform.OperationRuns
 

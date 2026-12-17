@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.OutboundWebhooks.DeliveryWorker do
-  use Oban.Worker, queue: :default, max_attempts: 5
+  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 5
 
   alias Contexla.Platform.OutboundWebhooks.{Delivery, Endpoint}
   alias Contexla.Platform.Repo

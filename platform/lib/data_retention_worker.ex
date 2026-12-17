@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.DataRetentionWorker do
-  use Oban.Worker, queue: :default, max_attempts: 1
+  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 1
 
   import Ecto.Query
 

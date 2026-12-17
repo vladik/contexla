@@ -6,7 +6,7 @@ defmodule Contexla.Platform.Scheduling.Operations.DispatcherWorker do
   of every minute. Each due entry is dispatched as an independent Oban job.
   """
 
-  use Oban.Worker, queue: :default, max_attempts: 1
+  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 1
 
   alias Contexla.Platform.OperationRuns.RerunWorker
   alias Contexla.Platform.Scheduling.Operations

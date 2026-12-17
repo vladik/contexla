@@ -54,7 +54,7 @@ defmodule <%= module %>.Workers.RunWorker do
   preventing duplicate runs for the same record.
   """
 
-  use Oban.Worker,
+  use Contexla.Applications.Sdk.Worker,
     queue: :"<%= project %>_default",
     max_attempts: 3,
     unique: [
@@ -91,7 +91,7 @@ defmodule <%= module %>.Workers.RunWorker do
     # with {:ok, result} <- ExamplePipeline.run(input, context) do
     #   Ecto.Multi.new()
     #   |> Ecto.Multi.run(:save, fn _repo, _changes -> persist(record_id, result) end)
-    #   |> Oban.insert(:next, NotifyWorker.new(%{"record_id" => record_id}))
+    #   |> Background.Queue.in_multi(:next, NotifyWorker.new(%{"record_id" => record_id}))
     #   |> Runtime.repo!().transaction()
     #   |> Worker.normalize_transaction()
     # end

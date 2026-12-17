@@ -2,6 +2,15 @@ defmodule Contexla.Applications.Sdk.Worker do
   @moduledoc """
   Patterns and helpers for Oban workers in Contexla applications.
 
+  ## Usage
+
+  Application workers should use this module instead of `Oban.Worker` directly:
+
+      use Contexla.Applications.Sdk.Worker, queue: :my_queue, max_attempts: 3
+
+  Within `Ecto.Multi` chains, replace direct `Oban.insert` calls with
+  `Background.Queue.in_multi/3` and `Background.Queue.enqueue_all/1`.
+
   Oban workers support two multi-job execution patterns: **linear chain** and
   **fan-out + aggregate**. Both pass state through the database — job args
   carry only IDs, never large data.
@@ -367,6 +376,12 @@ defmodule Contexla.Applications.Sdk.Worker do
   On Oban retry, the step flips back to `"running"` at the start of `perform/1`,
   giving the user live feedback that the step is being retried.
   """
+
+  defmacro __using__(opts) do
+    quote do
+      use Contexla.Platform.Background.Worker, unquote(opts)
+    end
+  end
 
   @doc """
   Normalizes `Repo.transaction/1` output to `:ok` or `{:error, reason}`.

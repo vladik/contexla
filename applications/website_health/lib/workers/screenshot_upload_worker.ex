@@ -1,7 +1,7 @@
 defmodule Contexla.Applications.WebsiteHealth.Workers.ScreenshotUploadWorker do
   @moduledoc "Uploads a screenshot to S3 via the Storage tool and records the key on the check result."
 
-  use Oban.Worker, queue: :website_health_default, max_attempts: 5
+  use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 5
 
   require Logger
 

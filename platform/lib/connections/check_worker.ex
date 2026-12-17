@@ -6,7 +6,7 @@ defmodule Contexla.Platform.Connections.CheckWorker do
   each connection so the connection detail page can show uptime history.
   """
 
-  use Oban.Worker, queue: :default, max_attempts: 1
+  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 1
 
   alias Contexla.Platform.Connections
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents

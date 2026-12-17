@@ -13,7 +13,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.FetchWorker do
   Oban retries.
   """
 
-  use Oban.Worker,
+  use Contexla.Applications.Sdk.Worker,
     queue: :content_feeder_default,
     max_attempts: 3,
     unique: [

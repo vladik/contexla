@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Connections.WebhookSubscriptions.DispatchWorker do
   prevents a slow or failing operation from blocking the acknowledgement.
   """
 
-  use Oban.Worker, queue: :default, max_attempts: 3
+  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
 
   alias Contexla.Platform.OperationRuns
 

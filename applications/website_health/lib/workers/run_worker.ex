@@ -1,11 +1,11 @@
 defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   @moduledoc "Triggered by platform scheduler. Creates a Run and fans out one SnapshotWorker per (page × profile)."
 
-  use Oban.Worker, queue: :website_health_default, max_attempts: 1
+  use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 1
 
   require Logger
 
-  alias Contexla.Applications.Sdk.{Runtime, Worker}
+  alias Contexla.Applications.Sdk.{Runtime, Workflow}
   alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker
 
@@ -31,6 +31,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
       for {page, profile} <- pairs, into: %{}, do: {"#{page.id}:#{profile}", "pending"}
 
     {:ok, run} = Runs.create(instance_id, actor_id, jobs_total, initial_steps)
+    {:ok, wf_run} = Workflow.start("website_health.check", application_instance_id: instance_id)
 
     Runtime.record_audit_event(actor_id, instance_id, %{
       action: "website_health.run.started",
@@ -43,6 +44,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
       Enum.map(pairs, fn {page, profile} ->
         SnapshotWorker.new(%{
           "run_id" => run.id,
+          "workflow_run_id" => wf_run.id,
           "instance_id" => instance_id,
           "actor_id" => actor_id,
           "page_id" => page.id,
@@ -50,10 +52,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
         })
       end)
 
-    Ecto.Multi.new()
-    |> Oban.insert_all(:jobs, jobs)
-    |> Runtime.repo!().transaction()
-    |> Worker.normalize_transaction()
+    with {:ok, _} <- Workflow.fan_out(wf_run.id, jobs) do
+      :ok
+    end
   end
 
   defp load_config(actor_id, instance_id) do

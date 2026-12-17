@@ -1,8 +1,9 @@
 defmodule Contexla.Applications.WebsiteHealth.Workers.AnalyzeWorker do
   @moduledoc "Runs the rules engine against all check_results for a run."
 
-  use Oban.Worker, queue: :website_health_default, max_attempts: 3
+  use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
 
+  alias Contexla.Platform.Background.Queue
   alias Contexla.Applications.Sdk.{Runtime, Worker}
   alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.NotifyWorker
@@ -41,7 +42,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.AnalyzeWorker do
 
     if violations != [] do
       Ecto.Multi.new()
-      |> Oban.insert(
+      |> Queue.in_multi(
         :notify,
         NotifyWorker.new(%{"run_id" => run_id, "instance_id" => instance_id, "actor_id" => actor_id})
       )
