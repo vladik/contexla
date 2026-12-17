@@ -1,0 +1,55 @@
+defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
+  @moduledoc "Triggered by platform scheduler. Creates a Run and fans out one SnapshotWorker per (page × profile)."
+
+  use Oban.Worker, queue: :website_health_default, max_attempts: 1
+
+  require Logger
+
+  alias Contexla.Applications.Sdk.{Runtime, Worker}
+  alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
+  alias Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{args: %{"instance_id" => instance_id, "actor_id" => actor_id}}) do
+    pages = Pages.list(instance_id)
+    instance_config = load_config(actor_id, instance_id)
+    profiles = Map.get(instance_config, "view_profiles") || ["desktop"]
+
+    if pages == [] or profiles == [] do
+      Logger.info("WebsiteHealth RunWorker: no pages or profiles for #{instance_id}, skipping")
+      :ok
+    else
+      fan_out(instance_id, actor_id, pages, profiles)
+    end
+  end
+
+  defp fan_out(instance_id, actor_id, pages, profiles) do
+    pairs = for page <- pages, profile <- profiles, do: {page, profile}
+    jobs_total = length(pairs)
+
+    {:ok, run} = Runs.create(instance_id, actor_id, jobs_total)
+
+    jobs =
+      Enum.map(pairs, fn {page, profile} ->
+        SnapshotWorker.new(%{
+          "run_id" => run.id,
+          "instance_id" => instance_id,
+          "actor_id" => actor_id,
+          "page_id" => page.id,
+          "profile_name" => profile
+        })
+      end)
+
+    Ecto.Multi.new()
+    |> Oban.insert_all(:jobs, jobs)
+    |> Runtime.repo!().transaction()
+    |> Worker.normalize_transaction()
+  end
+
+  defp load_config(actor_id, instance_id) do
+    case Runtime.get_instance(actor_id, instance_id) do
+      {:ok, instance} -> instance.config || %{}
+      _ -> %{}
+    end
+  end
+end

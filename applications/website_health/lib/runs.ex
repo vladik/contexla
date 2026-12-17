@@ -1,0 +1,61 @@
+defmodule Contexla.Applications.WebsiteHealth.Runs do
+  import Ecto.Query
+
+  alias Contexla.Applications.Sdk.Runtime
+  alias Contexla.Applications.WebsiteHealth.Run
+
+  def create(instance_id, actor_id, jobs_total) do
+    %Run{}
+    |> Run.changeset(%{
+      instance_id: instance_id,
+      actor_id: actor_id,
+      status: :running,
+      jobs_total: jobs_total,
+      jobs_completed: 0,
+      started_at: DateTime.utc_now(:second)
+    })
+    |> Runtime.repo!().insert()
+  end
+
+  def get!(run_id) do
+    Runtime.repo!().get!(Run, run_id)
+  end
+
+  def list_recent(instance_id, limit \\ 10) do
+    from(r in Run,
+      where: r.instance_id == ^instance_id,
+      order_by: [desc: r.inserted_at],
+      limit: ^limit
+    )
+    |> Runtime.repo!().all()
+  end
+
+  def latest(instance_id) do
+    from(r in Run,
+      where: r.instance_id == ^instance_id,
+      order_by: [desc: r.inserted_at],
+      limit: 1
+    )
+    |> Runtime.repo!().one()
+  end
+
+  def mark_succeeded(run_id, summary \\ %{}) do
+    Runtime.repo!().get!(Run, run_id)
+    |> Run.status_changeset(%{
+      status: :succeeded,
+      summary: summary,
+      completed_at: DateTime.utc_now(:second)
+    })
+    |> Runtime.repo!().update!()
+  end
+
+  def mark_failed(run_id, error) do
+    Runtime.repo!().get!(Run, run_id)
+    |> Run.status_changeset(%{
+      status: :failed,
+      summary: %{"error" => inspect(error)},
+      completed_at: DateTime.utc_now(:second)
+    })
+    |> Runtime.repo!().update!()
+  end
+end

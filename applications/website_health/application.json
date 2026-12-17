@@ -1,0 +1,187 @@
+{
+  "manifestVersion": 2,
+  "applicationId": "com.contexla.application.website-health",
+  "name": "Website Health",
+  "icon": "hero-globe-alt",
+  "version": "0.4.0",
+  "otpApplication": "contexla_website_health",
+  "entryModule": "Contexla.Applications.WebsiteHealth.Package",
+  "sdkRequirement": "~> 0.1",
+  "databaseSchema": "contexla_website_health",
+  "description": "Monitor web pages for availability, accessibility, and performance using the web browser tool.",
+  "configSchema": {},
+  "queues": [
+    {"name": "website_health_default", "concurrency": 5}
+  ],
+  "tools": ["com.contexla.tool.web-browser", "com.contexla.tool.storage"],
+  "requiredAdapterContracts": [],
+  "surfaces": [
+    {
+      "id": "new",
+      "path": "new",
+      "label": "New Instance",
+      "module": "Contexla.Applications.WebsiteHealth.Web.NewLive",
+      "role": "new"
+    },
+    {
+      "id": "index",
+      "path": "index",
+      "label": "Health dashboard",
+      "module": "Contexla.Applications.WebsiteHealth.Web.IndexLive",
+      "role": "instance",
+      "default": true
+    },
+    {
+      "id": "settings",
+      "path": "configuration",
+      "label": "Configuration",
+      "module": "Contexla.Applications.WebsiteHealth.Web.SettingsLive",
+      "role": "instance",
+      "kind": "settings"
+    }
+  ],
+  "operations": {
+    "jobs": [
+      {
+        "id": "website_health.run_checks",
+        "name": "Run checks",
+        "description": "Fan out snapshot workers for all monitored pages and profiles.",
+        "queue": "website_health_default",
+        "maxAttempts": 1,
+        "timeoutSeconds": 300,
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "website_health.add_page",
+        "name": "Add page",
+        "description": "Add a web page to monitor.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["name", "connection_id", "path", "url"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {"type": "string"},
+            "connection_id": {"type": "string"},
+            "path": {"type": "string"},
+            "url": {"type": "string", "description": "Full URL passed to the browser tool, e.g. https://example.com/page"}
+          }
+        }
+      },
+      {
+        "id": "website_health.remove_page",
+        "name": "Remove page",
+        "description": "Remove a page from monitoring.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["page_id"],
+          "additionalProperties": false,
+          "properties": {
+            "page_id": {"type": "string"}
+          }
+        }
+      },
+      {
+        "id": "website_health.propose_checks",
+        "name": "Suggest rules",
+        "description": "Run a Browser Tool snapshot for a page and propose monitoring rules based on the output.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["page_id"],
+          "additionalProperties": false,
+          "properties": {
+            "page_id": {"type": "string"}
+          }
+        }
+      },
+      {
+        "id": "website_health.update_check",
+        "name": "Update check",
+        "description": "Update rules or location for a monitored page.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["page_id"],
+          "additionalProperties": false,
+          "properties": {
+            "page_id": {"type": "string"},
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["type"],
+                "properties": {
+                  "type": {"type": "string", "enum": ["selector_exists", "text_contains", "element_count", "no_js_errors", "http_status"]},
+                  "selector": {"type": "string"},
+                  "text": {"type": "string"},
+                  "operator": {"type": "string", "enum": [">=", "==", "<="]},
+                  "value": {"type": "integer"},
+                  "expected": {"type": "integer"}
+                }
+              }
+            },
+            "location": {"type": "string"}
+          }
+        }
+      },
+      {
+        "id": "website_health.update_config",
+        "name": "Update run configuration",
+        "description": "Save per-instance run configuration (view profiles, collect options, storage, rules, notifications, view_profile_configs).",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "view_profiles": {"type": "array", "items": {"type": "string"}},
+            "collect": {"type": "array", "items": {"type": "string"}},
+            "screenshot_storage_connection_id": {"type": "string"},
+            "screenshot_storage_when": {"type": "string", "enum": ["always", "on_failure", "never"]},
+            "rules": {"type": "array"},
+            "notification_group_id": {"type": "string"},
+            "view_profile_configs": {"type": "object"}
+          }
+        }
+      },
+      {
+        "id": "website_health.update_schedule",
+        "name": "Set schedule",
+        "description": "Create or update the cron schedule for automated run checks.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["cron_expression"],
+          "additionalProperties": false,
+          "properties": {
+            "cron_expression": {"type": "string"}
+          }
+        }
+      },
+      {
+        "id": "website_health.delete_schedule",
+        "name": "Remove schedule",
+        "description": "Delete all scheduled run checks for this instance.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      }
+    ],
+    "queries": [
+      {
+        "id": "website_health.get_status",
+        "name": "Get status",
+        "description": "Returns current health status for all monitored pages.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      }
+    ]
+  }
+}
