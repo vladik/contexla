@@ -10,7 +10,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.FetchWorker do
   and DeliveryWorker is NOT enqueued — a human must approve each entry first.
 
   Notifications fire only on the final attempt so users are not spammed during
-  Oban retries.
+  retries.
   """
 
   use Contexla.Applications.Sdk.Worker,
@@ -29,8 +29,8 @@ defmodule Contexla.Applications.ContentFeeder.Workers.FetchWorker do
   alias Contexla.Applications.ContentFeeder.Fetcher
   alias Contexla.Applications.ContentFeeder.Workers.DeliveryWorker
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         attempt: attempt,
         max_attempts: max_attempts,
         args: %{"feed_id" => feed_id, "instance_id" => instance_id} = args

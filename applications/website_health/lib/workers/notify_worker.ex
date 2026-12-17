@@ -6,8 +6,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.NotifyWorker do
   alias Contexla.Applications.Sdk.Runtime
   alias Contexla.Applications.WebsiteHealth.Runs
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         args: %{"run_id" => run_id, "instance_id" => instance_id, "actor_id" => actor_id}
       }) do
     run = Runs.get!(run_id)

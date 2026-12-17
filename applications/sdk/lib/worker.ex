@@ -38,7 +38,7 @@ defmodule Contexla.Applications.Sdk.Worker do
 
         alias Contexla.Applications.Sdk.{Runtime, Worker}
 
-        def perform(%Oban.Job{args: %{"record_id" => id}}) do
+        def perform(%Job{args: %{"record_id" => id}}) do
           with {:ok, image_paths} <- extract_images(id) do
             Ecto.Multi.new()
             |> Ecto.Multi.run(:save, fn _, _ -> save_image_paths(id, image_paths) end)
@@ -54,7 +54,7 @@ defmodule Contexla.Applications.Sdk.Worker do
 
         alias Contexla.Applications.Sdk.{Runtime, Worker}
 
-        def perform(%Oban.Job{args: %{"record_id" => id}}) do
+        def perform(%Job{args: %{"record_id" => id}}) do
           image_paths = load_image_paths(id)   # reads what ExtractWorker saved
 
           with {:ok, colors} <- run_ocr(image_paths) do
@@ -70,7 +70,7 @@ defmodule Contexla.Applications.Sdk.Worker do
       defmodule MyApp.Workers.ValidateWorker do
         use Contexla.Applications.Sdk.Worker, queue: :default, max_attempts: 3
 
-        def perform(%Oban.Job{args: %{"record_id" => id}}) do
+        def perform(%Job{args: %{"record_id" => id}}) do
           colors = load_colors(id)              # reads what OcrWorker saved
 
           with {:ok, report} <- validate_accessibility(colors) do
@@ -130,7 +130,7 @@ defmodule Contexla.Applications.Sdk.Worker do
         alias Contexla.Applications.Sdk.{Runtime, Worker}
         alias Contexla.Platform.Background
 
-        def perform(%Oban.Job{args: %{"record_id" => id}}) do
+        def perform(%Job{args: %{"record_id" => id}}) do
           with {:ok, pages} <- extract_pages(id) do
             jobs = Enum.map(pages, fn page ->
               OcrWorker.new(%{"record_id" => id, "page" => page})
@@ -151,7 +151,7 @@ defmodule Contexla.Applications.Sdk.Worker do
         alias Contexla.Applications.Sdk.{Runtime, Worker}
         alias Contexla.Platform.Background
 
-        def perform(%Oban.Job{args: %{"record_id" => id, "page" => page}}) do
+        def perform(%Job{args: %{"record_id" => id, "page" => page}}) do
           with {:ok, colors} <- run_ocr(id, page) do
             Ecto.Multi.new()
             |> Ecto.Multi.run(:save,  fn _, _             -> save_page_colors(id, page, colors) end)
@@ -172,7 +172,7 @@ defmodule Contexla.Applications.Sdk.Worker do
       defmodule MyApp.Workers.AggregateWorker do
         use Contexla.Applications.Sdk.Worker, queue: :default, max_attempts: 3
 
-        def perform(%Oban.Job{args: %{"record_id" => id}}) do
+        def perform(%Job{args: %{"record_id" => id}}) do
           all_colors = load_all_page_colors(id)
 
           with {:ok, report} <- validate_accessibility(all_colors) do
@@ -262,7 +262,7 @@ defmodule Contexla.Applications.Sdk.Worker do
         alias Contexla.Platform.Background
         alias MyApp.{OcrWorker, Run}
 
-        def perform(%Oban.Job{args: %{"run_id" => run_id}}) do
+        def perform(%Job{args: %{"run_id" => run_id}}) do
           set_step(run_id, "extract", :running)
 
           with {:ok, images} <- extract_images(run_id) do
@@ -293,7 +293,7 @@ defmodule Contexla.Applications.Sdk.Worker do
   (step `"validate"`). The final worker has no `Background.Queue.in_multi` but still updates
   its step and the overall run status atomically:
 
-      def perform(%Oban.Job{args: %{"run_id" => run_id}}) do
+      def perform(%Job{args: %{"run_id" => run_id}}) do
         set_step(run_id, "validate", :running)
 
         with {:ok, report} <- validate(run_id) do

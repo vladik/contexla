@@ -1,6 +1,6 @@
 defmodule Contexla.Platform.Connections.CheckWorker do
   @moduledoc """
-  Oban worker that pings every connection with a configured health_check_url.
+  Worker that pings every connection with a configured health_check_url.
 
   Runs on cron every 5 minutes. Records a `health_check` connection event for
   each connection so the connection detail page can show uptime history.
@@ -13,8 +13,8 @@ defmodule Contexla.Platform.Connections.CheckWorker do
 
   @timeout_ms 10_000
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{}) do
+  @impl true
+  def perform(%Job{}) do
     Connections.list_connections()
     |> Enum.each(&maybe_check/1)
 

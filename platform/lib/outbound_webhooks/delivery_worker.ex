@@ -4,8 +4,8 @@ defmodule Contexla.Platform.OutboundWebhooks.DeliveryWorker do
   alias Contexla.Platform.OutboundWebhooks.{Delivery, Endpoint}
   alias Contexla.Platform.Repo
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"delivery_id" => delivery_id}}) do
+  @impl true
+  def perform(%Job{args: %{"delivery_id" => delivery_id}}) do
     delivery = Repo.get(Delivery, delivery_id)
     endpoint = delivery && Repo.get(Endpoint, delivery.endpoint_id)
 

@@ -1,6 +1,6 @@
 defmodule Contexla.Platform.Connections.WebhookSubscriptions.DispatchWorker do
   @moduledoc """
-  Oban worker that fires a single Operation triggered by an inbound webhook.
+  Worker that fires a single Operation triggered by an inbound webhook.
 
   One job is inserted per enabled WebhookSubscription when a webhook arrives.
   Running the operations asynchronously keeps the HTTP response fast and
@@ -11,8 +11,8 @@ defmodule Contexla.Platform.Connections.WebhookSubscriptions.DispatchWorker do
 
   alias Contexla.Platform.OperationRuns
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{args: args}) do
+  @impl true
+  def perform(%Job{args: args}) do
     instance_id = args["application_instance_id"]
     operation_id = args["operation_id"]
     input = args["input"] || %{}

@@ -20,8 +20,8 @@ defmodule Contexla.Applications.ContentFeeder.Workers.WebhookWorker do
   alias Contexla.Applications.ContentFeeder.{Feed, Feeds, Fetcher, ContentFilter}
   alias Contexla.Applications.ContentFeeder.Workers.DeliveryWorker
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         attempt: attempt,
         max_attempts: max_attempts,
         args:

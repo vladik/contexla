@@ -8,8 +8,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.AnalyzeWorker do
   alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.NotifyWorker
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         args: %{"run_id" => run_id, "instance_id" => instance_id, "actor_id" => actor_id}
       }) do
     results = Pages.checks_for_run(run_id)

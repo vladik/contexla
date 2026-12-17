@@ -15,8 +15,8 @@ defmodule Contexla.Applications.ContentFeeder.Workers.SchedulerWorker do
   alias Contexla.Applications.Sdk.Runtime
   alias Contexla.Applications.ContentFeeder.{Feed, Workers.FetchWorker}
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"instance_id" => instance_id}}) do
+  @impl true
+  def perform(%Job{args: %{"instance_id" => instance_id}}) do
     now = DateTime.utc_now()
 
     Feed

@@ -3,8 +3,8 @@ defmodule Contexla.Platform.OperationRuns.RerunWorker do
 
   alias Contexla.Platform.OperationRuns
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{args: args}) do
+  @impl true
+  def perform(%Job{args: args}) do
     instance_id = args["instance_id"]
     operation_id = args["operation_id"]
     input = args["input"] || %{}

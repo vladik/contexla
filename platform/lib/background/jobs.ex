@@ -11,6 +11,7 @@ defmodule Contexla.Platform.Background.Jobs do
 
   require Logger
 
+  alias Oban.Job
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Background.Workflows
 
@@ -31,7 +32,7 @@ defmodule Contexla.Platform.Background.Jobs do
 
   def handle_event(_, _, _, _), do: :ok
 
-  defp record_discard(%Oban.Job{args: args} = job) do
+  defp record_discard(%Job{args: args} = job) do
     if wf_id = args["workflow_run_id"] do
       Workflows.step_failed(wf_id, "job_discarded")
     end

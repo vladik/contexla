@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.DataRetentionWorker do
+defmodule Contexla.Platform.Retention.Worker do
   use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 1
 
   import Ecto.Query
@@ -8,8 +8,8 @@ defmodule Contexla.Platform.DataRetentionWorker do
   alias Contexla.Platform.OperationRuns.Run
   alias Contexla.Platform.OutboundWebhooks.Delivery
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{}) do
+  @impl true
+  def perform(%Job{}) do
     runs_days = parse_days(PlatformSettings.get("retention_runs_days"), 90)
     deliveries_days = parse_days(PlatformSettings.get("retention_deliveries_days"), 30)
     events_days = parse_days(PlatformSettings.get("retention_events_days"), 30)

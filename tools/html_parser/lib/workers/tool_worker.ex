@@ -1,6 +1,6 @@
 defmodule Contexla.Tools.HtmlParser.Workers.ToolWorker do
   @moduledoc """
-  Oban worker for HTML parser tool invocations.
+  Worker for HTML parser tool invocations.
 
   Receives jobs inserted by the platform in response to `Runtime.request_tool/6`,
   calls `Package.execute/2`, and reports the result back via
@@ -30,8 +30,8 @@ defmodule Contexla.Tools.HtmlParser.Workers.ToolWorker do
   alias Contexla.Tools.Sdk.Runtime
   alias Contexla.Tools.HtmlParser.Package
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         args: %{"invocation_id" => invocation_id, "input" => input},
         attempt: attempt,
         max_attempts: max_attempts

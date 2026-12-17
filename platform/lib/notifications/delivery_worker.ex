@@ -4,8 +4,8 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
   alias Contexla.Platform.Notifications.Recipient
   alias Contexla.Platform.Repo
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         args: %{
           "recipient_id" => recipient_id,
           "subject" => subject,

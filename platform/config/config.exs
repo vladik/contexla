@@ -38,7 +38,7 @@ config :contexla, Oban,
     {Oban.Plugins.Cron,
      crontab: [
        {"* * * * *", Contexla.Platform.Scheduling.Operations.DispatcherWorker},
-       {"0 2 * * *", Contexla.Platform.DataRetentionWorker},
+       {"0 2 * * *", Contexla.Platform.Retention.Worker},
        {"*/5 * * * *", Contexla.Platform.Connections.CheckWorker}
      ]}
   ],

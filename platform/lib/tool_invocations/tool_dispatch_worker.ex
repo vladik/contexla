@@ -1,6 +1,6 @@
 defmodule Contexla.Platform.ToolInvocations.ToolDispatchWorker do
   @moduledoc """
-  Oban worker that executes a registered tool on behalf of a requesting application.
+  Worker that executes a registered tool on behalf of a requesting application.
 
   Jobs are inserted into the tool's configured queue so concurrency limits in
   `tool.json` are respected. The worker fetches the tool's entry module from
@@ -12,8 +12,8 @@ defmodule Contexla.Platform.ToolInvocations.ToolDispatchWorker do
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.ToolInvocations
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         args: %{"invocation_id" => inv_id, "tool_id" => tool_id},
         attempt: attempt,
         max_attempts: max_attempts

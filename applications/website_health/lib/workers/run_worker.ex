@@ -9,8 +9,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"instance_id" => instance_id, "actor_id" => actor_id}}) do
+  @impl true
+  def perform(%Job{args: %{"instance_id" => instance_id, "actor_id" => actor_id}}) do
     pages = Pages.list(instance_id)
     instance_config = load_config(actor_id, instance_id)
     profiles = Map.get(instance_config, "view_profiles") || ["desktop"]

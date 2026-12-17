@@ -48,7 +48,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
   ## Options
 
   - `schedule_in: seconds` — delay execution by the given number of seconds
-  - Any keyword accepted by `Oban.Job.new/2`
+  - Any keyword accepted by the job builder
   """
   @spec enqueue(module(), map(), keyword()) :: {:ok, struct()} | {:error, term()}
   def enqueue(worker, args, options \\ []), do: platform().enqueue(worker, args, options)
@@ -70,7 +70,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
   invocation ID in args, then polls on each subsequent execution.
 
       # First execution — request the tool, persist the ID, reschedule
-      def perform(%Oban.Job{args: %{"run_id" => run_id} = args})
+      def perform(%Job{args: %{"run_id" => run_id} = args})
           when not is_map_key(args, "invocation_id") do
         {:ok, inv} =
           Runtime.request_tool(
@@ -88,7 +88,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
       end
 
       # Subsequent executions — poll, retry, or continue
-      def perform(%Oban.Job{args: %{"run_id" => run_id, "invocation_id" => inv_id}}) do
+      def perform(%Job{args: %{"run_id" => run_id, "invocation_id" => inv_id}}) do
         {:ok, inv} = Runtime.get_tool_invocation(actor_id, instance_id, inv_id)
 
         case inv.status do

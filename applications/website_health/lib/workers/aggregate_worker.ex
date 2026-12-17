@@ -7,8 +7,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.AggregateWorker do
   alias Contexla.Applications.Sdk.{Runtime, Worker}
   alias Contexla.Applications.WebsiteHealth.Workers.AnalyzeWorker
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         args: %{"run_id" => run_id, "instance_id" => instance_id, "actor_id" => actor_id}
       }) do
     Ecto.Multi.new()

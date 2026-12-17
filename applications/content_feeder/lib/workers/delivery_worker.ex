@@ -2,7 +2,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
   @moduledoc """
   Delivery phase: writes one Entry to its Feed's destination connection.
 
-  Oban handles retries (max 5). Entry status stays :pending during retries and
+  Retries are handled automatically (max 5). Entry status stays :pending during retries and
   is only set to :failed when all attempts are exhausted. On success: :delivered.
 
   When `feed.content_selectors` is a non-empty map, delivery is split into two
@@ -39,8 +39,8 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
 
   # ── Phase 1: enrich (or skip enrichment and deliver directly) ──────────
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         attempt: attempt,
         max_attempts: max_attempts,
         args: %{"entry_id" => entry_id, "feed_id" => feed_id, "instance_id" => instance_id} = args
@@ -66,7 +66,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
 
   # ── Phase 2: poll enrichment result then deliver ───────────────────────
 
-  def perform(%Oban.Job{
+  def perform(%Job{
         attempt: attempt,
         max_attempts: max_attempts,
         args:

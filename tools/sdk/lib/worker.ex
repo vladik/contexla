@@ -10,6 +10,7 @@ defmodule Contexla.Tools.Sdk.Worker do
   defmacro __using__(opts) do
     quote do
       use Oban.Worker, unquote(opts)
+      alias Oban.Job
     end
   end
 end

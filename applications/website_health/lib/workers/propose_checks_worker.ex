@@ -20,8 +20,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.ProposeChecksWorker do
   @tool_version "0.1.0"
   @poll_delay_seconds 8
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"invocation_id" => inv_id} = args}) do
+  @impl true
+  def perform(%Job{args: %{"invocation_id" => inv_id} = args}) do
     %{"page_id" => page_id, "instance_id" => instance_id, "actor_id" => actor_id} = args
 
     case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
@@ -43,7 +43,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.ProposeChecksWorker do
     end
   end
 
-  def perform(%Oban.Job{args: args}) do
+  def perform(%Job{args: args}) do
     %{"page_id" => page_id, "instance_id" => instance_id, "actor_id" => actor_id} = args
 
     page = Pages.get!(page_id, instance_id)

@@ -21,8 +21,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   @tool_version "0.1.0"
   @poll_delay_seconds 8
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"invocation_id" => inv_id} = args}) do
+  @impl true
+  def perform(%Job{args: %{"invocation_id" => inv_id} = args}) do
     %{
       "run_id" => run_id,
       "instance_id" => instance_id,
@@ -50,7 +50,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end
   end
 
-  def perform(%Oban.Job{args: args}) do
+  def perform(%Job{args: args}) do
     %{
       "run_id" => run_id,
       "instance_id" => instance_id,

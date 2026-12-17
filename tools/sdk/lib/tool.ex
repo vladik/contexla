@@ -25,7 +25,7 @@ defmodule Contexla.Tools.Sdk.Tool do
           mix.exs
           lib/
             package.ex                ← implements Sdk.Tool (@callback execute/2)
-            workers/tool_worker.ex    ← Oban worker, calls execute/2, reports result
+            workers/tool_worker.ex    ← background worker, calls execute/2, reports result
             client.ex                 ← external service client, protocol details
           test/
 
@@ -49,10 +49,10 @@ defmodule Contexla.Tools.Sdk.Tool do
   Application workers invoke tools asynchronously. The invocation ID is stored
   on the run record so the job can resume after Oban reschedules it.
 
-      # In an application Oban worker:
+      # In an application worker:
 
       # First execution — no invocation yet, request the tool
-      def perform(%Oban.Job{args: %{"run_id" => run_id} = args})
+      def perform(%Job{args: %{"run_id" => run_id} = args})
           when not is_map_key(args, "invocation_id") do
         {:ok, inv} =
           Runtime.request_tool(
@@ -71,7 +71,7 @@ defmodule Contexla.Tools.Sdk.Tool do
       end
 
       # Subsequent executions — poll for the result
-      def perform(%Oban.Job{args: %{"run_id" => run_id, "invocation_id" => inv_id}}) do
+      def perform(%Job{args: %{"run_id" => run_id, "invocation_id" => inv_id}}) do
         {:ok, inv} = Runtime.get_tool_invocation(actor_id, instance_id, inv_id)
 
         case inv.status do
@@ -147,9 +147,9 @@ defmodule Contexla.Tools.Sdk.Tool do
   - `tool_version/0` — semver string, must match `version` in `tool.json`
   - `execute/2`      — receives validated input, returns `{:ok, output}` or `{:error, reason}`
 
-  `execute/2` runs inside an Oban worker process. It may block on I/O,
+  `execute/2` runs inside a background worker process. It may block on I/O,
   call external processes, or take minutes to complete. If it raises or
-  returns `{:error, _}`, Oban retries according to `maxAttempts` in `tool.json`.
+  returns `{:error, _}`, the job is retried according to `maxAttempts` in `tool.json`.
   """
 
   @doc "Stable tool identifier. Must match `toolId` in tool.json."
@@ -161,12 +161,12 @@ defmodule Contexla.Tools.Sdk.Tool do
   @doc """
   Executes the tool with the given input and options.
 
-  Called by `ToolWorker` inside an Oban job. May perform long-running
+  Called by `ToolWorker` inside a background job. May perform long-running
   external I/O, acquire and release resources, or call external processes.
 
   Must return `{:ok, output}` where `output` is a plain map matching the
   `outputSchema` declared in `tool.json`, or `{:error, reason}` to signal
-  failure. On `{:error, reason}`, Oban retries the job up to `maxAttempts`.
+  failure. On `{:error, reason}`, the job is retried up to `maxAttempts`.
 
   Always release acquired resources (browser instance, file handles, process
   ports) before returning — including on the error path.

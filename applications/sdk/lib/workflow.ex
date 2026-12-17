@@ -7,7 +7,7 @@ defmodule Contexla.Applications.Sdk.Workflow do
 
   ## Usage in a coordinator worker
 
-      def perform(%Oban.Job{args: %{"run_id" => run_id, "instance_id" => instance_id}}) do
+      def perform(%Job{args: %{"run_id" => run_id, "instance_id" => instance_id}}) do
         {:ok, wf} = Workflow.start("my_app.check", application_instance_id: instance_id)
 
         jobs = build_step_jobs(run_id, wf.id)
@@ -18,7 +18,7 @@ defmodule Contexla.Applications.Sdk.Workflow do
 
   ## Usage in a step worker
 
-      def perform(%Oban.Job{args: %{"workflow_run_id" => wf_id} = args}) do
+      def perform(%Job{args: %{"workflow_run_id" => wf_id} = args}) do
         with {:ok, _result} <- do_work(args) do
           case Workflow.step_done(wf_id) do
             {:ok, _, :done} -> enqueue_aggregator(args)

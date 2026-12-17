@@ -3,8 +3,8 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Workers.RunWorker do
 
   use Contexla.Applications.Sdk.Worker, queue: :content_integrity_monitor_default, max_attempts: 3
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{args: %{"integrity_run_id" => run_id}}) do
+  @impl true
+  def perform(%Job{args: %{"integrity_run_id" => run_id}}) do
     Contexla.Applications.ContentIntegrityMonitor.Executor.perform(run_id)
   end
 end

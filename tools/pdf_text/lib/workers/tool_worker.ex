@@ -1,6 +1,6 @@
 defmodule Contexla.Tools.PdfText.Workers.ToolWorker do
   @moduledoc """
-  Oban worker for PDF text extraction invocations.
+  Worker for PDF text extraction invocations.
 
   Receives jobs inserted by the platform in response to
   `Runtime.request_tool/6`, calls `Package.execute/2`, and reports
@@ -30,8 +30,8 @@ defmodule Contexla.Tools.PdfText.Workers.ToolWorker do
   alias Contexla.Tools.Sdk.Runtime
   alias Contexla.Tools.PdfText.Package
 
-  @impl Oban.Worker
-  def perform(%Oban.Job{
+  @impl true
+  def perform(%Job{
         args: %{"invocation_id" => invocation_id, "input" => input},
         attempt: attempt,
         max_attempts: max_attempts
