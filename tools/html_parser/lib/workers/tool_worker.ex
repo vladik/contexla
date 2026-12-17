@@ -23,7 +23,7 @@ defmodule Contexla.Tools.HtmlParser.Workers.ToolWorker do
   so the requesting app keeps polling normally during retries.
   """
 
-  use Oban.Worker,
+  use Contexla.Tools.Sdk.Worker,
     queue: :html_parser,
     max_attempts: 3
 

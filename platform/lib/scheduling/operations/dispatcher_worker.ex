@@ -8,6 +8,7 @@ defmodule Contexla.Platform.Scheduling.Operations.DispatcherWorker do
 
   use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 1
 
+  alias Contexla.Platform.Background.Queue
   alias Contexla.Platform.OperationRuns.RerunWorker
   alias Contexla.Platform.Scheduling.Operations
 
@@ -26,7 +27,7 @@ defmodule Contexla.Platform.Scheduling.Operations.DispatcherWorker do
       }
 
       RerunWorker.new(args, max_attempts: sched.max_attempts || 3)
-      |> Oban.insert()
+      |> Queue.enqueue()
     end)
 
     :ok

@@ -1,8 +1,8 @@
-defmodule Contexla.Platform.Connections.Events.TelemetryHandler do
+defmodule Contexla.Platform.Connections.Events.EventHandler do
   @moduledoc """
   Persists Guard circuit-breaker and rate-limit events to connection_events.
 
-  Attached to the four telemetry events emitted by Guard:
+  Attached to the four events emitted by Guard:
     [:contexla, :connection, :circuit_open]
     [:contexla, :connection, :circuit_close]
     [:contexla, :connection, :rate_limited]
@@ -56,7 +56,7 @@ defmodule Contexla.Platform.Connections.Events.TelemetryHandler do
           })
 
       {:error, _} ->
-        Logger.debug("TelemetryHandler: connection #{connection_id} not found, skipping event")
+        Logger.debug("EventHandler: connection #{connection_id} not found, skipping event")
     end
   end
 end
