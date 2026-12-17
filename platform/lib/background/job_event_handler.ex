@@ -1,6 +1,6 @@
-defmodule Contexla.Platform.Background.ObanHandler do
+defmodule Contexla.Platform.Background.JobEventHandler do
   @moduledoc """
-  Reacts to Oban job lifecycle telemetry events.
+  Reacts to job lifecycle events.
 
   On permanent failure (`:discard` state):
   - Marks the parent workflow run as failed if the job carries a `workflow_run_id`.
@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Background.ObanHandler do
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Background.Workflows
 
-  @handler_id "contexla-oban-job-discard"
+  @handler_id "contexla-job-discard"
 
   @events [
     [:oban, :job, :stop],
@@ -49,7 +49,7 @@ defmodule Contexla.Platform.Background.ObanHandler do
              }
            }) do
         {:ok, _} -> :ok
-        {:error, reason} -> Logger.warning("ObanHandler: failed to record discard — #{inspect(reason)}")
+        {:error, reason} -> Logger.warning("JobEventHandler: failed to record discard — #{inspect(reason)}")
       end
     end
 
