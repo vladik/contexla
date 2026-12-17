@@ -104,13 +104,16 @@ defmodule Contexla.Platform.ApplicationServices do
     Gateway.read_all(%{endpoint: endpoint, options: %{}}, connection, opts)
   end
 
-  def request_tool(actor_id, instance_id, tool_id, tool_version, input, _opts \\ []) do
+  def request_tool(actor_id, instance_id, tool_id, tool_version, input, opts \\ []) do
     alias Contexla.Platform.Packages.Registry
     alias Contexla.Platform.ToolInvocations
     alias Contexla.Platform.ToolInvocations.ToolDispatchWorker
 
+    location = Keyword.get(opts, :location)
+
     with {:ok, definition} <- Registry.fetch_tool(tool_id),
          :ok <- check_tool_version(definition, tool_version),
+         :ok <- check_location(location, definition.queue_name),
          {:ok, inv} <-
            ToolInvocations.create(%{
              tool_id: tool_id,
@@ -119,9 +122,11 @@ defmodule Contexla.Platform.ApplicationServices do
              application_instance_id: instance_id,
              input: input
            }) do
+      queue = location_queue(definition.queue_name, location)
+
       ToolDispatchWorker.new(
         %{"invocation_id" => inv.id, "tool_id" => tool_id},
-        queue: definition.queue_name,
+        queue: queue,
         max_attempts: definition.max_attempts || 3
       )
       |> Oban.insert()
@@ -188,6 +193,23 @@ defmodule Contexla.Platform.ApplicationServices do
     ConnectionEvents.connection_summary(connection_id)
   end
 
+  def connector_schema(connection_id) do
+    alias Contexla.Platform.Packages.Registry
+
+    with {:ok, connection} <- Connections.fetch_connection(connection_id),
+         {:ok, definition} <- Registry.fetch_connector(connection.connector_key) do
+      module = definition.entry_module
+
+      if function_exported?(module, :discover_schema, 1) do
+        module.discover_schema(connection.settings || %{})
+      else
+        :not_supported
+      end
+    else
+      _ -> {:error, :connection_not_found}
+    end
+  end
+
   def broadcast(topic, message) do
     Phoenix.PubSub.broadcast(Contexla.PubSub, topic, message)
   end
@@ -210,6 +232,23 @@ defmodule Contexla.Platform.ApplicationServices do
       {:error, {:version_mismatch, definition.version, requested_version}}
     end
   end
+
+  defp check_location(nil, _base_queue), do: :ok
+
+  defp check_location(location, base_queue) do
+    target = to_string(:"#{base_queue}_#{location}")
+
+    active =
+      case Oban.check_all_queues() do
+        queues when is_list(queues) -> Enum.any?(queues, fn q -> to_string(q.queue) == target end)
+        _ -> false
+      end
+
+    if active, do: :ok, else: {:error, :location_unavailable}
+  end
+
+  defp location_queue(base, nil), do: base
+  defp location_queue(base, location), do: :"#{base}_#{location}"
 
   defp scope!(actor_id), do: Scope.for_user(Repo.get!(User, actor_id))
 end

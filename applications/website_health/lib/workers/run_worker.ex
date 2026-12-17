@@ -27,7 +27,17 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
     pairs = for page <- pages, profile <- profiles, do: {page, profile}
     jobs_total = length(pairs)
 
-    {:ok, run} = Runs.create(instance_id, actor_id, jobs_total)
+    initial_steps =
+      for {page, profile} <- pairs, into: %{}, do: {"#{page.id}:#{profile}", "pending"}
+
+    {:ok, run} = Runs.create(instance_id, actor_id, jobs_total, initial_steps)
+
+    Runtime.record_audit_event(actor_id, instance_id, %{
+      action: "website_health.run.started",
+      resource_type: "run",
+      resource_id: run.id,
+      metadata: %{"jobs_total" => jobs_total}
+    })
 
     jobs =
       Enum.map(pairs, fn {page, profile} ->

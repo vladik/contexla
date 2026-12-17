@@ -3,7 +3,7 @@
   "applicationId": "com.contexla.application.website-health",
   "name": "Website Health",
   "icon": "hero-globe-alt",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "otpApplication": "contexla_website_health",
   "entryModule": "Contexla.Applications.WebsiteHealth.Package",
   "sdkRequirement": "~> 0.1",
@@ -30,6 +30,13 @@
       "module": "Contexla.Applications.WebsiteHealth.Web.IndexLive",
       "role": "instance",
       "default": true
+    },
+    {
+      "id": "runs",
+      "path": "runs",
+      "label": "Runs",
+      "module": "Contexla.Applications.WebsiteHealth.Web.RunsLive",
+      "role": "instance"
     },
     {
       "id": "settings",

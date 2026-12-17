@@ -148,14 +148,12 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
         )
 
         if user_id do
-          Task.start(fn ->
-            Runtime.record_audit_event(user_id, instance_id, %{
-              action: "feeder.entry.failed",
-              resource_type: "entry",
-              resource_id: entry.id,
-              metadata: %{feed_id: feed.id, reason: inspect(reason)}
-            })
-          end)
+          Runtime.record_audit_event(user_id, instance_id, %{
+            action: "feeder.entry.failed",
+            resource_type: "entry",
+            resource_id: entry.id,
+            metadata: %{"feed_id" => feed.id, "reason" => inspect(reason)}
+          })
         end
 
         {:error, reason}
@@ -178,14 +176,12 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
         Feeds.mark_entry_delivered(entry)
 
         if user_id do
-          Task.start(fn ->
-            Runtime.record_audit_event(user_id, instance_id, %{
-              action: "feeder.entry.delivered",
-              resource_type: "entry",
-              resource_id: entry.id,
-              metadata: %{feed_id: feed.id}
-            })
-          end)
+          Runtime.record_audit_event(user_id, instance_id, %{
+            action: "feeder.entry.delivered",
+            resource_type: "entry",
+            resource_id: entry.id,
+            metadata: %{"feed_id" => feed.id}
+          })
         end
 
         :ok

@@ -84,6 +84,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
       <:navigation>
         <.tabs id="website-health-navigation">
           <:tab label="Health dashboard" icon="hero-globe-alt" navigate={"/applications/#{@instance.id}"} selected />
+          <:tab label="Runs" icon="hero-queue-list" navigate={"/applications/#{@instance.id}/runs"} />
           <:tab label="Configuration" icon="hero-cog-6-tooth" navigate={"/applications/#{@instance.id}/configuration"} />
         </.tabs>
       </:navigation>
@@ -188,9 +189,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
         <div :if={@recent_runs != []}>
           <h3 class="mb-3 text-sm font-semibold text-text">Recent runs</h3>
           <div class="divide-y divide-border rounded-lg border border-border">
-            <div
+            <.link
               :for={run <- @recent_runs}
-              class="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
+              navigate={"/applications/#{@instance.id}/runs?run_id=#{run.id}"}
+              class="flex items-center justify-between gap-3 px-3 py-2.5 text-sm hover:bg-surface-raised"
             >
               <div class="flex items-center gap-2.5">
                 <span class={["h-2 w-2 rounded-full", run_dot(run.status)]} />
@@ -201,7 +203,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
                 </span>
               </div>
               <span class="text-xs text-text-muted">{format_dt(run.started_at)}</span>
-            </div>
+            </.link>
           </div>
         </div>
       </div>

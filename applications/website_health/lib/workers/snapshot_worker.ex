@@ -13,7 +13,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   require Logger
 
   alias Contexla.Applications.Sdk.{Runtime, Worker}
-  alias Contexla.Applications.WebsiteHealth.Pages
+  alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.{AggregateWorker, ScreenshotUploadWorker}
 
   @tool_id "com.contexla.tool.web-browser"
@@ -55,6 +55,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       "page_id" => page_id,
       "profile_name" => profile_name
     } = args
+
+    Runs.update_step(run_id, "#{page_id}:#{profile_name}", :running)
 
     page = Pages.get!(page_id, instance_id)
     instance_config = load_config(actor_id, instance_id)
@@ -133,6 +135,19 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         {:ok, output} -> extract_metrics(output)
         {:error, msg} -> {:failing, nil, msg, [], nil}
       end
+
+    Runs.update_step(run_id, "#{page_id}:#{profile_name}",
+      if(status == :healthy, do: :done, else: :failed)
+    )
+
+    if status == :failing do
+      Runtime.record_audit_event(actor_id, instance_id, %{
+        action: "website_health.page.failing",
+        resource_type: "page",
+        resource_id: page_id,
+        metadata: %{"profile" => profile_name}
+      })
+    end
 
     opts = [run_id: run_id, profile_name: profile_name] ++ extra_opts
 

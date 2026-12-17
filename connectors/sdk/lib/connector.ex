@@ -179,6 +179,12 @@ defmodule Contexla.Connectors.Sdk.Connector do
           fetched_at: DateTime.t()
         }
 
+  @typedoc "Schema returned by `discover_schema/1`."
+  @type schema_map :: %{
+          fields: [%{name: String.t(), type: String.t(), path: String.t()}],
+          resources: [%{name: String.t(), path: String.t()}]
+        }
+
   @optional_callbacks [
     read: 2,
     write: 2,
@@ -188,7 +194,8 @@ defmodule Contexla.Connectors.Sdk.Connector do
     check_connection: 1,
     test_connection: 1,
     oauth2_config: 0,
-    fetch_page: 3
+    fetch_page: 3,
+    discover_schema: 1
   ]
 
   @doc "Read data using this connector. `state` is nil for stateless connectors."
@@ -246,6 +253,18 @@ defmodule Contexla.Connectors.Sdk.Connector do
   Falls back to open_connection/1 + close_connection/1 if not implemented.
   """
   @callback test_connection(connection :: map()) :: :ok | {:error, reason :: term()}
+
+  @doc """
+  Discover the schema exposed by this connector given its current settings.
+
+  Return `{:ok, schema_map()}` with a list of queryable fields and resources,
+  or `:not_supported` when the connector does not expose a schema.
+
+  Used by applications to build field-mapping UIs without hardcoding connector
+  field names. Connectors that expose a fixed schema (e.g. a typed CMS) should
+  implement this. Generic connectors (HTTP, File) return `:not_supported`.
+  """
+  @callback discover_schema(settings :: map()) :: {:ok, schema_map()} | :not_supported
 
   @doc """
   Fetch one page of results. Implement when the endpoint returns paginated lists.

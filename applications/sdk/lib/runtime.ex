@@ -333,6 +333,18 @@ defmodule Contexla.Applications.Sdk.Runtime do
     do: platform().connection_summary(connection_id)
 
   @doc """
+  Returns the schema exposed by the connector backing `connection_id`.
+
+  Returns `{:ok, %{fields: [...], resources: [...]}}` when the connector
+  supports schema discovery, or `:not_supported` when it does not.
+  Applications use this to populate field-mapping UIs without hardcoding
+  connector field names.
+  """
+  @spec connector_schema(binary()) :: {:ok, map()} | :not_supported | {:error, term()}
+  def connector_schema(connection_id),
+    do: platform().connector_schema(connection_id)
+
+  @doc """
   Broadcasts a message to all subscribers of `topic` via the platform PubSub server.
 
   Use this instead of referencing `Phoenix.PubSub` or the platform's PubSub

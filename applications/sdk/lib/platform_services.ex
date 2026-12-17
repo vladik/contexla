@@ -79,6 +79,7 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
                       notify: 4,
                       list_connection_events: 2,
                       connection_summary: 1,
+                      connector_schema: 1,
                       broadcast: 2,
                       subscribe: 1
 
@@ -103,6 +104,9 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback list_connection_events(connection_id :: binary(), opts :: keyword()) :: [struct()]
 
   @callback connection_summary(connection_id :: binary()) :: map()
+
+  @callback connector_schema(connection_id :: binary()) ::
+              {:ok, map()} | :not_supported | {:error, term()}
 
   @callback broadcast(topic :: String.t(), message :: term()) :: :ok | {:error, term()}
 

@@ -26,6 +26,17 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.AnalyzeWorker do
     }
 
     Runs.mark_succeeded(run_id, summary)
+
+    Runtime.record_audit_event(actor_id, instance_id, %{
+      action: "website_health.run.completed",
+      resource_type: "run",
+      resource_id: run_id,
+      metadata: %{
+        "pages_checked" => summary["pages_checked"],
+        "violations" => length(violations)
+      }
+    })
+
     Runtime.broadcast("website_health:#{instance_id}", {:run_completed, run_id})
 
     if violations != [] do

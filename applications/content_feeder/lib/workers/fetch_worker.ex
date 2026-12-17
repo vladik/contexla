@@ -132,14 +132,16 @@ defmodule Contexla.Applications.ContentFeeder.Workers.FetchWorker do
     Runtime.broadcast("content_feeder:#{instance_id}", {:run_completed, run.id})
 
     if user_id do
-      Task.start(fn ->
-        Runtime.record_audit_event(user_id, instance_id, %{
-          action: "feeder.feed.fetched",
-          resource_type: "feed",
-          resource_id: feed.id,
-          metadata: %{entries_fetched: length(raw_entries), entries_new: inserted_count}
-        })
-      end)
+      Runtime.record_audit_event(user_id, instance_id, %{
+        action: "feeder.feed.fetched",
+        resource_type: "feed",
+        resource_id: feed.id,
+        metadata: %{
+          "entries_fetched" => length(raw_entries),
+          "entries_new" => inserted_count,
+          "entries_skipped" => skipped
+        }
+      })
     end
 
     :ok

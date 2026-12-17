@@ -4,7 +4,7 @@ defmodule Contexla.Applications.WebsiteHealth.Runs do
   alias Contexla.Applications.Sdk.Runtime
   alias Contexla.Applications.WebsiteHealth.Run
 
-  def create(instance_id, actor_id, jobs_total) do
+  def create(instance_id, actor_id, jobs_total, initial_steps \\ %{}) do
     %Run{}
     |> Run.changeset(%{
       instance_id: instance_id,
@@ -12,13 +12,30 @@ defmodule Contexla.Applications.WebsiteHealth.Runs do
       status: :running,
       jobs_total: jobs_total,
       jobs_completed: 0,
+      steps: initial_steps,
       started_at: DateTime.utc_now(:second)
     })
     |> Runtime.repo!().insert()
   end
 
+  def get(run_id) do
+    Runtime.repo!().get(Run, run_id)
+  end
+
   def get!(run_id) do
     Runtime.repo!().get!(Run, run_id)
+  end
+
+  def update_step(run_id, step_key, step_status) when step_status in [:running, :done, :failed] do
+    patch = %{step_key => to_string(step_status)}
+
+    from(r in Run,
+      where: r.id == ^run_id,
+      update: [set: [steps: fragment("steps || ?::jsonb", ^patch)]]
+    )
+    |> Runtime.repo!().update_all([])
+
+    :ok
   end
 
   def list_recent(instance_id, limit \\ 10) do
