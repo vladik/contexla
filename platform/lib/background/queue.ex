@@ -6,4 +6,7 @@ defmodule Contexla.Platform.Background.Queue do
 
   @doc "Adds an Oban job insertion to an `Ecto.Multi` pipeline."
   def in_multi(multi, name, changeset), do: Oban.insert(multi, name, changeset)
+
+  @doc "Adds a batch Oban job insertion to an `Ecto.Multi` pipeline."
+  def enqueue_all_in_multi(multi, name, changesets), do: Oban.insert_all(multi, name, changesets)
 end

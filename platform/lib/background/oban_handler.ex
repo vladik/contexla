@@ -1,10 +1,10 @@
-defmodule Contexla.Platform.Telemetry.ObanHandler do
+defmodule Contexla.Platform.Background.ObanHandler do
   @moduledoc """
-  Records platform-level events for Oban job lifecycle.
+  Reacts to Oban job lifecycle telemetry events.
 
   On permanent failure (`:discard` state):
-  - Writes a `job.discarded` audit entry if the job carries an `instance_id`.
   - Marks the parent workflow run as failed if the job carries a `workflow_run_id`.
+  - Writes a `job.discarded` audit entry if the job carries an `instance_id`.
 
   Successful completions produce no noise here — domain events cover those.
   """
@@ -33,27 +33,21 @@ defmodule Contexla.Platform.Telemetry.ObanHandler do
 
   defp record_discard(%Oban.Job{args: args} = job) do
     if wf_id = args["workflow_run_id"] do
-      case Workflows.step_failed(wf_id, "job_discarded") do
-        {:ok, _} -> :ok
-        {:error, reason} -> Logger.warning("ObanHandler: failed to mark workflow run failed — #{inspect(reason)}")
-      end
+      Workflows.step_failed(wf_id, "job_discarded")
     end
 
     if instance_id = args["instance_id"] do
-      result =
-        AuditLog.record_system(%{
-          action: "job.discarded",
-          resource_type: "job",
-          resource_id: job.worker,
-          application_instance_id: instance_id,
-          metadata: %{
-            "queue" => to_string(job.queue),
-            "attempt" => job.attempt,
-            "worker" => job.worker
-          }
-        })
-
-      case result do
+      case AuditLog.record_system(%{
+             action: "job.discarded",
+             resource_type: "job",
+             resource_id: job.worker,
+             application_instance_id: instance_id,
+             metadata: %{
+               "queue" => to_string(job.queue),
+               "attempt" => job.attempt,
+               "worker" => job.worker
+             }
+           }) do
         {:ok, _} -> :ok
         {:error, reason} -> Logger.warning("ObanHandler: failed to record discard — #{inspect(reason)}")
       end
