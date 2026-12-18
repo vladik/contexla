@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   """
 
   alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Connections, Tools}
-  alias Contexla.Platform.AgentApprovalRequests
+  alias Contexla.Platform.Intelligence.Approvals
   alias Contexla.Platform.Accounts.Scope
   alias Contexla.Platform.Packages.Registry
 
@@ -237,7 +237,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp get_approval(nil), do: {:error, "Missing required argument: request_id"}
 
   defp get_approval(request_id) do
-    case AgentApprovalRequests.get_request(request_id) do
+    case Approvals.get_request(request_id) do
       {:ok, req} ->
         parts = ["id=#{req.id}", "status=#{req.status}", "operation_id=#{req.operation_id}"]
         parts = if req.run_id, do: parts ++ ["run_id=#{req.run_id}"], else: parts
@@ -286,7 +286,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
       case result do
         {:error, {:approval_required, _}} ->
-          case AgentApprovalRequests.create_request(%{
+          case Approvals.create_request(%{
                  requested_by_user_id: scope.user.id,
                  instance_id: instance_id,
                  operation_id: op_id,

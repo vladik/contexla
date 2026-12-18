@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.AgentApprovalRequests.ApprovalRequest do
+defmodule Contexla.Platform.Intelligence.Approvals.Request do
   use Ecto.Schema
   import Ecto.Changeset
 
@@ -7,7 +7,7 @@ defmodule Contexla.Platform.AgentApprovalRequests.ApprovalRequest do
 
   schema "agent_approval_requests" do
     belongs_to :requested_by_user, Contexla.Platform.Accounts.User
-    belongs_to :agent_session, Contexla.Platform.AgentSessions.Session
+    belongs_to :agent_session, Contexla.Platform.Intelligence.Sessions.Session
     belongs_to :resolved_by_user, Contexla.Platform.Accounts.User
     field :instance_id, :binary_id
     field :operation_id, :string

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.AgentSessions.Turn do
+defmodule Contexla.Platform.Intelligence.Sessions.Turn do
   use Ecto.Schema
   import Ecto.Changeset
 
@@ -6,7 +6,7 @@ defmodule Contexla.Platform.AgentSessions.Turn do
   @foreign_key_type :binary_id
 
   schema "agent_turns" do
-    belongs_to :agent_session, Contexla.Platform.AgentSessions.Session
+    belongs_to :agent_session, Contexla.Platform.Intelligence.Sessions.Session
     field :role, :string
     field :content, :string
     timestamps(type: :utc_datetime, updated_at: false)

@@ -1,12 +1,12 @@
 defmodule Contexla.Platform.Web.ApprovalsLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.AgentApprovalRequests
+  alias Contexla.Platform.Intelligence.Approvals
 
   @impl true
   def mount(_params, _session, socket) do
-    pending = AgentApprovalRequests.list_pending()
-    resolved = AgentApprovalRequests.list_resolved(limit: 20)
+    pending = Approvals.list_pending()
+    resolved = Approvals.list_resolved(limit: 20)
 
     {:ok,
      socket
@@ -19,7 +19,7 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
   def handle_event("approve", %{"id" => id}, socket) do
     scope = socket.assigns.current_scope
 
-    case AgentApprovalRequests.approve(scope, id) do
+    case Approvals.approve(scope, id) do
       {:ok, _req} ->
         {:noreply,
          socket
@@ -37,7 +37,7 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
   def handle_event("reject", %{"id" => id}, socket) do
     scope = socket.assigns.current_scope
 
-    case AgentApprovalRequests.reject(scope, id) do
+    case Approvals.reject(scope, id) do
       {:ok, _req} ->
         {:noreply,
          socket
@@ -151,7 +151,7 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
 
   defp reload_requests(socket) do
     socket
-    |> assign(:pending, AgentApprovalRequests.list_pending())
-    |> assign(:resolved, AgentApprovalRequests.list_resolved(limit: 20))
+    |> assign(:pending, Approvals.list_pending())
+    |> assign(:resolved, Approvals.list_resolved(limit: 20))
   end
 end

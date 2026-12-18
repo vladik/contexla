@@ -1,8 +1,8 @@
 defmodule Contexla.Platform.Web.AgentLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.{Intelligence, AgentSessions}
-  alias Contexla.Platform.Intelligence.Runner
+  alias Contexla.Platform.Intelligence
+  alias Contexla.Platform.Intelligence.{Runner, Sessions}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Web.AgentLive do
     {:ok,
      socket
      |> assign(:page_title, "Agent")
-     |> assign(:sessions, AgentSessions.list_sessions(scope))
+     |> assign(:sessions, Sessions.list_sessions(scope))
      |> assign(:session, nil)
      |> assign(:turns, [])
      |> assign(:input, "")
@@ -24,9 +24,9 @@ defmodule Contexla.Platform.Web.AgentLive do
   def handle_params(%{"session_id" => session_id}, _uri, socket) do
     scope = socket.assigns.current_scope
 
-    case AgentSessions.get_session(scope, session_id) do
+    case Sessions.get_session(scope, session_id) do
       {:ok, session} ->
-        turns = AgentSessions.list_turns(session.id)
+        turns = Sessions.list_turns(session.id)
         {:noreply, socket |> assign(:session, session) |> assign(:turns, turns)}
 
       {:error, :not_found} ->
@@ -49,8 +49,8 @@ defmodule Contexla.Platform.Web.AgentLive do
 
   def handle_event("archive_session", %{"id" => id}, socket) do
     scope = socket.assigns.current_scope
-    AgentSessions.archive_session(scope, id)
-    sessions = AgentSessions.list_sessions(scope)
+    Sessions.archive_session(scope, id)
+    sessions = Sessions.list_sessions(scope)
 
     socket =
       if socket.assigns.session && socket.assigns.session.id == id do
@@ -77,7 +77,7 @@ defmodule Contexla.Platform.Web.AgentLive do
         case socket.assigns.session do
           nil ->
             {:ok, s} =
-              AgentSessions.create_session(scope, %{
+              Sessions.create_session(scope, %{
                 provider_key: provider.key,
                 model: List.first(provider.models)
               })
@@ -88,11 +88,11 @@ defmodule Contexla.Platform.Web.AgentLive do
             {s, false}
         end
 
-      {:ok, user_turn} = AgentSessions.append_turn(session.id, "user", content)
+      {:ok, user_turn} = Sessions.append_turn(session.id, "user", content)
 
       session =
         if is_nil(session.title) do
-          {:ok, s} = AgentSessions.set_title(session, String.slice(content, 0, 60))
+          {:ok, s} = Sessions.set_title(session, String.slice(content, 0, 60))
           s
         else
           session
@@ -100,7 +100,7 @@ defmodule Contexla.Platform.Web.AgentLive do
 
       sessions =
         if is_new,
-          do: AgentSessions.list_sessions(scope),
+          do: Sessions.list_sessions(scope),
           else: update_session_in_list(socket.assigns.sessions, session)
 
       turns = socket.assigns.turns ++ [user_turn]
@@ -154,7 +154,7 @@ defmodule Contexla.Platform.Web.AgentLive do
     if socket.assigns.session && socket.assigns.session.id == session_id &&
          socket.assigns.pending do
       {:ok, turn} =
-        AgentSessions.append_turn(session_id, "assistant", "The request timed out. Please try a more specific question.")
+        Sessions.append_turn(session_id, "assistant", "The request timed out. Please try a more specific question.")
 
       {:noreply,
        socket
@@ -174,7 +174,7 @@ defmodule Contexla.Platform.Web.AgentLive do
           {:error, reason} -> "I encountered an error: #{format_error(reason)}"
         end
 
-      {:ok, turn} = AgentSessions.append_turn(session_id, "assistant", text)
+      {:ok, turn} = Sessions.append_turn(session_id, "assistant", text)
       turns = socket.assigns.turns ++ [turn]
 
       {:noreply,

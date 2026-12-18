@@ -1,11 +1,11 @@
-defmodule Contexla.Platform.Sessions do
+defmodule Contexla.Platform.Intelligence.Sessions do
   @moduledoc "CRUD for agent sessions and their turns."
 
   import Ecto.Query
 
   alias Contexla.Platform.Repo
   alias Contexla.Platform.Accounts.{Scope, User}
-  alias Contexla.Platform.Sessions.{Session, Turn}
+  alias Contexla.Platform.Intelligence.Sessions.{Session, Turn}
 
   @doc "Creates a new session for the user."
   @spec create_session(Scope.t(), map()) :: {:ok, Session.t()} | {:error, Ecto.Changeset.t()}
