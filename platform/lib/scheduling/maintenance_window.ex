@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Scheduling.Maintenance.Window do
+defmodule Contexla.Platform.Scheduling.MaintenanceWindow do
   use Ecto.Schema
   import Ecto.Changeset
 

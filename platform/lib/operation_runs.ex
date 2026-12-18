@@ -17,7 +17,7 @@ defmodule Contexla.Platform.OperationRuns do
   alias Contexla.Applications.Sdk.Instance, as: SDKInstance
   alias Contexla.Platform.{Applications, Notifications, Repo}
   alias Contexla.Platform.Packages.Registry
-  alias Contexla.Platform.Schema
+  alias Contexla.Platform.JsonSchema
 
   @doc "Lists recent runs visible to the given scope, optionally scoped to one instance."
   def list_recent(%Scope{} = scope, opts \\ []) do
@@ -118,7 +118,7 @@ defmodule Contexla.Platform.OperationRuns do
          operation when not is_nil(operation) <-
            Enum.find(definition.operations, &(&1.id == operation_id)),
          true <- function_exported?(entry, :execute_operation, 3),
-         :ok <- Schema.validate(input, operation.input_schema),
+         :ok <- JsonSchema.validate(input, operation.input_schema),
          :ok <- check_concurrency(instance_id, operation_id, max_concurrent),
          {:ok, run} <-
            start_system_run(instance, operation, input,
@@ -145,7 +145,7 @@ defmodule Contexla.Platform.OperationRuns do
            Enum.find(definition.operations, &(&1.id == operation_id)),
          :ok <- allow_transport(operation, transport),
          true <- function_exported?(entry, :execute_operation, 3),
-         :ok <- Schema.validate(input, operation.input_schema),
+         :ok <- JsonSchema.validate(input, operation.input_schema),
          :ok <- require_approval(operation, approved?),
          {:ok, run} <- start_run(scope, instance, operation, input, approved?) do
       execute(entry, operation, instance, scope, input, run)
@@ -176,7 +176,7 @@ defmodule Contexla.Platform.OperationRuns do
       operation_id: operation.id,
       status: :running,
       approval_required: false,
-      input: Schema.audit_projection(input, operation.input_schema),
+      input: JsonSchema.audit_projection(input, operation.input_schema),
       notification_group_id: Keyword.get(opts, :notification_group_id),
       triggers_operation_id: Keyword.get(opts, :triggers_operation_id),
       triggers_input_mapping: Keyword.get(opts, :triggers_input_mapping),
@@ -222,7 +222,7 @@ defmodule Contexla.Platform.OperationRuns do
       status: :running,
       approval_required: operation.requires_approval,
       approved_at: approved_at,
-      input: Schema.audit_projection(input, operation.input_schema),
+      input: JsonSchema.audit_projection(input, operation.input_schema),
       started_at: now
     }
 

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.ConnectionLive.Index do
+defmodule Contexla.Platform.Web.ConnectionsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications

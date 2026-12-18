@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Background.Schemas.WorkflowRun do
+defmodule Contexla.Platform.Background.WorkflowRun do
   use Ecto.Schema
 
   import Ecto.Changeset

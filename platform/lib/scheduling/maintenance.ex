@@ -13,25 +13,25 @@ defmodule Contexla.Platform.Scheduling.Maintenance do
   alias Contexla.Platform.Accounts.{Scope, User}
   alias Contexla.Platform.Applications.InstanceMemberships
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Scheduling.{Cron, Maintenance.Window}
+  alias Contexla.Platform.Scheduling.{Cron, MaintenanceMaintenanceWindow}
 
   def create(%Scope{user: %User{} = user}, instance_id, attrs) do
     with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]) do
-      %Window{}
-      |> Window.changeset(Map.merge(attrs, %{application_instance_id: instance_id}))
+      %MaintenanceWindow{}
+      |> MaintenanceWindow.changeset(Map.merge(attrs, %{application_instance_id: instance_id}))
       |> Repo.insert()
     end
   end
 
   def list_for_resource(instance_id, resource_id) do
-    Window
+    MaintenanceWindow
     |> where([w], w.application_instance_id == ^instance_id and w.resource_id == ^resource_id)
     |> order_by([w], asc: w.inserted_at)
     |> Repo.all()
   end
 
   def list_for_instance(instance_id) do
-    Window
+    MaintenanceWindow
     |> where([w], w.application_instance_id == ^instance_id)
     |> order_by([w], asc: w.inserted_at)
     |> Repo.all()
@@ -40,7 +40,7 @@ defmodule Contexla.Platform.Scheduling.Maintenance do
   def delete(%Scope{user: %User{} = user}, id, instance_id) do
     with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]),
          window when not is_nil(window) <-
-           Repo.get_by(Window, id: id, application_instance_id: instance_id) do
+           Repo.get_by(MaintenanceWindow, id: id, application_instance_id: instance_id) do
       Repo.delete(window)
     else
       nil -> {:error, :not_found}
@@ -56,7 +56,7 @@ defmodule Contexla.Platform.Scheduling.Maintenance do
   """
   @spec in_maintenance?(binary(), String.t()) :: boolean()
   def in_maintenance?(instance_id, resource_id, now \\ DateTime.utc_now()) do
-    Window
+    MaintenanceWindow
     |> where(
       [w],
       w.application_instance_id == ^instance_id and w.resource_id == ^resource_id and
@@ -67,7 +67,7 @@ defmodule Contexla.Platform.Scheduling.Maintenance do
   end
 
   # A window is active if the cron expression last fired within `duration_seconds` of now.
-  defp active_window?(%Window{cron_expression: cron, duration_seconds: duration}, now) do
+  defp active_window?(%MaintenanceWindow{cron_expression: cron, duration_seconds: duration}, now) do
     case Cron.previous_run(cron, now) do
       nil -> false
       last_fired -> DateTime.diff(now, last_fired, :second) < duration

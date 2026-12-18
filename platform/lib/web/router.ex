@@ -128,7 +128,7 @@ defmodule Contexla.Platform.Web.Router do
       live "/agent/:session_id", AgentLive, :show
       live "/approvals", ApprovalsLive, :index
       live "/activities", ActivitiesLive, :index
-      live "/connections", ConnectionLive.Index, :index
+      live "/connections", ConnectionsLive, :index
       live "/notifications", NotificationsLive, :index
       live "/settings", PlatformSettingsLive, :index
     end
@@ -151,7 +151,7 @@ defmodule Contexla.Platform.Web.Router do
         {Contexla.Platform.Web.UserAuth, :assign_navigation}
       ] do
       live "/operations", OperationsLive, :index
-      live "/admin/jobs", Admin.JobsLive, :index
+      live "/admin/jobs", AdminJobsLive, :index
     end
 
     get "/operations/support-bundle", SupportBundleController, :download

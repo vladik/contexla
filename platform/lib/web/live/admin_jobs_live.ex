@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.Admin.JobsLive do
+defmodule Contexla.Platform.Web.AdminJobsLive do
   use Contexla.Platform.Web, :live_view
 
   import Ecto.Query

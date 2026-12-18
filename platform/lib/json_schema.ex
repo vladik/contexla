@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Schema do
+defmodule Contexla.Platform.JsonSchema do
   @moduledoc "Validates the JSON Schema subset used by Application Operation inputs."
 
   @spec validate(term(), map()) :: :ok | {:error, map()}

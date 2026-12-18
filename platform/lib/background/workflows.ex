@@ -17,7 +17,7 @@ defmodule Contexla.Platform.Background.Workflows do
 
   import Ecto.Query
 
-  alias Contexla.Platform.Background.{Queue, Schemas.WorkflowRun}
+  alias Contexla.Platform.Background.{Queue, WorkflowRun}
   alias Contexla.Platform.Repo
 
   @doc """

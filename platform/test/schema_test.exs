@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Test.SchemaTest do
   use ExUnit.Case, async: true
 
-  alias Contexla.Platform.Schema
+  alias Contexla.Platform.JsonSchema
 
   test "retains allowed dynamic output properties while redacting declared sensitive fields" do
     schema = %{
@@ -17,7 +17,7 @@ defmodule Contexla.Platform.Test.SchemaTest do
       "values" => %{"credential" => "Diploma", "duration" => "2 years"}
     }
 
-    assert Schema.audit_projection(value, schema) == %{
+    assert JsonSchema.audit_projection(value, schema) == %{
              "document" => "[REDACTED]",
              "values" => %{"credential" => "Diploma", "duration" => "2 years"}
            }
@@ -30,7 +30,7 @@ defmodule Contexla.Platform.Test.SchemaTest do
       "properties" => %{"value" => %{"type" => "string"}}
     }
 
-    assert Schema.audit_projection(%{"value" => "kept", "other" => "dropped"}, schema) == %{
+    assert JsonSchema.audit_projection(%{"value" => "kept", "other" => "dropped"}, schema) == %{
              "value" => "kept"
            }
   end

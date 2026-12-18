@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.AgentSessions.AgentSession do
+defmodule Contexla.Platform.AgentSessions.Session do
   use Ecto.Schema
   import Ecto.Changeset
 
@@ -8,7 +8,7 @@ defmodule Contexla.Platform.AgentSessions.AgentSession do
   schema "agent_sessions" do
     belongs_to :user, Contexla.Platform.Accounts.User
     belongs_to :application_instance, Contexla.Platform.Applications.ApplicationInstance
-    has_many :turns, Contexla.Platform.AgentSessions.AgentTurn,
+    has_many :turns, Contexla.Platform.AgentSessions.Turn,
       foreign_key: :agent_session_id,
       preload_order: [asc: :inserted_at]
     field :provider_key, :string
