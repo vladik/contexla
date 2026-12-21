@@ -91,11 +91,6 @@ defmodule Contexla.Platform.Accounts.User do
     end
   end
 
-  def confirm_changeset(user) do
-    now = DateTime.utc_now(:second)
-    change(user, confirmed_at: now)
-  end
-
   def valid_password?(
         %Contexla.Platform.Accounts.User{hashed_password: hashed_password},
         password

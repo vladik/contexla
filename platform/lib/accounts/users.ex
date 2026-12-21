@@ -16,12 +16,6 @@ defmodule Contexla.Platform.Accounts.Users do
 
   def get!(id), do: Repo.get!(User, id)
 
-  def register(attrs) do
-    %User{}
-    |> User.email_changeset(attrs)
-    |> Repo.insert()
-  end
-
   def bootstrap_admin(attrs) when is_map(attrs) do
     if Repo.exists?(User) do
       {:error, :already_bootstrapped}

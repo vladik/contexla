@@ -5,7 +5,6 @@ defmodule Contexla.Platform.Accounts.UserToken do
   @hash_algorithm :sha256
   @rand_size 32
 
-  @magic_link_validity_in_minutes 15
   @change_email_validity_in_days 7
   @session_validity_in_days 14
 
@@ -53,25 +52,6 @@ defmodule Contexla.Platform.Accounts.UserToken do
        sent_to: sent_to,
        user_id: user.id
      }}
-  end
-
-  def verify_magic_link_token_query(token) do
-    case Base.url_decode64(token, padding: false) do
-      {:ok, decoded_token} ->
-        hashed_token = :crypto.hash(@hash_algorithm, decoded_token)
-
-        query =
-          from token in by_token_and_context_query(hashed_token, "login"),
-            join: user in assoc(token, :user),
-            where: token.inserted_at > ago(^@magic_link_validity_in_minutes, "minute"),
-            where: token.sent_to == user.email,
-            select: {user, token}
-
-        {:ok, query}
-
-      :error ->
-        :error
-    end
   end
 
   def verify_change_email_token_query(token, "change:" <> _ = context) do

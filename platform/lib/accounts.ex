@@ -42,8 +42,6 @@ defmodule Contexla.Platform.Accounts do
 
   def get_user!(id), do: Users.get!(id)
 
-  def register_user(attrs), do: Users.register(attrs)
-
   def bootstrap_admin(attrs) when is_map(attrs), do: Users.bootstrap_admin(attrs)
 
   def sudo_mode?(user, minutes \\ -20)
@@ -75,20 +73,10 @@ defmodule Contexla.Platform.Accounts do
 
   def get_user_by_session_token(token), do: UserTokens.get_by_session_token(token)
 
-  def get_user_by_magic_link_token(token), do: UserTokens.get_by_magic_link_token(token)
-
-  def login_user_by_magic_link(token), do: UserTokens.login_by_magic_link(token)
-
   def deliver_user_update_email_instructions(%User{} = user, current_email, update_email_url_fun)
       when is_function(update_email_url_fun, 1) do
     encoded_token = UserTokens.insert_email_token(user, "change:#{current_email}")
     UserNotifier.deliver_update_email_instructions(user, update_email_url_fun.(encoded_token))
-  end
-
-  def deliver_login_instructions(%User{} = user, magic_link_url_fun)
-      when is_function(magic_link_url_fun, 1) do
-    encoded_token = UserTokens.insert_email_token(user, "login")
-    UserNotifier.deliver_login_instructions(user, magic_link_url_fun.(encoded_token))
   end
 
   def delete_user_session_token(token), do: UserTokens.delete_session(token)
