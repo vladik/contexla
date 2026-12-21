@@ -12,13 +12,13 @@ defmodule Contexla.Platform.Accounts.UserContext do
 
   alias Contexla.Platform.Accounts.User
 
-  defstruct user: nil
+  defstruct user: nil, role: nil, is_owner: false
 
-  @type t :: %__MODULE__{user: %User{} | nil}
+  @type t :: %__MODULE__{user: %User{} | nil, role: :admin | :operator | nil, is_owner: boolean()}
 
   @doc "Creates a UserContext for the given user. Returns nil if no user is given."
   def for_user(%User{} = user) do
-    %__MODULE__{user: user}
+    %__MODULE__{user: user, role: user.role, is_owner: user.is_owner}
   end
 
   def for_user(nil), do: nil

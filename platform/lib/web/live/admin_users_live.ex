@@ -53,7 +53,7 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
                   </div>
                   <div class="flex shrink-0 items-center gap-3">
                     <button
-                      :if={@current_scope.user.is_owner && !user.is_owner}
+                      :if={@current_scope.is_owner && !user.is_owner}
                       phx-click="transfer_ownership"
                       phx-value-id={user.id}
                       data-confirm={"Transfer ownership to #{user.email}? You will become a regular admin."}

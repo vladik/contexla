@@ -257,7 +257,7 @@ defmodule Contexla.Platform.Web.UserAuth do
     socket = mount_current_scope(socket, session)
 
     case socket.assigns.current_scope do
-      %UserContext{user: %User{role: :admin}} ->
+      %UserContext{role: :admin} ->
         {:cont, socket}
 
       _scope ->
@@ -322,7 +322,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   @doc "Restricts an HTTP route to the installation administrator."
   def require_admin(conn, _opts) do
     case conn.assigns.current_scope do
-      %UserContext{user: %User{role: :admin}} ->
+      %UserContext{role: :admin} ->
         conn
 
       _scope ->

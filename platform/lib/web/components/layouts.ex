@@ -200,7 +200,7 @@ defmodule Contexla.Platform.Web.Layouts do
           </a>
 
           <a
-            :if={@current_scope.user.role == :admin}
+            :if={@current_scope.role == :admin}
             href="/operations"
             data-sidebar-row
             data-tooltip="Operations"

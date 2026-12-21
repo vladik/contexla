@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Applications do
   them.
   """
 
-  alias Contexla.Platform.Accounts.{UserContext, User}
+  alias Contexla.Platform.Accounts.UserContext
   alias Contexla.Platform.Applications.{Instance, Instances, Memberships}
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.System
@@ -95,7 +95,7 @@ defmodule Contexla.Platform.Applications do
 
   @doc "Creates an Instance after validating its configuration through the installed Application package."
   def create_instance(
-        %UserContext{user: %User{role: role} = user} = scope,
+        %UserContext{role: role} = scope,
         %{"application_id" => application_id} = attrs
       ) do
     with :ok <- check_instance_creation_allowed(role),
