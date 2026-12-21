@@ -6,10 +6,6 @@ defmodule Contexla.Platform.Web.UserSessionController do
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Web.UserAuth
 
-  def create(conn, %{"_action" => "confirmed"} = params) do
-    create(conn, params, "User confirmed successfully.")
-  end
-
   def create(conn, params) do
     create(conn, params, "Welcome back!")
   end
@@ -40,7 +36,7 @@ defmodule Contexla.Platform.Web.UserSessionController do
   end
 
   def update_password(conn, %{"user" => user_params} = params) do
-    user = conn.assigns.current_scope.user
+    user = conn.assigns.current_user_context.user
     true = Accounts.sudo_mode?(user)
     {:ok, {_user, expired_tokens}} = Accounts.update_user_password(user, user_params)
 

@@ -62,6 +62,4 @@ defmodule Contexla.Platform.Accounts.Users do
       |> Repo.insert()
     end
   end
-
-  def exists?, do: Repo.exists?(User)
 end

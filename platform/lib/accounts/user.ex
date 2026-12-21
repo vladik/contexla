@@ -67,7 +67,6 @@ defmodule Contexla.Platform.Accounts.User do
     |> validate_email([])
     |> validate_confirmation(:password, message: "does not match password")
     |> validate_password([])
-    |> validate_inclusion(:role, [:admin, :operator], message: "must be admin or operator")
     |> put_change(:must_change_password, true)
     |> put_change(:confirmed_at, DateTime.utc_now(:second))
   end
@@ -105,7 +104,7 @@ defmodule Contexla.Platform.Accounts.User do
   end
 
   def valid_password?(
-        %Contexla.Platform.Accounts.User{hashed_password: hashed_password},
+        %__MODULE__{hashed_password: hashed_password},
         password
       )
       when is_binary(hashed_password) and byte_size(password) > 0 do

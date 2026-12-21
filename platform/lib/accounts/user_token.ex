@@ -2,6 +2,8 @@ defmodule Contexla.Platform.Accounts.UserToken do
   use Ecto.Schema
   import Ecto.Query
 
+  alias Contexla.Platform.Accounts.User
+
   @hash_algorithm :sha256
   @rand_size 32
 
@@ -28,13 +30,10 @@ defmodule Contexla.Platform.Accounts.UserToken do
   end
 
   def verify_session_token_query(token) do
-    query =
-      from token in by_token_and_context_query(token, "session"),
-        join: user in assoc(token, :user),
-        where: token.inserted_at > ago(@session_validity_in_days, "day"),
-        select: {%{user | authenticated_at: token.authenticated_at}, token.inserted_at}
-
-    {:ok, query}
+    from token in by_token_and_context_query(token, "session"),
+      join: user in assoc(token, :user),
+      where: token.inserted_at > ago(@session_validity_in_days, "day"),
+      select: {%{user | authenticated_at: token.authenticated_at}, token.inserted_at}
   end
 
   def build_email_token(user, context) do

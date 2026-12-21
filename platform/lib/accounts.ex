@@ -3,21 +3,21 @@ defmodule Contexla.Platform.Accounts do
   Manages users, authentication, and API access for the platform.
 
   ## Users
-  Users are identified by email. Registration creates a user with email only —
-  login is handled via magic link. Admins are bootstrapped with a temporary
-  password and must change it on first login (`must_change_password`).
+  Users are managed by administrators. Each user has a role (`:admin` or
+  `:operator`) and an `is_owner` flag. The owner is the bootstrap administrator
+  — they cannot be deleted, and ownership can be transferred in a single
+  transaction. New users are created with a temporary password and must change
+  it on first login (`must_change_password`).
 
-  ## Authentication flows
-  - Magic link — a short-lived token (15 min) is emailed to the user; clicking
-    it creates a session and confirms the account if not already confirmed.
-  - Password — only for the bootstrap admin path; regular users do not set passwords.
+  ## Authentication
+  - Password — all users authenticate with email and password.
   - Session tokens — stored in `users_tokens`, valid for 14 days, invalidated
     on password change or explicit logout.
 
   ## Sudo mode
   Sensitive operations (email/password change, API token management) require
-  the user to have authenticated recently. `sudo_mode?/2` checks whether the
-  session was established within the last 20 minutes (configurable).
+  recent authentication. `sudo_mode?/2` checks whether the session was
+  established within the last 20 minutes (configurable via the minutes argument).
 
   ## API tokens
   Long-lived tokens for machine-to-machine access. Stored hashed with a `ctx_`
@@ -27,7 +27,8 @@ defmodule Contexla.Platform.Accounts do
   ## UserContext
   `Accounts.UserContext` carries the authenticated caller through the platform.
   Every domain function that requires authentication accepts a `%UserContext{}`
-  and pattern matches on `%UserContext{user: %User{}}` to enforce it.
+  and pattern matches on `%UserContext{user: %User{}}` to enforce a real
+  authenticated user is present before the function runs.
   """
 
   alias Contexla.Platform.Accounts.{ApiTokens, User, UserTokens, Users}
