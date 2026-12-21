@@ -16,8 +16,7 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
       nil ->
         :ok
 
-      %Recipient{channel: "webhook_url", address: url, verified_at: verified_at}
-      when not is_nil(verified_at) ->
+      %Recipient{channel: "webhook_url", address: url} ->
         payload = Jason.encode!(%{subject: subject, body: body, metadata: metadata})
 
         case Finch.build(:post, url, [{"content-type", "application/json"}], payload)

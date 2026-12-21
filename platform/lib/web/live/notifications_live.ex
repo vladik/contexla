@@ -86,12 +86,6 @@ defmodule Contexla.Platform.Web.NotificationsLive do
                     <span class="truncate font-mono text-xs">{r.address}</span>
                   </div>
                   <div class="flex shrink-0 items-center gap-3">
-                    <span :if={r.verified_at} class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                      Verified
-                    </span>
-                    <span :if={is_nil(r.verified_at)} class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-300">
-                      Pending
-                    </span>
                     <button
                       phx-click="remove_recipient"
                       phx-value-id={r.id}
@@ -131,9 +125,6 @@ defmodule Contexla.Platform.Web.NotificationsLive do
                 </div>
                 <UIButton.button type="submit" variant="soft" size="sm">Add recipient</UIButton.button>
               </form>
-              <p :if={@recipient_channel == "email"} class="mt-2 text-xs text-text-muted">
-                A verification email will be sent. Only verified recipients receive notifications.
-              </p>
             </.panel>
 
             <.panel :if={is_nil(@selected_group)} icon="hero-arrow-left">
@@ -202,16 +193,11 @@ defmodule Contexla.Platform.Web.NotificationsLive do
 
     case Notifications.add_recipient(group.id, %{"channel" => channel, "address" => address}) do
       {:ok, _recipient} ->
-        msg =
-          if channel == "email",
-            do: "Recipient added. A verification email has been sent.",
-            else: "Webhook URL added."
-
         {:noreply,
          socket
          |> assign(:recipients, Notifications.list_recipients(group.id))
          |> assign(:recipient_address, "")
-         |> put_flash(:info, msg)}
+         |> put_flash(:info, "Recipient added.")}
 
       {:error, changeset} ->
         error =

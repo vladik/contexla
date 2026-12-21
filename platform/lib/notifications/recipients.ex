@@ -11,12 +11,6 @@ defmodule Contexla.Platform.Notifications.Recipients do
     |> Repo.all()
   end
 
-  def list_verified_for_group(group_id) do
-    Recipient
-    |> where([r], r.group_id == ^group_id and not is_nil(r.verified_at))
-    |> Repo.all()
-  end
-
   def insert(attrs) do
     %Recipient{}
     |> Recipient.changeset(attrs)
@@ -30,10 +24,6 @@ defmodule Contexla.Platform.Notifications.Recipients do
   end
 
   def delete(%Recipient{} = recipient), do: Repo.delete(recipient)
-
-  def get_by_verification_token(token) do
-    Repo.get_by(Recipient, verification_token: token)
-  end
 
   def update(%Recipient{} = recipient, attrs) do
     recipient

@@ -10,8 +10,6 @@ defmodule Contexla.Platform.Notifications.Recipient do
   schema "notification_recipients" do
     field :channel, :string
     field :address, :string
-    field :verified_at, :utc_datetime
-    field :verification_token, :string
 
     belongs_to :group, Contexla.Platform.Notifications.Group
 
@@ -20,7 +18,7 @@ defmodule Contexla.Platform.Notifications.Recipient do
 
   def changeset(recipient, attrs) do
     recipient
-    |> cast(attrs, [:group_id, :channel, :address, :verified_at, :verification_token])
+    |> cast(attrs, [:group_id, :channel, :address])
     |> validate_required([:group_id, :channel, :address])
     |> validate_inclusion(:channel, @valid_channels)
     |> validate_address()

@@ -42,12 +42,6 @@ defmodule Contexla.Platform.Web.Router do
     get "/callback", OAuthController, :callback
   end
 
-  scope "/notifications", Contexla.Platform.Web do
-    pipe_through :browser
-
-    get "/verify/:token", NotificationVerificationController, :verify
-  end
-
   scope "/webhooks", Contexla.Platform.Web do
     pipe_through :api
 
