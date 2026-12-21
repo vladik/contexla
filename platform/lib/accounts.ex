@@ -4,8 +4,6 @@ defmodule Contexla.Platform.Accounts do
   alias Contexla.Platform.Accounts.{ApiTokens, User, UserTokens, Users}
   alias Contexla.Platform.Accounts.UserNotifier
 
-  ## Database getters
-
   def get_user_by_email(email) when is_binary(email), do: Users.get_by_email(email)
 
   def get_user_by_email_and_password(email, password)
@@ -15,13 +13,9 @@ defmodule Contexla.Platform.Accounts do
 
   def get_user!(id), do: Users.get!(id)
 
-  ## User registration
-
   def register_user(attrs), do: Users.register(attrs)
 
   def bootstrap_admin(attrs) when is_map(attrs), do: Users.bootstrap_admin(attrs)
-
-  ## Settings
 
   def sudo_mode?(user, minutes \\ -20)
 
@@ -48,8 +42,6 @@ defmodule Contexla.Platform.Accounts do
     |> UserTokens.update_user_and_delete_tokens()
   end
 
-  ## Session
-
   def generate_user_session_token(user), do: UserTokens.insert_session(user)
 
   def get_user_by_session_token(token), do: UserTokens.get_by_session_token(token)
@@ -71,8 +63,6 @@ defmodule Contexla.Platform.Accounts do
   end
 
   def delete_user_session_token(token), do: UserTokens.delete_session(token)
-
-  ## API tokens
 
   def create_api_token(%User{} = user, name, opts \\ []), do: ApiTokens.create(user, name, opts)
   def list_api_tokens(user_id), do: ApiTokens.list_for_user(user_id)

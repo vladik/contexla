@@ -2,8 +2,6 @@ defmodule Contexla.Platform.Accounts.User do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Repo
-
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
@@ -36,7 +34,6 @@ defmodule Contexla.Platform.Accounts.User do
 
     if Keyword.get(opts, :validate_unique, true) do
       changeset
-      |> unsafe_validate_unique(:email, Repo)
       |> unique_constraint(:email)
       |> validate_email_changed()
     else
