@@ -33,6 +33,11 @@ defmodule Contexla.Platform.Accounts do
   alias Contexla.Platform.Accounts.{ApiTokens, User, UserTokens, Users}
   alias Contexla.Platform.Accounts.UserNotifier
 
+  def list_users, do: Users.list_all()
+  def create_user(attrs), do: Users.create(attrs)
+
+  def delete_user(%User{} = user), do: Users.delete(user)
+
   def get_user_by_email(email) when is_binary(email), do: Users.get_by_email(email)
 
   def get_user_by_email_and_password(email, password)

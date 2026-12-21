@@ -60,6 +60,17 @@ defmodule Contexla.Platform.Accounts.User do
     put_change(changeset, :must_change_password, false)
   end
 
+  def admin_create_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:email, :password, :role])
+    |> validate_email([])
+    |> validate_confirmation(:password, message: "does not match password")
+    |> validate_password([])
+    |> validate_inclusion(:role, [:admin, :user], message: "must be admin or user")
+    |> put_change(:must_change_password, true)
+    |> put_change(:confirmed_at, DateTime.utc_now(:second))
+  end
+
   def bootstrap_admin_changeset(user, attrs) do
     user
     |> cast(attrs, [:email, :password])

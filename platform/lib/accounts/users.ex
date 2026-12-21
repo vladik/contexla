@@ -4,6 +4,30 @@ defmodule Contexla.Platform.Accounts.Users do
   alias Contexla.Platform.Accounts.User
   alias Contexla.Platform.Repo
 
+  def list_all do
+    User
+    |> order_by([u], asc: u.inserted_at)
+    |> Repo.all()
+  end
+
+  def create(attrs) when is_map(attrs) do
+    %User{}
+    |> User.admin_create_changeset(attrs)
+    |> Repo.insert()
+  end
+
+  def delete(%User{role: :admin} = user) do
+    admin_count = Repo.aggregate(from(u in User, where: u.role == :admin), :count)
+
+    if admin_count <= 1 do
+      {:error, :last_admin}
+    else
+      Repo.delete(user)
+    end
+  end
+
+  def delete(%User{} = user), do: Repo.delete(user)
+
   def get_by_email(email) when is_binary(email) do
     Repo.get_by(User, email: email)
   end

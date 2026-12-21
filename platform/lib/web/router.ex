@@ -146,6 +146,7 @@ defmodule Contexla.Platform.Web.Router do
       ] do
       live "/operations", OperationsLive, :index
       live "/admin/jobs", AdminJobsLive, :index
+      live "/admin/users", AdminUsersLive, :index
     end
 
     get "/operations/support-bundle", SupportBundleController, :download
