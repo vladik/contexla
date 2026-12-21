@@ -1,8 +1,7 @@
 defmodule Contexla.Platform.Web.AdminJobsLive do
   use Contexla.Platform.Web, :live_view
 
-  import Ecto.Query
-  alias Contexla.Platform.Repo
+  alias Contexla.Platform.Background.JobAdmin
 
   @impl true
   def mount(_params, _session, socket) do
@@ -24,40 +23,31 @@ defmodule Contexla.Platform.Web.AdminJobsLive do
 
   @impl true
   def handle_event("retry_job", %{"id" => id}, socket) do
-    case Repo.get(Oban.Job, String.to_integer(id)) do
+    case JobAdmin.get_job(String.to_integer(id)) do
       nil ->
         {:noreply, put_flash(socket, :error, "Job not found")}
 
       job ->
-        Oban.retry_job(job)
+        JobAdmin.retry_job(job)
         {:noreply, socket |> put_flash(:info, "Job queued for retry") |> load_jobs()}
     end
   end
 
   @impl true
   def handle_event("delete_job", %{"id" => id}, socket) do
-    case Repo.get(Oban.Job, String.to_integer(id)) do
+    case JobAdmin.get_job(String.to_integer(id)) do
       nil ->
         {:noreply, put_flash(socket, :error, "Job not found")}
 
       job ->
-        Repo.delete(job)
+        JobAdmin.delete_job(job)
         {:noreply, socket |> put_flash(:info, "Job deleted") |> load_jobs()}
     end
   end
 
   defp load_jobs(socket) do
     state = if socket.assigns.tab == :retryable, do: "retryable", else: "discarded"
-
-    jobs =
-      from(j in Oban.Job,
-        where: j.state == ^state,
-        order_by: [desc: j.attempted_at],
-        limit: 100
-      )
-      |> Repo.all()
-
-    assign(socket, :jobs, jobs)
+    assign(socket, :jobs, JobAdmin.list_jobs(state))
   end
 
   @impl true

@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Test.AuditLogTest do
   use Contexla.Platform.Test.Support.DataCase, async: true
 
   alias Contexla.Platform.AuditLog
-  alias Contexla.Platform.AuditLog.Entry
+  alias Contexla.Platform.AuditLog.Database.Entry
   alias Contexla.Platform.Repo
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures

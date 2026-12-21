@@ -34,7 +34,8 @@ defmodule Contexla.Tools.Sdk.Validator do
          skills: Map.get(manifest, "skills", ""),
          operations: manifest["operations"] || [],
          operation_schemas: parse_operation_schemas(manifest["operationSchemas"] || %{}),
-         system_requirements: parse_system_requirements(manifest["systemRequirements"] || [])
+         system_requirements: parse_system_requirements(manifest["systemRequirements"] || []),
+         node_roles: parse_node_roles(manifest["nodeRoles"])
        }}
     end
   end
@@ -72,4 +73,8 @@ defmodule Contexla.Tools.Sdk.Validator do
   end
 
   defp parse_system_requirements(_), do: []
+
+  defp parse_node_roles(nil), do: []
+  defp parse_node_roles(roles) when is_list(roles), do: Enum.filter(roles, &is_binary/1)
+  defp parse_node_roles(_), do: []
 end

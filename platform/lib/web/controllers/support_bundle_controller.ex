@@ -1,10 +1,10 @@
 defmodule Contexla.Platform.Web.SupportBundleController do
   use Contexla.Platform.Web, :controller
 
-  alias Contexla.Platform.SupportBundles
+  alias Contexla.Platform.System
 
   def download(conn, _params) do
-    case SupportBundles.generate(conn.assigns.current_scope) do
+    case System.generate_support_bundle(conn.assigns.current_scope) do
       {:ok, bundle} ->
         conn
         |> put_resp_header("x-contexla-support-bundle-id", bundle.id)

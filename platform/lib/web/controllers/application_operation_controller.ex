@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Web.ApplicationOperationController do
   use Contexla.Platform.Web, :controller
 
   alias Contexla.Applications.Sdk.Error
-  alias Contexla.Platform.OperationRuns
+  alias Contexla.Platform.Operations
 
   @reserved ~w(instance_id operation_id approval _csrf_token)
 
@@ -21,7 +21,7 @@ defmodule Contexla.Platform.Web.ApplicationOperationController do
     input = Map.drop(params, @reserved)
 
     conn.assigns.current_scope
-    |> OperationRuns.invoke(instance_id, operation_id, input, options)
+    |> Operations.invoke(instance_id, operation_id, input, options)
     |> respond(conn)
   end
 

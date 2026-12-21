@@ -6,6 +6,7 @@ defmodule Contexla.Platform.Web.UserAuth do
 
   alias Contexla.Platform.Accounts
   alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.User
 
   # Make the remember me cookie valid for 14 days. This should match
   # the session validity setting in UserToken.
@@ -256,7 +257,7 @@ defmodule Contexla.Platform.Web.UserAuth do
     socket = mount_current_scope(socket, session)
 
     case socket.assigns.current_scope do
-      %Scope{user: %Accounts.User{role: :admin}} ->
+      %Scope{user: %User{role: :admin}} ->
         {:cont, socket}
 
       _scope ->
@@ -297,7 +298,7 @@ defmodule Contexla.Platform.Web.UserAuth do
 
   @doc "Returns the path to redirect to after log in."
   # the user was already logged in, redirect to settings
-  def signed_in_path(%Plug.Conn{assigns: %{current_scope: %Scope{user: %Accounts.User{}}}}) do
+  def signed_in_path(%Plug.Conn{assigns: %{current_scope: %Scope{user: %User{}}}}) do
     ~p"/users/settings"
   end
 
@@ -321,7 +322,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   @doc "Restricts an HTTP route to the installation administrator."
   def require_admin(conn, _opts) do
     case conn.assigns.current_scope do
-      %Scope{user: %Accounts.User{role: :admin}} ->
+      %Scope{user: %User{role: :admin}} ->
         conn
 
       _scope ->
@@ -338,7 +339,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   """
   def require_password_change_completed(conn, _opts) do
     case conn.assigns.current_scope do
-      %Scope{user: %Accounts.User{must_change_password: true}} ->
+      %Scope{user: %User{must_change_password: true}} ->
         conn
         |> put_flash(:error, "Change the bootstrap password before continuing.")
         |> redirect(to: ~p"/users/settings")

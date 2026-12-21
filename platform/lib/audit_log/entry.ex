@@ -2,11 +2,10 @@ defmodule Contexla.Platform.AuditLog.Entry do
   @moduledoc "One append-only record of a security or lifecycle-relevant platform action."
 
   use Ecto.Schema
-
   import Ecto.Changeset
 
   alias Contexla.Platform.Accounts.User
-  alias Contexla.Platform.Applications.ApplicationInstance
+  alias Contexla.Platform.Applications.Instance
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -21,7 +20,7 @@ defmodule Contexla.Platform.AuditLog.Entry do
     field :metadata, :map, default: %{}
 
     belongs_to :actor_user, User
-    belongs_to :application_instance, ApplicationInstance
+    belongs_to :application_instance, Instance
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
@@ -44,4 +43,5 @@ defmodule Contexla.Platform.AuditLog.Entry do
     |> foreign_key_constraint(:actor_user_id)
     |> foreign_key_constraint(:application_instance_id)
   end
+
 end

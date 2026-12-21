@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Connections.WebhookSubscriptions.DispatchWorker do
 
   use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
 
-  alias Contexla.Platform.OperationRuns
+  alias Contexla.Platform.Operations
 
   @impl true
   def perform(%Job{args: args}) do
@@ -22,7 +22,7 @@ defmodule Contexla.Platform.Connections.WebhookSubscriptions.DispatchWorker do
         do: [notification_group_id: args["notification_group_id"]],
         else: []
 
-    case OperationRuns.invoke_system(instance_id, operation_id, input, opts) do
+    case Operations.invoke_system(instance_id, operation_id, input, opts) do
       {:ok, _result, _run} -> :ok
       {:error, reason, _run} -> {:error, reason}
       {:error, reason} -> {:error, reason}

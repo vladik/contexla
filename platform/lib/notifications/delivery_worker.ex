@@ -1,8 +1,7 @@
 defmodule Contexla.Platform.Notifications.DeliveryWorker do
   use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
 
-  alias Contexla.Platform.Notifications.Recipient
-  alias Contexla.Platform.Repo
+  alias Contexla.Platform.Notifications.{Recipient, Recipients}
 
   @impl true
   def perform(%Job{
@@ -13,7 +12,7 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
           "metadata" => metadata
         }
       }) do
-    case Repo.get(Recipient, recipient_id) do
+    case Recipients.get_by_id(recipient_id) do
       nil ->
         :ok
 

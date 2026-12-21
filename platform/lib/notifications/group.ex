@@ -21,4 +21,5 @@ defmodule Contexla.Platform.Notifications.Group do
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 100)
   end
+
 end

@@ -89,6 +89,9 @@ function applyAuth(page, auth) {
     const encoded = Buffer.from(`${auth.credentials.username}:${auth.credentials.password}`).toString('base64');
     return page.setExtraHTTPHeaders({ authorization: `Basic ${encoded}` });
   }
+  if (auth.type === 'api_key_header') {
+    return page.setExtraHTTPHeaders({ [auth.credentials.header_name]: auth.credentials.token });
+  }
   return Promise.resolve();
 }
 
@@ -112,9 +115,90 @@ function buildContextOptions(params) {
     }
   }
 
+  // Explicit user agent — overrides device preset if both supplied.
+  if (params.user_agent) opts.userAgent = params.user_agent;
+
   if (params.dark_mode) opts.colorScheme = 'dark';
 
   return opts;
+}
+
+async function runCapture(page, capture) {
+  switch (capture.operation) {
+    case 'screenshot': {
+      const target = capture.selector ? await page.$(capture.selector) : null;
+      if (capture.selector && !target) throw new Error(`selector not found: ${capture.selector}`);
+      const buffer = await (target || page).screenshot({
+        type: 'png',
+        fullPage: !capture.selector && (capture.full_page || false),
+        omitBackground: capture.omit_background || false
+      });
+      return { screenshot: buffer.toString('base64'), content_type: 'image/png' };
+    }
+    case 'pdf': {
+      const buffer = await page.pdf({
+        format: capture.format || 'A4',
+        printBackground: capture.print_background || false
+      });
+      return { pdf: buffer.toString('base64'), content_type: 'application/pdf' };
+    }
+    case 'html':
+      return { html: await page.content() };
+    case 'markdown': {
+      if (!TurndownService) throw new Error('turndown not installed — run: npm install in tools/web_browser');
+      const bodyHtml = await page.$eval('body', el => el.innerHTML);
+      const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
+      td.remove(['script', 'style', 'noscript']);
+      return { markdown: td.turndown(bodyHtml) };
+    }
+    case 'scrape': {
+      if (!capture.elements || !Array.isArray(capture.elements)) throw new Error('missing elements array');
+      const results = await Promise.all(
+        capture.elements.map(async ({ selector }) => {
+          const handles = await page.$$(selector);
+          const items = await Promise.all(handles.map(async (el) => {
+            const [text, html, box, attrs] = await Promise.all([
+              el.textContent(),
+              el.innerHTML(),
+              el.boundingBox(),
+              el.evaluate(node => Array.from(node.attributes).map(a => ({ name: a.name, value: a.value })))
+            ]);
+            return {
+              text: text?.trim() || '',
+              html,
+              attributes: attrs,
+              ...(box ? { width: box.width, height: box.height, top: box.y, left: box.x } : {})
+            };
+          }));
+          return { selector, results: items };
+        })
+      );
+      return { elements: results };
+    }
+    case 'inspect_links': {
+      const links = await page.$$eval('a[href]', els =>
+        els.map(el => ({ href: el.href, text: el.textContent.trim().slice(0, 200) }))
+      );
+      return { links };
+    }
+    case 'inspect_metadata': {
+      const metadata = await page.evaluate(() => ({
+        title: document.title,
+        description: document.querySelector('meta[name="description"]')?.content || null,
+        og_title: document.querySelector('meta[property="og:title"]')?.content || null,
+        og_description: document.querySelector('meta[property="og:description"]')?.content || null,
+        canonical: document.querySelector('link[rel="canonical"]')?.href || null
+      }));
+      return { metadata };
+    }
+    case 'execute_script': {
+      if (!capture.script) throw new Error('missing script');
+      const output = await page.evaluate(capture.script);
+      return { output };
+    }
+    default:
+      throw new Error(`unsupported snapshot operation: ${capture.operation}`);
+  }
 }
 
 async function withPage(params, fn) {
@@ -390,6 +474,35 @@ async function handleRequest({ id, operation, params }) {
         result = await withPage(params, async (page) => {
           const output = await page.evaluate(params.script);
           return { output };
+        });
+        break;
+      }
+
+      case 'snapshot': {
+        if (!params.captures || !Array.isArray(params.captures) || params.captures.length === 0) {
+          replyError(id, 'missing captures array');
+          return;
+        }
+        const onPartialFailure = params.on_partial_failure || 'continue';
+        result = await withPage(params, async (page) => {
+          const captureResults = {};
+          const captureErrors = {};
+          let hasErrors = false;
+          for (const capture of params.captures) {
+            try {
+              captureResults[capture.name] = await runCapture(page, capture);
+            } catch (e) {
+              if (onPartialFailure === 'fail') throw e;
+              captureErrors[capture.name] = e.message;
+              hasErrors = true;
+            }
+          }
+          const out = { captures: captureResults };
+          if (hasErrors) {
+            out.partial = true;
+            out.errors = captureErrors;
+          }
+          return out;
         });
         break;
       }

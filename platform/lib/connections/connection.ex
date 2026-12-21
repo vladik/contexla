@@ -25,4 +25,5 @@ defmodule Contexla.Platform.Connections.Connection do
     |> validate_length(:description, max: 500)
     |> unique_constraint(:name)
   end
+
 end

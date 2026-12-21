@@ -2,18 +2,18 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
-  alias Contexla.Platform.Applications.InstanceMemberships
+  alias Contexla.Platform.Applications.Memberships
   alias Contexla.Platform.Notifications
-  alias Contexla.Platform.OutboundWebhooks
-  alias Contexla.Platform.Packages.Registry
-  alias Contexla.Platform.Scheduling.Operations, as: ScheduledOperations
+  alias Contexla.Platform.Webhooks
+  alias Contexla.Platform.Packages
+  alias Contexla.Platform.Scheduling
 
   @impl true
   def mount(%{"instance_id" => instance_id}, _session, socket) do
     scope = socket.assigns.current_scope
     instance = Applications.get_instance!(scope, instance_id)
-    {:ok, definition} = Registry.fetch_application(instance.application_id)
-    {:ok, settings_surface} = Registry.fetch_settings_surface(instance.application_id)
+    {:ok, definition} = Packages.fetch_application(instance.application_id)
+    {:ok, settings_surface} = Packages.fetch_settings_surface(instance.application_id)
     {:ok, changeset} = Applications.change_instance_settings(scope, instance.id)
 
     {:ok,
@@ -23,17 +23,17 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
      |> assign(:definition, definition)
      |> assign(:application_settings_path, settings_surface.path)
      |> assign(:form, to_form(changeset, as: :instance))
-     |> assign(:schedules, ScheduledOperations.list_for_instance(instance_id))
+     |> assign(:schedules, Scheduling.list_operations(instance_id))
      |> assign(:sched_form_operation_id, "")
      |> assign(:sched_form_cron, "")
      |> assign(:sched_form_notification_group_id, "")
      |> assign(:sched_form_max_attempts, "3")
      |> assign(:sched_form_max_concurrent, "")
      |> assign(:sched_form_triggers_operation_id, "")
-     |> assign(:memberships, InstanceMemberships.list_for_instance(instance_id))
+     |> assign(:memberships, Memberships.list_for_instance(instance_id))
      |> assign(:member_invite_email, "")
      |> assign(:member_invite_role, "viewer")
-     |> assign(:outbound_endpoints, OutboundWebhooks.list_endpoints(instance_id))
+     |> assign(:outbound_endpoints, Webhooks.list_endpoints(instance_id))
      |> assign(:selected_endpoint_id, nil)
      |> assign(:endpoint_deliveries, [])
      |> assign(:new_endpoint_secret, nil)
@@ -55,11 +55,11 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
   def handle_event("invite_member", %{"email" => email, "role" => role}, socket) do
     instance = socket.assigns.instance
 
-    case InstanceMemberships.invite(instance.id, email, role) do
+    case Memberships.invite(instance.id, email, role) do
       {:ok, _} ->
         {:noreply,
          socket
-         |> assign(:memberships, InstanceMemberships.list_for_instance(instance.id))
+         |> assign(:memberships, Memberships.list_for_instance(instance.id))
          |> assign(:member_invite_email, "")
          |> assign(:member_invite_role, "viewer")}
 
@@ -73,14 +73,14 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   def handle_event("update_member_role", %{"id" => id, "role" => role}, socket) do
     instance = socket.assigns.instance
-    InstanceMemberships.update_role(id, instance.id, role)
-    {:noreply, assign(socket, :memberships, InstanceMemberships.list_for_instance(instance.id))}
+    Memberships.update_role(id, instance.id, role)
+    {:noreply, assign(socket, :memberships, Memberships.list_for_instance(instance.id))}
   end
 
   def handle_event("remove_member", %{"id" => id}, socket) do
     instance = socket.assigns.instance
-    InstanceMemberships.remove(id, instance.id)
-    {:noreply, assign(socket, :memberships, InstanceMemberships.list_for_instance(instance.id))}
+    Memberships.remove(id, instance.id)
+    {:noreply, assign(socket, :memberships, Memberships.list_for_instance(instance.id))}
   end
 
   def handle_event("add_schedule", params, socket) do
@@ -105,11 +105,11 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
       triggers_operation_id: triggers_operation_id
     }
 
-    case ScheduledOperations.create(socket.assigns.current_scope, instance.id, attrs) do
+    case Scheduling.create_operation(socket.assigns.current_scope, instance.id, attrs) do
       {:ok, _} ->
         {:noreply,
          socket
-         |> assign(:schedules, ScheduledOperations.list_for_instance(instance.id))
+         |> assign(:schedules, Scheduling.list_operations(instance.id))
          |> assign(:sched_form_operation_id, "")
          |> assign(:sched_form_cron, "")
          |> assign(:sched_form_notification_group_id, "")
@@ -127,25 +127,25 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   def handle_event("delete_schedule", %{"id" => id}, socket) do
     instance = socket.assigns.instance
-    ScheduledOperations.delete(socket.assigns.current_scope, id, instance.id)
-    {:noreply, assign(socket, :schedules, ScheduledOperations.list_for_instance(instance.id))}
+    Scheduling.delete_operation(socket.assigns.current_scope, id, instance.id)
+    {:noreply, assign(socket, :schedules, Scheduling.list_operations(instance.id))}
   end
 
   def handle_event("toggle_schedule", %{"id" => id, "enabled" => enabled}, socket) do
     instance = socket.assigns.instance
-    ScheduledOperations.toggle(socket.assigns.current_scope, id, instance.id, enabled == "true")
-    {:noreply, assign(socket, :schedules, ScheduledOperations.list_for_instance(instance.id))}
+    Scheduling.toggle_operation(socket.assigns.current_scope, id, instance.id, enabled == "true")
+    {:noreply, assign(socket, :schedules, Scheduling.list_operations(instance.id))}
   end
 
   def handle_event("add_endpoint", params, socket) do
     instance = socket.assigns.instance
     attrs = Map.take(params, ["name", "url", "events"])
 
-    case OutboundWebhooks.create_endpoint(instance.id, attrs) do
+    case Webhooks.create_endpoint(instance.id, attrs) do
       {:ok, raw_secret, _endpoint} ->
         {:noreply,
          socket
-         |> assign(:outbound_endpoints, OutboundWebhooks.list_endpoints(instance.id))
+         |> assign(:outbound_endpoints, Webhooks.list_endpoints(instance.id))
          |> assign(:new_endpoint_secret, raw_secret)}
 
       {:error, changeset} ->
@@ -158,14 +158,14 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   def handle_event("delete_endpoint", %{"id" => id}, socket) do
     instance = socket.assigns.instance
-    OutboundWebhooks.delete_endpoint(id, instance.id)
+    Webhooks.delete_endpoint(id, instance.id)
 
     selected =
       if socket.assigns.selected_endpoint_id == id, do: nil, else: socket.assigns.selected_endpoint_id
 
     {:noreply,
      socket
-     |> assign(:outbound_endpoints, OutboundWebhooks.list_endpoints(instance.id))
+     |> assign(:outbound_endpoints, Webhooks.list_endpoints(instance.id))
      |> assign(:selected_endpoint_id, selected)
      |> assign(:endpoint_deliveries, if(selected, do: socket.assigns.endpoint_deliveries, else: []))
      |> assign(:new_endpoint_secret, nil)}
@@ -173,12 +173,12 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   def handle_event("toggle_endpoint", %{"id" => id, "enabled" => enabled}, socket) do
     instance = socket.assigns.instance
-    OutboundWebhooks.toggle_endpoint(id, instance.id, enabled == "true")
-    {:noreply, assign(socket, :outbound_endpoints, OutboundWebhooks.list_endpoints(instance.id))}
+    Webhooks.toggle_endpoint(id, instance.id, enabled == "true")
+    {:noreply, assign(socket, :outbound_endpoints, Webhooks.list_endpoints(instance.id))}
   end
 
   def handle_event("select_endpoint", %{"id" => id}, socket) do
-    deliveries = OutboundWebhooks.list_deliveries(id)
+    deliveries = Webhooks.list_deliveries(id)
 
     {:noreply,
      socket
@@ -187,8 +187,8 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
   end
 
   def handle_event("redeliver_delivery", %{"id" => id}, socket) do
-    OutboundWebhooks.redeliver(id)
-    deliveries = OutboundWebhooks.list_deliveries(socket.assigns.selected_endpoint_id)
+    Webhooks.redeliver(id)
+    deliveries = Webhooks.list_deliveries(socket.assigns.selected_endpoint_id)
     {:noreply, assign(socket, :endpoint_deliveries, deliveries)}
   end
 

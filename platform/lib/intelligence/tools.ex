@@ -6,7 +6,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
   Used by Intelligence.Runner, AgentLive, background agents, and McpController.
   """
 
-  alias Contexla.Platform.{OperationRuns, Applications, ApplicationServices, Connections, Tools}
+  alias Contexla.Platform.{Operations, Applications, Connections, Tools}
+  alias Contexla.Platform.Applications.Services
   alias Contexla.Platform.Intelligence.Approvals
   alias Contexla.Platform.Accounts.Scope
   alias Contexla.Platform.Packages.Registry
@@ -252,7 +253,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp get_operation_run(_scope, nil), do: {:error, "Missing required argument: run_id"}
 
   defp get_operation_run(scope, run_id) do
-    case OperationRuns.fetch_run(scope, run_id) do
+    case Operations.fetch_run(scope, run_id) do
       {:ok, run} ->
         parts = [
           "id=#{run.id}",
@@ -279,7 +280,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
       {:error, "Missing required argument: instance_id"}
     else
       result =
-        OperationRuns.invoke(scope, instance_id, op_id, input,
+        Operations.invoke(scope, instance_id, op_id, input,
           transport: :command,
           approved: false
         )
@@ -336,7 +337,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
           true ->
             try do
-              case ApplicationServices.request_tool(
+              case Services.request_tool(
                      scope.user.id,
                      resolved_id,
                      definition.id,

@@ -20,14 +20,6 @@ defmodule Contexla.Platform.Background.Workflows do
   alias Contexla.Platform.Background.{Queue, WorkflowRun}
   alias Contexla.Platform.Repo
 
-  @doc """
-  Creates a new workflow run record.
-
-  ## Options
-
-  - `application_instance_id` — links the run to an application instance
-  - `metadata` — arbitrary map stored with the run
-  """
   @spec start_run(String.t(), keyword()) :: {:ok, WorkflowRun.t()} | {:error, Ecto.Changeset.t()}
   def start_run(type, opts \\ []) do
     attrs = %{
@@ -42,15 +34,6 @@ defmodule Contexla.Platform.Background.Workflows do
     |> Repo.insert()
   end
 
-  @doc """
-  Atomically sets `jobs_total` and inserts all worker jobs.
-
-  If `jobs_total` is already set on the run (coordinator was retried),
-  the update and insert are both skipped — a no-op. This prevents
-  duplicate fan-out when the coordinator job is retried by Oban.
-
-  Returns `{:ok, run}` in both cases.
-  """
   @spec fan_out(binary(), [Oban.Job.t()]) :: {:ok, WorkflowRun.t()} | {:error, term()}
   def fan_out(run_id, jobs) when is_list(jobs) do
     total = length(jobs)
@@ -78,16 +61,6 @@ defmodule Contexla.Platform.Background.Workflows do
     end
   end
 
-  @doc """
-  Atomically increments `jobs_completed`.
-
-  Returns `{:ok, run, :done}` for the single caller whose increment
-  brings `jobs_completed` up to `jobs_total`. All other callers receive
-  `{:ok, run, :in_progress}`.
-
-  Returns `{:ok, run, :in_progress}` if the run is already failed
-  (the increment is applied but the status check short-circuits).
-  """
   @spec step_completed(binary()) :: {:ok, WorkflowRun.t(), :done | :in_progress} | {:error, term()}
   def step_completed(run_id) do
     {1, [run]} =
@@ -113,7 +86,6 @@ defmodule Contexla.Platform.Background.Workflows do
     end
   end
 
-  @doc "Marks a workflow run as failed. Idempotent."
   @spec step_failed(binary(), String.t()) :: {:ok, WorkflowRun.t()} | {:error, term()}
   def step_failed(run_id, reason) do
     {_count, runs} =

@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Test.DiagnosticsTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
-  alias Contexla.Platform.Diagnostics
+  alias Contexla.Platform.System.Diagnostics
 
   test "reports a bounded error when artifact storage is unavailable" do
     previous = Application.fetch_env!(:contexla, :artifact_storage_path)

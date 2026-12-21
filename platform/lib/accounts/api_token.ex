@@ -2,6 +2,8 @@ defmodule Contexla.Platform.Accounts.ApiToken do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias Contexla.Platform.Accounts.User
+
   @hash_algorithm :sha256
   @rand_size 32
   @prefix "ctx_"
@@ -16,17 +18,11 @@ defmodule Contexla.Platform.Accounts.ApiToken do
     field :last_used_at, :utc_datetime
     field :expires_at, :utc_datetime
     field :revoked_at, :utc_datetime
-    belongs_to :user, Contexla.Platform.Accounts.User
+    belongs_to :user, User
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
 
-  @doc """
-  Builds a new API token for a user.
-
-  Returns `{raw_token, record}` where `raw_token` is a prefixed Base64url string
-  shown to the user exactly once. The record stores the SHA256 hash and display prefix.
-  """
   def build(user, name, opts \\ []) do
     raw_bytes = :crypto.strong_rand_bytes(@rand_size)
     hashed = :crypto.hash(@hash_algorithm, raw_bytes)
@@ -47,7 +43,6 @@ defmodule Contexla.Platform.Accounts.ApiToken do
     {raw_token, record}
   end
 
-  @doc "Verifies a raw API token string, returning the hashed binary or :error."
   def hash_token(@prefix <> encoded) do
     case Base.url_decode64(encoded, padding: false) do
       {:ok, decoded} -> {:ok, :crypto.hash(@hash_algorithm, decoded)}
@@ -63,4 +58,5 @@ defmodule Contexla.Platform.Accounts.ApiToken do
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 100)
   end
+
 end

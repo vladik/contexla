@@ -32,12 +32,14 @@ Build-Package "applications/content_integrity_monitor"
 Build-Package "applications/digital_estate_assessment"
 Build-Package "applications/uptime_monitor"
 Build-Package "applications/content_feeder"
+Build-Package "applications/website_health"
 
 $env:CONTEXLA_APPLICATION_PACKAGES = @(
-  "$(Ebin 'applications/content_integrity_monitor' 'content_integrity_monitor')|Contexla.Applications.ContentIntegrityMonitor.Package",
-  "$(Ebin 'applications/digital_estate_assessment' 'contexla_estate'           )|Contexla.Applications.DigitalEstateAssessment.Package",
-  "$(Ebin 'applications/uptime_monitor'            'contexla_uptime'           )|Contexla.Applications.UptimeMonitor.Package",
-  "$(Ebin 'applications/content_feeder'            'content_feeder'            )|Contexla.Applications.ContentFeeder.Package"
+  "$(Ebin 'applications/content_integrity_monitor' 'content_integrity_monitor'      )|Contexla.Applications.ContentIntegrityMonitor.Package",
+  "$(Ebin 'applications/digital_estate_assessment' 'contexla_estate'                )|Contexla.Applications.DigitalEstateAssessment.Package",
+  "$(Ebin 'applications/uptime_monitor'            'contexla_uptime'                )|Contexla.Applications.UptimeMonitor.Package",
+  "$(Ebin 'applications/content_feeder'            'content_feeder'                 )|Contexla.Applications.ContentFeeder.Package",
+  "$(Ebin 'applications/website_health'            'contexla_website_health'        )|Contexla.Applications.WebsiteHealth.Package"
 ) -join ";"
 
 # ── Connectors ────────────────────────────────────────────────────────────────
@@ -45,12 +47,14 @@ Build-Package "connectors/http"
 Build-Package "connectors/file"
 Build-Package "connectors/webhook"
 Build-Package "connectors/github"
+Build-Package "connectors/storage"
 
 $env:CONTEXLA_CONNECTOR_PACKAGES = @(
-  "$(Ebin 'connectors/http'    'contexla_connector_http'   )|Contexla.Connectors.Http.Package",
-  "$(Ebin 'connectors/file'    'contexla_connector_file'   )|Contexla.Connectors.File.Package",
-  "$(Ebin 'connectors/webhook' 'contexla_connector_webhook')|Contexla.Connectors.Webhook.Package",
-  "$(Ebin 'connectors/github'  'contexla_connector_github' )|Contexla.Connectors.Github.Package"
+  "$(Ebin 'connectors/http'     'contexla_connector_http'    )|Contexla.Connectors.Http.Package",
+  "$(Ebin 'connectors/file'     'contexla_connector_file'    )|Contexla.Connectors.File.Package",
+  "$(Ebin 'connectors/webhook'  'contexla_connector_webhook' )|Contexla.Connectors.Webhook.Package",
+  "$(Ebin 'connectors/github'   'contexla_connector_github'  )|Contexla.Connectors.Github.Package",
+  "$(Ebin 'connectors/storage'  'contexla_connector_storage' )|Contexla.Connectors.Storage.Package"
 ) -join ";"
 
 # ── Tools ─────────────────────────────────────────────────────────────────────

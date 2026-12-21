@@ -8,7 +8,10 @@ defmodule Contexla.Tools.WebBrowser.Package do
   @impl true
   def execute(%{"operation" => op} = input, opts) do
     params = Map.drop(input, ["operation"])
-    dispatch(op, params, opts)
+
+    with {:ok, params} <- resolve_view_profile(params) do
+      dispatch(op, params, opts)
+    end
   end
 
   def execute(input, _opts), do: {:error, {:missing_operation_key, input}}
@@ -27,5 +30,22 @@ defmodule Contexla.Tools.WebBrowser.Package do
   defp dispatch("console_errors", p, o), do: Operations.ConsoleErrors.run(p, o)
   defp dispatch("network_requests", p, o), do: Operations.NetworkRequests.run(p, o)
   defp dispatch("execute_script", p, o), do: Operations.ExecuteScript.run(p, o)
+  defp dispatch("snapshot", p, o), do: Operations.Snapshot.run(p, o)
   defp dispatch(op, _p, _o), do: {:error, {:unknown_operation, op}}
+
+  # Merges the named view profile into params; explicit per-request values win.
+  defp resolve_view_profile(%{"view_profile" => name} = params) do
+    profiles = __manifest__()["viewProfiles"] || %{}
+
+    case Map.fetch(profiles, name) do
+      {:ok, profile} ->
+        merged = Map.merge(profile, Map.delete(params, "view_profile"))
+        {:ok, merged}
+
+      :error ->
+        {:error, {:unknown_view_profile, name}}
+    end
+  end
+
+  defp resolve_view_profile(params), do: {:ok, params}
 end

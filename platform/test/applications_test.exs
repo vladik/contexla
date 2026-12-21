@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Test.ApplicationsTest do
   use Contexla.Platform.Test.Support.DataCase, async: true
 
   alias Contexla.Platform.Applications
-  alias Contexla.Platform.Applications.ApplicationInstance
+  alias Contexla.Platform.Applications.Database.Instance
   alias Contexla.Platform.AuditLog
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
@@ -23,7 +23,7 @@ defmodule Contexla.Platform.Test.ApplicationsTest do
       "config" => %{"profile" => "test"}
     }
 
-    assert {:ok, %ApplicationInstance{} = instance} =
+    assert {:ok, %Instance{} = instance} =
              Applications.create_instance(scope, attrs)
 
     assert instance.name == "Configured Test Instance"

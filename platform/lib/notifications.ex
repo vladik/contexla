@@ -1,56 +1,27 @@
 defmodule Contexla.Platform.Notifications do
-  import Ecto.Query
-
   alias Contexla.Platform.Background.Queue
-  alias Contexla.Platform.{Mailer, PlatformSettings}
-  alias Contexla.Platform.Notifications.{DeliveryWorker, Group, Recipient}
-  alias Contexla.Platform.Repo
+  alias Contexla.Platform.Mailer
+  alias Contexla.Platform.System
+  alias Contexla.Platform.Notifications.{DeliveryWorker, Group, Groups, Recipient, Recipients}
 
   @doc "Returns all notification groups."
-  def list_groups do
-    Group
-    |> order_by([g], asc: g.name)
-    |> Repo.all()
-  end
+  def list_groups, do: Groups.list_all()
 
   @doc "Returns `[{name, id}]` suitable for form select options."
-  def list_for_select do
-    Group
-    |> order_by([g], asc: g.name)
-    |> select([g], {g.name, g.id})
-    |> Repo.all()
-  end
+  def list_for_select, do: Groups.list_for_select()
 
-  def create_group(attrs) do
-    %Group{} |> Group.changeset(attrs) |> Repo.insert()
-  end
+  def create_group(attrs), do: Groups.insert(attrs)
 
-  def update_group(%Group{} = group, attrs) do
-    group |> Group.changeset(attrs) |> Repo.update()
-  end
+  def update_group(%Group{} = group, attrs), do: Groups.update(group, attrs)
 
-  def delete_group(%Group{} = group) do
-    Repo.delete(group)
-  end
+  def delete_group(%Group{} = group), do: Groups.delete(group)
 
-  def get_group!(id) do
-    Repo.get!(Group, id)
-  end
+  def get_group!(id), do: Groups.get!(id)
 
-  def fetch_group(id) do
-    case Repo.get(Group, id) do
-      nil -> {:error, :not_found}
-      group -> {:ok, group}
-    end
-  end
+  def fetch_group(id), do: Groups.get(id)
 
   @doc "Lists recipients for a group, ordered by insertion."
-  def list_recipients(group_id) do
-    Recipient
-    |> where([r], r.group_id == ^group_id)
-    |> order_by([r], asc: r.inserted_at)
-    |> Repo.all()
-  end
+  def list_recipients(group_id), do: Recipients.list_for_group(group_id)
 
   @doc """
   Adds a recipient to a group.
@@ -70,9 +41,7 @@ defmodule Contexla.Platform.Notifications do
         Map.merge(attrs, %{"group_id" => group_id, "verified_at" => now})
       end
 
-    changeset = %Recipient{} |> Recipient.changeset(attrs)
-
-    with {:ok, recipient} <- Repo.insert(changeset) do
+    with {:ok, recipient} <- Recipients.insert(attrs) do
       if channel == "email" do
         send_verification_email(recipient)
       end
@@ -82,25 +51,23 @@ defmodule Contexla.Platform.Notifications do
   end
 
   def remove_recipient(id, group_id) do
-    case Repo.get_by(Recipient, id: id, group_id: group_id) do
+    case Recipients.get_by_id_and_group(id, group_id) do
       nil -> {:error, :not_found}
-      recipient -> Repo.delete(recipient)
+      recipient -> Recipients.delete(recipient)
     end
   end
 
   @doc "Verifies a recipient by token. Clears the token on success."
   def verify_recipient(token) when is_binary(token) do
-    case Repo.get_by(Recipient, verification_token: token) do
+    case Recipients.get_by_verification_token(token) do
       nil ->
         {:error, :invalid_token}
 
       recipient ->
-        recipient
-        |> Recipient.changeset(%{
+        Recipients.update(recipient, %{
           verified_at: DateTime.utc_now(:second),
           verification_token: nil
         })
-        |> Repo.update()
     end
   end
 
@@ -113,10 +80,7 @@ defmodule Contexla.Platform.Notifications do
   def notify(nil, _subject, _body, _metadata), do: :ok
 
   def notify(group_id, subject, body, metadata) when is_binary(group_id) do
-    recipients =
-      Recipient
-      |> where([r], r.group_id == ^group_id and not is_nil(r.verified_at))
-      |> Repo.all()
+    recipients = Recipients.list_verified_for_group(group_id)
 
     Enum.each(recipients, fn recipient ->
       case recipient.channel do
@@ -150,7 +114,7 @@ defmodule Contexla.Platform.Notifications do
   end
 
   defp from_address do
-    PlatformSettings.get("notification_from_email") || "noreply@example.com"
+    System.get_setting("notification_from_email") || "noreply@example.com"
   end
 
   defp send_verification_email(recipient) do

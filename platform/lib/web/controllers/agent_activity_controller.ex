@@ -1,13 +1,13 @@
 defmodule Contexla.Platform.Web.AgentActivityController do
   use Contexla.Platform.Web, :controller
 
-  alias Contexla.Platform.OperationRuns
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.Operations
+  alias Contexla.Platform.Packages
 
   def index(conn, params) do
     scope = conn.assigns.current_scope
     instance_id = params["instance_id"]
-    {invocations, _has_more} = OperationRuns.list_recent(scope, instance_id: instance_id)
+    {invocations, _has_more} = Operations.list_recent(scope, instance_id: instance_id)
     names = operation_name_map()
 
     items =
@@ -28,7 +28,7 @@ defmodule Contexla.Platform.Web.AgentActivityController do
   end
 
   defp operation_name_map do
-    Registry.applications()
+    Packages.applications()
     |> Enum.flat_map(fn definition ->
       Enum.map(definition.operations, fn op -> {op.id, op.name} end)
     end)

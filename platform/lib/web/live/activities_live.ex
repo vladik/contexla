@@ -3,8 +3,8 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
 
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Intelligence.Runner
-  alias Contexla.Platform.OperationRuns
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.Operations
+  alias Contexla.Platform.Packages
   alias Contexla.Platform.Web.AiExplainComponent
 
   @refresh_interval 15_000
@@ -80,7 +80,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
         {:noreply, put_flash(socket, :error, "Run not found")}
 
       run ->
-        case OperationRuns.enqueue_rerun(run.application_instance_id, run.operation_id, run.input) do
+        case Operations.enqueue_rerun(run.application_instance_id, run.operation_id, run.input) do
           {:ok, _job} ->
             {:noreply, socket |> put_flash(:info, "Re-run enqueued") |> assign(:cursor, nil) |> assign(:operation_runs, []) |> load_activity()}
 
@@ -137,7 +137,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
       [limit: @page_size, status: filter_status]
       |> maybe_add_cursor(cursor)
 
-    {new_runs, has_more} = OperationRuns.list_recent(socket.assigns.current_scope, opts)
+    {new_runs, has_more} = Operations.list_recent(socket.assigns.current_scope, opts)
 
     next_cursor =
       case List.last(new_runs) do
@@ -159,7 +159,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   end
 
   defp load_operation_names do
-    Registry.applications()
+    Packages.applications()
     |> Enum.flat_map(fn definition ->
       Enum.map(definition.operations, fn op -> {op.id, op.name} end)
     end)

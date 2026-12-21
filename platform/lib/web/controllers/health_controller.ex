@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Web.HealthController do
   def live(conn, _params), do: json(conn, %{status: "ok"})
 
   def ready(conn, _params) do
-    result = Contexla.Platform.Diagnostics.check()
+    result = Contexla.Platform.System.check()
     status = if result.status == :ok, do: 200, else: 503
 
     conn

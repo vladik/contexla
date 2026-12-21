@@ -1,9 +1,8 @@
 defmodule Contexla.Platform.Background.WorkflowRun do
   use Ecto.Schema
-
   import Ecto.Changeset
 
-  alias Contexla.Platform.Applications.ApplicationInstance
+  alias Contexla.Platform.Applications.Instance
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -22,7 +21,7 @@ defmodule Contexla.Platform.Background.WorkflowRun do
     field :started_at, :utc_datetime
     field :completed_at, :utc_datetime
 
-    belongs_to :application_instance, ApplicationInstance
+    belongs_to :application_instance, Instance
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
@@ -33,4 +32,5 @@ defmodule Contexla.Platform.Background.WorkflowRun do
     |> validate_required([:type, :started_at])
     |> put_change(:status, :running)
   end
+
 end

@@ -1,8 +1,8 @@
 defmodule Contexla.Platform.Connections.WebhookSubscriptions do
-  import Ecto.Query
+  import Ecto.Query, warn: false
 
+  alias Contexla.Platform.Connections.Subscription
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Connections.WebhookSubscriptions.Subscription
 
   def list_for_connection(connection_id) do
     Subscription

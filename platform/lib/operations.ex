@@ -1,282 +1,307 @@
 defmodule Contexla.Platform.Operations do
   @moduledoc """
-  Read-only operational visibility for an installation administrator.
+  Authoritative invocation boundary for Application-declared Operations.
 
-  The projection intentionally excludes invocation payloads, Oban arguments,
-  exception text, and artifact contents. Application-owned Run details remain
-  in the owning Application.
+  UI, API, schedules, and future agents use this service so declaration,
+  version, input, Tool, approval, and audit rules cannot be bypassed.
   """
 
-  import Ecto.Query, warn: false
+  require Logger
 
-  alias Contexla.Platform.Accounts.{Scope, User}
-  alias Contexla.Platform.Applications.ApplicationInstance
-  alias Contexla.Platform.OperationRuns.Run, as: OperationRun
-  alias Contexla.Platform.AuditLog.Entry, as: AuditEntry
-  alias Contexla.Platform.{Diagnostics, Packages, Repo}
+  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Background.Queue
+  alias Contexla.Platform.Operations.{Run, Runs, RerunWorker}
+  alias Contexla.Applications.Sdk.Error
+  alias Contexla.Applications.Sdk.Instance, as: SDKInstance
+  alias Contexla.Platform.{Applications, Notifications}
+  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.Validators.JsonSchema
 
-  @recent_limit 20
-
-  @spec snapshot(Scope.t()) :: {:ok, map()} | {:error, :forbidden}
-  def snapshot(%Scope{user: %User{role: :admin}}) do
-    {:ok,
-     %{
-       captured_at: DateTime.utc_now(:second),
-       diagnostics: Diagnostics.check(),
-       counts: counts(),
-       packages: packages(),
-       operation_runs: operation_runs(),
-       jobs: jobs(),
-       audit_entries: audit_entries()
-     }}
+  @doc "Lists recent runs visible to the given scope, optionally scoped to one instance."
+  def list_recent(%Scope{} = scope, opts \\ []) do
+    instances = Applications.list_instances(scope)
+    visible_ids = MapSet.new(instances, & &1.id)
+    Runs.list_recent(visible_ids, opts)
   end
 
-  def snapshot(%Scope{}), do: {:error, :forbidden}
+  @doc "Fetches a single Run by ID, returning it only if visible to the given scope."
+  def fetch_run(%Scope{} = scope, run_id) do
+    instances = Applications.list_instances(scope)
+    visible_ids = MapSet.new(instances, & &1.id)
 
-  @doc "Returns the explicitly allow-listed projection used in support bundles."
-  @spec support_snapshot(Scope.t()) :: {:ok, map()} | {:error, :forbidden}
-  def support_snapshot(%Scope{user: %User{role: :admin}} = scope) do
-    with {:ok, snapshot} <- snapshot(scope) do
-      {:ok,
-       %{
-         captured_at: iso8601(snapshot.captured_at),
-         diagnostics: %{
-           status: to_string(snapshot.diagnostics.status),
-           checks: stringify_values(snapshot.diagnostics.checks)
-         },
-         counts: snapshot.counts,
-         packages: support_packages(snapshot.packages),
-         operation_runs:
-           Enum.map(snapshot.operation_runs, &support_operation_run/1),
-         jobs: Enum.map(snapshot.jobs, &support_job/1),
-         audit_entries: Enum.map(snapshot.audit_entries, &support_audit_entry/1)
-       }}
+    case Runs.get_by_id(run_id) do
+      nil ->
+        {:error, :not_found}
+
+      run ->
+        if MapSet.member?(visible_ids, run.application_instance_id),
+          do: {:ok, run},
+          else: {:error, :not_found}
     end
   end
 
-  def support_snapshot(%Scope{}), do: {:error, :forbidden}
+  @doc "Enqueues an async re-run of a previous operation via Oban, returning immediately."
+  def enqueue_rerun(instance_id, operation_id, input, opts \\ []) when is_map(input) do
+    args =
+      %{
+        "instance_id" => instance_id,
+        "operation_id" => operation_id,
+        "input" => input
+      }
+      |> maybe_put_arg("notification_group_id", opts[:notification_group_id])
+      |> maybe_put_arg("max_concurrent", opts[:max_concurrent])
 
-  defp counts do
-    %{
-      instances: Repo.aggregate(ApplicationInstance, :count),
-      running_operations: invocation_count(OperationRun, :running),
-      failed_operations: invocation_count(OperationRun, :failed),
-      active_jobs: job_count(["available", "executing", "retryable", "scheduled"]),
-      failed_jobs: job_count(["discarded"])
+    RerunWorker.new(args)
+    |> Queue.enqueue()
+  end
+
+  defp maybe_put_arg(map, _key, nil), do: map
+  defp maybe_put_arg(map, key, value), do: Map.put(map, key, value)
+
+  @doc "Invokes an operation on behalf of a system actor (no authenticated user)."
+  def invoke_system(instance_id, operation_id, input, opts \\ []) when is_map(input) do
+    notification_group_id = Keyword.get(opts, :notification_group_id)
+    max_concurrent = Keyword.get(opts, :max_concurrent)
+    triggers_operation_id = Keyword.get(opts, :triggers_operation_id)
+    triggers_input_mapping = Keyword.get(opts, :triggers_input_mapping)
+
+    with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
+         {:ok, {entry, definition}} <- Registry.fetch_application_entry(instance.application_id),
+         operation when not is_nil(operation) <-
+           Enum.find(definition.operations, &(&1.id == operation_id)),
+         true <- function_exported?(entry, :execute_operation, 3),
+         :ok <- JsonSchema.validate(input, operation.input_schema),
+         :ok <- check_concurrency(instance_id, operation_id, max_concurrent),
+         {:ok, run} <-
+           start_system_run(instance, operation, input,
+             notification_group_id: notification_group_id,
+             triggers_operation_id: triggers_operation_id,
+             triggers_input_mapping: triggers_input_mapping
+           ) do
+      execute(entry, operation, instance, nil, input, run)
+    else
+      nil -> {:error, :operation_not_declared}
+      false -> {:error, :operation_not_executable}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def invoke(%Scope{} = scope, instance_id, operation_id, input, opts \\ [])
+      when is_binary(operation_id) and is_map(input) do
+    transport = Keyword.get(opts, :transport, :command)
+    approved? = Keyword.get(opts, :approved, false)
+
+    with {:ok, instance} <- Applications.fetch_instance(scope, instance_id),
+         {:ok, {entry, definition}} <- Registry.fetch_application_entry(instance.application_id),
+         operation when not is_nil(operation) <-
+           Enum.find(definition.operations, &(&1.id == operation_id)),
+         :ok <- allow_transport(operation, transport),
+         true <- function_exported?(entry, :execute_operation, 3),
+         :ok <- JsonSchema.validate(input, operation.input_schema),
+         :ok <- require_approval(operation, approved?),
+         {:ok, run} <- start_run(scope, instance, operation, input, approved?) do
+      execute(entry, operation, instance, scope, input, run)
+    else
+      nil -> {:error, :operation_not_declared}
+      false -> {:error, :operation_not_executable}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp allow_transport(%{type: :query}, :read), do: :ok
+  defp allow_transport(_operation, :command), do: :ok
+  defp allow_transport(_operation, :read), do: {:error, :operation_requires_post}
+
+  defp require_approval(%{requires_approval: true, id: id}, false),
+    do: {:error, {:approval_required, id}}
+
+  defp require_approval(_operation, _approved?), do: :ok
+
+  defp start_system_run(instance, operation, input, opts) do
+    now = DateTime.utc_now(:second)
+
+    attrs = %{
+      application_instance_id: instance.id,
+      invoked_by_user_id: nil,
+      application_id: instance.application_id,
+      application_version: instance.application_version,
+      operation_id: operation.id,
+      status: :running,
+      approval_required: false,
+      input: JsonSchema.audit_projection(input, operation.input_schema),
+      notification_group_id: Keyword.get(opts, :notification_group_id),
+      triggers_operation_id: Keyword.get(opts, :triggers_operation_id),
+      triggers_input_mapping: Keyword.get(opts, :triggers_input_mapping),
+      started_at: now
     }
+
+    Runs.insert(attrs)
   end
 
-  defp invocation_count(schema, statuses) do
-    statuses = List.wrap(statuses)
-    Repo.aggregate(from(run in schema, where: run.status in ^statuses), :count)
+  defp check_concurrency(_instance_id, _operation_id, nil), do: :ok
+
+  defp check_concurrency(instance_id, operation_id, max_concurrent) do
+    running = Runs.count_running(instance_id, operation_id)
+    if running >= max_concurrent, do: {:error, :concurrency_limit}, else: :ok
   end
 
-  defp job_count(states) do
-    Repo.aggregate(from(job in Oban.Job, where: job.state in ^states), :count)
-  end
+  defp start_run(scope, instance, operation, input, approved?) do
+    now = DateTime.utc_now(:second)
 
-  defp packages do
-    %{
-      applications:
-        Enum.map(safe_registry(&Packages.Registry.applications/0), fn definition ->
-          %{
-            id: definition.id,
-            name: definition.name,
-            version: definition.version,
-            database_schema: definition.database_schema,
-            otp_application: definition.otp_application,
-            running: otp_running?(definition.otp_application)
-          }
-        end),
-      tools:
-        Enum.map(safe_registry(&Packages.Registry.tools/0), fn definition ->
-          checks =
-            case safe_registry(fn -> Packages.Registry.tool_checks(definition.id) end) do
-              {:ok, c} -> c
-              _ -> %{system_requirements: [], health: :skipped}
-            end
+    approved_by_user_id =
+      if operation.requires_approval and approved?, do: scope.user.id, else: nil
 
-          all_sys_ok = Enum.all?(checks.system_requirements, &(&1.status == :ok))
+    approved_at =
+      if operation.requires_approval and approved?, do: now, else: nil
 
-          status =
-            cond do
-              checks.system_requirements == [] and checks.health == :skipped -> :ready
-              not all_sys_ok -> :missing_requirements
-              match?({:error, _}, checks.health) -> :unhealthy
-              true -> :ready
-            end
-
-          %{
-            id: definition.id,
-            name: definition.name,
-            version: definition.version,
-            otp_application: definition.otp_application,
-            operations: definition.operations,
-            system_requirements: checks.system_requirements,
-            health_error: health_error(checks.health),
-            status: status,
-            running: otp_running?(definition.otp_application)
-          }
-        end),
-      connectors:
-        Enum.map(safe_registry(&Packages.Registry.connectors/0), fn definition ->
-          %{
-            id: definition.id,
-            connector_key: definition.connector_key,
-            name: definition.name,
-            version: definition.version,
-            otp_application: definition.otp_application,
-            running: otp_running?(definition.otp_application)
-          }
-        end)
+    attrs = %{
+      application_instance_id: instance.id,
+      invoked_by_user_id: scope.user.id,
+      approved_by_user_id: approved_by_user_id,
+      application_id: instance.application_id,
+      application_version: instance.application_version,
+      operation_id: operation.id,
+      status: :running,
+      approval_required: operation.requires_approval,
+      approved_at: approved_at,
+      input: JsonSchema.audit_projection(input, operation.input_schema),
+      started_at: now
     }
+
+    Runs.insert(attrs)
   end
 
-  defp health_error({:error, reason}) when is_binary(reason), do: reason
-  defp health_error({:error, reason}), do: inspect(reason)
-  defp health_error(_), do: nil
+  defp execute(entry, operation, instance, scope, input, run) do
+    actor_id = if scope, do: scope.user.id, else: nil
+    context = instance_context(instance, actor_id)
 
-  defp safe_registry(fun) do
-    fun.()
-  catch
-    :exit, _reason -> []
+    result =
+      try do
+        entry.execute_operation(operation.id, context, input)
+      rescue
+        error -> {:raised, error, __STACKTRACE__}
+      catch
+        kind, reason -> {:caught, kind, reason}
+      end
+
+    complete_result(result, run)
   end
 
-  defp otp_running?(otp_application) do
-    Enum.any?(Application.started_applications(), fn {application, _description, _version} ->
-      application == otp_application
+  defp complete_result({:ok, result}, run) do
+    completed = complete!(run, :succeeded, %{"type" => "result"}, nil, nil)
+    {:ok, result, completed}
+  end
+
+  defp complete_result({:ok, result, metadata}, run) when is_list(metadata) do
+    output = Map.merge(%{"type" => "result"}, Map.new(Keyword.get(metadata, :audit, [])))
+    completed = complete!(run, :succeeded, output, nil, metadata[:run_id])
+    {:ok, result, completed}
+  end
+
+  defp complete_result({:download, contents, options}, run)
+       when is_binary(contents) and is_list(options) do
+    output = %{
+      "type" => "download",
+      "filename" => options[:filename],
+      "content_type" => options[:content_type]
+    }
+
+    completed = complete!(run, :succeeded, output, nil, options[:run_id])
+    {:download, contents, Keyword.drop(options, [:run_id, :audit]), completed}
+  end
+
+  defp complete_result({:error, reason}, run) do
+    completed = fail!(run, reason)
+    {:error, reason, completed}
+  end
+
+  defp complete_result({:raised, error, stacktrace}, run) do
+    {module, _function, _arity, location} = List.first(stacktrace)
+
+    Logger.error(
+      "Application Operation failed run_id=#{run.id} " <>
+        "exception=#{inspect(error.__struct__)} location=#{inspect({module, location})}"
+    )
+
+    completed = fail!(run, :operation_exception)
+    {:error, :operation_failed, completed}
+  end
+
+  defp complete_result({:caught, kind, reason}, run) do
+    Logger.error("Application Operation failed run_id=#{run.id} kind=#{kind}")
+
+    _ = reason
+
+    completed = fail!(run, :operation_exception)
+    {:error, :operation_failed, completed}
+  end
+
+  defp complete_result(_unexpected, run) do
+    completed = fail!(run, :invalid_operation_result)
+    {:error, :invalid_operation_result, completed}
+  end
+
+  defp fail!(run, reason) do
+    complete!(run, :failed, nil, Error.map(reason), nil)
+  end
+
+  defp complete!(run, status, output, error, run_id) do
+    completed =
+      Runs.update!(run, %{
+        status: status,
+        output: output,
+        error: error,
+        run_id: run_id,
+        completed_at: DateTime.utc_now(:second)
+      })
+
+    instance_id = completed.application_instance_id
+
+    Phoenix.PubSub.broadcast(
+      Contexla.PubSub,
+      "activity:instance:#{instance_id}",
+      {:invocation_completed, completed}
+    )
+
+    Phoenix.PubSub.broadcast(
+      Contexla.PubSub,
+      "activity:platform",
+      {:invocation_completed, completed}
+    )
+
+    if completed.notification_group_id do
+      subject = "Operation #{status}: #{completed.operation_id}"
+      body = "Run #{completed.id} completed with status #{status}."
+      Task.start(fn -> Notifications.notify(completed.notification_group_id, subject, body, %{run_id: completed.id}) end)
+    end
+
+    if status == :succeeded and completed.triggers_operation_id do
+      mapping = completed.triggers_input_mapping || %{}
+      downstream_input = apply_input_mapping(output || %{}, mapping)
+      Task.start(fn -> enqueue_rerun(instance_id, completed.triggers_operation_id, downstream_input) end)
+    end
+
+    completed
+  end
+
+  defp apply_input_mapping(output, mapping) when map_size(mapping) == 0, do: output
+
+  defp apply_input_mapping(output, mapping) do
+    Map.new(mapping, fn {target_key, source_key} ->
+      {target_key, Map.get(output, source_key)}
     end)
   end
 
-  defp operation_runs do
-    OperationRun
-    |> order_by([run], desc: run.started_at)
-    |> limit(@recent_limit)
-    |> preload([:application_instance, :invoked_by_user])
-    |> Repo.all()
-  end
-
-  defp jobs do
-    Oban.Job
-    |> order_by([job], desc: job.inserted_at)
-    |> limit(@recent_limit)
-    |> select([job], %{
-      id: job.id,
-      state: job.state,
-      queue: job.queue,
-      worker: job.worker,
-      attempt: job.attempt,
-      max_attempts: job.max_attempts,
-      inserted_at: job.inserted_at,
-      scheduled_at: job.scheduled_at,
-      attempted_at: job.attempted_at,
-      completed_at: job.completed_at,
-      discarded_at: job.discarded_at,
-      cancelled_at: job.cancelled_at
-    })
-    |> Repo.all()
-  end
-
-  defp audit_entries do
-    AuditEntry
-    |> order_by([entry], desc: entry.sequence)
-    |> limit(@recent_limit)
-    |> preload([:actor_user, :application_instance])
-    |> Repo.all()
-  end
-
-  defp support_packages(packages) do
-    %{
-      applications:
-        Enum.map(packages.applications, fn package ->
-          %{
-            id: package.id,
-            name: package.name,
-            version: package.version,
-            database_schema: package.database_schema,
-            otp_application: to_string(package.otp_application),
-            running: package.running
-          }
-        end),
-      tools:
-        Enum.map(packages.tools, fn package ->
-          %{
-            id: package.id,
-            name: package.name,
-            version: package.version,
-            otp_application: to_string(package.otp_application),
-            operations: package.operations,
-            health_error: package.health_error,
-            status: to_string(package.status),
-            running: package.running
-          }
-        end),
-      connectors:
-        Enum.map(packages.connectors, fn package ->
-          %{
-            id: package.id,
-            connector_key: package.connector_key,
-            name: package.name,
-            version: package.version,
-            otp_application: to_string(package.otp_application),
-            running: package.running
-          }
-        end)
+  defp instance_context(instance, actor_id) do
+    %SDKInstance{
+      id: instance.id,
+      application_id: instance.application_id,
+      application_version: instance.application_version,
+      name: instance.name,
+      description: instance.description,
+      status: instance.status,
+      config: instance.config,
+      actor_id: actor_id
     }
   end
-
-  defp support_operation_run(run) do
-    %{
-      id: run.id,
-      application_instance_id: run.application_instance_id,
-      application_id: run.application_id,
-      application_version: run.application_version,
-      operation_id: run.operation_id,
-      status: to_string(run.status),
-      run_id: run.run_id,
-      error_code: error_code(run.error),
-      started_at: iso8601(run.started_at),
-      completed_at: iso8601(run.completed_at)
-    }
-  end
-
-  defp support_job(job) do
-    %{
-      id: job.id,
-      state: job.state,
-      queue: job.queue,
-      worker: job.worker,
-      attempt: job.attempt,
-      max_attempts: job.max_attempts,
-      inserted_at: iso8601(job.inserted_at),
-      scheduled_at: iso8601(job.scheduled_at),
-      attempted_at: iso8601(job.attempted_at),
-      completed_at: iso8601(job.completed_at),
-      discarded_at: iso8601(job.discarded_at),
-      cancelled_at: iso8601(job.cancelled_at)
-    }
-  end
-
-  defp support_audit_entry(entry) do
-    %{
-      sequence: entry.sequence,
-      action: entry.action,
-      resource_type: entry.resource_type,
-      application_instance_id: entry.application_instance_id,
-      occurred_at: iso8601(entry.inserted_at)
-    }
-  end
-
-  defp stringify_values(map), do: Map.new(map, fn {key, value} -> {key, to_string(value)} end)
-
-  defp error_code(nil), do: nil
-  defp error_code(%{"code" => code}) when is_binary(code), do: code
-  defp error_code(%{code: code}) when is_binary(code), do: code
-  defp error_code(_error), do: "operation_failed"
-
-  defp iso8601(nil), do: nil
-  defp iso8601(%DateTime{} = datetime), do: DateTime.to_iso8601(datetime)
-
-  defp iso8601(%NaiveDateTime{} = datetime),
-    do: datetime |> DateTime.from_naive!("Etc/UTC") |> DateTime.to_iso8601()
 end

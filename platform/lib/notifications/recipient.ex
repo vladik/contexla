@@ -42,4 +42,5 @@ defmodule Contexla.Platform.Notifications.Recipient do
         changeset
     end
   end
+
 end

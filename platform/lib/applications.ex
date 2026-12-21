@@ -7,27 +7,20 @@ defmodule Contexla.Platform.Applications do
   them.
   """
 
-  import Ecto.Query, warn: false
-
   alias Contexla.Platform.Accounts.{Scope, User}
-  alias Contexla.Platform.Applications.{ApplicationInstance, InstanceMemberships}
-  alias Contexla.Platform.AuditLog
+  alias Contexla.Platform.Applications.{Instance, Instances, Memberships}
   alias Contexla.Platform.Packages.Registry
-  alias Contexla.Platform.{PlatformSettings, Repo}
+  alias Contexla.Platform.System
 
   @doc "Returns definitions for Applications installed in this release."
-  def list_installed_applications(%Scope{user: %Contexla.Platform.Accounts.User{}}) do
+  def list_installed_applications(%Scope{user: %User{}}) do
     Registry.applications()
   end
 
   @doc "Lists Application Instances accessible to the user (all for admins, membership-gated otherwise)."
-  def list_instances(%Scope{user: %Contexla.Platform.Accounts.User{} = user}) do
-    ids = InstanceMemberships.accessible_instance_ids(user)
-
-    ApplicationInstance
-    |> where([i], i.id in ^ids)
-    |> order_by([i], asc: i.name)
-    |> Repo.all()
+  def list_instances(%Scope{user: %User{} = user}) do
+    ids = Memberships.accessible_instance_ids(user)
+    Instances.list_for_ids(ids)
   end
 
   @doc "Lists generic Instance navigation entries with their Application icons."
@@ -49,23 +42,23 @@ defmodule Contexla.Platform.Applications do
   end
 
   @doc "Gets an Application Instance visible to the user, raising if not found or inaccessible."
-  def get_instance!(%Scope{user: %Contexla.Platform.Accounts.User{} = user}, id) do
-    instance = Repo.get!(ApplicationInstance, id)
+  def get_instance!(%Scope{user: %User{} = user}, id) do
+    instance = Instances.get!(id)
 
-    if InstanceMemberships.member?(user, id) do
+    if Memberships.member?(user, id) do
       case ensure_compatible(instance) do
         {:ok, compatible} -> compatible
         {:error, reason} -> raise ArgumentError, "incompatible Application Instance: #{inspect(reason)}"
       end
     else
-      raise Ecto.NoResultsError, queryable: ApplicationInstance
+      raise Ecto.NoResultsError, queryable: Instance
     end
   end
 
   @doc "Fetches an Application Instance without raising; returns error if inaccessible."
-  def fetch_instance(%Scope{user: %Contexla.Platform.Accounts.User{} = user}, id) do
-    with instance when not is_nil(instance) <- Repo.get(ApplicationInstance, id),
-         true <- InstanceMemberships.member?(user, id) do
+  def fetch_instance(%Scope{user: %User{} = user}, id) do
+    with instance when not is_nil(instance) <- Instances.get(id),
+         true <- Memberships.member?(user, id) do
       ensure_compatible(instance)
     else
       nil -> {:error, :instance_not_found}
@@ -74,22 +67,18 @@ defmodule Contexla.Platform.Applications do
   end
 
   @doc "Lists all Application Instances without scope gating — for system/admin use only."
-  def list_instances_unscoped do
-    ApplicationInstance
-    |> order_by([instance], asc: instance.name)
-    |> Repo.all()
-  end
+  def list_instances_unscoped, do: Instances.list_all_unscoped()
 
   @doc "Fetches an Application Instance by ID without scope gating — for system use only."
   def fetch_instance_by_id(id) do
-    case Repo.get(ApplicationInstance, id) do
+    case Instances.get(id) do
       nil -> {:error, :instance_not_found}
       instance -> ensure_compatible(instance)
     end
   end
 
   @doc "Checks that an Instance can run against the exact installed Application version."
-  def ensure_compatible(%ApplicationInstance{} = instance) do
+  def ensure_compatible(%Instance{} = instance) do
     case Registry.fetch_application(instance.application_id) do
       {:ok, %{version: version}} when version == instance.application_version ->
         {:ok, instance}
@@ -104,10 +93,7 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  @doc """
-  Creates an Instance after validating its configuration through the installed
-  Application package.
-  """
+  @doc "Creates an Instance after validating its configuration through the installed Application package."
   def create_instance(
         %Scope{user: %User{role: role} = user} = scope,
         %{"application_id" => application_id} = attrs
@@ -119,10 +105,10 @@ defmodule Contexla.Platform.Applications do
       attrs = Map.put(attrs, "config", normalized_config)
 
       changeset =
-        %ApplicationInstance{}
-        |> ApplicationInstance.create_changeset(attrs, definition, user)
+        %Instance{}
+        |> Instance.create_changeset(attrs, definition, user)
 
-      persist_with_audit(changeset, scope, :insert, fn instance ->
+      Instances.transact_with_audit(changeset, scope, :insert, fn instance ->
         %{
           action: "application_instance.created",
           resource_type: "application_instance",
@@ -134,7 +120,7 @@ defmodule Contexla.Platform.Applications do
           }
         }
       end, fn instance ->
-        {:ok, _} = InstanceMemberships.add_owner(instance.id, user.id)
+        {:ok, _} = Memberships.add_owner(instance.id, user.id)
       end)
     else
       {:error, :creation_not_allowed} -> {:error, :creation_not_allowed}
@@ -150,19 +136,19 @@ defmodule Contexla.Platform.Applications do
 
   def change_instance_settings(%Scope{} = scope, id, attrs \\ %{}) do
     with {:ok, instance} <- fetch_instance(scope, id) do
-      {:ok, ApplicationInstance.settings_changeset(instance, attrs)}
+      {:ok, Instance.settings_changeset(instance, attrs)}
     end
   end
 
   def update_instance_settings(%Scope{user: %User{} = user} = scope, id, attrs) do
     with {:ok, instance} <- fetch_instance(scope, id),
-         :ok <- InstanceMemberships.require_role(user, id, [:owner]) do
-      changeset = ApplicationInstance.settings_changeset(instance, attrs)
+         :ok <- Memberships.require_role(user, id, [:owner]) do
+      changeset = Instance.settings_changeset(instance, attrs)
 
       changed_fields =
         changeset.changes |> Map.keys() |> Enum.map(&Atom.to_string/1) |> Enum.sort()
 
-      persist_with_audit(changeset, scope, :update, fn updated ->
+      Instances.transact_with_audit(changeset, scope, :update, fn updated ->
         %{
           action: "application_instance.settings_updated",
           resource_type: "application_instance",
@@ -176,12 +162,12 @@ defmodule Contexla.Platform.Applications do
 
   def update_instance_config(%Scope{user: %User{} = user} = scope, id, config) when is_map(config) do
     with {:ok, instance} <- fetch_instance(scope, id),
-         :ok <- InstanceMemberships.require_role(user, id, [:owner]),
+         :ok <- Memberships.require_role(user, id, [:owner]),
          {:ok, definition} <- Registry.fetch_application(instance.application_id),
          {:ok, normalized_config} <- definition.entry_module.validate_instance_config(config) do
-      changeset = ApplicationInstance.config_changeset(instance, normalized_config)
+      changeset = Instance.config_changeset(instance, normalized_config)
 
-      persist_with_audit(changeset, scope, :update, fn updated ->
+      Instances.transact_with_audit(changeset, scope, :update, fn updated ->
         %{
           action: "application_instance.configuration_updated",
           resource_type: "application_instance",
@@ -191,18 +177,6 @@ defmodule Contexla.Platform.Applications do
         }
       end)
     end
-  end
-
-  defp persist_with_audit(changeset, scope, operation, event_attrs, after_fn \\ nil) do
-    Repo.transaction(fn ->
-      with {:ok, instance} <- apply(Repo, operation, [changeset]),
-           {:ok, _event} <- AuditLog.record(scope, event_attrs.(instance)) do
-        if after_fn, do: after_fn.(instance)
-        instance
-      else
-        {:error, reason} -> Repo.rollback(reason)
-      end
-    end)
   end
 
   defp settings_path(application_id) do
@@ -215,7 +189,7 @@ defmodule Contexla.Platform.Applications do
   defp check_instance_creation_allowed(:admin), do: :ok
 
   defp check_instance_creation_allowed(_role) do
-    if PlatformSettings.get("allow_user_instance_creation") == "true" do
+    if System.get_setting("allow_user_instance_creation") == "true" do
       :ok
     else
       {:error, :creation_not_allowed}

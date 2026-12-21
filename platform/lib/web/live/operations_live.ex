@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Web.OperationsLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.Operations
+  alias Contexla.Platform.System
 
   @refresh_interval 15_000
 
@@ -26,7 +26,7 @@ defmodule Contexla.Platform.Web.OperationsLive do
   end
 
   defp load_snapshot(socket) do
-    {:ok, snapshot} = Operations.snapshot(socket.assigns.current_scope)
+    {:ok, snapshot} = System.snapshot(socket.assigns.current_scope)
     assign(socket, :snapshot, snapshot)
   end
 

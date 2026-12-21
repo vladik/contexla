@@ -14,7 +14,8 @@ defmodule Contexla.Tools.Sdk.Definition do
     skills: "",
     operations: [],
     operation_schemas: %{},
-    system_requirements: []
+    system_requirements: [],
+    node_roles: []
   ]
 
   @type operation_schema :: %{
@@ -37,6 +38,7 @@ defmodule Contexla.Tools.Sdk.Definition do
           skills: String.t(),
           operations: [String.t()],
           operation_schemas: %{optional(String.t()) => operation_schema()},
-          system_requirements: [%{name: String.t(), check: String.t()}]
+          system_requirements: [%{name: String.t(), check: String.t()}],
+          node_roles: [String.t()]
         }
 end

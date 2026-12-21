@@ -1,14 +1,11 @@
 defmodule Contexla.Platform.Artifacts.Artifact do
-  @moduledoc """
-  Immutable metadata for a file retained by Contexla.
-  """
+  @moduledoc "Immutable metadata for a file retained by Contexla."
 
   use Ecto.Schema
-
   import Ecto.Changeset
 
   alias Contexla.Platform.Accounts.User
-  alias Contexla.Platform.Applications.ApplicationInstance
+  alias Contexla.Platform.Applications.Instance
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -25,14 +22,13 @@ defmodule Contexla.Platform.Artifacts.Artifact do
     field :storage_key, :string
     field :metadata, :map, default: %{}
 
-    belongs_to :application_instance, ApplicationInstance
+    belongs_to :application_instance, Instance
     belongs_to :created_by_user, User
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
 
-  @doc false
-  def create_changeset(artifact, attrs, %ApplicationInstance{} = instance, %User{} = user) do
+  def create_changeset(artifact, attrs, %Instance{} = instance, %User{} = user) do
     artifact
     |> cast(attrs, [
       :kind,
@@ -65,4 +61,5 @@ defmodule Contexla.Platform.Artifacts.Artifact do
     |> foreign_key_constraint(:application_instance_id)
     |> foreign_key_constraint(:created_by_user_id)
   end
+
 end

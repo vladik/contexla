@@ -1,45 +1,27 @@
 defmodule Contexla.Platform.Artifacts do
-  @moduledoc """
-  Platform services for immutable, evidence-bearing files.
-  """
+  @moduledoc "Platform services for immutable, evidence-bearing files."
 
   alias Contexla.Platform.Accounts.Scope
-  alias Contexla.Platform.Applications.ApplicationInstance
-  alias Contexla.Platform.Artifacts.{Artifact, Storage}
-  alias Contexla.Platform.Repo
+  alias Contexla.Platform.Applications.Instance
+  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Artifacts.{Artifact, Catalog, Storage}
 
-  import Ecto.Query, warn: false
+  def fetch(%Scope{user: %User{}}, id), do: Catalog.get_by_id(id)
 
-  def fetch(%Scope{user: %Contexla.Platform.Accounts.User{}}, id) do
-    case Repo.get(Artifact, id) do
-      nil -> {:error, :not_found}
-      artifact -> {:ok, artifact}
-    end
+  def list_for_instance(%Scope{user: %User{}}, instance_id) do
+    Catalog.list_for_instance(instance_id)
   end
 
-  def list_for_instance(%Scope{user: %Contexla.Platform.Accounts.User{}}, instance_id) do
-    Artifact
-    |> where([artifact], artifact.application_instance_id == ^instance_id)
-    |> where([artifact], artifact.kind != "tool_input")
-    |> order_by([artifact], desc: artifact.inserted_at)
-    |> Repo.all()
-  end
-
-  @doc false
   def store_validated_source(
-        %Scope{user: %Contexla.Platform.Accounts.User{} = user},
-        %ApplicationInstance{} = instance,
+        %Scope{user: %User{} = user},
+        %Instance{} = instance,
         source_path,
         validation,
         attrs
       ) do
     kind = Map.fetch!(attrs, :kind)
 
-    case Repo.get_by(Artifact,
-           application_instance_id: instance.id,
-           kind: kind,
-           sha256: validation.sha256
-         ) do
+    case Catalog.get_dedup(instance.id, kind, validation.sha256) do
       %Artifact{} = artifact ->
         {:ok, artifact}
 
@@ -59,7 +41,7 @@ defmodule Contexla.Platform.Artifacts do
 
           %Artifact{}
           |> Artifact.create_changeset(artifact_attrs, instance, user)
-          |> Repo.insert()
+          |> Catalog.insert()
         end
     end
   end
@@ -67,10 +49,9 @@ defmodule Contexla.Platform.Artifacts do
   @doc "Returns the managed local path for an Artifact."
   def local_path(%Artifact{storage_key: storage_key}), do: Storage.path_for_key(storage_key)
 
-  @doc false
   def store_tool_input(
-        %Scope{user: %Contexla.Platform.Accounts.User{} = user},
-        %ApplicationInstance{} = instance,
+        %Scope{user: %User{} = user},
+        %Instance{} = instance,
         input
       )
       when is_map(input) do
@@ -78,11 +59,7 @@ defmodule Contexla.Platform.Artifacts do
     sha256 = :crypto.hash(:sha256, encoded) |> Base.encode16(case: :lower)
     byte_size = byte_size(encoded)
 
-    case Repo.get_by(Artifact,
-           application_instance_id: instance.id,
-           kind: "tool_input",
-           sha256: sha256
-         ) do
+    case Catalog.get_dedup(instance.id, "tool_input", sha256) do
       %Artifact{} = artifact ->
         {:ok, artifact}
 
@@ -109,7 +86,7 @@ defmodule Contexla.Platform.Artifacts do
 
             %Artifact{}
             |> Artifact.create_changeset(attrs, instance, user)
-            |> Repo.insert()
+            |> Catalog.insert()
           end
         after
           File.rm(temporary)

@@ -9,6 +9,33 @@
   "sdkRequirement": "~> 0.1",
   "description": "Renders web pages in a headless Chromium browser and exposes multiple inspection and capture operations. Accepts a URL (browser navigates) or raw HTML string (rendered directly — no network request).",
   "skills": "When presenting accessibility results, report every violation and incomplete check in full — never summarise or omit nodes. For each violation, list every affected node individually with: its CSS selector, the actual HTML element, the specific failure message, and any structured data (e.g. contrast ratio, foreground/background colors, font size, expected ratio). For color-contrast issues include fgColor, bgColor, contrastRatio, and expectedContrastRatio from the data field. For link-in-text-block issues include nodeColor, parentColor, and contrastRatio. Show related_nodes when present. Format the output as a structured list mirroring what browser DevTools accessibility panels show — one entry per node, not one entry per rule.",
+  "viewProfiles": {
+    "desktop": {
+      "viewport": { "width": 1440, "height": 900 }
+    },
+    "desktop_hd": {
+      "viewport": { "width": 1920, "height": 1080 }
+    },
+    "desktop_retina": {
+      "viewport": { "width": 1440, "height": 900, "device_scale_factor": 2 }
+    },
+    "desktop_dark": {
+      "viewport": { "width": 1440, "height": 900 },
+      "dark_mode": true
+    },
+    "mobile": {
+      "viewport": { "width": 390, "height": 844, "device_scale_factor": 3 },
+      "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+    },
+    "mobile_dark": {
+      "viewport": { "width": 390, "height": 844, "device_scale_factor": 3 },
+      "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      "dark_mode": true
+    },
+    "tablet": {
+      "viewport": { "width": 768, "height": 1024, "device_scale_factor": 2 }
+    }
+  },
   "queue": {
     "name": "web_browser",
     "concurrency": 2
@@ -26,7 +53,8 @@
     "inspect_metadata",
     "console_errors",
     "network_requests",
-    "execute_script"
+    "execute_script",
+    "snapshot"
   ],
   "systemRequirements": [
     {
@@ -43,7 +71,7 @@
     "properties": {
       "operation": {
         "type": "string",
-        "enum": ["screenshot", "pdf", "accessibility", "html", "scrape", "markdown", "inspect_links", "inspect_metadata", "console_errors", "network_requests", "execute_script"],
+        "enum": ["screenshot", "pdf", "accessibility", "html", "scrape", "markdown", "inspect_links", "inspect_metadata", "console_errors", "network_requests", "execute_script", "snapshot"],
         "description": "The operation to execute."
       },
       "url": {
@@ -56,11 +84,15 @@
       },
       "auth": {
         "type": "object",
-        "description": "Optional HTTP authentication. Supports 'bearer' or 'basic'.",
+        "description": "Optional HTTP authentication. Supports 'bearer', 'basic', or 'api_key_header'. For api_key_header, credentials must include 'header_name' and 'token'.",
         "properties": {
-          "type": { "type": "string", "enum": ["bearer", "basic"] },
+          "type": { "type": "string", "enum": ["bearer", "basic", "api_key_header"] },
           "credentials": { "type": "object" }
         }
+      },
+      "user_agent": {
+        "type": "string",
+        "description": "Override the browser's User-Agent string. Overridden by 'device' if both are supplied."
       },
       "viewport": {
         "type": "object",
@@ -74,6 +106,10 @@
       "device": {
         "type": "string",
         "description": "Named Playwright device preset (e.g. \"iPhone 12\", \"iPad\"). Overrides viewport and user agent."
+      },
+      "view_profile": {
+        "type": "string",
+        "description": "Name of a profile defined in viewProfiles. Applies viewport, user_agent, device, and dark_mode from the profile. Explicit per-request values override profile values. Built-in profiles: desktop, desktop_hd, desktop_retina, desktop_dark, mobile, mobile_dark, tablet."
       },
       "dark_mode": {
         "type": "boolean",
@@ -133,6 +169,33 @@
       "script": {
         "type": "string",
         "description": "JavaScript expression to evaluate in the page context. Used by: execute_script."
+      },
+      "captures": {
+        "type": "array",
+        "description": "List of captures to perform on a single page load. Used by: snapshot.",
+        "items": {
+          "type": "object",
+          "required": ["name", "operation"],
+          "properties": {
+            "name": { "type": "string", "description": "Identifier for this capture in the result map." },
+            "operation": {
+              "type": "string",
+              "enum": ["screenshot", "pdf", "html", "markdown", "scrape", "inspect_links", "inspect_metadata", "execute_script"]
+            },
+            "selector": { "type": "string" },
+            "full_page": { "type": "boolean" },
+            "omit_background": { "type": "boolean" },
+            "format": { "type": "string" },
+            "print_background": { "type": "boolean" },
+            "elements": { "type": "array" },
+            "script": { "type": "string" }
+          }
+        }
+      },
+      "on_partial_failure": {
+        "type": "string",
+        "enum": ["continue", "fail"],
+        "description": "What to do when a capture within a snapshot fails. 'continue' returns partial results with an errors map; 'fail' aborts the whole snapshot. Default: 'continue'. Used by: snapshot."
       }
     }
   },
@@ -393,6 +456,35 @@
         "type": "object",
         "properties": {
           "output": { "description": "Serialized return value of the evaluated script." }
+        }
+      }
+    },
+    "snapshot": {
+      "description": "Loads a page once and runs multiple capture operations in a single browser context. Supported capture operations: screenshot, pdf, html, markdown, scrape, inspect_links, inspect_metadata, execute_script. Each capture is identified by a name and its result is returned under that key. Use on_partial_failure to control behavior when an individual capture fails.",
+      "inputSchema": {
+        "required": ["operation", "captures"],
+        "properties": {
+          "url": { "type": "string" },
+          "html": { "type": "string" },
+          "captures": { "type": "array" },
+          "on_partial_failure": { "type": "string", "enum": ["continue", "fail"] }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "captures": {
+            "type": "object",
+            "description": "Map of capture name → operation result. Each value matches the outputSchema of the corresponding operation."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "True when one or more captures failed and on_partial_failure was 'continue'."
+          },
+          "errors": {
+            "type": "object",
+            "description": "Map of capture name → error message, present only when partial is true."
+          }
         }
       }
     }

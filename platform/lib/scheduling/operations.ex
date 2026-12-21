@@ -1,16 +1,15 @@
 defmodule Contexla.Platform.Scheduling.Operations do
   @moduledoc "Context for managing and dispatching scheduled operations."
 
-  import Ecto.Query
+  import Ecto.Query, warn: false
 
-  alias Contexla.Platform.Accounts.{Scope, User}
-  alias Contexla.Platform.Applications.InstanceMemberships
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Scheduling.{Cron, Maintenance}
-  alias Contexla.Platform.Scheduling.Operations.Operation
+  alias Contexla.Platform.Accounts.{Scope, User}
+  alias Contexla.Platform.Applications.Memberships
+  alias Contexla.Platform.Scheduling.{Cron, Maintenance, Operation}
 
   def create(%Scope{user: %User{} = user}, instance_id, attrs) do
-    with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]) do
+    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]) do
       %Operation{}
       |> Operation.changeset(Map.put(attrs, :application_instance_id, instance_id))
       |> Repo.insert()
@@ -32,7 +31,7 @@ defmodule Contexla.Platform.Scheduling.Operations do
   end
 
   def update(%Scope{user: %User{} = user}, id, instance_id, attrs) do
-    with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]),
+    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
          sched when not is_nil(sched) <-
            Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
       sched |> Operation.changeset(attrs) |> Repo.update()
@@ -43,7 +42,7 @@ defmodule Contexla.Platform.Scheduling.Operations do
   end
 
   def delete(%Scope{user: %User{} = user}, id, instance_id) do
-    with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]),
+    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
          sched when not is_nil(sched) <-
            Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
       Repo.delete(sched)
@@ -54,7 +53,7 @@ defmodule Contexla.Platform.Scheduling.Operations do
   end
 
   def toggle(%Scope{user: %User{} = user}, id, instance_id, enabled) when is_boolean(enabled) do
-    with :ok <- InstanceMemberships.require_role(user, instance_id, [:owner, :editor]),
+    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
          sched when not is_nil(sched) <-
            Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
       sched |> Operation.changeset(%{enabled: enabled}) |> Repo.update()

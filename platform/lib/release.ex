@@ -40,7 +40,7 @@ defmodule Contexla.Platform.Release do
   @spec diagnostics() :: :ok
   def diagnostics do
     start_app!()
-    result = Contexla.Platform.Diagnostics.check()
+    result = Contexla.Platform.System.check()
     IO.puts(Jason.encode!(json_result(result)))
 
     if result.status == :ok do

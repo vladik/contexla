@@ -1,7 +1,8 @@
-defmodule Contexla.Platform.Web.PlatformSettingsLive do
+defmodule Contexla.Platform.Web.SettingsLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.{Applications, PlatformSettings}
+  alias Contexla.Platform.Applications
+  alias Contexla.Platform.System
 
   @retention_keys ~w(retention_runs_days retention_deliveries_days retention_events_days)
 
@@ -16,12 +17,12 @@ defmodule Contexla.Platform.Web.PlatformSettingsLive do
      )
      |> assign(
        :allow_user_instance_creation,
-       PlatformSettings.get("allow_user_instance_creation") == "true"
+       System.get_setting("allow_user_instance_creation") == "true"
      )
-     |> assign(:retention_runs_days, PlatformSettings.get("retention_runs_days") || "90")
-     |> assign(:retention_deliveries_days, PlatformSettings.get("retention_deliveries_days") || "30")
-     |> assign(:retention_events_days, PlatformSettings.get("retention_events_days") || "30")
-     |> assign(:notification_from_email, PlatformSettings.get("notification_from_email") || "")}
+     |> assign(:retention_runs_days, System.get_setting("retention_runs_days") || "90")
+     |> assign(:retention_deliveries_days, System.get_setting("retention_deliveries_days") || "30")
+     |> assign(:retention_events_days, System.get_setting("retention_events_days") || "30")
+     |> assign(:notification_from_email, System.get_setting("notification_from_email") || "")}
   end
 
   @impl true
@@ -29,23 +30,23 @@ defmodule Contexla.Platform.Web.PlatformSettingsLive do
     Enum.each(@retention_keys, fn key ->
       value = Map.get(params, key, "")
       case Integer.parse(value) do
-        {n, ""} when n > 0 -> PlatformSettings.set(key, to_string(n))
+        {n, ""} when n > 0 -> System.set_setting(key, to_string(n))
         _ -> :ok
       end
     end)
 
     {:noreply,
      socket
-     |> assign(:retention_runs_days, PlatformSettings.get("retention_runs_days") || "90")
-     |> assign(:retention_deliveries_days, PlatformSettings.get("retention_deliveries_days") || "30")
-     |> assign(:retention_events_days, PlatformSettings.get("retention_events_days") || "30")
+     |> assign(:retention_runs_days, System.get_setting("retention_runs_days") || "90")
+     |> assign(:retention_deliveries_days, System.get_setting("retention_deliveries_days") || "30")
+     |> assign(:retention_events_days, System.get_setting("retention_events_days") || "30")
      |> put_flash(:info, "Retention settings saved.")}
   end
 
   @impl true
   def handle_event("save_notifications", %{"notification_from_email" => email}, socket) do
     email = String.trim(email)
-    PlatformSettings.set("notification_from_email", email)
+    System.set_setting("notification_from_email", email)
     {:noreply,
      socket
      |> assign(:notification_from_email, email)
@@ -55,7 +56,7 @@ defmodule Contexla.Platform.Web.PlatformSettingsLive do
   @impl true
   def handle_event("toggle_instance_creation", _params, socket) do
     new_value = if socket.assigns.allow_user_instance_creation, do: "false", else: "true"
-    PlatformSettings.set("allow_user_instance_creation", new_value)
+    System.set_setting("allow_user_instance_creation", new_value)
     {:noreply, assign(socket, :allow_user_instance_creation, new_value == "true")}
   end
 

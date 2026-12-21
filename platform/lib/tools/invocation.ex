@@ -36,4 +36,5 @@ defmodule Contexla.Platform.Tools.Invocation do
     |> cast(Map.put(extra, :status, status), [:status, :output, :error, :started_at, :completed_at])
     |> validate_required([:status])
   end
+
 end

@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Connections.Events do
 
   import Ecto.Query, warn: false
 
-  alias Contexla.Platform.Connections.Events.Event
+  alias Contexla.Platform.Connections.Event
   alias Contexla.Platform.Repo
 
   @spec record(map()) :: {:ok, Event.t()} | {:error, Ecto.Changeset.t()}

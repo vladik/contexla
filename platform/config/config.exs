@@ -37,8 +37,8 @@ config :contexla, Oban,
   plugins: [
     {Oban.Plugins.Cron,
      crontab: [
-       {"* * * * *", Contexla.Platform.Scheduling.Operations.DispatcherWorker},
-       {"0 2 * * *", Contexla.Platform.Retention.Worker},
+       {"* * * * *", Contexla.Platform.Scheduling.DispatcherWorker},
+       {"0 2 * * *", Contexla.Platform.Retention},
        {"*/5 * * * *", Contexla.Platform.Connections.CheckWorker}
      ]}
   ],
@@ -52,10 +52,10 @@ config :contexla, Oban,
   ]
 
 config :contexla_application_sdk,
-  services: %{repo: Contexla.Platform.Repo, platform: Contexla.Platform.ApplicationServices}
+  services: %{repo: Contexla.Platform.Repo, platform: Contexla.Platform.Applications.Services}
 
 config :contexla_tool_sdk,
-  services: %{platform: Contexla.Platform.Tools.PlatformServices}
+  services: %{platform: Contexla.Platform.Tools.Services}
 
 # Configure the endpoint
 config :contexla, Contexla.Platform.Web.Endpoint,

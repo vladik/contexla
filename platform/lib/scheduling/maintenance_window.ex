@@ -29,4 +29,5 @@ defmodule Contexla.Platform.Scheduling.MaintenanceWindow do
     |> validate_required([:application_instance_id, :resource_id, :cron_expression, :duration_seconds])
     |> validate_number(:duration_seconds, greater_than: 0)
   end
+
 end

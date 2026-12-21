@@ -2,10 +2,10 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
   use Contexla.Platform.Web, :controller
 
   alias Contexla.Platform.Applications
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.Packages
 
   def new(conn, %{"application_id" => application_id, "surface" => path} = params) do
-    with {:ok, surface} <- Registry.fetch_surface(application_id, path, :new) do
+    with {:ok, surface} <- Packages.fetch_surface(application_id, path, :new) do
       Phoenix.LiveView.Controller.live_render(conn, surface.module,
         session: %{
           "actor_id" => conn.assigns.current_scope.user.id,
@@ -22,7 +22,7 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
     scope = conn.assigns.current_scope
 
     with {:ok, instance} <- Applications.fetch_instance(scope, instance_id),
-         {:ok, surface} <- Registry.fetch_surface(instance.application_id, path, :instance) do
+         {:ok, surface} <- Packages.fetch_surface(instance.application_id, path, :instance) do
       Phoenix.LiveView.Controller.live_render(conn, surface.module,
         session: %{
           "instance" => instance_session(instance, scope.user.id),
@@ -38,7 +38,7 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
     scope = conn.assigns.current_scope
 
     with {:ok, instance} <- Applications.fetch_instance(scope, instance_id),
-         {:ok, surface} <- Registry.fetch_default_surface(instance.application_id) do
+         {:ok, surface} <- Packages.fetch_default_surface(instance.application_id) do
       render_instance_surface(conn, surface, instance, scope.user.id, params)
     else
       _ -> send_resp(conn, :not_found, "Application surface not found")

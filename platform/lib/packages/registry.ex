@@ -414,21 +414,59 @@ defmodule Contexla.Platform.Packages.Registry do
   end
 
   defp provision_queues(applications) do
-    if Application.get_env(:contexla, :node_role, :all) in [:worker, :all] do
-      Enum.each(applications, fn {_id, {_module, definition}} ->
-        Enum.each(definition.queues, fn queue ->
-          queue_name = :"#{definition.otp_application}_#{queue.name}"
-          Oban.start_queue(queue: queue_name, limit: queue.concurrency)
-        end)
+    locations = node_locations()
+
+    Enum.each(applications, fn {_id, {_module, definition}} ->
+      Enum.each(definition.queues, fn queue ->
+        queue_name = :"#{definition.otp_application}_#{queue.name}"
+        start_queue_with_locations(queue_name, queue.concurrency, locations)
       end)
-    end
+    end)
   end
 
   defp provision_tool_queues(tools) do
-    if Application.get_env(:contexla, :node_role, :all) in [:worker, :all] do
-      Enum.each(tools, fn {_id, {_module, definition, _checks}} ->
-        Oban.start_queue(queue: definition.queue_name, limit: definition.queue_concurrency)
-      end)
+    roles = node_roles()
+    locations = node_locations()
+
+    Enum.each(tools, fn {_id, {_module, definition, _checks}} ->
+      if node_eligible?(definition.node_roles, roles) do
+        start_queue_with_locations(definition.queue_name, definition.queue_concurrency, locations)
+      end
+    end)
+  end
+
+  # Starts the base queue and one suffixed variant per location.
+  defp start_queue_with_locations(queue_name, concurrency, locations) do
+    Oban.start_queue(queue: queue_name, limit: concurrency)
+
+    Enum.each(locations, fn loc ->
+      Oban.start_queue(queue: :"#{queue_name}_#{loc}", limit: concurrency)
+    end)
+  end
+
+  # A node is eligible for a tool when the tool declares no roles (runs anywhere)
+  # or the node's role set overlaps with the tool's declared roles.
+  defp node_eligible?(_tool_roles, :all), do: true
+  defp node_eligible?([], _node_roles), do: true
+  defp node_eligible?(tool_roles, node_roles), do: Enum.any?(tool_roles, &(&1 in node_roles))
+
+  # Returns :all when CONTEXLA_NODE_ROLES is unset/empty; otherwise a list of role strings.
+  defp node_roles do
+    case System.get_env("CONTEXLA_NODE_ROLES") do
+      nil -> :all
+      "" -> :all
+      value ->
+        roles = value |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
+        if roles == [], do: :all, else: roles
+    end
+  end
+
+  # Returns the list of location tags this node serves, e.g. ["nyc", "eu_west"].
+  defp node_locations do
+    case System.get_env("CONTEXLA_NODE_LOCATIONS") do
+      nil -> []
+      "" -> []
+      value -> value |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
     end
   end
 end

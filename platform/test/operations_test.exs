@@ -1,30 +1,122 @@
 defmodule Contexla.Platform.Test.OperationsTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
-  alias Contexla.Platform.Accounts.Scope
   alias Contexla.Platform.Operations
+  alias Contexla.Platform.Operations.Database.Run
+  alias Contexla.Platform.Applications
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
-  test "returns a bounded operational snapshot to an administrator" do
-    admin = admin_fixture()
+  setup do
+    scope = user_scope_fixture()
 
-    {:ok, job} =
-      %{support_reference: "visible-only-in-job-args"}
-      |> Oban.Job.new(worker: "Contexla.TestWorker", queue: :application_runs)
-      |> Oban.insert()
+    {:ok, instance} =
+      Applications.create_instance(scope, %{
+        "application_id" => "com.contexla.test.application",
+        "name" => "Operation Instance",
+        "config" => %{}
+      })
 
-    assert {:ok, snapshot} = Operations.snapshot(Scope.for_user(admin))
-    assert snapshot.diagnostics.status == :ok
-    assert is_list(snapshot.operation_runs)
-    assert is_list(snapshot.audit_entries)
-
-    assert operational_job = Enum.find(snapshot.jobs, &(&1.id == job.id))
-    refute Map.has_key?(operational_job, :args)
-    refute Map.has_key?(operational_job, :errors)
+    %{scope: scope, instance: instance}
   end
 
-  test "refuses a regular user" do
-    assert {:error, :forbidden} = Operations.snapshot(Scope.for_user(user_fixture()))
+  test "invokes only a declared Operation and records bounded audit data", context do
+    assert {:ok, %{"echo" => "hello"}, run} =
+             Operations.invoke(
+               context.scope,
+               context.instance.id,
+               "test.echo",
+               %{"message" => "hello"}
+             )
+
+    assert run.status == :succeeded
+    assert run.input == %{"message" => "hello"}
+    assert run.output == %{"type" => "result"}
+    assert run.application_version == "1.0.0"
+    assert Repo.get!(Run, run.id).completed_at
+  end
+
+  test "rejects undeclared Operations without creating a run", context do
+    assert {:error, :operation_not_declared} =
+             Operations.invoke(
+               context.scope,
+               context.instance.id,
+               "test.unknown",
+               %{}
+             )
+
+    refute Repo.exists?(Run)
+  end
+
+  test "validates input and rejects undeclared fields", context do
+    assert {:error, %{path: "$", unexpected: ["extra"]}} =
+             Operations.invoke(
+               context.scope,
+               context.instance.id,
+               "test.echo",
+               %{"message" => "hello", "extra" => "not declared"}
+             )
+
+    refute Repo.exists?(Run)
+  end
+
+  test "requires explicit approval and records the authenticated approver", context do
+    assert {:error, {:approval_required, "test.approved"}} =
+             Operations.invoke(
+               context.scope,
+               context.instance.id,
+               "test.approved",
+               %{}
+             )
+
+    refute Repo.exists?(Run)
+
+    assert {:ok, %{"approved" => true}, run} =
+             Operations.invoke(
+               context.scope,
+               context.instance.id,
+               "test.approved",
+               %{},
+               approved: true
+             )
+
+    assert run.approval_required
+    assert run.approved_by_user_id == context.scope.user.id
+    assert run.approved_at
+  end
+
+  test "allows GET-style transport only for declared read Operations", context do
+    assert {:error, :operation_requires_post} =
+             Operations.invoke(
+               context.scope,
+               context.instance.id,
+               "test.echo",
+               %{"message" => "hello"},
+               transport: :read
+             )
+
+    assert {:download, "downloaded", _options, run} =
+             Operations.invoke(
+               context.scope,
+               context.instance.id,
+               "test.download",
+               %{},
+               transport: :read
+             )
+
+    assert run.output["type"] == "download"
+  end
+
+  test "records a normalized failure without persisting arbitrary error details", context do
+    assert {:error, :expected_failure, run} =
+             Operations.invoke(
+               context.scope,
+               context.instance.id,
+               "test.failure",
+               %{}
+             )
+
+    assert run.status == :failed
+    assert run.error == %{"code" => "expected_failure"}
   end
 end
