@@ -2,8 +2,6 @@ defmodule Contexla.Platform.Accounts.UserToken do
   use Ecto.Schema
   import Ecto.Query
 
-  alias Contexla.Platform.Accounts.UserToken
-
   @hash_algorithm :sha256
   @rand_size 32
 

@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Accounts do
   @moduledoc "The Accounts context."
 
-  alias Contexla.Platform.Accounts.{User, UserTokens, Users}
+  alias Contexla.Platform.Accounts.{ApiTokens, User, UserTokens, Users}
   alias Contexla.Platform.Accounts.UserNotifier
 
   ## Database getters
@@ -71,4 +71,11 @@ defmodule Contexla.Platform.Accounts do
   end
 
   def delete_user_session_token(token), do: UserTokens.delete_session(token)
+
+  ## API tokens
+
+  def create_api_token(%User{} = user, name, opts \\ []), do: ApiTokens.create(user, name, opts)
+  def list_api_tokens(user_id), do: ApiTokens.list_for_user(user_id)
+  def revoke_api_token(id, user_id), do: ApiTokens.revoke(id, user_id)
+  def verify_api_token(raw_token), do: ApiTokens.verify(raw_token)
 end

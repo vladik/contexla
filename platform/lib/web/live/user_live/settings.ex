@@ -4,7 +4,6 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   on_mount {Contexla.Platform.Web.UserAuth, :require_sudo_mode}
 
   alias Contexla.Platform.Accounts
-  alias Contexla.Platform.Accounts.ApiTokens
 
   @impl true
   def render(assigns) do
@@ -162,7 +161,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
-      |> assign(:api_tokens, ApiTokens.list_for_user(user.id))
+      |> assign(:api_tokens, Accounts.list_api_tokens(user.id))
       |> assign(:new_token_value, nil)
 
     {:ok, socket}
@@ -217,11 +216,11 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   def handle_event("create_token", %{"name" => name}, socket) do
     user = socket.assigns.current_scope.user
 
-    case ApiTokens.create(user, name) do
+    case Accounts.create_api_token(user, name) do
       {:ok, raw_token, _record} ->
         {:noreply,
          socket
-         |> assign(:api_tokens, ApiTokens.list_for_user(user.id))
+         |> assign(:api_tokens, Accounts.list_api_tokens(user.id))
          |> assign(:new_token_value, raw_token)}
 
       {:error, _} ->
@@ -231,11 +230,11 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
 
   def handle_event("revoke_token", %{"id" => id}, socket) do
     user = socket.assigns.current_scope.user
-    ApiTokens.revoke(id, user.id)
+    Accounts.revoke_api_token(id, user.id)
 
     {:noreply,
      socket
-     |> assign(:api_tokens, ApiTokens.list_for_user(user.id))
+     |> assign(:api_tokens, Accounts.list_api_tokens(user.id))
      |> assign(:new_token_value, nil)}
   end
 

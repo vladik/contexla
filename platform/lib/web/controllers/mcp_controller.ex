@@ -21,7 +21,8 @@ defmodule Contexla.Platform.Web.McpController do
 
   alias Contexla.Platform.{Repo}
   alias Contexla.Platform.Intelligence.Tools
-  alias Contexla.Platform.Accounts.{ApiTokens, UserContext, User}
+  alias Contexla.Platform.Accounts
+  alias Contexla.Platform.Accounts.{UserContext, User}
 
   def handle(conn, params) do
     request_id = params["id"]
@@ -75,7 +76,7 @@ defmodule Contexla.Platform.Web.McpController do
         if user, do: {:ok, UserContext.for_user(user)}, else: {:error, :unauthenticated}
 
       String.starts_with?(key, "ctx_") ->
-        case ApiTokens.verify(key) do
+        case Accounts.verify_api_token(key) do
           {:ok, user} -> {:ok, UserContext.for_user(user)}
           {:error, _} -> {:error, :unauthenticated}
         end
