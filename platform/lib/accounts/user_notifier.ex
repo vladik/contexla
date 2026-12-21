@@ -2,20 +2,24 @@ defmodule Contexla.Platform.Accounts.UserNotifier do
   import Swoosh.Email
 
   alias Contexla.Platform.Mailer
+  alias Contexla.Platform.System
   alias Contexla.Platform.Accounts.User
 
-  # Delivers the email using the application mailer.
   defp deliver(recipient, subject, body) do
     email =
       new()
       |> to(recipient)
-      |> from({"Contexla", "contact@example.com"})
+      |> from({"Contexla", from_address()})
       |> subject(subject)
       |> text_body(body)
 
     with {:ok, _metadata} <- Mailer.deliver(email) do
       {:ok, email}
     end
+  end
+
+  defp from_address do
+    System.get_setting("notification_from_email") || "noreply@example.com"
   end
 
   @doc """
