@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Notifications.Notifier do
   alias Contexla.Platform.Mailer
   alias Contexla.Platform.System
 
-  def deliver(address, subject, body) do
+  def deliver("email", address, subject, body, _metadata) do
     email =
       new()
       |> to(address)
@@ -17,6 +17,20 @@ defmodule Contexla.Platform.Notifications.Notifier do
       {:error, reason} -> {:error, inspect(reason)}
     end
   end
+
+  def deliver("webhook_url", url, subject, body, metadata) do
+    payload = Jason.encode!(%{subject: subject, body: body, metadata: metadata})
+
+    case Finch.build(:post, url, [{"content-type", "application/json"}], payload)
+         |> Finch.request(Contexla.Platform.Finch) do
+      {:ok, %{status: status}} when status in 200..299 -> :ok
+      {:ok, %{status: status}} -> {:error, "HTTP #{status}"}
+      {:error, reason} -> {:error, inspect(reason)}
+    end
+  end
+
+  def deliver(channel, _address, _subject, _body, _metadata),
+    do: {:error, "unknown channel: #{channel}"}
 
   defp from_address do
     System.get_setting("notification_from_email") || "noreply@example.com"
