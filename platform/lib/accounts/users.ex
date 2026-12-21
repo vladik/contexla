@@ -16,6 +16,8 @@ defmodule Contexla.Platform.Accounts.Users do
     |> Repo.insert()
   end
 
+  def delete(%User{is_owner: true}), do: {:error, :owner_protected}
+
   def delete(%User{role: :admin} = user) do
     admin_count = Repo.aggregate(from(u in User, where: u.role == :admin), :count)
 

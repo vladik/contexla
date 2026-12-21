@@ -10,7 +10,8 @@ defmodule Contexla.Platform.Accounts.User do
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
     field :confirmed_at, :utc_datetime
-    field :role, Ecto.Enum, values: [:admin, :user], default: :user
+    field :role, Ecto.Enum, values: [:admin, :operator], default: :operator
+    field :is_owner, :boolean, default: false
     field :must_change_password, :boolean, default: false
     field :authenticated_at, :utc_datetime, virtual: true
 
@@ -66,7 +67,7 @@ defmodule Contexla.Platform.Accounts.User do
     |> validate_email([])
     |> validate_confirmation(:password, message: "does not match password")
     |> validate_password([])
-    |> validate_inclusion(:role, [:admin, :user], message: "must be admin or user")
+    |> validate_inclusion(:role, [:admin, :operator], message: "must be admin or operator")
     |> put_change(:must_change_password, true)
     |> put_change(:confirmed_at, DateTime.utc_now(:second))
   end
@@ -78,6 +79,7 @@ defmodule Contexla.Platform.Accounts.User do
     |> validate_confirmation(:password, message: "does not match password")
     |> validate_password([])
     |> put_change(:role, :admin)
+    |> put_change(:is_owner, true)
     |> put_change(:must_change_password, true)
     |> put_change(:confirmed_at, DateTime.utc_now(:second))
   end

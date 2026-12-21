@@ -40,6 +40,9 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
                       <span class={"inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium #{if user.role == :admin, do: "bg-primary/10 text-primary", else: "bg-surface-raised text-text-muted"}"}>
                         {user.role}
                       </span>
+                      <span :if={user.is_owner} class="inline-flex rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600">
+                        owner
+                      </span>
                       <span :if={user.must_change_password} class="inline-flex rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning">
                         must change password
                       </span>
@@ -76,7 +79,7 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
                   field={@form[:role]}
                   type="select"
                   label="Role"
-                  options={[{"User", "user"}, {"Admin", "admin"}]}
+                  options={[{"Operator", "operator"}, {"Admin", "admin"}]}
                 />
                 <UIButton.button type="submit" class="w-full">Add user</UIButton.button>
               </.form>
@@ -115,6 +118,9 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
              socket
              |> assign(:users, Accounts.list_users())
              |> put_flash(:info, "User deleted.")}
+
+          {:error, :owner_protected} ->
+            {:noreply, put_flash(socket, :error, "The owner account cannot be deleted.")}
 
           {:error, :last_admin} ->
             {:noreply, put_flash(socket, :error, "Cannot delete the last administrator.")}
