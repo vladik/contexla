@@ -1,5 +1,34 @@
 defmodule Contexla.Platform.Accounts do
-  @moduledoc "The Accounts context."
+  @moduledoc """
+  Manages users, authentication, and API access for the platform.
+
+  ## Users
+  Users are identified by email. Registration creates a user with email only —
+  login is handled via magic link. Admins are bootstrapped with a temporary
+  password and must change it on first login (`must_change_password`).
+
+  ## Authentication flows
+  - Magic link — a short-lived token (15 min) is emailed to the user; clicking
+    it creates a session and confirms the account if not already confirmed.
+  - Password — only for the bootstrap admin path; regular users do not set passwords.
+  - Session tokens — stored in `users_tokens`, valid for 14 days, invalidated
+    on password change or explicit logout.
+
+  ## Sudo mode
+  Sensitive operations (email/password change, API token management) require
+  the user to have authenticated recently. `sudo_mode?/2` checks whether the
+  session was established within the last 20 minutes (configurable).
+
+  ## API tokens
+  Long-lived tokens for machine-to-machine access. Stored hashed with a `ctx_`
+  prefix for easy identification. Support optional expiry and explicit revocation.
+  Last-used timestamp is updated on every successful verification.
+
+  ## UserContext
+  `Accounts.UserContext` carries the authenticated caller through the platform.
+  Every domain function that requires authentication accepts a `%UserContext{}`
+  and pattern matches on `%UserContext{user: %User{}}` to enforce it.
+  """
 
   alias Contexla.Platform.Accounts.{ApiTokens, User, UserTokens, Users}
   alias Contexla.Platform.Accounts.UserNotifier
