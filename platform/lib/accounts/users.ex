@@ -16,6 +16,17 @@ defmodule Contexla.Platform.Accounts.Users do
     |> Repo.insert()
   end
 
+  def transfer_ownership(%User{is_owner: true} = owner, %User{} = new_owner) do
+    Repo.transact(fn ->
+      with {:ok, _} <- Repo.update(Ecto.Changeset.change(owner, is_owner: false)),
+           {:ok, new_owner} <- Repo.update(Ecto.Changeset.change(new_owner, is_owner: true, role: :admin)) do
+        {:ok, new_owner}
+      end
+    end)
+  end
+
+  def transfer_ownership(_, _), do: {:error, :not_owner}
+
   def delete(%User{is_owner: true}), do: {:error, :owner_protected}
 
   def delete(%User{role: :admin} = user) do

@@ -51,14 +51,26 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
                       Joined {Calendar.strftime(user.inserted_at, "%Y-%m-%d")}
                     </p>
                   </div>
-                  <button
-                    phx-click="delete_user"
-                    phx-value-id={user.id}
-                    data-confirm={"Delete user #{user.email}? This cannot be undone."}
-                    class="shrink-0 text-xs font-medium text-red-600 hover:text-red-700"
-                  >
-                    Delete
-                  </button>
+                  <div class="flex shrink-0 items-center gap-3">
+                    <button
+                      :if={@current_scope.user.is_owner && !user.is_owner}
+                      phx-click="transfer_ownership"
+                      phx-value-id={user.id}
+                      data-confirm={"Transfer ownership to #{user.email}? You will become a regular admin."}
+                      class="text-xs font-medium text-amber-600 hover:text-amber-700"
+                    >
+                      Make owner
+                    </button>
+                    <button
+                      :if={!user.is_owner}
+                      phx-click="delete_user"
+                      phx-value-id={user.id}
+                      data-confirm={"Delete user #{user.email}? This cannot be undone."}
+                      class="text-xs font-medium text-red-600 hover:text-red-700"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
               </div>
             </.panel>
@@ -131,8 +143,27 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
     end
   end
 
+  def handle_event("transfer_ownership", %{"id" => id}, socket) do
+    owner = socket.assigns.current_scope.user
+    new_owner = Accounts.get_user!(id)
+
+    case Accounts.transfer_ownership(owner, new_owner) do
+      {:ok, _} ->
+        {:noreply,
+         socket
+         |> assign(:users, Accounts.list_users())
+         |> put_flash(:info, "Ownership transferred to #{new_owner.email}.")}
+
+      {:error, :not_owner} ->
+        {:noreply, put_flash(socket, :error, "Only the owner can transfer ownership.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not transfer ownership.")}
+    end
+  end
+
   defp blank_form do
-    to_form(%{"email" => "", "password" => "", "password_confirmation" => "", "role" => "user"},
+    to_form(%{"email" => "", "password" => "", "password_confirmation" => "", "role" => "operator"},
       as: "user"
     )
   end

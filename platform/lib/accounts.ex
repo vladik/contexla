@@ -38,6 +38,9 @@ defmodule Contexla.Platform.Accounts do
 
   def delete_user(%User{} = user), do: Users.delete(user)
 
+  def transfer_ownership(%User{} = owner, %User{} = new_owner),
+    do: Users.transfer_ownership(owner, new_owner)
+
   def get_user_by_email(email) when is_binary(email), do: Users.get_by_email(email)
 
   def get_user_by_email_and_password(email, password)
