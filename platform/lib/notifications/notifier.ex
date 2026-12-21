@@ -4,13 +4,14 @@ defmodule Contexla.Platform.Notifications.Notifier do
   alias Contexla.Platform.Mailer
   alias Contexla.Platform.System
 
-  def deliver("email", address, subject, body, _metadata) do
+  def deliver("email", address, subject, body, metadata) do
     email =
       new()
       |> to(address)
       |> from({"Contexla", from_address()})
       |> subject(subject)
       |> text_body(body)
+      |> header("X-Metadata", Jason.encode!(metadata))
 
     case Mailer.deliver(email) do
       {:ok, _} -> :ok
@@ -18,8 +19,8 @@ defmodule Contexla.Platform.Notifications.Notifier do
     end
   end
 
-  def deliver("webhook_url", url, subject, body, metadata) do
-    payload = Jason.encode!(%{subject: subject, body: body, metadata: metadata})
+  def deliver("webhook_url", url, _subject, body, metadata) do
+    payload = Jason.encode!(%{body: body, metadata: metadata})
 
     case Finch.build(:post, url, [{"content-type", "application/json"}], payload)
          |> Finch.request(Contexla.Platform.Finch) do
