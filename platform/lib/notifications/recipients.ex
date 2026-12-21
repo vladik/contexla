@@ -24,10 +24,4 @@ defmodule Contexla.Platform.Notifications.Recipients do
   end
 
   def delete(%Recipient{} = recipient), do: Repo.delete(recipient)
-
-  def update(%Recipient{} = recipient, attrs) do
-    recipient
-    |> Recipient.changeset(attrs)
-    |> Repo.update()
-  end
 end
