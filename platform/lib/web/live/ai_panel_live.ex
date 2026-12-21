@@ -15,7 +15,7 @@ defmodule Contexla.Platform.Web.AiPanelLive do
   @impl true
   def mount(_params, session, socket) do
     socket =
-      Phoenix.Component.assign_new(socket, :current_scope, fn ->
+      Phoenix.Component.assign_new(socket, :current_user_context, fn ->
         {user, _} =
           if user_token = session["user_token"] do
             Accounts.get_user_by_session_token(user_token)
@@ -24,7 +24,7 @@ defmodule Contexla.Platform.Web.AiPanelLive do
         UserContext.for_user(user)
       end)
 
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
 
     instances =
       if scope && scope.user do
@@ -48,7 +48,7 @@ defmodule Contexla.Platform.Web.AiPanelLive do
     <.live_component
       module={Contexla.Platform.Web.AiPanelComponent}
       id="ai-panel-component"
-      current_scope={@current_scope}
+      current_user_context={@current_user_context}
       current_path={@current_path}
       instances={@instances}
       context={agent_context(@current_path, @instances)}

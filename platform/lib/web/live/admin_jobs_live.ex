@@ -53,7 +53,7 @@ defmodule Contexla.Platform.Web.AdminJobsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.surface>
         <:header>
           <.header id="jobs-header" icon="hero-queue-list">

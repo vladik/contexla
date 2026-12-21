@@ -13,7 +13,7 @@ defmodule Contexla.Platform.Web.SettingsLive do
      |> assign(:page_title, "Settings")
      |> assign(
        :application_count,
-       length(Applications.list_installed_applications(socket.assigns.current_scope))
+       length(Applications.list_installed_applications(socket.assigns.current_user_context))
      )
      |> assign(
        :allow_user_instance_creation,
@@ -63,7 +63,7 @@ defmodule Contexla.Platform.Web.SettingsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.surface>
         <:header>
           <.header id="platform-settings-header" icon="hero-cog-6-tooth">
@@ -191,7 +191,7 @@ defmodule Contexla.Platform.Web.SettingsLive do
             description="Manage the administrator identity and credentials."
             icon="hero-user-circle"
           >
-            <p class="text-sm text-text-muted">{@current_scope.user.email}</p>
+            <p class="text-sm text-text-muted">{@current_user_context.user.email}</p>
             <div class="mt-4 flex flex-wrap gap-2">
               <UIButton.button href="/users/settings" size="sm">
                 Account settings

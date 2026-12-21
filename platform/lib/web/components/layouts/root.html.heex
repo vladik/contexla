@@ -23,15 +23,15 @@
   <body class="bg-bg text-text">
     <div id="global-loading-bar" role="progressbar" aria-label="Loading" aria-hidden="true" />
     <.platform_shell
-      :if={assigns[:current_scope] && assigns[:root_shell] != :public}
-      current_scope={assigns[:current_scope]}
+      :if={assigns[:current_user_context] && assigns[:root_shell] != :public}
+      current_user_context={assigns[:current_user_context]}
       current_path={assigns[:current_path] || "/"}
       instances={assigns[:navigation_instances] || []}
     >
       {@inner_content}
     </.platform_shell>
     <div
-      :if={!assigns[:current_scope] || assigns[:root_shell] == :public}
+      :if={!assigns[:current_user_context] || assigns[:root_shell] == :public}
       class="min-h-dvh bg-bg text-text"
     >
       {@inner_content}

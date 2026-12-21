@@ -8,7 +8,7 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
     with {:ok, surface} <- Packages.fetch_surface(application_id, path, :new) do
       Phoenix.LiveView.Controller.live_render(conn, surface.module,
         session: %{
-          "actor_id" => conn.assigns.current_scope.user.id,
+          "actor_id" => conn.assigns.current_user_context.user.id,
           "application_id" => application_id,
           "surface_params" => surface_params(params)
         }
@@ -19,7 +19,7 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
   end
 
   def show(conn, %{"instance_id" => instance_id, "surface" => path} = params) do
-    scope = conn.assigns.current_scope
+    scope = conn.assigns.current_user_context
 
     with {:ok, instance} <- Applications.fetch_instance(scope, instance_id),
          {:ok, surface} <- Packages.fetch_surface(instance.application_id, path, :instance) do
@@ -35,7 +35,7 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
   end
 
   def show_default(conn, %{"instance_id" => instance_id} = params) do
-    scope = conn.assigns.current_scope
+    scope = conn.assigns.current_user_context
 
     with {:ok, instance} <- Applications.fetch_instance(scope, instance_id),
          {:ok, surface} <- Packages.fetch_default_surface(instance.application_id) do

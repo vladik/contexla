@@ -8,7 +8,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.surface>
         <:header>
           <.header id="account-settings-header" icon="hero-user-circle">
@@ -139,7 +139,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   @impl true
   def mount(%{"token" => token}, _session, socket) do
     socket =
-      case Accounts.update_user_email(socket.assigns.current_scope.user, token) do
+      case Accounts.update_user_email(socket.assigns.current_user_context.user, token) do
         {:ok, _user} ->
           put_flash(socket, :info, "Email changed successfully.")
 
@@ -151,7 +151,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   end
 
   def mount(_params, _session, socket) do
-    user = socket.assigns.current_scope.user
+    user = socket.assigns.current_user_context.user
     email_changeset = Accounts.change_user_email(user, %{}, validate_unique: false)
     password_changeset = Accounts.change_user_password(user, %{}, hash_password: false)
 
@@ -172,7 +172,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
     %{"user" => user_params} = params
 
     email_form =
-      socket.assigns.current_scope.user
+      socket.assigns.current_user_context.user
       |> Accounts.change_user_email(user_params, validate_unique: false)
       |> Map.put(:action, :validate)
       |> to_form()
@@ -182,7 +182,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
 
   def handle_event("update_email", params, socket) do
     %{"user" => user_params} = params
-    user = socket.assigns.current_scope.user
+    user = socket.assigns.current_user_context.user
     true = Accounts.sudo_mode?(user)
 
     case Accounts.change_user_email(user, user_params) do
@@ -205,7 +205,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
     %{"user" => user_params} = params
 
     password_form =
-      socket.assigns.current_scope.user
+      socket.assigns.current_user_context.user
       |> Accounts.change_user_password(user_params, hash_password: false)
       |> Map.put(:action, :validate)
       |> to_form()
@@ -214,7 +214,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   end
 
   def handle_event("create_token", %{"name" => name}, socket) do
-    user = socket.assigns.current_scope.user
+    user = socket.assigns.current_user_context.user
 
     case Accounts.create_api_token(user, name) do
       {:ok, raw_token, _record} ->
@@ -229,7 +229,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   end
 
   def handle_event("revoke_token", %{"id" => id}, socket) do
-    user = socket.assigns.current_scope.user
+    user = socket.assigns.current_user_context.user
     Accounts.revoke_api_token(id, user.id)
 
     {:noreply,
@@ -244,7 +244,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
 
   def handle_event("update_password", params, socket) do
     %{"user" => user_params} = params
-    user = socket.assigns.current_scope.user
+    user = socket.assigns.current_user_context.user
     true = Accounts.sudo_mode?(user)
 
     case Accounts.change_user_password(user, user_params) do

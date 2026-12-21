@@ -15,7 +15,7 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.surface>
         <:header>
           <.header id="admin-users-header" icon="hero-users">
@@ -53,7 +53,7 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
                   </div>
                   <div class="flex shrink-0 items-center gap-3">
                     <button
-                      :if={@current_scope.is_owner && !user.is_owner}
+                      :if={@current_user_context.is_owner && !user.is_owner}
                       phx-click="transfer_ownership"
                       phx-value-id={user.id}
                       data-confirm={"Transfer ownership to #{user.email}? You will become a regular admin."}
@@ -144,7 +144,7 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
   end
 
   def handle_event("transfer_ownership", %{"id" => id}, socket) do
-    owner = socket.assigns.current_scope.user
+    owner = socket.assigns.current_user_context.user
     new_owner = Accounts.get_user!(id)
 
     case Accounts.transfer_ownership(owner, new_owner) do

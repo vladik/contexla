@@ -32,7 +32,7 @@ defmodule Contexla.Platform.Web.AiPanelComponent do
   end
 
   def handle_event("send", %{"content" => content}, socket) do
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
     instance = current_instance(socket.assigns.instances, socket.assigns.current_path)
 
     user_msg = %{role: :user, content: content}

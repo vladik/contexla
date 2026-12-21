@@ -66,14 +66,14 @@ defmodule Contexla.Platform.Web.UserAuth do
 
   Will reissue the session token if it is older than the configured age.
   """
-  def fetch_current_scope_for_user(conn, _opts) do
+  def fetch_current_user_context(conn, _opts) do
     with {token, conn} <- ensure_user_token(conn),
          {user, token_inserted_at} <- Accounts.get_user_by_session_token(token) do
       conn
-      |> assign(:current_scope, UserContext.for_user(user))
+      |> assign(:current_user_context, UserContext.for_user(user))
       |> maybe_reissue_user_session_token(user, token_inserted_at)
     else
-      nil -> assign(conn, :current_scope, UserContext.for_user(nil))
+      nil -> assign(conn, :current_user_context, UserContext.for_user(nil))
     end
   end
 
@@ -122,7 +122,7 @@ defmodule Contexla.Platform.Web.UserAuth do
 
   # Do not renew session if the user is already logged in
   # to prevent CSRF errors or data being lost in tabs that are still open
-  defp renew_session(conn, user) when conn.assigns.current_scope.user.id == user.id do
+  defp renew_session(conn, user) when conn.assigns.current_user_context.user.id == user.id do
     conn
   end
 
@@ -182,28 +182,28 @@ defmodule Contexla.Platform.Web.UserAuth do
   defp user_session_topic(token), do: "users_sessions:#{Base.url_encode64(token)}"
 
   @doc """
-  Handles mounting and authenticating the current_scope in LiveViews.
+  Handles mounting and authenticating the current_user_context in LiveViews.
 
   ## `on_mount` arguments
 
-    * `:mount_current_scope` - Assigns current_scope
+    * `:mount_current_user_context` - Assigns current_user_context
       to socket assigns based on user_token, or nil if
       there's no user_token or no matching user.
 
     * `:require_authenticated` - Authenticates the user from the session,
-      and assigns the current_scope to socket assigns based
+      and assigns the current_user_context to socket assigns based
       on user_token.
       Redirects to login page if there's no logged user.
 
   ## Examples
 
   Use the `on_mount` lifecycle macro in LiveViews to mount or authenticate
-  the `current_scope`:
+  the `current_user_context`:
 
       defmodule Contexla.Platform.Web.PageLive do
         use Contexla.Platform.Web, :live_view
 
-        on_mount {Contexla.Platform.Web.UserAuth, :mount_current_scope}
+        on_mount {Contexla.Platform.Web.UserAuth, :mount_current_user_context}
         ...
       end
 
@@ -213,13 +213,13 @@ defmodule Contexla.Platform.Web.UserAuth do
         live "/profile", ProfileLive, :index
       end
   """
-  def on_mount(:mount_current_scope, _params, session, socket) do
-    {:cont, mount_current_scope(socket, session)}
+  def on_mount(:mount_current_user_context, _params, session, socket) do
+    {:cont, mount_current_user_context(socket, session)}
   end
 
   def on_mount(:assign_navigation, _params, _session, socket) do
     instances =
-      case socket.assigns[:current_scope] do
+      case socket.assigns[:current_user_context] do
         %Contexla.Platform.Accounts.UserContext{user: %Contexla.Platform.Accounts.User{}} = scope ->
           Contexla.Platform.Applications.list_navigation_instances(scope)
 
@@ -239,9 +239,9 @@ defmodule Contexla.Platform.Web.UserAuth do
   end
 
   def on_mount(:require_authenticated, _params, session, socket) do
-    socket = mount_current_scope(socket, session)
+    socket = mount_current_user_context(socket, session)
 
-    if socket.assigns.current_scope && socket.assigns.current_scope.user do
+    if socket.assigns.current_user_context && socket.assigns.current_user_context.user do
       {:cont, socket}
     else
       socket =
@@ -254,9 +254,9 @@ defmodule Contexla.Platform.Web.UserAuth do
   end
 
   def on_mount(:require_admin, _params, session, socket) do
-    socket = mount_current_scope(socket, session)
+    socket = mount_current_user_context(socket, session)
 
-    case socket.assigns.current_scope do
+    case socket.assigns.current_user_context do
       %UserContext{role: :admin} ->
         {:cont, socket}
 
@@ -271,9 +271,9 @@ defmodule Contexla.Platform.Web.UserAuth do
   end
 
   def on_mount(:require_sudo_mode, _params, session, socket) do
-    socket = mount_current_scope(socket, session)
+    socket = mount_current_user_context(socket, session)
 
-    if Accounts.sudo_mode?(socket.assigns.current_scope.user, -10) do
+    if Accounts.sudo_mode?(socket.assigns.current_user_context.user, -10) do
       {:cont, socket}
     else
       socket =
@@ -285,8 +285,8 @@ defmodule Contexla.Platform.Web.UserAuth do
     end
   end
 
-  defp mount_current_scope(socket, session) do
-    Phoenix.Component.assign_new(socket, :current_scope, fn ->
+  defp mount_current_user_context(socket, session) do
+    Phoenix.Component.assign_new(socket, :current_user_context, fn ->
       {user, _} =
         if user_token = session["user_token"] do
           Accounts.get_user_by_session_token(user_token)
@@ -298,7 +298,7 @@ defmodule Contexla.Platform.Web.UserAuth do
 
   @doc "Returns the path to redirect to after log in."
   # the user was already logged in, redirect to settings
-  def signed_in_path(%Plug.Conn{assigns: %{current_scope: %UserContext{user: %User{}}}}) do
+  def signed_in_path(%Plug.Conn{assigns: %{current_user_context: %UserContext{user: %User{}}}}) do
     ~p"/users/settings"
   end
 
@@ -308,7 +308,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   Plug for routes that require the user to be authenticated.
   """
   def require_authenticated_user(conn, _opts) do
-    if conn.assigns.current_scope && conn.assigns.current_scope.user do
+    if conn.assigns.current_user_context && conn.assigns.current_user_context.user do
       conn
     else
       conn
@@ -321,7 +321,7 @@ defmodule Contexla.Platform.Web.UserAuth do
 
   @doc "Restricts an HTTP route to the installation administrator."
   def require_admin(conn, _opts) do
-    case conn.assigns.current_scope do
+    case conn.assigns.current_user_context do
       %UserContext{role: :admin} ->
         conn
 
@@ -338,7 +338,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   before accessing platform routes.
   """
   def require_password_change_completed(conn, _opts) do
-    case conn.assigns.current_scope do
+    case conn.assigns.current_user_context do
       %UserContext{user: %User{must_change_password: true}} ->
         conn
         |> put_flash(:error, "Change the bootstrap password before continuing.")

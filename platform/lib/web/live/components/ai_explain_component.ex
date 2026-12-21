@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Web.AiExplainComponent do
         module={AiExplainComponent}
         id={"explain-\#{run.id}"}
         run={run}
-        scope={@current_scope}
+        scope={@current_user_context}
       />
   """
 

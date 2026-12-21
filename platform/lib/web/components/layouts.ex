@@ -5,7 +5,7 @@ defmodule Contexla.Platform.Web.Layouts do
   embed_templates "layouts/*"
 
   attr :flash, :map, required: true
-  attr :current_scope, :map, default: nil
+  attr :current_user_context, :map, default: nil
   attr :current_path, :string, default: "/"
   attr :instances, :list, default: []
   slot :inner_block, required: true
@@ -14,8 +14,8 @@ defmodule Contexla.Platform.Web.Layouts do
     ~H"""
     {render_slot(@inner_block)}
     <.agent_workspace
-      :if={@current_scope}
-      current_scope={@current_scope}
+      :if={@current_user_context}
+      current_user_context={@current_user_context}
       current_path={@current_path}
       instances={@instances}
     />
@@ -24,7 +24,7 @@ defmodule Contexla.Platform.Web.Layouts do
   end
 
   @doc "Renders the platform-owned authenticated shell."
-  attr :current_scope, :map, required: true
+  attr :current_user_context, :map, required: true
   attr :current_path, :string, default: "/"
   attr :instances, :list, default: []
   slot :inner_block, required: true
@@ -200,7 +200,7 @@ defmodule Contexla.Platform.Web.Layouts do
           </a>
 
           <a
-            :if={@current_scope.role == :admin}
+            :if={@current_user_context.role == :admin}
             href="/operations"
             data-sidebar-row
             data-tooltip="Operations"
@@ -229,18 +229,18 @@ defmodule Contexla.Platform.Web.Layouts do
           <div class="flex items-center gap-2" data-sidebar-footer>
             <a
               href={~p"/users/settings"}
-              data-tooltip={@current_scope.user.email}
+              data-tooltip={@current_user_context.user.email}
               data-tooltip-position="side"
               class="flex min-w-0 flex-1 items-center gap-2"
             >
               <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-surface text-xs font-semibold text-text-muted">
-                {@current_scope.user.email |> String.first() |> String.upcase()}
+                {@current_user_context.user.email |> String.first() |> String.upcase()}
               </span>
               <span
                 data-sidebar-expanded
                 class="min-w-0 flex-1 truncate text-xs font-medium text-text"
               >
-                {@current_scope.user.email}
+                {@current_user_context.user.email}
               </span>
             </a>
 
@@ -347,7 +347,7 @@ defmodule Contexla.Platform.Web.Layouts do
   end
 
   @doc "Renders the platform-owned Agent workspace shell."
-  attr :current_scope, :map, required: true
+  attr :current_user_context, :map, required: true
   attr :current_path, :string, default: "/"
   attr :instances, :list, default: []
 
@@ -405,7 +405,7 @@ defmodule Contexla.Platform.Web.Layouts do
         <.live_component
           module={Contexla.Platform.Web.AiPanelComponent}
           id="ai-panel"
-          current_scope={@current_scope}
+          current_user_context={@current_user_context}
           current_path="/"
           instances={[]}
         />

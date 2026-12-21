@@ -23,7 +23,7 @@ defmodule Contexla.Platform.Web.OAuthController do
         )
 
         with %Contexla.Platform.Accounts.UserContext{user: %Contexla.Platform.Accounts.User{}} = scope <-
-               conn.assigns[:current_scope] do
+               conn.assigns[:current_user_context] do
           _ =
             AuditLog.record(scope, %{
               action: "connection.authorized",

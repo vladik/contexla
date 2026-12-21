@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Web.UserLive.Login do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context}>
       <main id="contexla-auth" class="min-h-dvh bg-[#0f1330] text-text">
         <div class="grid min-h-dvh w-full lg:grid-cols-2">
           <section class="home-auth-form-panel flex min-h-dvh flex-col bg-surface px-6 py-7 sm:px-10 lg:px-14 xl:px-20">
@@ -31,13 +31,13 @@ defmodule Contexla.Platform.Web.UserLive.Login do
               <div class="mx-auto w-full max-w-[430px]">
                 <div class="home-auth-intro mb-9">
                   <p class="home-auth-eyebrow mb-3 text-sm font-semibold text-[#5842f6]">
-                    {if @current_scope, do: "Security check", else: "Your content operations platform"}
+                    {if @current_user_context, do: "Security check", else: "Your content operations platform"}
                   </p>
                   <h1 class="home-auth-title font-display text-[2.45rem] leading-[1.08] font-semibold tracking-[-0.04em] sm:text-5xl">
-                    {if @current_scope, do: "Confirm it’s you", else: "Welcome to Contexla"}
+                    {if @current_user_context, do: "Confirm it’s you", else: "Welcome to Contexla"}
                   </h1>
                   <p class="home-auth-copy mt-4 max-w-sm text-[1.05rem] leading-7 text-text-muted">
-                    <%= if @current_scope do %>
+                    <%= if @current_user_context do %>
                       Enter your password again before accessing sensitive account settings.
                     <% else %>
                       Use the administrator credentials provisioned for this installation.
@@ -54,7 +54,7 @@ defmodule Contexla.Platform.Web.UserLive.Login do
                   class="space-y-4"
                 >
                   <.input
-                    readonly={!!@current_scope}
+                    readonly={!!@current_user_context}
                     field={@form[:email]}
                     type="email"
                     label="Email address"
@@ -161,7 +161,7 @@ defmodule Contexla.Platform.Web.UserLive.Login do
   def mount(_params, _session, socket) do
     email =
       Phoenix.Flash.get(socket.assigns.flash, :email) ||
-        get_in(socket.assigns, [:current_scope, Access.key(:user), Access.key(:email)])
+        get_in(socket.assigns, [:current_user_context, Access.key(:user), Access.key(:email)])
 
     form = to_form(%{"email" => email}, as: "user")
 

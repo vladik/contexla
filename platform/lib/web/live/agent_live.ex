@@ -6,7 +6,7 @@ defmodule Contexla.Platform.Web.AgentLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
 
     {:ok,
      socket
@@ -22,7 +22,7 @@ defmodule Contexla.Platform.Web.AgentLive do
 
   @impl true
   def handle_params(%{"session_id" => session_id}, _uri, socket) do
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
 
     case Sessions.get_session(scope, session_id) do
       {:ok, session} ->
@@ -48,7 +48,7 @@ defmodule Contexla.Platform.Web.AgentLive do
   end
 
   def handle_event("archive_session", %{"id" => id}, socket) do
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
     Sessions.archive_session(scope, id)
     sessions = Sessions.list_sessions(scope)
 
@@ -67,7 +67,7 @@ defmodule Contexla.Platform.Web.AgentLive do
   end
 
   def handle_event("send", %{"content" => content}, socket) do
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
     provider = socket.assigns.provider
 
     if is_nil(provider) do
@@ -191,7 +191,7 @@ defmodule Contexla.Platform.Web.AgentLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <div class="flex h-full overflow-hidden">
         <%!-- Sessions sidebar --%>
         <aside class="hidden w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex">

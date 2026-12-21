@@ -5,7 +5,7 @@ defmodule Contexla.Platform.Web.ApplicationLive.Index do
 
   @impl true
   def mount(_params, _session, socket) do
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
 
     {:ok,
      socket
@@ -17,7 +17,7 @@ defmodule Contexla.Platform.Web.ApplicationLive.Index do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.surface>
         <:header>
           <.header id="applications-page-header" icon="hero-squares-2x2">

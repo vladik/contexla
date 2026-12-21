@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   @impl true
   def mount(%{"instance_id" => instance_id}, _session, socket) do
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
     instance = Applications.get_instance!(scope, instance_id)
     {:ok, definition} = Packages.fetch_application(instance.application_id)
     {:ok, settings_surface} = Packages.fetch_settings_surface(instance.application_id)
@@ -44,7 +44,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
   def handle_event("validate", %{"instance" => attrs}, socket) do
     {:ok, changeset} =
       Applications.change_instance_settings(
-        socket.assigns.current_scope,
+        socket.assigns.current_user_context,
         socket.assigns.instance.id,
         attrs
       )
@@ -105,7 +105,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
       triggers_operation_id: triggers_operation_id
     }
 
-    case Scheduling.create_operation(socket.assigns.current_scope, instance.id, attrs) do
+    case Scheduling.create_operation(socket.assigns.current_user_context, instance.id, attrs) do
       {:ok, _} ->
         {:noreply,
          socket
@@ -127,13 +127,13 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   def handle_event("delete_schedule", %{"id" => id}, socket) do
     instance = socket.assigns.instance
-    Scheduling.delete_operation(socket.assigns.current_scope, id, instance.id)
+    Scheduling.delete_operation(socket.assigns.current_user_context, id, instance.id)
     {:noreply, assign(socket, :schedules, Scheduling.list_operations(instance.id))}
   end
 
   def handle_event("toggle_schedule", %{"id" => id, "enabled" => enabled}, socket) do
     instance = socket.assigns.instance
-    Scheduling.toggle_operation(socket.assigns.current_scope, id, instance.id, enabled == "true")
+    Scheduling.toggle_operation(socket.assigns.current_user_context, id, instance.id, enabled == "true")
     {:noreply, assign(socket, :schedules, Scheduling.list_operations(instance.id))}
   end
 
@@ -198,7 +198,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   def handle_event("save", %{"instance" => attrs}, socket) do
     case Applications.update_instance_settings(
-           socket.assigns.current_scope,
+           socket.assigns.current_user_context,
            socket.assigns.instance.id,
            attrs
          ) do
@@ -240,7 +240,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.application_frame
         id="instance-settings-header"
         icon="hero-cog-6-tooth"

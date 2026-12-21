@@ -102,7 +102,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
 
   def handle_info({:invocation_completed, run}, socket) do
     if run.status == :failed do
-      scope = socket.assigns.current_scope
+      scope = socket.assigns.current_user_context
       lv_pid = self()
 
       Task.start(fn ->
@@ -137,7 +137,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
       [limit: @page_size, status: filter_status]
       |> maybe_add_cursor(cursor)
 
-    {new_runs, has_more} = Operations.list_recent(socket.assigns.current_scope, opts)
+    {new_runs, has_more} = Operations.list_recent(socket.assigns.current_user_context, opts)
 
     next_cursor =
       case List.last(new_runs) do
@@ -200,7 +200,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.surface>
         <:header>
           <.header id="activities-header" icon="hero-queue-list">
@@ -279,7 +279,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
                     module={AiExplainComponent}
                     id={"explain-#{run.id}"}
                     run={run}
-                    scope={@current_scope}
+                    scope={@current_user_context}
                     preloaded={Map.get(@diagnoses, run.id)}
                   />
                 </div>

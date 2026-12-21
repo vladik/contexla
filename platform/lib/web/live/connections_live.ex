@@ -104,7 +104,7 @@ defmodule Contexla.Platform.Web.ConnectionsLive do
   def handle_event("save_conn", %{"connection" => params}, socket) do
     params = maybe_merge_credentials(socket.assigns.conn_form_state, socket.assigns.conn_editing, params)
 
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
 
     result =
       case socket.assigns.conn_form_state do
@@ -149,14 +149,14 @@ defmodule Contexla.Platform.Web.ConnectionsLive do
 
   def handle_event("delete_conn", %{"id" => id}, socket) do
     connection = Connections.get_connection!(id)
-    {:ok, _} = Connections.delete_connection(socket.assigns.current_scope, connection)
+    {:ok, _} = Connections.delete_connection(socket.assigns.current_user_context, connection)
     {:noreply, load_connections(socket)}
   end
 
   def handle_event("oauth2_authorize", _, socket) do
     connection = socket.assigns.conn_editing
     connector_key = socket.assigns.conn_connector_key
-    user_id = socket.assigns.current_scope.user.id
+    user_id = socket.assigns.current_user_context.user.id
     redirect_uri = url(~p"/oauth2/callback")
 
     result =
@@ -236,7 +236,7 @@ defmodule Contexla.Platform.Web.ConnectionsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.surface>
         <:header>
           <.header id="connections-page-header" icon="hero-link">

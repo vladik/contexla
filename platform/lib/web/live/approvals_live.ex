@@ -17,7 +17,7 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
 
   @impl true
   def handle_event("approve", %{"id" => id}, socket) do
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
 
     case Approvals.approve(scope, id) do
       {:ok, _req} ->
@@ -35,7 +35,7 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
   end
 
   def handle_event("reject", %{"id" => id}, socket) do
-    scope = socket.assigns.current_scope
+    scope = socket.assigns.current_user_context
 
     case Approvals.reject(scope, id) do
       {:ok, _req} ->
@@ -55,7 +55,7 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.surface flash={@flash}>
         <:header>
           <.header id="approvals-header" icon="hero-check-circle">

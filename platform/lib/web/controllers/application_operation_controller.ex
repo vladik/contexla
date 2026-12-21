@@ -20,7 +20,7 @@ defmodule Contexla.Platform.Web.ApplicationOperationController do
   defp invoke(conn, instance_id, operation_id, params, options) do
     input = Map.drop(params, @reserved)
 
-    conn.assigns.current_scope
+    conn.assigns.current_user_context
     |> Operations.invoke(instance_id, operation_id, input, options)
     |> respond(conn)
   end

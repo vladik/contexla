@@ -10,14 +10,14 @@ defmodule Contexla.Platform.Web.ApplicationLive.New do
      |> assign(:page_title, "New Application Instance")
      |> assign(
        :applications,
-       Applications.list_installed_applications(socket.assigns.current_scope)
+       Applications.list_installed_applications(socket.assigns.current_user_context)
      )}
   end
 
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
       <.surface>
         <:header>
           <.header id="new-instance-page-header" icon="hero-plus">

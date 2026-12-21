@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Web.Router do
     plug :put_root_layout, html: {Contexla.Platform.Web.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
-    plug :fetch_current_scope_for_user
+    plug :fetch_current_user_context
     plug :assign_root_shell
   end
 
@@ -18,7 +18,7 @@ defmodule Contexla.Platform.Web.Router do
     mode = if conn.request_path == "/users/log-in", do: :public, else: :platform
 
     instances =
-      case conn.assigns[:current_scope] do
+      case conn.assigns[:current_user_context] do
         %Contexla.Platform.Accounts.UserContext{user: %Contexla.Platform.Accounts.User{}} = scope ->
           Contexla.Platform.Applications.list_navigation_instances(scope)
 
@@ -156,7 +156,7 @@ defmodule Contexla.Platform.Web.Router do
     pipe_through [:browser]
 
     live_session :current_user,
-      on_mount: [{Contexla.Platform.Web.UserAuth, :mount_current_scope}] do
+      on_mount: [{Contexla.Platform.Web.UserAuth, :mount_current_user_context}] do
       live "/users/log-in", UserLive.Login, :new
     end
 

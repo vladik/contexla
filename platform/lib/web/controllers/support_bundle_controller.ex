@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Web.SupportBundleController do
   alias Contexla.Platform.System
 
   def download(conn, _params) do
-    case System.generate_support_bundle(conn.assigns.current_scope) do
+    case System.generate_support_bundle(conn.assigns.current_user_context) do
       {:ok, bundle} ->
         conn
         |> put_resp_header("x-contexla-support-bundle-id", bundle.id)
