@@ -1,7 +1,9 @@
 defmodule Contexla.Platform.Notifications.DeliveryWorker do
   use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
 
+  alias Contexla.Platform.Mailer
   alias Contexla.Platform.Notifications.{Recipient, Recipients}
+  alias Contexla.Platform.System
 
   @impl true
   def perform(%Job{
@@ -16,6 +18,19 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
       nil ->
         :ok
 
+      %Recipient{channel: "email", address: address} ->
+        email =
+          Swoosh.Email.new()
+          |> Swoosh.Email.to(address)
+          |> Swoosh.Email.from({"Contexla", from_address()})
+          |> Swoosh.Email.subject(subject)
+          |> Swoosh.Email.text_body(body)
+
+        case Mailer.deliver(email) do
+          {:ok, _} -> :ok
+          {:error, reason} -> {:error, inspect(reason)}
+        end
+
       %Recipient{channel: "webhook_url", address: url} ->
         payload = Jason.encode!(%{subject: subject, body: body, metadata: metadata})
 
@@ -29,5 +44,9 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
       _ ->
         :ok
     end
+  end
+
+  defp from_address do
+    System.get_setting("notification_from_email") || "noreply@example.com"
   end
 end

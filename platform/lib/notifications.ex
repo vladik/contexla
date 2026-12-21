@@ -1,8 +1,6 @@
 defmodule Contexla.Platform.Notifications do
   alias Contexla.Platform.Background.Queue
-  alias Contexla.Platform.Mailer
-  alias Contexla.Platform.System
-  alias Contexla.Platform.Notifications.{DeliveryWorker, Group, Groups, Recipient, Recipients}
+  alias Contexla.Platform.Notifications.{DeliveryWorker, Group, Groups, Recipients}
 
   @doc "Returns all notification groups."
   def list_groups, do: Groups.list_all()
@@ -43,27 +41,13 @@ defmodule Contexla.Platform.Notifications do
     recipients = Recipients.list_for_group(group_id)
 
     Enum.each(recipients, fn recipient ->
-      case recipient.channel do
-        "email" -> deliver_email(recipient.address, subject, body)
-        "webhook_url" -> enqueue_webhook_delivery(recipient, subject, body, metadata)
-      end
+      enqueue(recipient, subject, body, metadata)
     end)
 
     :ok
   end
 
-  defp deliver_email(address, subject, body) do
-    email =
-      Swoosh.Email.new()
-      |> Swoosh.Email.to(address)
-      |> Swoosh.Email.from({"Contexla", from_address()})
-      |> Swoosh.Email.subject(subject)
-      |> Swoosh.Email.text_body(body)
-
-    Mailer.deliver(email)
-  end
-
-  defp enqueue_webhook_delivery(recipient, subject, body, metadata) do
+  defp enqueue(recipient, subject, body, metadata) do
     DeliveryWorker.new(%{
       recipient_id: recipient.id,
       subject: subject,
@@ -71,9 +55,5 @@ defmodule Contexla.Platform.Notifications do
       metadata: metadata || %{}
     })
     |> Queue.enqueue()
-  end
-
-  defp from_address do
-    System.get_setting("notification_from_email") || "noreply@example.com"
   end
 end
