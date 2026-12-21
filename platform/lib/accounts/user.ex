@@ -56,6 +56,10 @@ defmodule Contexla.Platform.Accounts.User do
     |> validate_password(opts)
   end
 
+  def clear_must_change_password(changeset) do
+    put_change(changeset, :must_change_password, false)
+  end
+
   def bootstrap_admin_changeset(user, attrs) do
     user
     |> cast(attrs, [:email, :password])

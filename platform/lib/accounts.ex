@@ -38,7 +38,7 @@ defmodule Contexla.Platform.Accounts do
   def update_user_password(user, attrs) do
     user
     |> User.password_changeset(attrs)
-    |> Ecto.Changeset.put_change(:must_change_password, false)
+    |> User.clear_must_change_password()
     |> UserTokens.update_user_and_delete_tokens()
   end
 
