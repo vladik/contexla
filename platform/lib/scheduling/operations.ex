@@ -4,11 +4,11 @@ defmodule Contexla.Platform.Scheduling.Operations do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Accounts.{Scope, User}
+  alias Contexla.Platform.Accounts.{UserContext, User}
   alias Contexla.Platform.Applications.Memberships
   alias Contexla.Platform.Scheduling.{Cron, Maintenance, Operation}
 
-  def create(%Scope{user: %User{} = user}, instance_id, attrs) do
+  def create(%UserContext{user: %User{} = user}, instance_id, attrs) do
     with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]) do
       %Operation{}
       |> Operation.changeset(Map.put(attrs, :application_instance_id, instance_id))
@@ -30,7 +30,7 @@ defmodule Contexla.Platform.Scheduling.Operations do
     |> Repo.all()
   end
 
-  def update(%Scope{user: %User{} = user}, id, instance_id, attrs) do
+  def update(%UserContext{user: %User{} = user}, id, instance_id, attrs) do
     with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
          sched when not is_nil(sched) <-
            Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
@@ -41,7 +41,7 @@ defmodule Contexla.Platform.Scheduling.Operations do
     end
   end
 
-  def delete(%Scope{user: %User{} = user}, id, instance_id) do
+  def delete(%UserContext{user: %User{} = user}, id, instance_id) do
     with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
          sched when not is_nil(sched) <-
            Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
@@ -52,7 +52,7 @@ defmodule Contexla.Platform.Scheduling.Operations do
     end
   end
 
-  def toggle(%Scope{user: %User{} = user}, id, instance_id, enabled) when is_boolean(enabled) do
+  def toggle(%UserContext{user: %User{} = user}, id, instance_id, enabled) when is_boolean(enabled) do
     with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
          sched when not is_nil(sched) <-
            Repo.get_by(Operation, id: id, application_instance_id: instance_id) do

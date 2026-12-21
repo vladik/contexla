@@ -4,18 +4,18 @@ defmodule Contexla.Platform.Intelligence.Sessions do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Accounts.{Scope, User}
+  alias Contexla.Platform.Accounts.{UserContext, User}
   alias Contexla.Platform.Intelligence.{Session, Turn, Turns}
 
-  @spec create_session(Scope.t(), map()) :: {:ok, Session.t()} | {:error, Ecto.Changeset.t()}
-  def create_session(%Scope{user: %User{} = user}, attrs) do
+  @spec create_session(UserContext.t(), map()) :: {:ok, Session.t()} | {:error, Ecto.Changeset.t()}
+  def create_session(%UserContext{user: %User{} = user}, attrs) do
     %Session{}
     |> Session.changeset(Map.merge(attrs, %{user_id: user.id}))
     |> Repo.insert()
   end
 
-  @spec list_sessions(Scope.t(), keyword()) :: [Session.t()]
-  def list_sessions(%Scope{user: %User{} = user}, opts \\ []) do
+  @spec list_sessions(UserContext.t(), keyword()) :: [Session.t()]
+  def list_sessions(%UserContext{user: %User{} = user}, opts \\ []) do
     limit = Keyword.get(opts, :limit, 20)
 
     Session
@@ -25,8 +25,8 @@ defmodule Contexla.Platform.Intelligence.Sessions do
     |> Repo.all()
   end
 
-  @spec get_session(Scope.t(), binary()) :: {:ok, Session.t()} | {:error, :not_found}
-  def get_session(%Scope{user: %User{} = user}, session_id) do
+  @spec get_session(UserContext.t(), binary()) :: {:ok, Session.t()} | {:error, :not_found}
+  def get_session(%UserContext{user: %User{} = user}, session_id) do
     user_id = user.id
 
     case Repo.get(Session, session_id) do
@@ -53,8 +53,8 @@ defmodule Contexla.Platform.Intelligence.Sessions do
     |> Repo.update()
   end
 
-  @spec archive_session(Scope.t(), binary()) :: {:ok, Session.t()} | {:error, term()}
-  def archive_session(%Scope{} = scope, session_id) do
+  @spec archive_session(UserContext.t(), binary()) :: {:ok, Session.t()} | {:error, term()}
+  def archive_session(%UserContext{} = scope, session_id) do
     with {:ok, session} <- get_session(scope, session_id) do
       session |> Session.changeset(%{status: "archived"}) |> Repo.update()
     end

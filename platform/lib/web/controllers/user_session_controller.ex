@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Web.UserSessionController do
   use Contexla.Platform.Web, :controller
 
   alias Contexla.Platform.Accounts
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.UserContext
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Web.UserAuth
 
@@ -21,7 +21,7 @@ defmodule Contexla.Platform.Web.UserSessionController do
         UserAuth.disconnect_sessions(tokens_to_disconnect)
 
         _ =
-          AuditLog.record(Scope.for_user(user), %{
+          AuditLog.record(UserContext.for_user(user), %{
             action: "user.login",
             resource_type: "user",
             resource_id: user.id,
@@ -45,7 +45,7 @@ defmodule Contexla.Platform.Web.UserSessionController do
 
     if user = Accounts.get_user_by_email_and_password(email, password) do
       _ =
-        AuditLog.record(Scope.for_user(user), %{
+        AuditLog.record(UserContext.for_user(user), %{
           action: "user.login",
           resource_type: "user",
           resource_id: user.id,

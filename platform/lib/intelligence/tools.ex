@@ -9,15 +9,15 @@ defmodule Contexla.Platform.Intelligence.Tools do
   alias Contexla.Platform.{Operations, Applications, Connections, Tools}
   alias Contexla.Platform.Applications.Services
   alias Contexla.Platform.Intelligence.Approvals
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.UserContext
   alias Contexla.Platform.Packages.Registry
 
   @doc """
   Returns all tool specs for the given scope.
   Format: [%{name: string, description: string, input_schema: map}]
   """
-  @spec specs(Scope.t()) :: [map()]
-  def specs(%Scope{}) do
+  @spec specs(UserContext.t()) :: [map()]
+  def specs(%UserContext{}) do
     platform_specs() ++ application_specs() ++ tool_package_specs()
   end
 
@@ -25,8 +25,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
   Dispatches a tool call by name. Returns {:ok, result_text} or {:error, error_text}.
   The result text is formatted for LLM consumption as a tool_result content block.
   """
-  @spec dispatch(Scope.t(), String.t(), map()) :: {:ok, String.t()} | {:error, String.t()}
-  def dispatch(%Scope{} = scope, name, input) do
+  @spec dispatch(UserContext.t(), String.t(), map()) :: {:ok, String.t()} | {:error, String.t()}
+  def dispatch(%UserContext{} = scope, name, input) do
     case name do
       "contexla.list_instances" -> list_instances(scope)
       "contexla.list_connections" -> list_connections()
@@ -172,7 +172,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
   # --- Dispatch ---
 
-  defp list_instances(%Scope{} = scope) do
+  defp list_instances(%UserContext{} = scope) do
     instances = Applications.list_navigation_instances(scope)
 
     text =
@@ -272,7 +272,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
     end
   end
 
-  defp invoke_app_operation(%Scope{} = scope, op_id, args) do
+  defp invoke_app_operation(%UserContext{} = scope, op_id, args) do
     instance_id = Map.get(args, "instance_id")
     input = Map.drop(args, ["instance_id"])
 
@@ -315,7 +315,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   @tool_poll_interval_ms 500
   @tool_poll_timeout_ms 45_000
 
-  defp invoke_tool_package(%Scope{} = scope, tool_id, operation, args) do
+  defp invoke_tool_package(%UserContext{} = scope, tool_id, operation, args) do
     case Registry.fetch_tool(tool_id) do
       {:ok, definition} ->
         instance_id = Map.get(args, "instance_id")
@@ -450,7 +450,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
     Map.merge(schema, %{"properties" => Map.merge(id_prop, existing_props)})
   end
 
-  defp auto_instance_id(%Scope{} = scope) do
+  defp auto_instance_id(%UserContext{} = scope) do
     case Applications.list_navigation_instances(scope) do
       [instance | _] -> instance.id
       [] -> nil

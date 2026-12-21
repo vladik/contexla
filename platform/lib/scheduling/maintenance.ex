@@ -11,11 +11,11 @@ defmodule Contexla.Platform.Scheduling.Maintenance do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Accounts.{Scope, User}
+  alias Contexla.Platform.Accounts.{UserContext, User}
   alias Contexla.Platform.Applications.Memberships
   alias Contexla.Platform.Scheduling.{Cron, MaintenanceWindow}
 
-  def create(%Scope{user: %User{} = user}, instance_id, attrs) do
+  def create(%UserContext{user: %User{} = user}, instance_id, attrs) do
     with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]) do
       %MaintenanceWindow{}
       |> MaintenanceWindow.changeset(Map.merge(attrs, %{application_instance_id: instance_id}))
@@ -37,7 +37,7 @@ defmodule Contexla.Platform.Scheduling.Maintenance do
     |> Repo.all()
   end
 
-  def delete(%Scope{user: %User{} = user}, id, instance_id) do
+  def delete(%UserContext{user: %User{} = user}, id, instance_id) do
     with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
          window when not is_nil(window) <-
            Repo.get_by(MaintenanceWindow, id: id, application_instance_id: instance_id) do

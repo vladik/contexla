@@ -5,7 +5,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   import Phoenix.Controller
 
   alias Contexla.Platform.Accounts
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.UserContext
   alias Contexla.Platform.Accounts.User
 
   # Make the remember me cookie valid for 14 days. This should match
@@ -70,10 +70,10 @@ defmodule Contexla.Platform.Web.UserAuth do
     with {token, conn} <- ensure_user_token(conn),
          {user, token_inserted_at} <- Accounts.get_user_by_session_token(token) do
       conn
-      |> assign(:current_scope, Scope.for_user(user))
+      |> assign(:current_scope, UserContext.for_user(user))
       |> maybe_reissue_user_session_token(user, token_inserted_at)
     else
-      nil -> assign(conn, :current_scope, Scope.for_user(nil))
+      nil -> assign(conn, :current_scope, UserContext.for_user(nil))
     end
   end
 
@@ -220,7 +220,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   def on_mount(:assign_navigation, _params, _session, socket) do
     instances =
       case socket.assigns[:current_scope] do
-        %Contexla.Platform.Accounts.Scope{user: %Contexla.Platform.Accounts.User{}} = scope ->
+        %Contexla.Platform.Accounts.UserContext{user: %Contexla.Platform.Accounts.User{}} = scope ->
           Contexla.Platform.Applications.list_navigation_instances(scope)
 
         _ ->
@@ -257,7 +257,7 @@ defmodule Contexla.Platform.Web.UserAuth do
     socket = mount_current_scope(socket, session)
 
     case socket.assigns.current_scope do
-      %Scope{user: %User{role: :admin}} ->
+      %UserContext{user: %User{role: :admin}} ->
         {:cont, socket}
 
       _scope ->
@@ -292,13 +292,13 @@ defmodule Contexla.Platform.Web.UserAuth do
           Accounts.get_user_by_session_token(user_token)
         end || {nil, nil}
 
-      Scope.for_user(user)
+      UserContext.for_user(user)
     end)
   end
 
   @doc "Returns the path to redirect to after log in."
   # the user was already logged in, redirect to settings
-  def signed_in_path(%Plug.Conn{assigns: %{current_scope: %Scope{user: %User{}}}}) do
+  def signed_in_path(%Plug.Conn{assigns: %{current_scope: %UserContext{user: %User{}}}}) do
     ~p"/users/settings"
   end
 
@@ -322,7 +322,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   @doc "Restricts an HTTP route to the installation administrator."
   def require_admin(conn, _opts) do
     case conn.assigns.current_scope do
-      %Scope{user: %User{role: :admin}} ->
+      %UserContext{user: %User{role: :admin}} ->
         conn
 
       _scope ->
@@ -339,7 +339,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   """
   def require_password_change_completed(conn, _opts) do
     case conn.assigns.current_scope do
-      %Scope{user: %User{must_change_password: true}} ->
+      %UserContext{user: %User{must_change_password: true}} ->
         conn
         |> put_flash(:error, "Change the bootstrap password before continuing.")
         |> redirect(to: ~p"/users/settings")

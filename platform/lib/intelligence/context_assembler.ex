@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   """
 
   alias Contexla.Platform.{Applications, Packages}
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.UserContext
 
   @doc """
   Builds a system prompt string for a new agent session.
@@ -19,8 +19,8 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   Options:
   - `:instance` — an `ApplicationInstance` to highlight as the current context
   """
-  @spec build(Scope.t(), keyword()) :: String.t()
-  def build(%Scope{} = scope, opts \\ []) do
+  @spec build(UserContext.t(), keyword()) :: String.t()
+  def build(%UserContext{} = scope, opts \\ []) do
     focused_instance = Keyword.get(opts, :instance)
 
     [

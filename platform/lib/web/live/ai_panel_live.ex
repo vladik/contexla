@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Web.AiPanelLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.{Accounts, Applications}
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.UserContext
 
   @impl true
   def mount(_params, session, socket) do
@@ -21,7 +21,7 @@ defmodule Contexla.Platform.Web.AiPanelLive do
             Accounts.get_user_by_session_token(user_token)
           end || {nil, nil}
 
-        Scope.for_user(user)
+        UserContext.for_user(user)
       end)
 
     scope = socket.assigns.current_scope

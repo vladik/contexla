@@ -1,19 +1,19 @@
 defmodule Contexla.Platform.Artifacts do
   @moduledoc "Platform services for immutable, evidence-bearing files."
 
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.UserContext
   alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.Accounts.User
   alias Contexla.Platform.Artifacts.{Artifact, Catalog, Storage}
 
-  def fetch(%Scope{user: %User{}}, id), do: Catalog.get_by_id(id)
+  def fetch(%UserContext{user: %User{}}, id), do: Catalog.get_by_id(id)
 
-  def list_for_instance(%Scope{user: %User{}}, instance_id) do
+  def list_for_instance(%UserContext{user: %User{}}, instance_id) do
     Catalog.list_for_instance(instance_id)
   end
 
   def store_validated_source(
-        %Scope{user: %User{} = user},
+        %UserContext{user: %User{} = user},
         %Instance{} = instance,
         source_path,
         validation,
@@ -50,7 +50,7 @@ defmodule Contexla.Platform.Artifacts do
   def local_path(%Artifact{storage_key: storage_key}), do: Storage.path_for_key(storage_key)
 
   def store_tool_input(
-        %Scope{user: %User{} = user},
+        %UserContext{user: %User{} = user},
         %Instance{} = instance,
         input
       )

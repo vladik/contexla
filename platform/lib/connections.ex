@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.Connections do
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.UserContext
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Connections.Connection
   alias Contexla.Platform.Connections.Connections, as: ConnectionStore
@@ -16,7 +16,7 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  def create_connection(%Scope{} = scope, attrs) do
+  def create_connection(%UserContext{} = scope, attrs) do
     changeset = %Connection{} |> Connection.changeset(attrs)
 
     case ConnectionStore.insert(changeset) do
@@ -36,7 +36,7 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  def update_connection(%Scope{} = scope, %Connection{} = connection, attrs) do
+  def update_connection(%UserContext{} = scope, %Connection{} = connection, attrs) do
     changeset = connection |> Connection.changeset(attrs)
 
     case ConnectionStore.update(changeset) do
@@ -59,7 +59,7 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  def delete_connection(%Scope{} = scope, %Connection{} = connection) do
+  def delete_connection(%UserContext{} = scope, %Connection{} = connection) do
     case ConnectionStore.delete(connection) do
       {:ok, deleted} = result ->
         Sessions.close(deleted.id)

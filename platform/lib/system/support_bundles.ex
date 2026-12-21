@@ -7,7 +7,7 @@ defmodule Contexla.Platform.System.SupportBundles do
   details, or Application-owned domain tables.
   """
 
-  alias Contexla.Platform.Accounts.{Scope, User}
+  alias Contexla.Platform.Accounts.{UserContext, User}
   alias Contexla.Platform.{AuditLog, Repo}
   alias Contexla.Platform.System.Monitoring
 
@@ -22,8 +22,8 @@ defmodule Contexla.Platform.System.SupportBundles do
           sha256: String.t()
         }
 
-  @spec generate(Scope.t()) :: {:ok, bundle()} | {:error, term()}
-  def generate(%Scope{user: %User{role: :admin}} = scope) do
+  @spec generate(UserContext.t()) :: {:ok, bundle()} | {:error, term()}
+  def generate(%UserContext{user: %User{role: :admin}} = scope) do
     bundle_id = Ecto.UUID.generate()
     generated_at = DateTime.utc_now(:second)
 
@@ -41,7 +41,7 @@ defmodule Contexla.Platform.System.SupportBundles do
     end
   end
 
-  def generate(%Scope{}), do: {:error, :forbidden}
+  def generate(%UserContext{}), do: {:error, :forbidden}
 
   defp record_generation(scope, bundle_id) do
     AuditLog.record(scope, %{

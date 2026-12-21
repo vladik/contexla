@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Applications.Services do
 
   @behaviour Contexla.Applications.Sdk.PlatformServices
 
-  alias Contexla.Platform.Accounts.{Scope, User}
+  alias Contexla.Platform.Accounts.{UserContext, User}
 
   alias Contexla.Platform.{
     AuditLog,
@@ -259,5 +259,5 @@ defmodule Contexla.Platform.Applications.Services do
   defp location_queue(base, nil), do: base
   defp location_queue(base, location), do: :"#{base}_#{location}"
 
-  defp scope!(actor_id), do: Scope.for_user(Repo.get!(User, actor_id))
+  defp scope!(actor_id), do: UserContext.for_user(Repo.get!(User, actor_id))
 end

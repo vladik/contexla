@@ -9,7 +9,7 @@ defmodule Contexla.Platform.System.Monitoring do
 
   import Ecto.Query, warn: false
 
-  alias Contexla.Platform.Accounts.{Scope, User}
+  alias Contexla.Platform.Accounts.{UserContext, User}
   alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.Operations.Run, as: OperationRun
   alias Contexla.Platform.AuditLog.Entry, as: AuditEntry
@@ -18,8 +18,8 @@ defmodule Contexla.Platform.System.Monitoring do
 
   @recent_limit 20
 
-  @spec snapshot(Scope.t()) :: {:ok, map()} | {:error, :forbidden}
-  def snapshot(%Scope{user: %User{role: :admin}}) do
+  @spec snapshot(UserContext.t()) :: {:ok, map()} | {:error, :forbidden}
+  def snapshot(%UserContext{user: %User{role: :admin}}) do
     {:ok,
      %{
        captured_at: DateTime.utc_now(:second),
@@ -32,11 +32,11 @@ defmodule Contexla.Platform.System.Monitoring do
      }}
   end
 
-  def snapshot(%Scope{}), do: {:error, :forbidden}
+  def snapshot(%UserContext{}), do: {:error, :forbidden}
 
   @doc "Returns the explicitly allow-listed projection used in support bundles."
-  @spec support_snapshot(Scope.t()) :: {:ok, map()} | {:error, :forbidden}
-  def support_snapshot(%Scope{user: %User{role: :admin}} = scope) do
+  @spec support_snapshot(UserContext.t()) :: {:ok, map()} | {:error, :forbidden}
+  def support_snapshot(%UserContext{user: %User{role: :admin}} = scope) do
     with {:ok, snapshot} <- snapshot(scope) do
       {:ok,
        %{
@@ -55,7 +55,7 @@ defmodule Contexla.Platform.System.Monitoring do
     end
   end
 
-  def support_snapshot(%Scope{}), do: {:error, :forbidden}
+  def support_snapshot(%UserContext{}), do: {:error, :forbidden}
 
   defp counts do
     %{

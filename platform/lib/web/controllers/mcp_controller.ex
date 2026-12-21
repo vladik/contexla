@@ -21,7 +21,7 @@ defmodule Contexla.Platform.Web.McpController do
 
   alias Contexla.Platform.{Repo}
   alias Contexla.Platform.Intelligence.Tools
-  alias Contexla.Platform.Accounts.{ApiTokens, Scope, User}
+  alias Contexla.Platform.Accounts.{ApiTokens, UserContext, User}
 
   def handle(conn, params) do
     request_id = params["id"]
@@ -72,11 +72,11 @@ defmodule Contexla.Platform.Web.McpController do
     cond do
       not is_nil(configured_key) and Plug.Crypto.secure_compare(key, configured_key) ->
         user = Repo.one(from u in User, where: u.role == :admin, limit: 1)
-        if user, do: {:ok, Scope.for_user(user)}, else: {:error, :unauthenticated}
+        if user, do: {:ok, UserContext.for_user(user)}, else: {:error, :unauthenticated}
 
       String.starts_with?(key, "ctx_") ->
         case ApiTokens.verify(key) do
-          {:ok, user} -> {:ok, Scope.for_user(user)}
+          {:ok, user} -> {:ok, UserContext.for_user(user)}
           {:error, _} -> {:error, :unauthenticated}
         end
 

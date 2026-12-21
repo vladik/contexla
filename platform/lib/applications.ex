@@ -7,24 +7,24 @@ defmodule Contexla.Platform.Applications do
   them.
   """
 
-  alias Contexla.Platform.Accounts.{Scope, User}
+  alias Contexla.Platform.Accounts.{UserContext, User}
   alias Contexla.Platform.Applications.{Instance, Instances, Memberships}
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.System
 
   @doc "Returns definitions for Applications installed in this release."
-  def list_installed_applications(%Scope{user: %User{}}) do
+  def list_installed_applications(%UserContext{user: %User{}}) do
     Registry.applications()
   end
 
   @doc "Lists Application Instances accessible to the user (all for admins, membership-gated otherwise)."
-  def list_instances(%Scope{user: %User{} = user}) do
+  def list_instances(%UserContext{user: %User{} = user}) do
     ids = Memberships.accessible_instance_ids(user)
     Instances.list_for_ids(ids)
   end
 
   @doc "Lists generic Instance navigation entries with their Application icons."
-  def list_navigation_instances(%Scope{} = scope) do
+  def list_navigation_instances(%UserContext{} = scope) do
     icons = Map.new(Registry.applications(), &{&1.id, &1.icon})
 
     scope
@@ -42,7 +42,7 @@ defmodule Contexla.Platform.Applications do
   end
 
   @doc "Gets an Application Instance visible to the user, raising if not found or inaccessible."
-  def get_instance!(%Scope{user: %User{} = user}, id) do
+  def get_instance!(%UserContext{user: %User{} = user}, id) do
     instance = Instances.get!(id)
 
     if Memberships.member?(user, id) do
@@ -56,7 +56,7 @@ defmodule Contexla.Platform.Applications do
   end
 
   @doc "Fetches an Application Instance without raising; returns error if inaccessible."
-  def fetch_instance(%Scope{user: %User{} = user}, id) do
+  def fetch_instance(%UserContext{user: %User{} = user}, id) do
     with instance when not is_nil(instance) <- Instances.get(id),
          true <- Memberships.member?(user, id) do
       ensure_compatible(instance)
@@ -95,7 +95,7 @@ defmodule Contexla.Platform.Applications do
 
   @doc "Creates an Instance after validating its configuration through the installed Application package."
   def create_instance(
-        %Scope{user: %User{role: role} = user} = scope,
+        %UserContext{user: %User{role: role} = user} = scope,
         %{"application_id" => application_id} = attrs
       ) do
     with :ok <- check_instance_creation_allowed(role),
@@ -130,17 +130,17 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  def create_instance(%Scope{user: %User{}}, _attrs) do
+  def create_instance(%UserContext{user: %User{}}, _attrs) do
     {:error, :application_id_required}
   end
 
-  def change_instance_settings(%Scope{} = scope, id, attrs \\ %{}) do
+  def change_instance_settings(%UserContext{} = scope, id, attrs \\ %{}) do
     with {:ok, instance} <- fetch_instance(scope, id) do
       {:ok, Instance.settings_changeset(instance, attrs)}
     end
   end
 
-  def update_instance_settings(%Scope{user: %User{} = user} = scope, id, attrs) do
+  def update_instance_settings(%UserContext{user: %User{} = user} = scope, id, attrs) do
     with {:ok, instance} <- fetch_instance(scope, id),
          :ok <- Memberships.require_role(user, id, [:owner]) do
       changeset = Instance.settings_changeset(instance, attrs)
@@ -160,7 +160,7 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  def update_instance_config(%Scope{user: %User{} = user} = scope, id, config) when is_map(config) do
+  def update_instance_config(%UserContext{user: %User{} = user} = scope, id, config) when is_map(config) do
     with {:ok, instance} <- fetch_instance(scope, id),
          :ok <- Memberships.require_role(user, id, [:owner]),
          {:ok, definition} <- Registry.fetch_application(instance.application_id),

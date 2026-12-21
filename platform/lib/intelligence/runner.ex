@@ -16,7 +16,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
   Runs an AI task and returns the final text response.
 
   Options:
-  - `scope:`        %Scope{}                       Required for tool dispatch and context assembly
+  - `scope:`        %UserContext{}                       Required for tool dispatch and context assembly
   - `tools:`        :all | :none | [tool_name]     Tools to expose; default :none
   - `context:`      %{instance: ..., page: ...}    Extra context hints for the system prompt
   - `system:`       String.t()                     Override the assembled system prompt entirely

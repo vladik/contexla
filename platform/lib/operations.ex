@@ -8,7 +8,7 @@ defmodule Contexla.Platform.Operations do
 
   require Logger
 
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Accounts.UserContext
   alias Contexla.Platform.Background.Queue
   alias Contexla.Platform.Operations.{Run, Runs, RerunWorker}
   alias Contexla.Applications.Sdk.Error
@@ -18,14 +18,14 @@ defmodule Contexla.Platform.Operations do
   alias Contexla.Platform.Validators.JsonSchema
 
   @doc "Lists recent runs visible to the given scope, optionally scoped to one instance."
-  def list_recent(%Scope{} = scope, opts \\ []) do
+  def list_recent(%UserContext{} = scope, opts \\ []) do
     instances = Applications.list_instances(scope)
     visible_ids = MapSet.new(instances, & &1.id)
     Runs.list_recent(visible_ids, opts)
   end
 
   @doc "Fetches a single Run by ID, returning it only if visible to the given scope."
-  def fetch_run(%Scope{} = scope, run_id) do
+  def fetch_run(%UserContext{} = scope, run_id) do
     instances = Applications.list_instances(scope)
     visible_ids = MapSet.new(instances, & &1.id)
 
@@ -86,7 +86,7 @@ defmodule Contexla.Platform.Operations do
     end
   end
 
-  def invoke(%Scope{} = scope, instance_id, operation_id, input, opts \\ [])
+  def invoke(%UserContext{} = scope, instance_id, operation_id, input, opts \\ [])
       when is_binary(operation_id) and is_map(input) do
     transport = Keyword.get(opts, :transport, :command)
     approved? = Keyword.get(opts, :approved, false)
