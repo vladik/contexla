@@ -13,7 +13,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
         <:header>
           <.header id="account-settings-header" icon="hero-user-circle">
             Account settings
-            <:subtitle>Manage the administrator email address and password</:subtitle>
+            <:subtitle>Manage your password and API tokens</:subtitle>
             <:actions>
               <span class="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 sm:inline-flex">
                 <.icon name="hero-lock-closed" class="size-3.5" /> Re-authenticated
@@ -64,35 +64,12 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
               <UIButton.button type="submit" variant="soft" size="sm">Create token</UIButton.button>
             </form>
           </.panel>
-          <.panel
-            title="Email address"
-            description="Used to identify the installation administrator."
-            icon="hero-envelope"
-          >
-            <.form
-              for={@email_form}
-              id="email_form"
-              phx-submit="update_email"
-              phx-change="validate_email"
-            >
-              <.input
-                field={@email_form[:email]}
-                type="email"
-                label="Email"
-                autocomplete="username"
-                spellcheck="false"
-                required
-              />
-              <div class="flex justify-end">
-                <.button variant="primary" phx-disable-with="Changing...">Change Email</.button>
-              </div>
-            </.form>
-          </.panel>
 
           <.panel
             title="Password"
-            description="Choose a strong password for this administrator account."
+            description="Choose a strong password for your account."
             icon="hero-lock-closed"
+            class="lg:col-span-2"
           >
             <.form
               for={@password_form}
@@ -107,26 +84,27 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
                 name={@password_form[:email].name}
                 type="hidden"
                 id="hidden_user_email"
-                spellcheck="false"
-                value={@current_email}
+                value={@current_user_context.user.email}
               />
-              <.input
-                field={@password_form[:password]}
-                type="password"
-                label="New password"
-                autocomplete="new-password"
-                spellcheck="false"
-                required
-              />
-              <.input
-                field={@password_form[:password_confirmation]}
-                type="password"
-                label="Confirm new password"
-                autocomplete="new-password"
-                spellcheck="false"
-              />
+              <div class="grid gap-4 sm:grid-cols-2">
+                <.input
+                  field={@password_form[:password]}
+                  type="password"
+                  label="New password"
+                  autocomplete="new-password"
+                  spellcheck="false"
+                  required
+                />
+                <.input
+                  field={@password_form[:password_confirmation]}
+                  type="password"
+                  label="Confirm new password"
+                  autocomplete="new-password"
+                  spellcheck="false"
+                />
+              </div>
               <div class="flex justify-end">
-                <.button variant="primary" phx-disable-with="Saving...">Save Password</.button>
+                <.button variant="primary" phx-disable-with="Saving...">Save password</.button>
               </div>
             </.form>
           </.panel>
@@ -137,28 +115,12 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   end
 
   @impl true
-  def mount(%{"token" => token}, _session, socket) do
-    socket =
-      case Accounts.update_user_email(socket.assigns.current_user_context.user, token) do
-        {:ok, _user} ->
-          put_flash(socket, :info, "Email changed successfully.")
-
-        {:error, _} ->
-          put_flash(socket, :error, "Email change link is invalid or it has expired.")
-      end
-
-    {:ok, push_navigate(socket, to: ~p"/users/settings")}
-  end
-
   def mount(_params, _session, socket) do
     user = socket.assigns.current_user_context.user
-    email_changeset = Accounts.change_user_email(user, %{}, validate_unique: false)
     password_changeset = Accounts.change_user_password(user, %{}, hash_password: false)
 
     socket =
       socket
-      |> assign(:current_email, user.email)
-      |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
       |> assign(:api_tokens, Accounts.list_api_tokens(user.id))
@@ -168,39 +130,6 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   end
 
   @impl true
-  def handle_event("validate_email", params, socket) do
-    %{"user" => user_params} = params
-
-    email_form =
-      socket.assigns.current_user_context.user
-      |> Accounts.change_user_email(user_params, validate_unique: false)
-      |> Map.put(:action, :validate)
-      |> to_form()
-
-    {:noreply, assign(socket, email_form: email_form)}
-  end
-
-  def handle_event("update_email", params, socket) do
-    %{"user" => user_params} = params
-    user = socket.assigns.current_user_context.user
-    true = Accounts.sudo_mode?(user)
-
-    case Accounts.change_user_email(user, user_params) do
-      %{valid?: true} = changeset ->
-        Accounts.deliver_user_update_email_instructions(
-          Ecto.Changeset.apply_action!(changeset, :insert),
-          user.email,
-          &url(~p"/users/settings/confirm-email/#{&1}")
-        )
-
-        info = "A link to confirm your email change has been sent to the new address."
-        {:noreply, socket |> put_flash(:info, info)}
-
-      changeset ->
-        {:noreply, assign(socket, :email_form, to_form(changeset, action: :insert))}
-    end
-  end
-
   def handle_event("validate_password", params, socket) do
     %{"user" => user_params} = params
 
@@ -211,6 +140,20 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
       |> to_form()
 
     {:noreply, assign(socket, password_form: password_form)}
+  end
+
+  def handle_event("update_password", params, socket) do
+    %{"user" => user_params} = params
+    user = socket.assigns.current_user_context.user
+    true = Accounts.sudo_mode?(user)
+
+    case Accounts.change_user_password(user, user_params) do
+      %{valid?: true} = changeset ->
+        {:noreply, assign(socket, trigger_submit: true, password_form: to_form(changeset))}
+
+      changeset ->
+        {:noreply, assign(socket, password_form: to_form(changeset, action: :insert))}
+    end
   end
 
   def handle_event("create_token", %{"name" => name}, socket) do
@@ -240,19 +183,5 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
 
   def handle_event("dismiss_token", _params, socket) do
     {:noreply, assign(socket, :new_token_value, nil)}
-  end
-
-  def handle_event("update_password", params, socket) do
-    %{"user" => user_params} = params
-    user = socket.assigns.current_user_context.user
-    true = Accounts.sudo_mode?(user)
-
-    case Accounts.change_user_password(user, user_params) do
-      %{valid?: true} = changeset ->
-        {:noreply, assign(socket, trigger_submit: true, password_form: to_form(changeset))}
-
-      changeset ->
-        {:noreply, assign(socket, password_form: to_form(changeset, action: :insert))}
-    end
   end
 end

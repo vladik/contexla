@@ -19,28 +19,6 @@ defmodule Contexla.Platform.Accounts.UserTokens do
     :ok
   end
 
-  def insert_email_token(user, context) do
-    {encoded_token, user_token} = UserToken.build_email_token(user, context)
-    Repo.insert!(user_token)
-    encoded_token
-  end
-
-  def update_user_email(user, token) do
-    context = "change:#{user.email}"
-
-    Repo.transact(fn ->
-      with {:ok, query} <- UserToken.verify_change_email_token_query(token, context),
-           %UserToken{sent_to: email} <- Repo.one(query),
-           {:ok, user} <- Repo.update(User.email_changeset(user, %{email: email})),
-           {_count, _result} <-
-             Repo.delete_all(from(UserToken, where: [user_id: ^user.id, context: ^context])) do
-        {:ok, user}
-      else
-        _ -> {:error, :transaction_aborted}
-      end
-    end)
-  end
-
   def update_user_and_delete_tokens(changeset) do
     Repo.transact(fn ->
       with {:ok, user} <- Repo.update(changeset) do
