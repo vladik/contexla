@@ -22,7 +22,7 @@ defmodule Contexla.Platform.Identity.SessionToken do
   def build_session_token(user) do
     token = :crypto.strong_rand_bytes(@rand_size)
     dt = user.authenticated_at || DateTime.utc_now(:second)
-    {token, %SessionToken{token: token, context: "session", user_id: user.id, authenticated_at: dt}}
+    {token, %__MODULE__{token: token, context: "session", user_id: user.id, authenticated_at: dt}}
   end
 
   def verify_session_token_query(token) do
