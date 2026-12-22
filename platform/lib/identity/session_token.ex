@@ -13,7 +13,6 @@ defmodule Contexla.Platform.Identity.SessionToken do
   schema "session_tokens" do
     field :token, :binary
     field :context, :string
-    field :sent_to, :string
     field :authenticated_at, :utc_datetime
     belongs_to :user, User
 

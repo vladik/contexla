@@ -34,8 +34,10 @@ defmodule Contexla.Platform.Identity.ApiTokens do
          token when not is_nil(token) <- Repo.get_by(ApiToken, token: hashed),
          :ok <- check_not_revoked(token),
          :ok <- check_not_expired(token),
+         user when not is_nil(user) <- Repo.get(User, token.user_id),
+         :ok <- check_not_deactivated(user),
          {:ok, _} <- touch_last_used(token) do
-      {:ok, Repo.get!(User, token.user_id)}
+      {:ok, user}
     else
       :error -> {:error, :invalid_token}
       nil -> {:error, :invalid_token}
@@ -57,6 +59,9 @@ defmodule Contexla.Platform.Identity.ApiTokens do
       {:error, :expired}
     end
   end
+
+  defp check_not_deactivated(%User{deactivated_at: nil}), do: :ok
+  defp check_not_deactivated(_), do: {:error, :deactivated}
 
   defp touch_last_used(token) do
     token

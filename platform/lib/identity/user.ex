@@ -9,7 +9,6 @@ defmodule Contexla.Platform.Identity.User do
     field :email, :string
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
-    field :confirmed_at, :utc_datetime
     field :role, Ecto.Enum, values: [:admin, :operator], default: :operator
     field :is_owner, :boolean, default: false
     field :must_change_password, :boolean, default: false
@@ -26,7 +25,6 @@ defmodule Contexla.Platform.Identity.User do
     |> validate_confirmation(:password, message: "does not match password")
     |> validate_password([])
     |> put_change(:must_change_password, true)
-    |> put_change(:confirmed_at, DateTime.utc_now(:second))
   end
 
   def bootstrap_admin_changeset(user, attrs) do
@@ -38,7 +36,6 @@ defmodule Contexla.Platform.Identity.User do
     |> put_change(:role, :admin)
     |> put_change(:is_owner, true)
     |> put_change(:must_change_password, true)
-    |> put_change(:confirmed_at, DateTime.utc_now(:second))
   end
 
   def admin_reset_password_changeset(user, attrs) do
