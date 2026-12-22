@@ -8,7 +8,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "agent_approval_requests" do
+  schema "intelligence_approval_requests" do
     belongs_to :requested_by_user, User
     belongs_to :agent_session, Session
     belongs_to :resolved_by_user, User

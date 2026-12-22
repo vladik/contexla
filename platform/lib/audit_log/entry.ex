@@ -12,7 +12,7 @@ defmodule Contexla.Platform.AuditLog.Entry do
 
   @type t :: %__MODULE__{}
 
-  schema "audit_log" do
+  schema "audit_log_entries" do
     field :sequence, :integer, read_after_writes: true
     field :action, :string
     field :resource_type, :string

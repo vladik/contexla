@@ -5,7 +5,7 @@ defmodule Contexla.Platform.Webhooks.Delivery do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "outbound_webhook_deliveries" do
+  schema "webhook_deliveries" do
     field :event_type, :string
     field :operation_run_id, :binary_id
     field :status, :string, default: "pending"

@@ -5,7 +5,7 @@ defmodule Contexla.Platform.Connections.Subscription do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "webhook_subscriptions" do
+  schema "connection_subscriptions" do
     field :connection_id, :binary_id
     field :application_instance_id, :binary_id
     field :operation_id, :string

@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Webhooks.Endpoint do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "outbound_webhook_endpoints" do
+  schema "webhook_endpoints" do
     field :name, :string
     field :url, :string
     field :signing_secret, EncryptedMap

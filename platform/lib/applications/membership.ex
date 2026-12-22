@@ -8,7 +8,7 @@ defmodule Contexla.Platform.Applications.Membership do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "instance_memberships" do
+  schema "application_memberships" do
     field :role, Ecto.Enum, values: [:owner, :editor, :viewer], default: :viewer
     belongs_to :application_instance, Instance
     belongs_to :user, User

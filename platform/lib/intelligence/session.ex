@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Intelligence.Session do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "agent_sessions" do
+  schema "intelligence_sessions" do
     belongs_to :user, User
     belongs_to :application_instance, Instance
     has_many :turns, Turn,

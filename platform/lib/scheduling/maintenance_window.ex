@@ -5,7 +5,7 @@ defmodule Contexla.Platform.Scheduling.MaintenanceWindow do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "scheduled_maintenance" do
+  schema "scheduling_maintenance_windows" do
     field :application_instance_id, :binary_id
     field :resource_id, :string
     field :label, :string

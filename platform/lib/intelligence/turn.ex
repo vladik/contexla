@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Intelligence.Turn do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "agent_turns" do
+  schema "intelligence_turns" do
     belongs_to :agent_session, Session
     field :role, :string
     field :content, :string
