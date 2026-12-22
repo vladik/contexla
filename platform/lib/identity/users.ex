@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Identity.Users do
   import Ecto.Query, warn: false
 
-  alias Contexla.Platform.Identity.{User, UserToken}
+  alias Contexla.Platform.Identity.{User, SessionToken}
   alias Contexla.Platform.Repo
 
   def list_all do
@@ -47,8 +47,8 @@ defmodule Contexla.Platform.Identity.Users do
   def deactivate(%User{} = user) do
     Repo.transact(fn ->
       with {:ok, user} <- Repo.update(User.deactivate_changeset(user)) do
-        tokens = Repo.all_by(UserToken, user_id: user.id)
-        Repo.delete_all(from(t in UserToken, where: t.user_id == ^user.id))
+        tokens = Repo.all_by(SessionToken, user_id: user.id)
+        Repo.delete_all(from(t in SessionToken, where: t.user_id == ^user.id))
         {:ok, {user, tokens}}
       end
     end)

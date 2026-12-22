@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Identity.UserToken do
+defmodule Contexla.Platform.Identity.SessionToken do
   use Ecto.Schema
   import Ecto.Query
 
@@ -23,7 +23,7 @@ defmodule Contexla.Platform.Identity.UserToken do
   def build_session_token(user) do
     token = :crypto.strong_rand_bytes(@rand_size)
     dt = user.authenticated_at || DateTime.utc_now(:second)
-    {token, %UserToken{token: token, context: "session", user_id: user.id, authenticated_at: dt}}
+    {token, %SessionToken{token: token, context: "session", user_id: user.id, authenticated_at: dt}}
   end
 
   def verify_session_token_query(token) do
@@ -35,6 +35,6 @@ defmodule Contexla.Platform.Identity.UserToken do
   end
 
   defp by_token_and_context_query(token, context) do
-    from UserToken, where: [token: ^token, context: ^context]
+    from SessionToken, where: [token: ^token, context: ^context]
   end
 end

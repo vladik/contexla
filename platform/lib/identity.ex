@@ -35,7 +35,7 @@ defmodule Contexla.Platform.Identity do
   authenticated user is present before the function runs.
   """
 
-  alias Contexla.Platform.Identity.{ApiTokens, User, UserTokens, Users}
+  alias Contexla.Platform.Identity.{ApiTokens, User, SessionTokens, Users}
 
   # --- User management (admin) ---
 
@@ -87,16 +87,16 @@ defmodule Contexla.Platform.Identity do
     user
     |> User.password_changeset(attrs)
     |> User.clear_must_change_password()
-    |> UserTokens.update_user_and_delete_tokens()
+    |> SessionTokens.update_user_and_delete_tokens()
   end
 
   # --- Session tokens ---
 
-  def generate_user_session_token(user), do: UserTokens.insert_session(user)
+  def generate_user_session_token(user), do: SessionTokens.insert_session(user)
 
-  def get_user_by_session_token(token), do: UserTokens.get_by_session_token(token)
+  def get_user_by_session_token(token), do: SessionTokens.get_by_session_token(token)
 
-  def delete_user_session_token(token), do: UserTokens.delete_session(token)
+  def delete_user_session_token(token), do: SessionTokens.delete_session(token)
 
   # --- API tokens ---
 
