@@ -9,7 +9,7 @@ defmodule Contexla.Platform.System.Monitoring do
 
   import Ecto.Query, warn: false
 
-  alias Contexla.Platform.Accounts.UserContext
+  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.Operations.Run, as: OperationRun
   alias Contexla.Platform.AuditLog.Entry, as: AuditEntry

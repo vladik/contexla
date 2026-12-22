@@ -19,7 +19,7 @@ defmodule Contexla.Platform.Web.Router do
 
     instances =
       case conn.assigns[:current_user_context] do
-        %Contexla.Platform.Accounts.UserContext{user: %Contexla.Platform.Accounts.User{}} = scope ->
+        %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{}} = scope ->
           Contexla.Platform.Applications.list_navigation_instances(scope)
 
         _other ->

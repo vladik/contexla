@@ -4,9 +4,9 @@ defmodule Contexla.Platform.Web.UserAuth do
   import Plug.Conn
   import Phoenix.Controller
 
-  alias Contexla.Platform.Accounts
-  alias Contexla.Platform.Accounts.UserContext
-  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Identity
+  alias Contexla.Platform.Identity.UserContext
+  alias Contexla.Platform.Identity.User
 
   # Make the remember me cookie valid for 14 days. This should match
   # the session validity setting in UserToken.
@@ -49,7 +49,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   """
   def log_out_user(conn) do
     user_token = get_session(conn, :user_token)
-    user_token && Accounts.delete_user_session_token(user_token)
+    user_token && Identity.delete_user_session_token(user_token)
 
     if live_socket_id = get_session(conn, :live_socket_id) do
       Contexla.Platform.Web.Endpoint.broadcast(live_socket_id, "disconnect", %{})
@@ -68,7 +68,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   """
   def fetch_current_user_context(conn, _opts) do
     with {token, conn} <- ensure_user_token(conn),
-         {user, token_inserted_at} <- Accounts.get_user_by_session_token(token) do
+         {user, token_inserted_at} <- Identity.get_user_by_session_token(token) do
       conn
       |> assign(:current_user_context, UserContext.for_user(user))
       |> maybe_reissue_user_session_token(user, token_inserted_at)
@@ -111,7 +111,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   # function will clear the session to avoid fixation attacks. See the
   # renew_session function to customize this behaviour.
   defp create_or_extend_session(conn, user, params) do
-    token = Accounts.generate_user_session_token(user)
+    token = Identity.generate_user_session_token(user)
     remember_me = get_session(conn, :user_remember_me)
 
     conn
@@ -220,7 +220,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   def on_mount(:assign_navigation, _params, _session, socket) do
     instances =
       case socket.assigns[:current_user_context] do
-        %Contexla.Platform.Accounts.UserContext{user: %Contexla.Platform.Accounts.User{}} = scope ->
+        %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{}} = scope ->
           Contexla.Platform.Applications.list_navigation_instances(scope)
 
         _ ->
@@ -273,7 +273,7 @@ defmodule Contexla.Platform.Web.UserAuth do
   def on_mount(:require_sudo_mode, _params, session, socket) do
     socket = mount_current_user_context(socket, session)
 
-    if Accounts.sudo_mode?(socket.assigns.current_user_context.user, -10) do
+    if Identity.sudo_mode?(socket.assigns.current_user_context.user, -10) do
       {:cont, socket}
     else
       socket =
@@ -289,7 +289,7 @@ defmodule Contexla.Platform.Web.UserAuth do
     Phoenix.Component.assign_new(socket, :current_user_context, fn ->
       {user, _} =
         if user_token = session["user_token"] do
-          Accounts.get_user_by_session_token(user_token)
+          Identity.get_user_by_session_token(user_token)
         end || {nil, nil}
 
       UserContext.for_user(user)

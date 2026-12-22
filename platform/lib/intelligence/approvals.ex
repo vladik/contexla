@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.{Operations, Repo}
-  alias Contexla.Platform.Accounts.{UserContext, User}
+  alias Contexla.Platform.Identity.{UserContext, User}
   alias Contexla.Platform.Intelligence.ApprovalRequest
 
   @spec create_request(map()) :: {:ok, ApprovalRequest.t()} | {:error, Ecto.Changeset.t()}
@@ -44,7 +44,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   @spec approve(UserContext.t(), binary()) :: {:ok, ApprovalRequest.t()} | {:error, term()}
   def approve(%UserContext{user: %User{} = user}, request_id) do
     with {:ok, %ApprovalRequest{status: "pending"} = req} <- get_request(request_id) do
-      scope = Contexla.Platform.Accounts.UserContext.for_user(user)
+      scope = Contexla.Platform.Identity.UserContext.for_user(user)
 
       run_id =
         case Operations.invoke(scope, req.instance_id, req.operation_id, req.input,

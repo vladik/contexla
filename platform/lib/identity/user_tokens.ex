@@ -1,7 +1,7 @@
-defmodule Contexla.Platform.Accounts.UserTokens do
+defmodule Contexla.Platform.Identity.UserTokens do
   import Ecto.Query
 
-  alias Contexla.Platform.Accounts.{User, UserToken}
+  alias Contexla.Platform.Identity.{User, UserToken}
   alias Contexla.Platform.Repo
 
   def insert_session(user) do

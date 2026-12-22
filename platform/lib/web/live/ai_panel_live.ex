@@ -9,8 +9,8 @@ defmodule Contexla.Platform.Web.AiPanelLive do
 
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.{Accounts, Applications}
-  alias Contexla.Platform.Accounts.UserContext
+  alias Contexla.Platform.{Identity, Applications}
+  alias Contexla.Platform.Identity.UserContext
 
   @impl true
   def mount(_params, session, socket) do
@@ -18,7 +18,7 @@ defmodule Contexla.Platform.Web.AiPanelLive do
       Phoenix.Component.assign_new(socket, :current_user_context, fn ->
         {user, _} =
           if user_token = session["user_token"] do
-            Accounts.get_user_by_session_token(user_token)
+            Identity.get_user_by_session_token(user_token)
           end || {nil, nil}
 
         UserContext.for_user(user)

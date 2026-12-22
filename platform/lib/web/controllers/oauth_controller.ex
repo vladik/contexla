@@ -22,7 +22,7 @@ defmodule Contexla.Platform.Web.OAuthController do
           :oauth_complete
         )
 
-        with %Contexla.Platform.Accounts.UserContext{user: %Contexla.Platform.Accounts.User{}} = scope <-
+        with %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{}} = scope <-
                conn.assigns[:current_user_context] do
           _ =
             AuditLog.record(scope, %{

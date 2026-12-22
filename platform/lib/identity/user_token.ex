@@ -1,8 +1,8 @@
-defmodule Contexla.Platform.Accounts.UserToken do
+defmodule Contexla.Platform.Identity.UserToken do
   use Ecto.Schema
   import Ecto.Query
 
-  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Identity.User
 
   @rand_size 32
   @session_validity_in_days 14

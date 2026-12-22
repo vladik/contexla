@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.Connections do
-  alias Contexla.Platform.Accounts.UserContext
+  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Connections.Connection
   alias Contexla.Platform.Connections.Connections, as: ConnectionStore

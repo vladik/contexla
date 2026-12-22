@@ -1,7 +1,7 @@
-defmodule Contexla.Platform.Accounts.ApiTokens do
+defmodule Contexla.Platform.Identity.ApiTokens do
   import Ecto.Query, warn: false
 
-  alias Contexla.Platform.Accounts.{ApiToken, User}
+  alias Contexla.Platform.Identity.{ApiToken, User}
   alias Contexla.Platform.Repo
 
   def create(%User{} = user, name, opts \\ []) when is_binary(name) do

@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Applications do
   them.
   """
 
-  alias Contexla.Platform.Accounts.UserContext
+  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Applications.{Instance, Instances, Memberships}
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.System

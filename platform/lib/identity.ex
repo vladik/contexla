@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Accounts do
+defmodule Contexla.Platform.Identity do
   @moduledoc """
   Manages users, authentication, and API access for the platform.
 
@@ -29,13 +29,13 @@ defmodule Contexla.Platform.Accounts do
   Last-used timestamp is updated on every successful verification.
 
   ## UserContext
-  `Accounts.UserContext` carries the authenticated caller through the platform.
+  `Identity.UserContext` carries the authenticated caller through the platform.
   Every domain function that requires authentication accepts a `%UserContext{}`
   and pattern matches on `%UserContext{user: %User{}}` to enforce a real
   authenticated user is present before the function runs.
   """
 
-  alias Contexla.Platform.Accounts.{ApiTokens, User, UserTokens, Users}
+  alias Contexla.Platform.Identity.{ApiTokens, User, UserTokens, Users}
 
   # --- User management (admin) ---
 

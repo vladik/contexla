@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Accounts.User do
+defmodule Contexla.Platform.Identity.User do
   use Ecto.Schema
   import Ecto.Changeset
 

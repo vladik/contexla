@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   alias Contexla.Platform.{Operations, Applications, Connections, Tools}
   alias Contexla.Platform.Applications.Services
   alias Contexla.Platform.Intelligence.Approvals
-  alias Contexla.Platform.Accounts.UserContext
+  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Packages.Registry
 
   @doc """

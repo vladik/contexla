@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Identity.User
   alias Contexla.Platform.Intelligence.Session
 
   @primary_key {:id, :binary_id, autogenerate: true}

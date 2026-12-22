@@ -1,8 +1,8 @@
-defmodule Contexla.Platform.Accounts.ApiToken do
+defmodule Contexla.Platform.Identity.ApiToken do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Identity.User
 
   @hash_algorithm :sha256
   @rand_size 32

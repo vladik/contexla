@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Scheduling.Maintenance do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Accounts.{UserContext, User}
+  alias Contexla.Platform.Identity.{UserContext, User}
   alias Contexla.Platform.Applications.Memberships
   alias Contexla.Platform.Scheduling.{Cron, MaintenanceWindow}
 

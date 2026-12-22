@@ -1,7 +1,7 @@
-defmodule Contexla.Platform.Accounts.Users do
+defmodule Contexla.Platform.Identity.Users do
   import Ecto.Query, warn: false
 
-  alias Contexla.Platform.Accounts.{User, UserToken}
+  alias Contexla.Platform.Identity.{User, UserToken}
   alias Contexla.Platform.Repo
 
   def list_all do

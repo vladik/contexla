@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
 
   on_mount {Contexla.Platform.Web.UserAuth, :require_sudo_mode}
 
-  alias Contexla.Platform.Accounts
+  alias Contexla.Platform.Identity
 
   @impl true
   def render(assigns) do
@@ -117,13 +117,13 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   @impl true
   def mount(_params, _session, socket) do
     user = socket.assigns.current_user_context.user
-    password_changeset = Accounts.change_user_password(user, %{}, hash_password: false)
+    password_changeset = Identity.change_user_password(user, %{}, hash_password: false)
 
     socket =
       socket
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
-      |> assign(:api_tokens, Accounts.list_api_tokens(user.id))
+      |> assign(:api_tokens, Identity.list_api_tokens(user.id))
       |> assign(:new_token_value, nil)
 
     {:ok, socket}
@@ -135,7 +135,7 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
 
     password_form =
       socket.assigns.current_user_context.user
-      |> Accounts.change_user_password(user_params, hash_password: false)
+      |> Identity.change_user_password(user_params, hash_password: false)
       |> Map.put(:action, :validate)
       |> to_form()
 
@@ -145,9 +145,9 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   def handle_event("update_password", params, socket) do
     %{"user" => user_params} = params
     user = socket.assigns.current_user_context.user
-    true = Accounts.sudo_mode?(user)
+    true = Identity.sudo_mode?(user)
 
-    case Accounts.change_user_password(user, user_params) do
+    case Identity.change_user_password(user, user_params) do
       %{valid?: true} = changeset ->
         {:noreply, assign(socket, trigger_submit: true, password_form: to_form(changeset))}
 
@@ -159,11 +159,11 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
   def handle_event("create_token", %{"name" => name}, socket) do
     user = socket.assigns.current_user_context.user
 
-    case Accounts.create_api_token(user, name) do
+    case Identity.create_api_token(user, name) do
       {:ok, raw_token, _record} ->
         {:noreply,
          socket
-         |> assign(:api_tokens, Accounts.list_api_tokens(user.id))
+         |> assign(:api_tokens, Identity.list_api_tokens(user.id))
          |> assign(:new_token_value, raw_token)}
 
       {:error, _} ->
@@ -173,11 +173,11 @@ defmodule Contexla.Platform.Web.UserLive.Settings do
 
   def handle_event("revoke_token", %{"id" => id}, socket) do
     user = socket.assigns.current_user_context.user
-    Accounts.revoke_api_token(id, user.id)
+    Identity.revoke_api_token(id, user.id)
 
     {:noreply,
      socket
-     |> assign(:api_tokens, Accounts.list_api_tokens(user.id))
+     |> assign(:api_tokens, Identity.list_api_tokens(user.id))
      |> assign(:new_token_value, nil)}
   end
 

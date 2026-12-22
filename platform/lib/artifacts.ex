@@ -1,9 +1,9 @@
 defmodule Contexla.Platform.Artifacts do
   @moduledoc "Platform services for immutable, evidence-bearing files."
 
-  alias Contexla.Platform.Accounts.UserContext
+  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Applications.Instance
-  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Identity.User
   alias Contexla.Platform.Artifacts.{Artifact, Catalog, Storage}
 
   def fetch(%UserContext{user: %User{}}, id), do: Catalog.get_by_id(id)

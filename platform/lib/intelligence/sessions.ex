@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Intelligence.Sessions do
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Accounts.{UserContext, User}
+  alias Contexla.Platform.Identity.{UserContext, User}
   alias Contexla.Platform.Intelligence.{Session, Turn, Turns}
 
   @spec create_session(UserContext.t(), map()) :: {:ok, Session.t()} | {:error, Ecto.Changeset.t()}

@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Web.AdminUsersLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.Accounts
+  alias Contexla.Platform.Identity
   alias Contexla.Platform.Web.UserAuth
 
   @impl true
@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
     {:ok,
      socket
      |> assign(:page_title, "Users")
-     |> assign(:users, Accounts.list_users())
+     |> assign(:users, Identity.list_users())
      |> assign(:panel, :create)
      |> assign(:reset_target, nil)
      |> assign(:reset_form, nil)
@@ -164,11 +164,11 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
 
   @impl true
   def handle_event("create_user", %{"user" => attrs}, socket) do
-    case Accounts.create_user(attrs) do
+    case Identity.create_user(attrs) do
       {:ok, _user} ->
         {:noreply,
          socket
-         |> assign(:users, Accounts.list_users())
+         |> assign(:users, Identity.list_users())
          |> assign(:form, blank_form())
          |> put_flash(:info, "User added. They must change their password on first login.")}
 
@@ -181,7 +181,7 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
   end
 
   def handle_event("show_reset_password", %{"id" => id}, socket) do
-    user = Accounts.get_user!(id)
+    user = Identity.get_user!(id)
 
     {:noreply,
      socket
@@ -199,11 +199,11 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
   end
 
   def handle_event("reset_password", %{"reset" => attrs}, socket) do
-    case Accounts.reset_user_password(socket.assigns.reset_target, attrs) do
+    case Identity.reset_user_password(socket.assigns.reset_target, attrs) do
       {:ok, _user} ->
         {:noreply,
          socket
-         |> assign(:users, Accounts.list_users())
+         |> assign(:users, Identity.list_users())
          |> assign(:panel, :create)
          |> assign(:reset_target, nil)
          |> assign(:reset_form, nil)
@@ -219,13 +219,13 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
 
   def handle_event("update_role", %{"id" => id, "role" => role_str}, socket) do
     role = String.to_existing_atom(role_str)
-    user = Accounts.get_user!(id)
+    user = Identity.get_user!(id)
 
-    case Accounts.update_user_role(user, role) do
+    case Identity.update_user_role(user, role) do
       {:ok, _user} ->
         {:noreply,
          socket
-         |> assign(:users, Accounts.list_users())
+         |> assign(:users, Identity.list_users())
          |> put_flash(:info, "Role updated.")}
 
       {:error, :owner_protected} ->
@@ -237,15 +237,15 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
   end
 
   def handle_event("deactivate_user", %{"id" => id}, socket) do
-    user = Accounts.get_user!(id)
+    user = Identity.get_user!(id)
 
-    case Accounts.deactivate_user(user) do
+    case Identity.deactivate_user(user) do
       {:ok, {_user, tokens}} ->
         UserAuth.disconnect_sessions(tokens)
 
         {:noreply,
          socket
-         |> assign(:users, Accounts.list_users())
+         |> assign(:users, Identity.list_users())
          |> put_flash(:info, "#{user.email} has been deactivated.")}
 
       {:error, :owner_protected} ->
@@ -257,13 +257,13 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
   end
 
   def handle_event("reactivate_user", %{"id" => id}, socket) do
-    user = Accounts.get_user!(id)
+    user = Identity.get_user!(id)
 
-    case Accounts.reactivate_user(user) do
+    case Identity.reactivate_user(user) do
       {:ok, _user} ->
         {:noreply,
          socket
-         |> assign(:users, Accounts.list_users())
+         |> assign(:users, Identity.list_users())
          |> put_flash(:info, "#{user.email} has been reactivated.")}
 
       {:error, _} ->
@@ -273,13 +273,13 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
 
   def handle_event("transfer_ownership", %{"id" => id}, socket) do
     owner = socket.assigns.current_user_context.user
-    new_owner = Accounts.get_user!(id)
+    new_owner = Identity.get_user!(id)
 
-    case Accounts.transfer_ownership(owner, new_owner) do
+    case Identity.transfer_ownership(owner, new_owner) do
       {:ok, _} ->
         {:noreply,
          socket
-         |> assign(:users, Accounts.list_users())
+         |> assign(:users, Identity.list_users())
          |> put_flash(:info, "Ownership transferred to #{new_owner.email}.")}
 
       {:error, :not_owner} ->

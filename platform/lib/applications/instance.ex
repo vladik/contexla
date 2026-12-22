@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Applications.Instance do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Identity.User
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id

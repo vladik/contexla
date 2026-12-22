@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   """
 
   alias Contexla.Platform.{Applications, Packages}
-  alias Contexla.Platform.Accounts.UserContext
+  alias Contexla.Platform.Identity.UserContext
 
   @doc """
   Builds a system prompt string for a new agent session.

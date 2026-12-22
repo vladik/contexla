@@ -7,7 +7,7 @@ defmodule Contexla.Platform.System.SupportBundles do
   details, or Application-owned domain tables.
   """
 
-  alias Contexla.Platform.Accounts.UserContext
+  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.{AuditLog, Repo}
   alias Contexla.Platform.System.Monitoring
 

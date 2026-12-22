@@ -1,8 +1,8 @@
 defmodule Contexla.Platform.Web.UserSessionController do
   use Contexla.Platform.Web, :controller
 
-  alias Contexla.Platform.Accounts
-  alias Contexla.Platform.Accounts.UserContext
+  alias Contexla.Platform.Identity
+  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Web.UserAuth
 
@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Web.UserSessionController do
   defp create(conn, %{"user" => user_params}, info) do
     %{"email" => email, "password" => password} = user_params
 
-    if user = Accounts.get_user_by_email_and_password(email, password) do
+    if user = Identity.get_user_by_email_and_password(email, password) do
       _ =
         AuditLog.record(UserContext.for_user(user), %{
           action: "user.login",
@@ -37,8 +37,8 @@ defmodule Contexla.Platform.Web.UserSessionController do
 
   def update_password(conn, %{"user" => user_params} = params) do
     user = conn.assigns.current_user_context.user
-    true = Accounts.sudo_mode?(user)
-    {:ok, {_user, expired_tokens}} = Accounts.update_user_password(user, user_params)
+    true = Identity.sudo_mode?(user)
+    {:ok, {_user, expired_tokens}} = Identity.update_user_password(user, user_params)
 
     # disconnect all existing LiveViews with old sessions
     UserAuth.disconnect_sessions(expired_tokens)

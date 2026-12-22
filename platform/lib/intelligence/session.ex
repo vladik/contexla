@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Intelligence.Session do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Identity.User
   alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.Intelligence.Turn
 

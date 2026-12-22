@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Applications.Memberships do
   import Ecto.Query
 
-  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Identity.User
   alias Contexla.Platform.Applications.{Instance, Membership}
   alias Contexla.Platform.Repo
 

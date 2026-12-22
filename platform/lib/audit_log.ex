@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.AuditLog do
   @moduledoc "Append-only audit records for platform lifecycle and security actions."
 
-  alias Contexla.Platform.Accounts.{UserContext, User}
+  alias Contexla.Platform.Identity.{UserContext, User}
   alias Contexla.Platform.AuditLog.{Entries, Entry}
 
   @spec record(UserContext.t(), map()) :: {:ok, Entry.t()} | {:error, Ecto.Changeset.t()}

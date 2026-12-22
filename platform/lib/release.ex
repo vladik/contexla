@@ -25,7 +25,7 @@ defmodule Contexla.Platform.Release do
       password: fetch_env!("CONTEXLA_ADMIN_PASSWORD")
     }
 
-    case Contexla.Platform.Accounts.bootstrap_admin(attrs) do
+    case Contexla.Platform.Identity.bootstrap_admin(attrs) do
       {:ok, _user} ->
         :ok
 

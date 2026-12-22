@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Accounts.UserContext do
+defmodule Contexla.Platform.Identity.UserContext do
   @moduledoc """
   Carries context about the user making a call throughout the platform.
 
@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Accounts.UserContext do
   impersonation, and permission flags all belong here.
   """
 
-  alias Contexla.Platform.Accounts.User
+  alias Contexla.Platform.Identity.User
 
   defstruct user: nil, role: nil, is_owner: false
 

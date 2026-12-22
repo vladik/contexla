@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Applications.Services do
 
   @behaviour Contexla.Applications.Sdk.PlatformServices
 
-  alias Contexla.Platform.Accounts.{UserContext, User}
+  alias Contexla.Platform.Identity.{UserContext, User}
 
   alias Contexla.Platform.{
     AuditLog,
