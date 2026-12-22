@@ -17,12 +17,9 @@ defmodule Contexla.Platform.Web.McpController do
 
   use Contexla.Platform.Web, :controller
 
-  import Ecto.Query, only: [from: 2]
-
-  alias Contexla.Platform.{Repo}
   alias Contexla.Platform.Intelligence.Tools
   alias Contexla.Platform.Identity
-  alias Contexla.Platform.Identity.{UserContext, User}
+  alias Contexla.Platform.Identity.UserContext
 
   def handle(conn, params) do
     request_id = params["id"]
@@ -72,8 +69,10 @@ defmodule Contexla.Platform.Web.McpController do
 
     cond do
       not is_nil(configured_key) and Plug.Crypto.secure_compare(key, configured_key) ->
-        user = Repo.one(from u in User, where: u.role == :admin, limit: 1)
-        if user, do: {:ok, UserContext.for_user(user)}, else: {:error, :unauthenticated}
+        case Identity.get_first_admin() do
+          nil -> {:error, :unauthenticated}
+          user -> {:ok, UserContext.for_user(user)}
+        end
 
       String.starts_with?(key, "ctx_") ->
         case Identity.verify_api_token(key) do

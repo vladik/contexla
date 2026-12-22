@@ -28,6 +28,13 @@ defmodule Contexla.Platform.Identity.Users do
 
   def get!(id), do: Repo.get!(User, id)
 
+  def get_first_admin do
+    User
+    |> where([u], u.role == :admin)
+    |> limit(1)
+    |> Repo.one()
+  end
+
   def reset_password(%User{} = user, attrs) do
     user
     |> User.admin_reset_password_changeset(attrs)

@@ -3,6 +3,7 @@ defmodule Contexla.Platform.Web.OAuthController do
 
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Connections.OAuth
+  alias Contexla.Platform.Identity.{User, UserContext}
 
   @doc """
   Handles the OAuth2 provider callback.
@@ -22,8 +23,7 @@ defmodule Contexla.Platform.Web.OAuthController do
           :oauth_complete
         )
 
-        with %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{}} = scope <-
-               conn.assigns[:current_user_context] do
+        with %UserContext{user: %User{}} = scope <- conn.assigns[:current_user_context] do
           _ =
             AuditLog.record(scope, %{
               action: "connection.authorized",

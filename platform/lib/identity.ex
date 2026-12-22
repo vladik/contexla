@@ -15,7 +15,7 @@ defmodule Contexla.Platform.Identity do
 
   ## Authentication
   - Password — all users authenticate with email and password.
-  - Session tokens — stored in `users_tokens`, valid for 14 days, invalidated
+  - Session tokens — stored in `session_tokens`, valid for 14 days, invalidated
     on password change, deactivation, or explicit logout.
 
   ## Sudo mode
@@ -64,6 +64,8 @@ defmodule Contexla.Platform.Identity do
   end
 
   def get_user!(id), do: Users.get!(id)
+
+  def get_first_admin, do: Users.get_first_admin()
 
   def bootstrap_admin(attrs) when is_map(attrs), do: Users.bootstrap_admin(attrs)
 
