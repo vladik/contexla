@@ -70,16 +70,6 @@ defmodule Contexla.Platform.Accounts.Users do
 
   def transfer_ownership(_, _), do: {:error, :not_owner}
 
-  def delete(%User{is_owner: true}), do: {:error, :owner_protected}
-
-  def delete(%User{} = user) do
-    try do
-      Repo.delete(user)
-    rescue
-      Ecto.ConstraintError -> {:error, :has_references}
-    end
-  end
-
   def bootstrap_admin(attrs) when is_map(attrs) do
     if Repo.exists?(User) do
       {:error, :already_bootstrapped}

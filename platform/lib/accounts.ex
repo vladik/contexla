@@ -43,8 +43,6 @@ defmodule Contexla.Platform.Accounts do
 
   def create_user(attrs), do: Users.create(attrs)
 
-  def delete_user(%User{} = user), do: Users.delete(user)
-
   def deactivate_user(%User{} = user), do: Users.deactivate(user)
 
   def reactivate_user(%User{} = user), do: Users.reactivate(user)

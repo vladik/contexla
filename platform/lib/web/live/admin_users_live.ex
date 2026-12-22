@@ -107,14 +107,6 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
                       >
                         Reactivate
                       </button>
-                      <button
-                        phx-click="delete_user"
-                        phx-value-id={user.id}
-                        data-confirm={"Permanently delete #{user.email}? This cannot be undone."}
-                        class="font-medium text-red-600 hover:text-red-700"
-                      >
-                        Delete
-                      </button>
                     </template>
                   </div>
                 </div>
@@ -276,28 +268,6 @@ defmodule Contexla.Platform.Web.AdminUsersLive do
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Could not reactivate user.")}
-    end
-  end
-
-  def handle_event("delete_user", %{"id" => id}, socket) do
-    user = Accounts.get_user!(id)
-
-    case Accounts.delete_user(user) do
-      {:ok, _} ->
-        {:noreply,
-         socket
-         |> assign(:users, Accounts.list_users())
-         |> put_flash(:info, "User deleted.")}
-
-      {:error, :owner_protected} ->
-        {:noreply, put_flash(socket, :error, "The owner account cannot be deleted.")}
-
-      {:error, :has_references} ->
-        {:noreply,
-         put_flash(socket, :error, "Cannot delete — this user has associated records. Deactivate instead.")}
-
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not delete user.")}
     end
   end
 
