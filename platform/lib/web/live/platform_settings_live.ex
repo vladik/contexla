@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.SettingsLive do
+defmodule Contexla.Platform.Web.PlatformSettingsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
