@@ -34,6 +34,6 @@ defmodule Contexla.Platform.Identity.SessionToken do
   end
 
   defp by_token_and_context_query(token, context) do
-    from SessionToken, where: [token: ^token, context: ^context]
+    from __MODULE__, where: [token: ^token, context: ^context]
   end
 end
