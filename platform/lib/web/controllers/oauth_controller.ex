@@ -23,9 +23,9 @@ defmodule Contexla.Platform.Web.OAuthController do
           :oauth_complete
         )
 
-        with %UserContext{user: %User{}} = scope <- conn.assigns[:current_user_context] do
+        with %UserContext{user: %User{}} = ctx <- conn.assigns[:current_user_context] do
           _ =
-            AuditLog.record(scope, %{
+            AuditLog.record(ctx, %{
               action: "connection.authorized",
               resource_type: "connection",
               resource_id: connection.id,

@@ -44,10 +44,10 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   @spec approve(UserContext.t(), binary()) :: {:ok, ApprovalRequest.t()} | {:error, term()}
   def approve(%UserContext{user: %User{} = user}, request_id) do
     with {:ok, %ApprovalRequest{status: "pending"} = req} <- get_request(request_id) do
-      scope = Contexla.Platform.Identity.UserContext.for_user(user)
+      ctx = Contexla.Platform.Identity.UserContext.for_user(user)
 
       run_id =
-        case Operations.invoke(scope, req.instance_id, req.operation_id, req.input,
+        case Operations.invoke(ctx, req.instance_id, req.operation_id, req.input,
                transport: :command,
                approved: true
              ) do

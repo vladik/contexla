@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
 
   Combines:
   - Platform capabilities overview
-  - Skills text from Application instances visible to the scope
+  - Skills text from Application instances visible to the ctx
   - Skills text from registered Tool packages
   - Registered Connector capabilities and skills
   - Optional focused instance context
@@ -20,12 +20,12 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   - `:instance` — an `ApplicationInstance` to highlight as the current context
   """
   @spec build(UserContext.t(), keyword()) :: String.t()
-  def build(%UserContext{} = scope, opts \\ []) do
+  def build(%UserContext{} = ctx, opts \\ []) do
     focused_instance = Keyword.get(opts, :instance)
 
     [
       platform_section(),
-      applications_section(scope, focused_instance),
+      applications_section(ctx, focused_instance),
       tools_section(),
       connectors_section()
     ]
@@ -49,8 +49,8 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
     """
   end
 
-  defp applications_section(scope, focused_instance) do
-    instances = Applications.list_instances(scope)
+  defp applications_section(ctx, focused_instance) do
+    instances = Applications.list_instances(ctx)
 
     entries =
       Enum.flat_map(instances, fn instance ->

@@ -5,13 +5,13 @@ defmodule Contexla.Platform.Web.ApplicationLive.Index do
 
   @impl true
   def mount(_params, _session, socket) do
-    scope = socket.assigns.current_user_context
+    ctx = socket.assigns.current_user_context
 
     {:ok,
      socket
      |> assign(:page_title, "Applications")
-     |> assign(:applications, Applications.list_installed_applications(scope))
-     |> assign(:instances, Applications.list_instances(scope))}
+     |> assign(:applications, Applications.list_installed_applications(ctx))
+     |> assign(:instances, Applications.list_instances(ctx))}
   end
 
   @impl true

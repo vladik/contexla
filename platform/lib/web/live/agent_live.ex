@@ -6,12 +6,12 @@ defmodule Contexla.Platform.Web.AgentLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    scope = socket.assigns.current_user_context
+    ctx = socket.assigns.current_user_context
 
     {:ok,
      socket
      |> assign(:page_title, "Agent")
-     |> assign(:sessions, Sessions.list_sessions(scope))
+     |> assign(:sessions, Sessions.list_sessions(ctx))
      |> assign(:session, nil)
      |> assign(:turns, [])
      |> assign(:input, "")
@@ -22,9 +22,9 @@ defmodule Contexla.Platform.Web.AgentLive do
 
   @impl true
   def handle_params(%{"session_id" => session_id}, _uri, socket) do
-    scope = socket.assigns.current_user_context
+    ctx = socket.assigns.current_user_context
 
-    case Sessions.get_session(scope, session_id) do
+    case Sessions.get_session(ctx, session_id) do
       {:ok, session} ->
         turns = Sessions.list_turns(session.id)
         {:noreply, socket |> assign(:session, session) |> assign(:turns, turns)}
@@ -48,9 +48,9 @@ defmodule Contexla.Platform.Web.AgentLive do
   end
 
   def handle_event("archive_session", %{"id" => id}, socket) do
-    scope = socket.assigns.current_user_context
-    Sessions.archive_session(scope, id)
-    sessions = Sessions.list_sessions(scope)
+    ctx = socket.assigns.current_user_context
+    Sessions.archive_session(ctx, id)
+    sessions = Sessions.list_sessions(ctx)
 
     socket =
       if socket.assigns.session && socket.assigns.session.id == id do
@@ -67,7 +67,7 @@ defmodule Contexla.Platform.Web.AgentLive do
   end
 
   def handle_event("send", %{"content" => content}, socket) do
-    scope = socket.assigns.current_user_context
+    ctx = socket.assigns.current_user_context
     provider = socket.assigns.provider
 
     if is_nil(provider) do
@@ -77,7 +77,7 @@ defmodule Contexla.Platform.Web.AgentLive do
         case socket.assigns.session do
           nil ->
             {:ok, s} =
-              Sessions.create_session(scope, %{
+              Sessions.create_session(ctx, %{
                 provider_key: provider.key,
                 model: List.first(provider.models)
               })
@@ -100,7 +100,7 @@ defmodule Contexla.Platform.Web.AgentLive do
 
       sessions =
         if is_new,
-          do: Sessions.list_sessions(scope),
+          do: Sessions.list_sessions(ctx),
           else: update_session_in_list(socket.assigns.sessions, session)
 
       turns = socket.assigns.turns ++ [user_turn]
@@ -115,7 +115,7 @@ defmodule Contexla.Platform.Web.AgentLive do
       Task.start(fn ->
         result =
           Runner.run(history,
-            scope: scope,
+            ctx: ctx,
             tools: :all,
             provider_key: session.provider_key,
             model: session.model,

@@ -102,14 +102,14 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
 
   def handle_info({:invocation_completed, run}, socket) do
     if run.status == :failed do
-      scope = socket.assigns.current_user_context
+      ctx = socket.assigns.current_user_context
       lv_pid = self()
 
       Task.start(fn ->
         result =
           Runner.run(
             [%{role: :user, content: diagnosis_prompt(run)}],
-            scope: scope,
+            ctx: ctx,
             tools: :none,
             system: diagnosis_system()
           )
@@ -279,7 +279,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
                     module={AiExplainComponent}
                     id={"explain-#{run.id}"}
                     run={run}
-                    scope={@current_user_context}
+                    ctx={@current_user_context}
                     preloaded={Map.get(@diagnoses, run.id)}
                   />
                 </div>

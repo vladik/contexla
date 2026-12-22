@@ -24,10 +24,10 @@ defmodule Contexla.Platform.Applications do
   end
 
   @doc "Lists generic Instance navigation entries with their Application icons."
-  def list_navigation_instances(%UserContext{} = scope) do
+  def list_navigation_instances(%UserContext{} = ctx) do
     icons = Map.new(Registry.applications(), &{&1.id, &1.icon})
 
-    scope
+    ctx
     |> list_instances()
     |> Enum.map(fn instance ->
       %{
@@ -66,10 +66,10 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  @doc "Lists all Application Instances without scope gating — for system/admin use only."
+  @doc "Lists all Application Instances without access gating — for system/admin use only."
   def list_instances_unscoped, do: Instances.list_all_unscoped()
 
-  @doc "Fetches an Application Instance by ID without scope gating — for system use only."
+  @doc "Fetches an Application Instance by ID without access gating — for system use only."
   def fetch_instance_by_id(id) do
     case Instances.get(id) do
       nil -> {:error, :instance_not_found}
@@ -95,7 +95,7 @@ defmodule Contexla.Platform.Applications do
 
   @doc "Creates an Instance after validating its configuration through the installed Application package."
   def create_instance(
-        %UserContext{user: user, role: role} = scope,
+        %UserContext{user: user, role: role} = ctx,
         %{"application_id" => application_id} = attrs
       ) do
     with :ok <- check_instance_creation_allowed(role),
@@ -108,7 +108,7 @@ defmodule Contexla.Platform.Applications do
         %Instance{}
         |> Instance.create_changeset(attrs, definition, user)
 
-      Instances.transact_with_audit(changeset, scope, :insert, fn instance ->
+      Instances.transact_with_audit(changeset, ctx, :insert, fn instance ->
         %{
           action: "application_instance.created",
           resource_type: "application_instance",
@@ -134,21 +134,21 @@ defmodule Contexla.Platform.Applications do
     {:error, :application_id_required}
   end
 
-  def change_instance_settings(%UserContext{} = scope, id, attrs \\ %{}) do
-    with {:ok, instance} <- fetch_instance(scope, id) do
+  def change_instance_settings(%UserContext{} = ctx, id, attrs \\ %{}) do
+    with {:ok, instance} <- fetch_instance(ctx, id) do
       {:ok, Instance.settings_changeset(instance, attrs)}
     end
   end
 
-  def update_instance_settings(%UserContext{user: %User{} = user} = scope, id, attrs) do
-    with {:ok, instance} <- fetch_instance(scope, id),
+  def update_instance_settings(%UserContext{user: %User{} = user} = ctx, id, attrs) do
+    with {:ok, instance} <- fetch_instance(ctx, id),
          :ok <- Memberships.require_role(user, id, [:owner]) do
       changeset = Instance.settings_changeset(instance, attrs)
 
       changed_fields =
         changeset.changes |> Map.keys() |> Enum.map(&Atom.to_string/1) |> Enum.sort()
 
-      Instances.transact_with_audit(changeset, scope, :update, fn updated ->
+      Instances.transact_with_audit(changeset, ctx, :update, fn updated ->
         %{
           action: "application_instance.settings_updated",
           resource_type: "application_instance",
@@ -160,14 +160,14 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  def update_instance_config(%UserContext{user: %User{} = user} = scope, id, config) when is_map(config) do
-    with {:ok, instance} <- fetch_instance(scope, id),
+  def update_instance_config(%UserContext{user: %User{} = user} = ctx, id, config) when is_map(config) do
+    with {:ok, instance} <- fetch_instance(ctx, id),
          :ok <- Memberships.require_role(user, id, [:owner]),
          {:ok, definition} <- Registry.fetch_application(instance.application_id),
          {:ok, normalized_config} <- definition.entry_module.validate_instance_config(config) do
       changeset = Instance.config_changeset(instance, normalized_config)
 
-      Instances.transact_with_audit(changeset, scope, :update, fn updated ->
+      Instances.transact_with_audit(changeset, ctx, :update, fn updated ->
         %{
           action: "application_instance.configuration_updated",
           resource_type: "application_instance",

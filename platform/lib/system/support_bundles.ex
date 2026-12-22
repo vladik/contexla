@@ -23,13 +23,13 @@ defmodule Contexla.Platform.System.SupportBundles do
         }
 
   @spec generate(UserContext.t()) :: {:ok, bundle()} | {:error, term()}
-  def generate(%UserContext{role: :admin} = scope) do
+  def generate(%UserContext{role: :admin} = ctx) do
     bundle_id = Ecto.UUID.generate()
     generated_at = DateTime.utc_now(:second)
 
-    with {:ok, snapshot} <- Monitoring.support_snapshot(scope),
+    with {:ok, snapshot} <- Monitoring.support_snapshot(ctx),
          {:ok, contents} <- archive(bundle_id, generated_at, snapshot),
-         {:ok, _event} <- record_generation(scope, bundle_id) do
+         {:ok, _event} <- record_generation(ctx, bundle_id) do
       {:ok,
        %{
          id: bundle_id,
@@ -43,8 +43,8 @@ defmodule Contexla.Platform.System.SupportBundles do
 
   def generate(%UserContext{}), do: {:error, :forbidden}
 
-  defp record_generation(scope, bundle_id) do
-    AuditLog.record(scope, %{
+  defp record_generation(ctx, bundle_id) do
+    AuditLog.record(ctx, %{
       action: "support_bundle.generated",
       resource_type: "support_bundle",
       resource_id: bundle_id,

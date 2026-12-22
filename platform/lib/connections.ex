@@ -16,13 +16,13 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  def create_connection(%UserContext{} = scope, attrs) do
+  def create_connection(%UserContext{} = ctx, attrs) do
     changeset = %Connection{} |> Connection.changeset(attrs)
 
     case ConnectionStore.insert(changeset) do
       {:ok, connection} = result ->
         _ =
-          AuditLog.record(scope, %{
+          AuditLog.record(ctx, %{
             action: "connection.created",
             resource_type: "connection",
             resource_id: connection.id,
@@ -36,7 +36,7 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  def update_connection(%UserContext{} = scope, %Connection{} = connection, attrs) do
+  def update_connection(%UserContext{} = ctx, %Connection{} = connection, attrs) do
     changeset = connection |> Connection.changeset(attrs)
 
     case ConnectionStore.update(changeset) do
@@ -45,7 +45,7 @@ defmodule Contexla.Platform.Connections do
         Guard.reset(updated.id)
 
         _ =
-          AuditLog.record(scope, %{
+          AuditLog.record(ctx, %{
             action: "connection.updated",
             resource_type: "connection",
             resource_id: updated.id,
@@ -59,14 +59,14 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  def delete_connection(%UserContext{} = scope, %Connection{} = connection) do
+  def delete_connection(%UserContext{} = ctx, %Connection{} = connection) do
     case ConnectionStore.delete(connection) do
       {:ok, deleted} = result ->
         Sessions.close(deleted.id)
         Guard.reset(deleted.id)
 
         _ =
-          AuditLog.record(scope, %{
+          AuditLog.record(ctx, %{
             action: "connection.deleted",
             resource_type: "connection",
             resource_id: deleted.id,

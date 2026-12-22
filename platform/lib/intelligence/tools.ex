@@ -13,7 +13,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   alias Contexla.Platform.Packages.Registry
 
   @doc """
-  Returns all tool specs for the given scope.
+  Returns all tool specs for the given ctx.
   Format: [%{name: string, description: string, input_schema: map}]
   """
   @spec specs(UserContext.t()) :: [map()]
@@ -26,17 +26,17 @@ defmodule Contexla.Platform.Intelligence.Tools do
   The result text is formatted for LLM consumption as a tool_result content block.
   """
   @spec dispatch(UserContext.t(), String.t(), map()) :: {:ok, String.t()} | {:error, String.t()}
-  def dispatch(%UserContext{} = scope, name, input) do
+  def dispatch(%UserContext{} = ctx, name, input) do
     case name do
-      "contexla.list_instances" -> list_instances(scope)
+      "contexla.list_instances" -> list_instances(ctx)
       "contexla.list_connections" -> list_connections()
       "contexla.get_invocation" -> get_invocation(Map.get(input, "invocation_id"))
       "contexla.get_approval" -> get_approval(Map.get(input, "request_id"))
-      "contexla.get_operation_run" -> get_operation_run(scope, Map.get(input, "run_id"))
+      "contexla.get_operation_run" -> get_operation_run(ctx, Map.get(input, "run_id"))
       _ ->
         case parse_name(name) do
-          {:tool, tool_id, op} -> invoke_tool_package(scope, tool_id, op, input)
-          :application_operation -> invoke_app_operation(scope, name, input)
+          {:tool, tool_id, op} -> invoke_tool_package(ctx, tool_id, op, input)
+          :application_operation -> invoke_app_operation(ctx, name, input)
         end
     end
   end
@@ -172,8 +172,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
   # --- Dispatch ---
 
-  defp list_instances(%UserContext{} = scope) do
-    instances = Applications.list_navigation_instances(scope)
+  defp list_instances(%UserContext{} = ctx) do
+    instances = Applications.list_navigation_instances(ctx)
 
     text =
       if instances == [] do
@@ -252,8 +252,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
   defp get_operation_run(_scope, nil), do: {:error, "Missing required argument: run_id"}
 
-  defp get_operation_run(scope, run_id) do
-    case Operations.fetch_run(scope, run_id) do
+  defp get_operation_run(ctx, run_id) do
+    case Operations.fetch_run(ctx, run_id) do
       {:ok, run} ->
         parts = [
           "id=#{run.id}",
@@ -272,7 +272,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
     end
   end
 
-  defp invoke_app_operation(%UserContext{} = scope, op_id, args) do
+  defp invoke_app_operation(%UserContext{} = ctx, op_id, args) do
     instance_id = Map.get(args, "instance_id")
     input = Map.drop(args, ["instance_id"])
 
@@ -280,7 +280,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
       {:error, "Missing required argument: instance_id"}
     else
       result =
-        Operations.invoke(scope, instance_id, op_id, input,
+        Operations.invoke(ctx, instance_id, op_id, input,
           transport: :command,
           approved: false
         )
@@ -288,7 +288,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
       case result do
         {:error, {:approval_required, _}} ->
           case Approvals.create_request(%{
-                 requested_by_user_id: scope.user.id,
+                 requested_by_user_id: ctx.user.id,
                  instance_id: instance_id,
                  operation_id: op_id,
                  input: input
@@ -315,7 +315,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   @tool_poll_interval_ms 500
   @tool_poll_timeout_ms 45_000
 
-  defp invoke_tool_package(%UserContext{} = scope, tool_id, operation, args) do
+  defp invoke_tool_package(%UserContext{} = ctx, tool_id, operation, args) do
     case Registry.fetch_tool(tool_id) do
       {:ok, definition} ->
         instance_id = Map.get(args, "instance_id")
@@ -324,7 +324,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
         resolved_id =
           cond do
             valid_uuid?(instance_id) -> instance_id
-            true -> auto_instance_id(scope)
+            true -> auto_instance_id(ctx)
           end
 
         cond do
@@ -338,7 +338,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
           true ->
             try do
               case Services.request_tool(
-                     scope.user.id,
+                     ctx.user.id,
                      resolved_id,
                      definition.id,
                      definition.version,
@@ -450,8 +450,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
     Map.merge(schema, %{"properties" => Map.merge(id_prop, existing_props)})
   end
 
-  defp auto_instance_id(%UserContext{} = scope) do
-    case Applications.list_navigation_instances(scope) do
+  defp auto_instance_id(%UserContext{} = ctx) do
+    case Applications.list_navigation_instances(ctx) do
       [instance | _] -> instance.id
       [] -> nil
     end

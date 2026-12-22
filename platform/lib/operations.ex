@@ -17,16 +17,16 @@ defmodule Contexla.Platform.Operations do
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.Validators.JsonSchema
 
-  @doc "Lists recent runs visible to the given scope, optionally scoped to one instance."
-  def list_recent(%UserContext{} = scope, opts \\ []) do
-    instances = Applications.list_instances(scope)
+  @doc "Lists recent runs visible to the given ctx, optionally scoped to one instance."
+  def list_recent(%UserContext{} = ctx, opts \\ []) do
+    instances = Applications.list_instances(ctx)
     visible_ids = MapSet.new(instances, & &1.id)
     Runs.list_recent(visible_ids, opts)
   end
 
-  @doc "Fetches a single Run by ID, returning it only if visible to the given scope."
-  def fetch_run(%UserContext{} = scope, run_id) do
-    instances = Applications.list_instances(scope)
+  @doc "Fetches a single Run by ID, returning it only if visible to the given ctx."
+  def fetch_run(%UserContext{} = ctx, run_id) do
+    instances = Applications.list_instances(ctx)
     visible_ids = MapSet.new(instances, & &1.id)
 
     case Runs.get_by_id(run_id) do
@@ -86,12 +86,12 @@ defmodule Contexla.Platform.Operations do
     end
   end
 
-  def invoke(%UserContext{} = scope, instance_id, operation_id, input, opts \\ [])
+  def invoke(%UserContext{} = ctx, instance_id, operation_id, input, opts \\ [])
       when is_binary(operation_id) and is_map(input) do
     transport = Keyword.get(opts, :transport, :command)
     approved? = Keyword.get(opts, :approved, false)
 
-    with {:ok, instance} <- Applications.fetch_instance(scope, instance_id),
+    with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
          {:ok, {entry, definition}} <- Registry.fetch_application_entry(instance.application_id),
          operation when not is_nil(operation) <-
            Enum.find(definition.operations, &(&1.id == operation_id)),
@@ -99,8 +99,8 @@ defmodule Contexla.Platform.Operations do
          true <- function_exported?(entry, :execute_operation, 3),
          :ok <- JsonSchema.validate(input, operation.input_schema),
          :ok <- require_approval(operation, approved?),
-         {:ok, run} <- start_run(scope, instance, operation, input, approved?) do
-      execute(entry, operation, instance, scope, input, run)
+         {:ok, run} <- start_run(ctx, instance, operation, input, approved?) do
+      execute(entry, operation, instance, ctx, input, run)
     else
       nil -> {:error, :operation_not_declared}
       false -> {:error, :operation_not_executable}
@@ -145,18 +145,18 @@ defmodule Contexla.Platform.Operations do
     if running >= max_concurrent, do: {:error, :concurrency_limit}, else: :ok
   end
 
-  defp start_run(scope, instance, operation, input, approved?) do
+  defp start_run(ctx, instance, operation, input, approved?) do
     now = DateTime.utc_now(:second)
 
     approved_by_user_id =
-      if operation.requires_approval and approved?, do: scope.user.id, else: nil
+      if operation.requires_approval and approved?, do: ctx.user.id, else: nil
 
     approved_at =
       if operation.requires_approval and approved?, do: now, else: nil
 
     attrs = %{
       application_instance_id: instance.id,
-      invoked_by_user_id: scope.user.id,
+      invoked_by_user_id: ctx.user.id,
       approved_by_user_id: approved_by_user_id,
       application_id: instance.application_id,
       application_version: instance.application_version,
@@ -171,8 +171,8 @@ defmodule Contexla.Platform.Operations do
     Runs.insert(attrs)
   end
 
-  defp execute(entry, operation, instance, scope, input, run) do
-    actor_id = if scope, do: scope.user.id, else: nil
+  defp execute(entry, operation, instance, ctx, input, run) do
+    actor_id = if ctx, do: ctx.user.id, else: nil
     context = instance_context(instance, actor_id)
 
     result =

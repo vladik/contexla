@@ -16,7 +16,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
   Runs an AI task and returns the final text response.
 
   Options:
-  - `scope:`        %UserContext{}                       Required for tool dispatch and context assembly
+  - `ctx:`        %UserContext{}                       Required for tool dispatch and context assembly
   - `tools:`        :all | :none | [tool_name]     Tools to expose; default :none
   - `context:`      %{instance: ..., page: ...}    Extra context hints for the system prompt
   - `system:`       String.t()                     Override the assembled system prompt entirely
@@ -38,14 +38,14 @@ defmodule Contexla.Platform.Intelligence.Runner do
     if is_nil(provider) do
       {:error, :no_provider}
     else
-      scope = Keyword.get(opts, :scope)
+      ctx = Keyword.get(opts, :ctx)
       model = Keyword.get(opts, :model, List.first(provider.models))
       max_turns = Keyword.get(opts, :max_turns, @default_max_turns)
       on_tool_call = Keyword.get(opts, :on_tool_call)
-      system = build_system(scope, opts)
-      tool_specs = build_tool_specs(scope, Keyword.get(opts, :tools, :none))
+      system = build_system(ctx, opts)
+      tool_specs = build_tool_specs(ctx, Keyword.get(opts, :tools, :none))
 
-      loop(messages, provider, system, tool_specs, model, scope, max_turns, on_tool_call)
+      loop(messages, provider, system, tool_specs, model, ctx, max_turns, on_tool_call)
     end
   end
 
@@ -55,7 +55,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
     {:error, :max_turns}
   end
 
-  defp loop(messages, provider, system, tool_specs, model, scope, turns_left, on_tool_call) do
+  defp loop(messages, provider, system, tool_specs, model, ctx, turns_left, on_tool_call) do
     call_opts =
       [model: model, system: system]
       |> then(fn opts ->
@@ -71,7 +71,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
           system,
           tool_specs,
           model,
-          scope,
+          ctx,
           turns_left - 1,
           on_tool_call
         )
@@ -88,7 +88,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
          system,
          tool_specs,
          model,
-         scope,
+         ctx,
          turns_left,
          on_tool_call
        )
@@ -106,13 +106,13 @@ defmodule Contexla.Platform.Intelligence.Runner do
         if is_function(on_tool_call, 2), do: on_tool_call.(name, input)
 
         result_text =
-          if scope do
-            case Tools.dispatch(scope, name, input) do
+          if ctx do
+            case Tools.dispatch(ctx, name, input) do
               {:ok, text} -> text
               {:error, text} -> "Error: #{text}"
             end
           else
-            "Error: tool calls require a scope"
+            "Error: tool calls require a ctx"
           end
 
         %{type: :tool_result, tool_use_id: id, content: result_text}
@@ -120,7 +120,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
 
     user_msg = %{role: :user, content: tool_results}
     new_messages = messages ++ [assistant_msg, user_msg]
-    loop(new_messages, provider, system, tool_specs, model, scope, turns_left, on_tool_call)
+    loop(new_messages, provider, system, tool_specs, model, ctx, turns_left, on_tool_call)
   end
 
   defp handle_completion(%{content: content}, _messages, _provider, _system, _tool_specs, _model, _scope, _turns_left, _on_tool_call) do
@@ -129,14 +129,14 @@ defmodule Contexla.Platform.Intelligence.Runner do
 
   # --- Helpers ---
 
-  defp build_system(scope, opts) do
+  defp build_system(ctx, opts) do
     cond do
       system = Keyword.get(opts, :system) ->
         system
 
-      scope ->
+      ctx ->
         context = Keyword.get(opts, :context, %{})
-        ContextAssembler.build(scope, instance: Map.get(context, :instance))
+        ContextAssembler.build(ctx, instance: Map.get(context, :instance))
 
       true ->
         ""
@@ -144,9 +144,9 @@ defmodule Contexla.Platform.Intelligence.Runner do
   end
 
   defp build_tool_specs(_scope, :none), do: []
-  defp build_tool_specs(scope, :all) when not is_nil(scope), do: Tools.specs(scope)
-  defp build_tool_specs(scope, names) when is_list(names) and not is_nil(scope) do
-    scope |> Tools.specs() |> Enum.filter(&Enum.member?(names, &1.name))
+  defp build_tool_specs(ctx, :all) when not is_nil(ctx), do: Tools.specs(ctx)
+  defp build_tool_specs(ctx, names) when is_list(names) and not is_nil(ctx) do
+    ctx |> Tools.specs() |> Enum.filter(&Enum.member?(names, &1.name))
   end
 
   defp build_tool_specs(_scope, _), do: []

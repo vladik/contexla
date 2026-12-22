@@ -32,7 +32,7 @@ defmodule Contexla.Platform.Web.AiPanelComponent do
   end
 
   def handle_event("send", %{"content" => content}, socket) do
-    scope = socket.assigns.current_user_context
+    ctx = socket.assigns.current_user_context
     instance = current_instance(socket.assigns.instances, socket.assigns.current_path)
 
     user_msg = %{role: :user, content: content}
@@ -41,7 +41,7 @@ defmodule Contexla.Platform.Web.AiPanelComponent do
     socket =
       start_async(socket, :chat, fn ->
         Runner.run(messages,
-          scope: scope,
+          ctx: ctx,
           tools: :all,
           context: %{instance: instance}
         )

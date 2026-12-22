@@ -19,22 +19,22 @@ defmodule Contexla.Platform.Applications.Services do
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Scheduling
 
-  def create_instance(actor_id, attrs), do: Applications.create_instance(scope!(actor_id), attrs)
-  def get_instance(actor_id, id), do: Applications.fetch_instance(scope!(actor_id), id)
+  def create_instance(actor_id, attrs), do: Applications.create_instance(ctx!(actor_id), attrs)
+  def get_instance(actor_id, id), do: Applications.fetch_instance(ctx!(actor_id), id)
 
   def update_instance_config(actor_id, id, config),
-    do: Applications.update_instance_config(scope!(actor_id), id, config)
+    do: Applications.update_instance_config(ctx!(actor_id), id, config)
 
-  def get_artifact(actor_id, id), do: Artifacts.fetch(scope!(actor_id), id)
+  def get_artifact(actor_id, id), do: Artifacts.fetch(ctx!(actor_id), id)
 
   def list_artifacts(actor_id, instance_id),
-    do: Artifacts.list_for_instance(scope!(actor_id), instance_id)
+    do: Artifacts.list_for_instance(ctx!(actor_id), instance_id)
 
   def artifact_path(artifact), do: Artifacts.local_path(artifact)
 
   def invoke_operation(actor_id, instance_id, operation_id, input, options \\ []) do
     Operations.invoke(
-      scope!(actor_id),
+      ctx!(actor_id),
       instance_id,
       operation_id,
       input,
@@ -57,7 +57,7 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def import_source(actor_id, instance_id, contract, path, opts) do
-    scope = scope!(actor_id)
+    ctx = ctx!(actor_id)
 
     with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
          {:ok, contents} <- File.read(path) do
@@ -71,7 +71,7 @@ defmodule Contexla.Platform.Applications.Services do
         metadata: %{"adapter_contract" => contract}
       }
 
-      Artifacts.store_validated_source(scope, instance, path, validation, attrs)
+      Artifacts.store_validated_source(ctx, instance, path, validation, attrs)
     end
   end
 
@@ -145,7 +145,7 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def create_schedule(actor_id, instance_id, attrs) do
-    Scheduling.create_operation(scope!(actor_id), instance_id, attrs)
+    Scheduling.create_operation(ctx!(actor_id), instance_id, attrs)
   end
 
   def list_schedules(instance_id, nil), do: Scheduling.list_operations(instance_id)
@@ -154,15 +154,15 @@ defmodule Contexla.Platform.Applications.Services do
     do: Scheduling.list_operations_for_resource(instance_id, resource_id)
 
   def update_schedule(actor_id, instance_id, schedule_id, attrs) do
-    Scheduling.update_operation(scope!(actor_id), schedule_id, instance_id, attrs)
+    Scheduling.update_operation(ctx!(actor_id), schedule_id, instance_id, attrs)
   end
 
   def delete_schedule(actor_id, instance_id, schedule_id) do
-    Scheduling.delete_operation(scope!(actor_id), schedule_id, instance_id)
+    Scheduling.delete_operation(ctx!(actor_id), schedule_id, instance_id)
   end
 
   def create_maintenance_window(actor_id, instance_id, resource_id, attrs) do
-    Scheduling.create_maintenance_window(scope!(actor_id), instance_id, Map.put(attrs, :resource_id, resource_id))
+    Scheduling.create_maintenance_window(ctx!(actor_id), instance_id, Map.put(attrs, :resource_id, resource_id))
   end
 
   def list_maintenance_windows(instance_id, resource_id) do
@@ -170,7 +170,7 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def delete_maintenance_window(actor_id, instance_id, window_id) do
-    Scheduling.delete_maintenance_window(scope!(actor_id), window_id, instance_id)
+    Scheduling.delete_maintenance_window(ctx!(actor_id), window_id, instance_id)
   end
 
   def in_maintenance?(instance_id, resource_id) do
@@ -178,7 +178,7 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def record_audit_event(actor_id, instance_id, attrs) do
-    AuditLog.record(scope!(actor_id), %{
+    AuditLog.record(ctx!(actor_id), %{
       action: attrs[:action] || attrs["action"],
       resource_type: attrs[:resource_type] || attrs["resource_type"],
       resource_id: attrs[:resource_id] || attrs["resource_id"],
@@ -259,5 +259,5 @@ defmodule Contexla.Platform.Applications.Services do
   defp location_queue(base, nil), do: base
   defp location_queue(base, location), do: :"#{base}_#{location}"
 
-  defp scope!(actor_id), do: UserContext.for_user(Repo.get!(User, actor_id))
+  defp ctx!(actor_id), do: UserContext.for_user(Repo.get!(User, actor_id))
 end

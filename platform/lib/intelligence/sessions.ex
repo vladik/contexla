@@ -54,8 +54,8 @@ defmodule Contexla.Platform.Intelligence.Sessions do
   end
 
   @spec archive_session(UserContext.t(), binary()) :: {:ok, Session.t()} | {:error, term()}
-  def archive_session(%UserContext{} = scope, session_id) do
-    with {:ok, session} <- get_session(scope, session_id) do
+  def archive_session(%UserContext{} = ctx, session_id) do
+    with {:ok, session} <- get_session(ctx, session_id) do
       session |> Session.changeset(%{status: "archived"}) |> Repo.update()
     end
   end

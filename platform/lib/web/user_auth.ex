@@ -196,8 +196,8 @@ defmodule Contexla.Platform.Web.UserAuth do
   def on_mount(:assign_navigation, _params, _session, socket) do
     instances =
       case socket.assigns[:current_user_context] do
-        %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{}} = scope ->
-          Contexla.Platform.Applications.list_navigation_instances(scope)
+        %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{}} = ctx ->
+          Contexla.Platform.Applications.list_navigation_instances(ctx)
 
         _ ->
           []

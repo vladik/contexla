@@ -24,9 +24,9 @@ defmodule Contexla.Platform.Web.McpController do
   def handle(conn, params) do
     request_id = params["id"]
 
-    with {:ok, scope} <- authenticate(conn),
+    with {:ok, ctx} <- authenticate(conn),
          {:ok, method} <- validate_jsonrpc(params) do
-      case dispatch(scope, method, params["params"] || %{}) do
+      case dispatch(ctx, method, params["params"] || %{}) do
         {:ok, result} ->
           json(conn, %{jsonrpc: "2.0", id: request_id, result: result})
 
@@ -90,9 +90,9 @@ defmodule Contexla.Platform.Web.McpController do
 
   defp validate_jsonrpc(_), do: {:error, :invalid_request}
 
-  defp dispatch(scope, "tools/list", _params) do
+  defp dispatch(ctx, "tools/list", _params) do
     tools =
-      scope
+      ctx
       |> Tools.specs()
       |> Enum.map(fn spec ->
         %{name: spec.name, description: spec.description, inputSchema: spec.input_schema}
@@ -101,9 +101,9 @@ defmodule Contexla.Platform.Web.McpController do
     {:ok, %{tools: tools}}
   end
 
-  defp dispatch(scope, "tools/call", %{"name" => name, "arguments" => args})
+  defp dispatch(ctx, "tools/call", %{"name" => name, "arguments" => args})
        when is_binary(name) do
-    case Tools.dispatch(scope, name, args) do
+    case Tools.dispatch(ctx, name, args) do
       {:ok, text} ->
         {:ok, %{content: [%{type: "text", text: text}], isError: false}}
 

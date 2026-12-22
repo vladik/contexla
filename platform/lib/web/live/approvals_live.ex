@@ -17,9 +17,9 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
 
   @impl true
   def handle_event("approve", %{"id" => id}, socket) do
-    scope = socket.assigns.current_user_context
+    ctx = socket.assigns.current_user_context
 
-    case Approvals.approve(scope, id) do
+    case Approvals.approve(ctx, id) do
       {:ok, _req} ->
         {:noreply,
          socket
@@ -35,9 +35,9 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
   end
 
   def handle_event("reject", %{"id" => id}, socket) do
-    scope = socket.assigns.current_user_context
+    ctx = socket.assigns.current_user_context
 
-    case Approvals.reject(scope, id) do
+    case Approvals.reject(ctx, id) do
       {:ok, _req} ->
         {:noreply,
          socket

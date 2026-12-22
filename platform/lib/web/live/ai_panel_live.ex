@@ -24,11 +24,11 @@ defmodule Contexla.Platform.Web.AiPanelLive do
         UserContext.for_user(user)
       end)
 
-    scope = socket.assigns.current_user_context
+    ctx = socket.assigns.current_user_context
 
     instances =
-      if scope && scope.user do
-        Applications.list_navigation_instances(scope)
+      if ctx && ctx.user do
+        Applications.list_navigation_instances(ctx)
       else
         []
       end

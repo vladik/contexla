@@ -36,8 +36,8 @@ defmodule Contexla.Platform.System.Monitoring do
 
   @doc "Returns the explicitly allow-listed projection used in support bundles."
   @spec support_snapshot(UserContext.t()) :: {:ok, map()} | {:error, :forbidden}
-  def support_snapshot(%UserContext{role: :admin} = scope) do
-    with {:ok, snapshot} <- snapshot(scope) do
+  def support_snapshot(%UserContext{role: :admin} = ctx) do
+    with {:ok, snapshot} <- snapshot(ctx) do
       {:ok,
        %{
          captured_at: iso8601(snapshot.captured_at),

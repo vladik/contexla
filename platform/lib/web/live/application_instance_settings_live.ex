@@ -10,11 +10,11 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
   @impl true
   def mount(%{"instance_id" => instance_id}, _session, socket) do
-    scope = socket.assigns.current_user_context
-    instance = Applications.get_instance!(scope, instance_id)
+    ctx = socket.assigns.current_user_context
+    instance = Applications.get_instance!(ctx, instance_id)
     {:ok, definition} = Packages.fetch_application(instance.application_id)
     {:ok, settings_surface} = Packages.fetch_settings_surface(instance.application_id)
-    {:ok, changeset} = Applications.change_instance_settings(scope, instance.id)
+    {:ok, changeset} = Applications.change_instance_settings(ctx, instance.id)
 
     {:ok,
      socket

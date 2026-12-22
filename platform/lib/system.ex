@@ -8,8 +8,8 @@ defmodule Contexla.Platform.System do
 
   defdelegate check(), to: Diagnostics
 
-  defdelegate snapshot(scope), to: Monitoring
-  defdelegate support_snapshot(scope), to: Monitoring
+  defdelegate snapshot(ctx), to: Monitoring
+  defdelegate support_snapshot(ctx), to: Monitoring
 
-  defdelegate generate_support_bundle(scope), to: SupportBundles, as: :generate
+  defdelegate generate_support_bundle(ctx), to: SupportBundles, as: :generate
 end

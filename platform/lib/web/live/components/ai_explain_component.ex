@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Web.AiExplainComponent do
         module={AiExplainComponent}
         id={"explain-\#{run.id}"}
         run={run}
-        scope={@current_user_context}
+        ctx={@current_user_context}
       />
   """
 
@@ -41,7 +41,7 @@ defmodule Contexla.Platform.Web.AiExplainComponent do
   @impl true
   def handle_event("explain", _params, socket) do
     run = socket.assigns.run
-    scope = socket.assigns.scope
+    ctx = socket.assigns.ctx
 
     messages = [
       %{
@@ -59,7 +59,7 @@ defmodule Contexla.Platform.Web.AiExplainComponent do
 
     socket =
       start_async(socket, :explain, fn ->
-        Runner.run(messages, scope: scope, tools: :none, system: system)
+        Runner.run(messages, ctx: ctx, tools: :none, system: system)
       end)
 
     {:noreply, assign(socket, :state, :loading)}

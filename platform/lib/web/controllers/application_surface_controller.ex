@@ -19,13 +19,13 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
   end
 
   def show(conn, %{"instance_id" => instance_id, "surface" => path} = params) do
-    scope = conn.assigns.current_user_context
+    ctx = conn.assigns.current_user_context
 
-    with {:ok, instance} <- Applications.fetch_instance(scope, instance_id),
+    with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
          {:ok, surface} <- Packages.fetch_surface(instance.application_id, path, :instance) do
       Phoenix.LiveView.Controller.live_render(conn, surface.module,
         session: %{
-          "instance" => instance_session(instance, scope.user.id),
+          "instance" => instance_session(instance, ctx.user.id),
           "surface_params" => surface_params(params)
         }
       )
@@ -35,11 +35,11 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
   end
 
   def show_default(conn, %{"instance_id" => instance_id} = params) do
-    scope = conn.assigns.current_user_context
+    ctx = conn.assigns.current_user_context
 
-    with {:ok, instance} <- Applications.fetch_instance(scope, instance_id),
+    with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
          {:ok, surface} <- Packages.fetch_default_surface(instance.application_id) do
-      render_instance_surface(conn, surface, instance, scope.user.id, params)
+      render_instance_surface(conn, surface, instance, ctx.user.id, params)
     else
       _ -> send_resp(conn, :not_found, "Application surface not found")
     end

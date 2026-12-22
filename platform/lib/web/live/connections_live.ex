@@ -104,12 +104,12 @@ defmodule Contexla.Platform.Web.ConnectionsLive do
   def handle_event("save_conn", %{"connection" => params}, socket) do
     params = maybe_merge_credentials(socket.assigns.conn_form_state, socket.assigns.conn_editing, params)
 
-    scope = socket.assigns.current_user_context
+    ctx = socket.assigns.current_user_context
 
     result =
       case socket.assigns.conn_form_state do
-        :new -> Connections.create_connection(scope, params)
-        :edit -> Connections.update_connection(scope, socket.assigns.conn_editing, params)
+        :new -> Connections.create_connection(ctx, params)
+        :edit -> Connections.update_connection(ctx, socket.assigns.conn_editing, params)
       end
 
     case result do
