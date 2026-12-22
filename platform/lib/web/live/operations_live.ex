@@ -223,7 +223,7 @@ defmodule Contexla.Platform.Web.OperationsLive do
                 >
                   {entry.application_instance.name}
                 </a>
-                <span class="block">{entry.actor_user.email}</span>
+                <span class="block">{if entry.actor_user, do: entry.actor_user.email, else: "System"}</span>
                 <span class="block">{format_time(entry.inserted_at)} · #{entry.sequence}</span>
               </div>
             </div>
