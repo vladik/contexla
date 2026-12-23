@@ -1,4 +1,6 @@
 defmodule Contexla.Platform.Tools.Invocation do
+  @moduledoc "One tracked execution of a registered Tool."
+
   use Ecto.Schema
   import Ecto.Changeset
 
@@ -15,7 +17,7 @@ defmodule Contexla.Platform.Tools.Invocation do
     field :input, :map, default: %{}
     field :output, :map
     field :status, Ecto.Enum,
-      values: [:pending, :running, :succeeded, :failed, :timed_out, :cancelled],
+      values: [:pending, :running, :succeeded, :failed],
       default: :pending
     field :error, :map
     field :started_at, :utc_datetime

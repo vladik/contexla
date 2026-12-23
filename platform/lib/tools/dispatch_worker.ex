@@ -19,9 +19,8 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
         max_attempts: max_attempts
       }) do
     with {:ok, inv} <- Tools.fetch_by_id(inv_id),
-         {:ok, definition} <- BundleRegistry.fetch_tool(tool_id) do
-      Tools.mark_running(inv_id)
-
+         {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
+         {:ok, inv} <- Tools.mark_running(inv) do
       result =
         try do
           definition.entry_module.execute(inv.input, [])

@@ -1,4 +1,6 @@
 defmodule Contexla.Platform.Tools.Invocations do
+  @moduledoc "Persistence layer for Tool invocation records."
+
   alias Contexla.Platform.Tools.Invocation
   alias Contexla.Platform.Repo
 
