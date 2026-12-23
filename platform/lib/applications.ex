@@ -8,7 +8,7 @@ defmodule Contexla.Platform.Applications do
   """
 
   alias Contexla.Platform.Identity.{User, UserContext}
-  alias Contexla.Platform.Applications.{Instance, Instances, Memberships}
+  alias Contexla.Platform.Applications.{Instance, Instances}
   alias Contexla.Platform.Packages.Registry
   alias Contexla.Platform.System
 
@@ -17,10 +17,9 @@ defmodule Contexla.Platform.Applications do
     Registry.applications()
   end
 
-  @doc "Lists Application Instances accessible to the user (all for admins, membership-gated otherwise)."
-  def list_instances(%UserContext{user: %User{} = user}) do
-    ids = Memberships.accessible_instance_ids(user)
-    Instances.list_for_ids(ids)
+  @doc "Lists all Application Instances."
+  def list_instances(%UserContext{user: %User{}}) do
+    Instances.list_all_unscoped()
   end
 
   @doc "Lists generic Instance navigation entries with their Application icons."
@@ -41,28 +40,21 @@ defmodule Contexla.Platform.Applications do
     end)
   end
 
-  @doc "Gets an Application Instance visible to the user, raising if not found or inaccessible."
-  def get_instance!(%UserContext{user: %User{} = user}, id) do
+  @doc "Gets an Application Instance, raising if not found or incompatible."
+  def get_instance!(%UserContext{user: %User{}}, id) do
     instance = Instances.get!(id)
 
-    if Memberships.member?(user, id) do
-      case ensure_compatible(instance) do
-        {:ok, compatible} -> compatible
-        {:error, reason} -> raise ArgumentError, "incompatible Application Instance: #{inspect(reason)}"
-      end
-    else
-      raise Ecto.NoResultsError, queryable: Instance
+    case ensure_compatible(instance) do
+      {:ok, compatible} -> compatible
+      {:error, reason} -> raise ArgumentError, "incompatible Application Instance: #{inspect(reason)}"
     end
   end
 
-  @doc "Fetches an Application Instance without raising; returns error if inaccessible."
-  def fetch_instance(%UserContext{user: %User{} = user}, id) do
-    with instance when not is_nil(instance) <- Instances.get(id),
-         true <- Memberships.member?(user, id) do
-      ensure_compatible(instance)
-    else
+  @doc "Fetches an Application Instance without raising; returns error if not found."
+  def fetch_instance(%UserContext{user: %User{}}, id) do
+    case Instances.get(id) do
       nil -> {:error, :instance_not_found}
-      false -> {:error, :instance_not_found}
+      instance -> ensure_compatible(instance)
     end
   end
 
@@ -119,8 +111,6 @@ defmodule Contexla.Platform.Applications do
             "application_version" => instance.application_version
           }
         }
-      end, fn instance ->
-        {:ok, _} = Memberships.add_owner(instance.id, user.id)
       end)
     else
       {:error, :creation_not_allowed} -> {:error, :creation_not_allowed}
@@ -140,9 +130,8 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  def update_instance_settings(%UserContext{user: %User{} = user} = ctx, id, attrs) do
-    with {:ok, instance} <- fetch_instance(ctx, id),
-         :ok <- Memberships.require_role(user, id, [:owner]) do
+  def update_instance_settings(%UserContext{} = ctx, id, attrs) do
+    with {:ok, instance} <- fetch_instance(ctx, id) do
       changeset = Instance.settings_changeset(instance, attrs)
 
       changed_fields =
@@ -160,9 +149,8 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  def update_instance_config(%UserContext{user: %User{} = user} = ctx, id, config) when is_map(config) do
+  def update_instance_config(%UserContext{} = ctx, id, config) when is_map(config) do
     with {:ok, instance} <- fetch_instance(ctx, id),
-         :ok <- Memberships.require_role(user, id, [:owner]),
          {:ok, definition} <- Registry.fetch_application(instance.application_id),
          {:ok, normalized_config} <- definition.entry_module.validate_instance_config(config) do
       changeset = Instance.config_changeset(instance, normalized_config)
@@ -174,6 +162,24 @@ defmodule Contexla.Platform.Applications do
           resource_id: updated.id,
           application_instance_id: updated.id,
           metadata: %{"config_keys" => normalized_config |> Map.keys() |> Enum.sort()}
+        }
+      end)
+    end
+  end
+
+  @doc "Transitions an Instance to a new status."
+  def update_instance_status(%UserContext{} = ctx, id, status)
+      when status in [:draft, :active, :archived] do
+    with {:ok, instance} <- fetch_instance(ctx, id) do
+      changeset = Instance.status_changeset(instance, status)
+
+      Instances.transact_with_audit(changeset, ctx, :update, fn updated ->
+        %{
+          action: "application_instance.status_updated",
+          resource_type: "application_instance",
+          resource_id: updated.id,
+          application_instance_id: updated.id,
+          metadata: %{"status" => to_string(status)}
         }
       end)
     end

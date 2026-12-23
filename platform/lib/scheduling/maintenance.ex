@@ -12,15 +12,12 @@ defmodule Contexla.Platform.Scheduling.Maintenance do
 
   alias Contexla.Platform.Repo
   alias Contexla.Platform.Identity.{UserContext, User}
-  alias Contexla.Platform.Applications.Memberships
   alias Contexla.Platform.Scheduling.{Cron, MaintenanceWindow}
 
-  def create(%UserContext{user: %User{} = user}, instance_id, attrs) do
-    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]) do
-      %MaintenanceWindow{}
-      |> MaintenanceWindow.changeset(Map.merge(attrs, %{application_instance_id: instance_id}))
-      |> Repo.insert()
-    end
+  def create(%UserContext{user: %User{}}, instance_id, attrs) do
+    %MaintenanceWindow{}
+    |> MaintenanceWindow.changeset(Map.merge(attrs, %{application_instance_id: instance_id}))
+    |> Repo.insert()
   end
 
   def list_for_resource(instance_id, resource_id) do
@@ -37,14 +34,10 @@ defmodule Contexla.Platform.Scheduling.Maintenance do
     |> Repo.all()
   end
 
-  def delete(%UserContext{user: %User{} = user}, id, instance_id) do
-    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
-         window when not is_nil(window) <-
-           Repo.get_by(MaintenanceWindow, id: id, application_instance_id: instance_id) do
-      Repo.delete(window)
-    else
+  def delete(%UserContext{user: %User{}}, id, instance_id) do
+    case Repo.get_by(MaintenanceWindow, id: id, application_instance_id: instance_id) do
       nil -> {:error, :not_found}
-      err -> err
+      window -> Repo.delete(window)
     end
   end
 

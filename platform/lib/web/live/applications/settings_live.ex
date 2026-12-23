@@ -2,7 +2,6 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
-  alias Contexla.Platform.Applications.Memberships
   alias Contexla.Platform.Notifications
   alias Contexla.Platform.Webhooks
   alias Contexla.Platform.Packages
@@ -35,9 +34,6 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
      |> assign(:sched_form_max_attempts, "3")
      |> assign(:sched_form_max_concurrent, "")
      |> assign(:sched_form_triggers_operation_id, "")
-     |> assign(:memberships, Memberships.list_for_instance(instance_id))
-     |> assign(:member_invite_email, "")
-     |> assign(:member_invite_role, "viewer")
      |> assign(:outbound_endpoints, Webhooks.list_endpoints(instance_id))
      |> assign(:selected_endpoint_id, nil)
      |> assign(:endpoint_deliveries, [])
@@ -55,40 +51,6 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
       )
 
     {:noreply, assign(socket, :form, to_form(%{changeset | action: :validate}, as: :instance))}
-  end
-
-  @impl true
-  def handle_event("invite_member", %{"email" => email, "role" => role}, socket) do
-    instance = socket.assigns.instance
-
-    case Memberships.invite(instance.id, email, role) do
-      {:ok, _} ->
-        {:noreply,
-         socket
-         |> assign(:memberships, Memberships.list_for_instance(instance.id))
-         |> assign(:member_invite_email, "")
-         |> assign(:member_invite_role, "viewer")}
-
-      {:error, :user_not_found} ->
-        {:noreply, put_flash(socket, :error, "No user with that email address.")}
-
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not add member.")}
-    end
-  end
-
-  @impl true
-  def handle_event("update_member_role", %{"id" => id, "role" => role}, socket) do
-    instance = socket.assigns.instance
-    Memberships.update_role(id, instance.id, role)
-    {:noreply, assign(socket, :memberships, Memberships.list_for_instance(instance.id))}
-  end
-
-  @impl true
-  def handle_event("remove_member", %{"id" => id}, socket) do
-    instance = socket.assigns.instance
-    Memberships.remove(id, instance.id)
-    {:noreply, assign(socket, :memberships, Memberships.list_for_instance(instance.id))}
   end
 
   @impl true
@@ -280,76 +242,6 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
             />
           </.tabs>
         </:navigation>
-
-        <%!-- Members panel --%>
-        <.panel
-          title="Members"
-          description="Users who can access this Application Instance."
-          icon="hero-users"
-        >
-          <div :if={@memberships == []} class="text-sm text-text-muted">
-            No members yet.
-          </div>
-
-          <div :if={@memberships != []} class="mb-4 divide-y divide-border rounded-xl border border-border">
-            <div
-              :for={m <- @memberships}
-              class="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
-            >
-              <div class="min-w-0">
-                <span class="font-medium text-text">{m.user.email}</span>
-                <span class="ml-2 text-xs text-text-muted">{m.role}</span>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <select
-                  phx-change="update_member_role"
-                  name="role"
-                  data-id={m.id}
-                  phx-value-id={m.id}
-                  class="rounded border border-border bg-surface px-2 py-1 text-xs text-text focus:outline-none focus:ring-1 focus:ring-primary/50"
-                >
-                  <option value="owner" selected={m.role == :owner}>owner</option>
-                  <option value="editor" selected={m.role == :editor}>editor</option>
-                  <option value="viewer" selected={m.role == :viewer}>viewer</option>
-                </select>
-                <UIButton.button
-                  type="button"
-                  phx-click="remove_member"
-                  phx-value-id={m.id}
-                  variant="ghost"
-                  size="sm"
-                >
-                  Remove
-                </UIButton.button>
-              </div>
-            </div>
-          </div>
-
-          <form phx-submit="invite_member" class="flex flex-wrap items-end gap-3">
-            <div>
-              <label class="mb-1.5 block text-sm font-medium text-text-muted">Email</label>
-              <input
-                type="email"
-                name="email"
-                value={@member_invite_email}
-                placeholder="user@example.com"
-                class="block rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-              />
-            </div>
-            <div>
-              <label class="mb-1.5 block text-sm font-medium text-text-muted">Role</label>
-              <select
-                name="role"
-                class="block rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >
-                <option value="viewer" selected={@member_invite_role == "viewer"}>viewer</option>
-                <option value="editor" selected={@member_invite_role == "editor"}>editor</option>
-                <option value="owner" selected={@member_invite_role == "owner"}>owner</option>
-              </select>
-            </div>
-            <UIButton.button type="submit" variant="primary" size="sm">Add member</UIButton.button>
-          </form>
-        </.panel>
 
         <%!-- Schedules panel --%>
         <.panel

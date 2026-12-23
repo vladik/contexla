@@ -22,24 +22,14 @@ defmodule Contexla.Platform.Applications.Instances do
     |> Repo.all()
   end
 
-  def transact_with_audit(changeset, ctx, operation, event_fn, after_fn \\ nil) do
+  def transact_with_audit(changeset, ctx, operation, event_fn) do
     Repo.transaction(fn ->
       with {:ok, instance} <- apply(Repo, operation, [changeset]),
-           {:ok, _event} <- AuditLog.record(ctx, event_fn.(instance)),
-           :ok <- run_after(after_fn, instance) do
+           {:ok, _event} <- AuditLog.record(ctx, event_fn.(instance)) do
         instance
       else
         {:error, reason} -> Repo.rollback(reason)
       end
     end)
-  end
-
-  defp run_after(nil, _instance), do: :ok
-
-  defp run_after(after_fn, instance) do
-    case after_fn.(instance) do
-      {:ok, _} -> :ok
-      {:error, reason} -> {:error, reason}
-    end
   end
 end

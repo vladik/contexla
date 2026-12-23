@@ -5,15 +5,12 @@ defmodule Contexla.Platform.Scheduling.Operations do
 
   alias Contexla.Platform.Repo
   alias Contexla.Platform.Identity.{UserContext, User}
-  alias Contexla.Platform.Applications.Memberships
   alias Contexla.Platform.Scheduling.{Cron, Maintenance, Operation}
 
-  def create(%UserContext{user: %User{} = user}, instance_id, attrs) do
-    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]) do
-      %Operation{}
-      |> Operation.changeset(Map.put(attrs, :application_instance_id, instance_id))
-      |> Repo.insert()
-    end
+  def create(%UserContext{user: %User{}}, instance_id, attrs) do
+    %Operation{}
+    |> Operation.changeset(Map.put(attrs, :application_instance_id, instance_id))
+    |> Repo.insert()
   end
 
   def list_for_instance(instance_id) do
@@ -30,36 +27,24 @@ defmodule Contexla.Platform.Scheduling.Operations do
     |> Repo.all()
   end
 
-  def update(%UserContext{user: %User{} = user}, id, instance_id, attrs) do
-    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
-         sched when not is_nil(sched) <-
-           Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
-      sched |> Operation.changeset(attrs) |> Repo.update()
-    else
+  def update(%UserContext{user: %User{}}, id, instance_id, attrs) do
+    case Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
       nil -> {:error, :not_found}
-      err -> err
+      sched -> sched |> Operation.changeset(attrs) |> Repo.update()
     end
   end
 
-  def delete(%UserContext{user: %User{} = user}, id, instance_id) do
-    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
-         sched when not is_nil(sched) <-
-           Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
-      Repo.delete(sched)
-    else
+  def delete(%UserContext{user: %User{}}, id, instance_id) do
+    case Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
       nil -> {:error, :not_found}
-      err -> err
+      sched -> Repo.delete(sched)
     end
   end
 
-  def toggle(%UserContext{user: %User{} = user}, id, instance_id, enabled) when is_boolean(enabled) do
-    with :ok <- Memberships.require_role(user, instance_id, [:owner, :editor]),
-         sched when not is_nil(sched) <-
-           Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
-      sched |> Operation.changeset(%{enabled: enabled}) |> Repo.update()
-    else
+  def toggle(%UserContext{user: %User{}}, id, instance_id, enabled) when is_boolean(enabled) do
+    case Repo.get_by(Operation, id: id, application_instance_id: instance_id) do
       nil -> {:error, :not_found}
-      err -> err
+      sched -> sched |> Operation.changeset(%{enabled: enabled}) |> Repo.update()
     end
   end
 
