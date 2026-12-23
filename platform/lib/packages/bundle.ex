@@ -1,8 +1,8 @@
-defmodule Contexla.Platform.Packages.Archive do
+defmodule Contexla.Platform.Packages.Bundle do
   @moduledoc """
-  Validates and extracts `.contexla-app`, `.contexla-tool`, and `.contexla-connector` package archives.
+  Validates and extracts `.contexla-app`, `.contexla-tool`, and `.contexla-connector` package bundles.
 
-  Archives are content-addressed — the same archive always extracts to the same
+  Bundles are content-addressed — the same bundle always extracts to the same
   cache directory path (`sha256-<digest>/`), so re-installing is a no-op.
   """
 
@@ -10,10 +10,10 @@ defmodule Contexla.Platform.Packages.Archive do
   @tool_manifest "tool.json"
   @connector_manifest "connector.json"
 
-  @type archive_type :: :application | :tool | :connector
+  @type bundle_type :: :application | :tool | :connector
 
   @type install_result :: %{
-          type: archive_type(),
+          type: bundle_type(),
           manifest: map(),
           digest: String.t(),
           install_dir: String.t(),
@@ -22,11 +22,11 @@ defmodule Contexla.Platform.Packages.Archive do
         }
 
   @spec install(Path.t(), Path.t()) :: {:ok, install_result()} | {:error, term()}
-  def install(archive_path, cache_dir) do
-    with {:ok, archive_bytes} <- File.read(archive_path),
-         digest <- sha256(archive_bytes),
+  def install(bundle_path, cache_dir) do
+    with {:ok, bundle_bytes} <- File.read(bundle_path),
+         digest <- sha256(bundle_bytes),
          install_dir <- Path.join(cache_dir, "sha256-#{digest}"),
-         {:ok, files} <- unzip(archive_bytes),
+         {:ok, files} <- unzip(bundle_bytes),
          {:ok, type, manifest_bytes} <- read_manifest(files),
          {:ok, manifest} <- Jason.decode(manifest_bytes),
          :ok <- verify_checksums(files),
@@ -55,7 +55,7 @@ defmodule Contexla.Platform.Packages.Archive do
         {:ok, Map.new(files, fn {name, data} -> {List.to_string(name), data} end)}
 
       {:error, reason} ->
-        {:error, {:invalid_archive, reason}}
+        {:error, {:invalid_bundle, reason}}
     end
   end
 

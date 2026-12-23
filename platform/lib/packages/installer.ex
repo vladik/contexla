@@ -16,7 +16,7 @@ defmodule Contexla.Platform.Packages.Installer do
   use GenServer
   require Logger
 
-  alias Contexla.Platform.Packages.Archive
+  alias Contexla.Platform.Packages.Bundle
 
   def start_link(opts \\ []) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -75,7 +75,7 @@ defmodule Contexla.Platform.Packages.Installer do
   end
 
   defp install_archive(archive_path, cache_path, expected_type) do
-    case Archive.install(archive_path, cache_path) do
+    case Bundle.install(archive_path, cache_path) do
       {:ok, %{type: ^expected_type, ebin: ebin, entry_module: entry_module}} ->
         [%{ebin: ebin, entry_module: entry_module}]
 
