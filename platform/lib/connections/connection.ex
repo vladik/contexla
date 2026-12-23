@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Connections.Connection do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.EctoTypes.EncryptedMap
+  alias Contexla.Platform.Types.EncryptedMap
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id

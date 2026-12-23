@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Webhooks.Endpoint do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.EctoTypes.EncryptedMap
+  alias Contexla.Platform.Types.EncryptedMap
 
   @supported_events ~w(operation.completed operation.failed)
 
