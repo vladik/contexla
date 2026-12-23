@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Web.Admin.JobsLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.Background.JobAdmin
+  alias Contexla.Platform.Web.Admin.JobAdmin
 
   @impl true
   def mount(_params, _session, socket) do

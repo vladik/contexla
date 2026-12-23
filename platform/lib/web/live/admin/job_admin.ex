@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Background.JobAdmin do
+defmodule Contexla.Platform.Web.Admin.JobAdmin do
   import Ecto.Query
 
   alias Contexla.Platform.Repo
