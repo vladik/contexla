@@ -1,4 +1,13 @@
 defmodule Contexla.Platform.Connections.Gateway.Session do
+  @moduledoc """
+  GenServer holding the opaque connector state for one Connection.
+
+  Opened by calling `connector_module.open_connection/1`. Runs periodic
+  health checks if the connector exports `check_connection/1`, attempting
+  an inline reconnect on failure before stopping. Calls
+  `connector_module.close_connection/1` on terminate if exported.
+  """
+
   use GenServer
   require Logger
 

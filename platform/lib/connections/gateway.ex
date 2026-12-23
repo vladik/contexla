@@ -64,6 +64,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp extract_error_code({:ok, _}), do: nil
+  defp extract_error_code(:ok), do: nil
   defp extract_error_code({:error, reason}) when is_atom(reason), do: Atom.to_string(reason)
   defp extract_error_code({:error, {reason, _}}) when is_atom(reason), do: Atom.to_string(reason)
   defp extract_error_code({:error, _}), do: "error"
@@ -237,7 +238,7 @@ defmodule Contexla.Platform.Connections.Gateway do
         connector_key: connection.connector_key,
         event_type: "webhook_received",
         outcome: if(result == :ok, do: "ok", else: "error"),
-        error_code: extract_error_code_webhook(result),
+        error_code: extract_error_code(result),
         duration_ms: duration_ms,
         metadata: %{}
       })
@@ -263,10 +264,6 @@ defmodule Contexla.Platform.Connections.Gateway do
     end
   end
 
-  defp extract_error_code_webhook(:ok), do: nil
-  defp extract_error_code_webhook({:error, reason}) when is_atom(reason), do: Atom.to_string(reason)
-  defp extract_error_code_webhook({:error, {reason, _}}) when is_atom(reason), do: Atom.to_string(reason)
-  defp extract_error_code_webhook({:error, _}), do: "error"
 
   @doc "Tests connectivity for a connection without opening a persistent session."
   @spec test_connection(Connection.t()) :: :ok | {:error, term()}

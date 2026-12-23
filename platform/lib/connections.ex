@@ -1,8 +1,17 @@
 defmodule Contexla.Platform.Connections do
+  @moduledoc """
+  Public facade for managing Connections and their lifecycle.
+
+  A Connection pairs a Connector package with a set of credentials and settings,
+  enabling the platform to read from and write to external systems. Credential
+  updates (including OAuth token exchange) close any open sessions so the next
+  request picks up the fresh credentials.
+  """
+
   alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Connections.Connection
-  alias Contexla.Platform.Connections.Connections, as: ConnectionStore
+  alias Contexla.Platform.Connections.ConnectionStore
   alias Contexla.Platform.Connections.Gateway.{Guard, Sessions}
 
   def list_connections, do: ConnectionStore.list_all()

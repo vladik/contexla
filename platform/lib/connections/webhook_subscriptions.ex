@@ -1,4 +1,6 @@
 defmodule Contexla.Platform.Connections.WebhookSubscriptions do
+  @moduledoc "Persistence and query layer for webhook subscriptions on a Connection."
+
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Connections.Subscription

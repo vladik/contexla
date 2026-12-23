@@ -1,4 +1,6 @@
 defmodule Contexla.Platform.Connections.Connection do
+  @moduledoc "Schema for a configured external system connection."
+
   use Ecto.Schema
   import Ecto.Changeset
 

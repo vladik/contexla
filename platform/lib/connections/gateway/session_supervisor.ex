@@ -1,4 +1,6 @@
 defmodule Contexla.Platform.Connections.Gateway.SessionSupervisor do
+  @moduledoc "DynamicSupervisor for per-Connection Session processes."
+
   use DynamicSupervisor
 
   alias Contexla.Platform.Connections.Gateway.Session

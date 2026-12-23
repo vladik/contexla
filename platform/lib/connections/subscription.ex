@@ -1,4 +1,6 @@
 defmodule Contexla.Platform.Connections.Subscription do
+  @moduledoc "Links a Connection's inbound webhook to an Operation on an Application Instance."
+
   use Ecto.Schema
   import Ecto.Changeset
 

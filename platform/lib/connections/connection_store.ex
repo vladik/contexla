@@ -1,4 +1,6 @@
-defmodule Contexla.Platform.Connections.Connections do
+defmodule Contexla.Platform.Connections.ConnectionStore do
+  @moduledoc "Persistence layer for Connection records."
+
   import Ecto.Query, warn: false
 
   alias Contexla.Platform.Connections.Connection

@@ -40,7 +40,7 @@ defmodule Contexla.Platform.Connections.Events.EventHandler do
   end
 
   def handle_event([:contexla, :connection, :at_capacity], _measurements, %{connection_id: id}, _config) do
-    record(id, "rate_limited", "error")
+    record(id, "at_capacity", "error")
   end
 
   defp record(connection_id, event_type, outcome) do
