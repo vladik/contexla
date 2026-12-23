@@ -1,4 +1,6 @@
 defmodule Contexla.Platform.System.Settings do
+  @moduledoc "Key/value store for platform-level runtime configuration."
+
   import Ecto.Query
 
   alias Contexla.Platform.Repo
@@ -22,6 +24,11 @@ defmodule Contexla.Platform.System.Settings do
       conflict_target: :key
     )
 
+    :ok
+  end
+
+  def set(key, nil) when is_binary(key) do
+    Repo.delete_all(from s in "platform_settings", where: s.key == ^key)
     :ok
   end
 end

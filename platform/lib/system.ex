@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.System do
-  @moduledoc "Public door for platform operational capabilities."
+  @moduledoc "Public facade for platform operational capabilities."
 
   alias Contexla.Platform.System.{Settings, Diagnostics, Monitoring, SupportBundles}
 
