@@ -13,7 +13,7 @@ defmodule Contexla.Platform.Operations do
   alias Contexla.Platform.Operations.{Runs, RerunWorker}
   alias Contexla.Applications.Sdk.Error
   alias Contexla.Applications.Sdk.Instance, as: SDKInstance
-  alias Contexla.Platform.{Applications, Notifications, BundleRegistry}
+  alias Contexla.Platform.{Applications, Notifications, BundleRegistry, Webhooks}
   alias Contexla.Platform.Validators.JsonSchema
 
   @doc "Lists recent runs visible to the given ctx, optionally scoped to one instance."
@@ -279,6 +279,9 @@ defmodule Contexla.Platform.Operations do
       downstream_input = apply_input_mapping(output || %{}, mapping)
       Task.start(fn -> enqueue_rerun(instance_id, completed.triggers_operation_id, downstream_input) end)
     end
+
+    event_type = if status == :succeeded, do: "operation.completed", else: "operation.failed"
+    Task.start(fn -> Webhooks.dispatch_event(instance_id, event_type, %{run_id: completed.id}) end)
 
     completed
   end

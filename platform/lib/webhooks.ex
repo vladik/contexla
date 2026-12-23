@@ -1,4 +1,23 @@
 defmodule Contexla.Platform.Webhooks do
+  @moduledoc """
+  Outbound event webhook delivery for Application Instances.
+
+  Users configure per-instance endpoints that receive signed HTTP POST requests
+  when platform events fire. Each delivery is tracked and retried independently
+  via an Oban worker. Deliveries can also be re-enqueued manually via `redeliver/1`.
+
+  ## Supported events
+
+  - `operation.completed` — fired when an operation run succeeds
+  - `operation.failed` — fired when an operation run fails (all retries exhausted)
+
+  ## Payload signing
+
+  Every delivery includes an `x-contexla-signature: sha256=<hmac>` header signed
+  with the endpoint's per-endpoint secret. Recipients verify by recomputing the
+  HMAC-SHA256 over the raw request body with the shared secret.
+  """
+
   alias Contexla.Platform.Background.Queue
   alias Contexla.Platform.Webhooks.{Deliveries, DeliveryWorker, Endpoint, Endpoints}
 
