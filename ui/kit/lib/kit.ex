@@ -28,6 +28,7 @@ defmodule Contexla.UI.Kit do
   defp html_helpers do
     quote do
       import Contexla.UI.Kit.Avatar
+      import Contexla.UI.Kit.Badge
       import Contexla.UI.Kit.Button
       import Contexla.UI.Kit.Header
       import Contexla.UI.Kit.Icon

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.AgentLive do
+defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Intelligence
@@ -11,6 +11,7 @@ defmodule Contexla.Platform.Web.AgentLive do
     {:ok,
      socket
      |> assign(:page_title, "Agent")
+     |> assign(:breadcrumbs, [%{label: "Agent", href: nil}])
      |> assign(:sessions, Sessions.list_sessions(ctx))
      |> assign(:session, nil)
      |> assign(:turns, [])

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.ApprovalsLive do
+defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Intelligence.Approvals
@@ -11,6 +11,7 @@ defmodule Contexla.Platform.Web.ApprovalsLive do
     {:ok,
      socket
      |> assign(:page_title, "Approvals")
+     |> assign(:breadcrumbs, [%{label: "Approvals", href: nil}])
      |> assign(:pending, pending)
      |> assign(:resolved, resolved)}
   end

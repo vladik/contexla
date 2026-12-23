@@ -230,6 +230,11 @@ const installAgentWorkspace = () => {
   render()
 }
 
+window.addEventListener("phx:close_modal", ({detail: {id}}) => {
+  const el = document.getElementById(id)
+  if (el) el.style.display = ""
+})
+
 installGlobalTooltips()
 installSidebarCollapse()
 installMobileSidebar()
@@ -293,17 +298,13 @@ const Hooks = {
   },
   ToastDismiss: {
     mounted() {
-      this.dismiss = () => {
-        this.el.classList.add("toast-animate-out")
-        this.el.addEventListener("animationend", () => this.el.remove(), {once: true})
-      }
-      this.timeout = setTimeout(this.dismiss, 5000)
-      this.el.addEventListener("click", event => {
-        if (event.target.closest("[data-toast-dismiss]")) this.dismiss()
-      })
+      const key = this.el.dataset.flashKey
+      this.timeout = setTimeout(() => {
+        this.pushEvent("clear-flash", key ? {key} : {})
+      }, 5000)
     },
     destroyed() {
-      if (this.timeout) clearTimeout(this.timeout)
+      clearTimeout(this.timeout)
     },
   },
 }

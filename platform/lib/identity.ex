@@ -47,6 +47,8 @@ defmodule Contexla.Platform.Identity do
 
   def reactivate_user(%User{} = user), do: Users.reactivate(user)
 
+  def update_user_name(%User{} = user, name), do: Users.update_name(user, name)
+
   def reset_user_password(%User{} = user, attrs), do: Users.reset_password(user, attrs)
 
   def update_user_role(%User{} = user, role), do: Users.update_role(user, role)

@@ -87,7 +87,7 @@ defmodule Contexla.Platform.Web.Router do
         {Contexla.Platform.Web.UserAuth, :require_authenticated},
         {Contexla.Platform.Web.UserAuth, :assign_navigation}
       ] do
-      live "/users/settings", UserLive.Settings, :edit
+      live "/users/settings", Identity.Settings, :edit
     end
 
     post "/users/update-password", UserSessionController, :update_password
@@ -113,17 +113,21 @@ defmodule Contexla.Platform.Web.Router do
         {Contexla.Platform.Web.UserAuth, :require_authenticated},
         {Contexla.Platform.Web.UserAuth, :assign_navigation}
       ] do
-      live "/", ApplicationLive.Index, :index
-      live "/applications", ApplicationLive.Index, :index
-      live "/applications/new", ApplicationLive.New, :new
-      live "/applications/:instance_id/settings", ApplicationInstanceSettingsLive, :edit
-      live "/agent", AgentLive, :index
-      live "/agent/:session_id", AgentLive, :show
-      live "/approvals", ApprovalsLive, :index
-      live "/activities", ActivitiesLive, :index
-      live "/connections", ConnectionsLive, :index
-      live "/notifications", NotificationsLive, :index
-      live "/settings", PlatformSettingsLive, :index
+      live "/", Applications.Index, :index
+      live "/applications", Applications.Index, :index
+      live "/applications/new", Applications.New, :new
+      live "/applications/:instance_id/settings", Applications.SettingsLive, :edit
+      live "/agent", Intelligence.AgentLive, :index
+      live "/agent/:session_id", Intelligence.AgentLive, :show
+      live "/approvals", Intelligence.ApprovalsLive, :index
+      live "/activities", Platform.ActivitiesLive, :index
+      live "/connections", Connections.ConnectionsLive, :index
+      live "/connections/new", Connections.ConnectionsLive, :new
+      live "/connections/:id/edit", Connections.ConnectionsLive, :edit
+      live "/notifications", Notifications.NotificationsLive, :index
+      live "/notifications/new", Notifications.NotificationsLive, :new
+      live "/notifications/:id", Notifications.NotificationsLive, :show
+      live "/settings", Platform.SettingsLive, :index
     end
 
     get "/applications/:instance_id", ApplicationSurfaceController, :show_default
@@ -143,9 +147,12 @@ defmodule Contexla.Platform.Web.Router do
         {Contexla.Platform.Web.UserAuth, :require_admin},
         {Contexla.Platform.Web.UserAuth, :assign_navigation}
       ] do
-      live "/operations", OperationsLive, :index
-      live "/admin/jobs", AdminJobsLive, :index
-      live "/admin/users", AdminUsersLive, :index
+      live "/operations", Platform.OperationsLive, :index
+      live "/admin", Admin.IndexLive, :index
+      live "/admin/jobs", Admin.JobsLive, :index
+      live "/admin/users", Admin.UsersLive, :index
+      live "/admin/users/new", Admin.UsersLive, :new
+      live "/admin/users/:id/edit", Admin.UsersLive, :edit
     end
 
     get "/operations/support-bundle", SupportBundleController, :download
@@ -156,7 +163,7 @@ defmodule Contexla.Platform.Web.Router do
 
     live_session :current_user,
       on_mount: [{Contexla.Platform.Web.UserAuth, :mount_current_user_context}] do
-      live "/users/log-in", UserLive.Login, :new
+      live "/users/log-in", Identity.Login, :new
     end
 
     post "/users/log-in", UserSessionController, :create

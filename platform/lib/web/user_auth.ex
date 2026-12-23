@@ -207,6 +207,7 @@ defmodule Contexla.Platform.Web.UserAuth do
       socket
       |> Phoenix.Component.assign(:navigation_instances, instances)
       |> Phoenix.Component.assign(:current_path, "/")
+      |> Phoenix.Component.assign(:breadcrumbs, [])
       |> Phoenix.LiveView.attach_hook(:navigation_path, :handle_params, fn _params, url, socket ->
         {:cont, Phoenix.Component.assign(socket, :current_path, URI.parse(url).path)}
       end)

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.AiPanelLive do
+defmodule Contexla.Platform.Web.Intelligence.AiPanelLive do
   @moduledoc """
   Child LiveView for the AI assistant panel embedded in the layout via live_render.
 
@@ -46,7 +46,7 @@ defmodule Contexla.Platform.Web.AiPanelLive do
   def render(assigns) do
     ~H"""
     <.live_component
-      module={Contexla.Platform.Web.AiPanelComponent}
+      module={Contexla.Platform.Web.Intelligence.AiPanelComponent}
       id="ai-panel-component"
       current_user_context={@current_user_context}
       current_path={@current_path}

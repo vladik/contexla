@@ -27,6 +27,7 @@ defmodule Contexla.Platform.Web.Layouts do
   attr :current_user_context, :map, required: true
   attr :current_path, :string, default: "/"
   attr :instances, :list, default: []
+  attr :breadcrumbs, :list, default: []
   slot :inner_block, required: true
 
   def platform_shell(assigns) do
@@ -47,7 +48,7 @@ defmodule Contexla.Platform.Web.Layouts do
           <a
             href="/applications"
             data-sidebar-row
-            data-tooltip="Contexla — Digital Content Integration and Automation Platform"
+            data-tooltip="Contexla — Content Integration and Automation Platform"
             data-tooltip-position="side"
             class="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1.5 py-1 transition-colors hover:bg-surface"
           >
@@ -213,6 +214,19 @@ defmodule Contexla.Platform.Web.Layouts do
           </a>
 
           <a
+            :if={@current_user_context.role == :admin}
+            href="/admin"
+            data-sidebar-row
+            data-tooltip="Administration"
+            data-tooltip-position="side"
+            aria-current={if String.starts_with?(@current_path, "/admin"), do: "page"}
+            class={nav_item_class(String.starts_with?(@current_path, "/admin"))}
+          >
+            <.icon name="hero-shield-check" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Administration</span>
+          </a>
+
+          <a
             href="/settings"
             data-sidebar-row
             data-tooltip="Settings"
@@ -304,20 +318,20 @@ defmodule Contexla.Platform.Web.Layouts do
             aria-label="Breadcrumb"
             class="hidden min-w-0 flex-1 items-center gap-1.5 text-sm md:flex"
           >
-            <a href="/applications" class="shrink-0 text-text-muted transition-colors hover:text-text">
-              Contexla
+            <a href="/applications" class="shrink-0 text-text-muted transition-colors hover:text-text" aria-label="Home">
+              <.icon name="hero-home" class="size-4" />
             </a>
-            <%= for {item, index} <- Enum.with_index(breadcrumbs(@current_path, @instances)) do %>
+            <%= for {item, index} <- Enum.with_index(@breadcrumbs) do %>
               <span class="shrink-0 text-border-strong">/</span>
               <a
-                :if={item.href && index < length(breadcrumbs(@current_path, @instances)) - 1}
+                :if={item.href && index < length(@breadcrumbs) - 1}
                 href={item.href}
                 class="max-w-52 shrink-0 truncate text-text-muted transition-colors hover:text-text"
               >
                 {item.label}
               </a>
               <span
-                :if={!item.href || index == length(breadcrumbs(@current_path, @instances)) - 1}
+                :if={!item.href || index == length(@breadcrumbs) - 1}
                 class="truncate font-medium text-text"
                 aria-current="page"
               >
@@ -403,7 +417,7 @@ defmodule Contexla.Platform.Web.Layouts do
         </div>
 
         <.live_component
-          module={Contexla.Platform.Web.AiPanelComponent}
+          module={Contexla.Platform.Web.Intelligence.AiPanelComponent}
           id="ai-panel"
           current_user_context={@current_user_context}
           current_path="/"
@@ -489,62 +503,6 @@ defmodule Contexla.Platform.Web.Layouts do
   defp applications_active?(current_path),
     do: current_path in ["/", "/applications"]
 
-  defp breadcrumbs(current_path, instances) do
-    instance = Enum.find(instances, &instance_active?(current_path, &1.id))
-
-    cond do
-      String.starts_with?(current_path, "/applications/new") ->
-        [
-          %{label: "Applications", href: "/applications"},
-          %{label: "New Instance", href: nil}
-        ]
-
-      instance && instance_settings_active?(current_path, instance) ->
-        [
-          %{label: "Applications", href: "/applications"},
-          %{label: instance.name, href: "/applications/#{instance.id}"},
-          %{
-            label:
-              if(String.ends_with?(current_path, "/settings"),
-                do: "General settings",
-                else: "Application settings"
-              ),
-            href: nil
-          }
-        ]
-
-      instance ->
-        [%{label: "Applications", href: "/applications"}, %{label: instance.name, href: nil}]
-
-      String.starts_with?(current_path, "/agent") ->
-        [%{label: "Agent", href: nil}]
-
-      current_path == "/approvals" ->
-        [%{label: "Approvals", href: nil}]
-
-      current_path == "/connections" ->
-        [%{label: "Connections", href: nil}]
-
-      current_path == "/notifications" ->
-        [%{label: "Notifications", href: nil}]
-
-      current_path == "/settings" ->
-        [%{label: "Settings", href: nil}]
-
-      current_path == "/operations" ->
-        [%{label: "Operations", href: nil}]
-
-      current_path == "/admin/jobs" ->
-        [%{label: "Settings", href: "/settings"}, %{label: "Job Queue", href: nil}]
-
-      String.starts_with?(current_path, "/users/settings") ->
-        [%{label: "Account settings", href: nil}]
-
-      true ->
-        [%{label: "Applications", href: nil}]
-    end
-  end
-
   defp instance_settings_active?(current_path, instance) do
     String.ends_with?(current_path, "/settings") or
       (instance.settings_path && String.ends_with?(current_path, "/#{instance.settings_path}"))
@@ -588,6 +546,12 @@ defmodule Contexla.Platform.Web.Layouts do
 
         current_path == "/operations" ->
           {"Operations", "Installation health and execution activity", "hero-command-line"}
+
+        current_path == "/admin" ->
+          {"Administration", "Platform administration tools", "hero-shield-check"}
+
+        current_path == "/admin/users" ->
+          {"Users", "Platform user accounts", "hero-users"}
 
         current_path == "/admin/jobs" ->
           {"Job Queue", "Failed and discarded background jobs", "hero-queue-list"}

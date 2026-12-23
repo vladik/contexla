@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.AdminJobsLive do
+defmodule Contexla.Platform.Web.Admin.JobsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Background.JobAdmin
@@ -8,6 +8,10 @@ defmodule Contexla.Platform.Web.AdminJobsLive do
     {:ok,
      socket
      |> assign(:page_title, "Job Queue")
+     |> assign(:breadcrumbs, [
+       %{label: "Administration", href: "/admin"},
+       %{label: "Job Queue", href: nil}
+     ])
      |> assign(:tab, :retryable)
      |> load_jobs()}
   end

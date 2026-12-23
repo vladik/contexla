@@ -4,7 +4,8 @@
 @source "../css";
 @source "../js";
 @source "../../lib";
-@source "../../deps/contexla_ui/lib";
+@source "../../../ui/kit/lib";
+@source "../../../ui/layout/lib";
 /* Source-linked development and curated monorepo builds; not an installed-package asset contract. */
 @source "../../../applications";
 @source "../../_build/dev/phoenix-colocated/contexla/*/";

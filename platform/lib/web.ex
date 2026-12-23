@@ -52,6 +52,14 @@ defmodule Contexla.Platform.Web do
     quote do
       use Phoenix.LiveView
 
+      def handle_event("clear-flash", %{"key" => key}, socket) do
+        {:noreply, Phoenix.LiveView.clear_flash(socket, key)}
+      end
+
+      def handle_event("clear-flash", _params, socket) do
+        {:noreply, Phoenix.LiveView.clear_flash(socket)}
+      end
+
       unquote(html_helpers())
     end
   end
@@ -84,11 +92,13 @@ defmodule Contexla.Platform.Web do
 
       # HTML escaping functionality
       import Phoenix.HTML
-      # Core UI components
-      import Contexla.Platform.Web.CoreComponents, except: [header: 1]
+      # UI components
+      import Contexla.UI.Kit.Icon
+      import Contexla.UI.Kit.Input
       import Contexla.UI.Layout.Components
       import Contexla.UI.Layout.ApplicationFrame
       import Contexla.UI.Layout.Patterns
+      import Contexla.UI.Kit.Badge
       import Contexla.UI.Kit.Header
       import Contexla.UI.Kit.IconPicker
       import Contexla.UI.Kit.Tabs
@@ -96,7 +106,9 @@ defmodule Contexla.Platform.Web do
       # Common modules used in templates
       alias Phoenix.LiveView.JS
       alias Contexla.Platform.Web.Layouts
+      alias Contexla.UI.Kit.Avatar, as: UIAvatar
       alias Contexla.UI.Kit.Button, as: UIButton
+      alias Contexla.UI.Kit.Modal, as: UIModal
 
       # Routes generation with the ~p sigil
       unquote(verified_routes())

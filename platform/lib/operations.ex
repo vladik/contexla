@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Operations do
 
   alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Background.Queue
-  alias Contexla.Platform.Operations.{Run, Runs, RerunWorker}
+  alias Contexla.Platform.Operations.{Runs, RerunWorker}
   alias Contexla.Applications.Sdk.Error
   alias Contexla.Applications.Sdk.Instance, as: SDKInstance
   alias Contexla.Platform.{Applications, Notifications}

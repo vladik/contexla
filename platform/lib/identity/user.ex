@@ -6,6 +6,7 @@ defmodule Contexla.Platform.Identity.User do
   @foreign_key_type :binary_id
 
   schema "users" do
+    field :name, :string
     field :email, :string
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
@@ -20,7 +21,7 @@ defmodule Contexla.Platform.Identity.User do
 
   def admin_create_changeset(user, attrs) do
     user
-    |> cast(attrs, [:email, :password, :role])
+    |> cast(attrs, [:name, :email, :password, :role])
     |> validate_email()
     |> validate_confirmation(:password, message: "does not match password")
     |> validate_password([])
@@ -36,6 +37,12 @@ defmodule Contexla.Platform.Identity.User do
     |> put_change(:role, :admin)
     |> put_change(:is_owner, true)
     |> put_change(:must_change_password, true)
+  end
+
+  def admin_update_name_changeset(user, attrs) do
+    user
+    |> cast(attrs, [:name])
+    |> validate_length(:name, max: 100)
   end
 
   def admin_reset_password_changeset(user, attrs) do

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.AiExplainComponent do
+defmodule Contexla.Platform.Web.Intelligence.AiExplainComponent do
   @moduledoc """
   Inline AI explain button for failed operation runs.
 

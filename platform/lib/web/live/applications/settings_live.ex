@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
+defmodule Contexla.Platform.Web.Applications.SettingsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
@@ -19,6 +19,11 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
     {:ok,
      socket
      |> assign(:page_title, "#{instance.name} Settings")
+     |> assign(:breadcrumbs, [
+       %{label: "Applications", href: "/applications"},
+       %{label: instance.name, href: "/applications/#{instance.id}"},
+       %{label: "Settings", href: nil}
+     ])
      |> assign(:instance, instance)
      |> assign(:definition, definition)
      |> assign(:application_settings_path, settings_surface.path)
@@ -273,7 +278,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
             No members yet.
           </div>
 
-          <div :if={@memberships != []} class="mb-4 divide-y divide-border rounded-lg border border-border">
+          <div :if={@memberships != []} class="mb-4 divide-y divide-border rounded-xl border border-border">
             <div
               :for={m <- @memberships}
               class="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
@@ -329,7 +334,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
                 <option value="owner" selected={@member_invite_role == "owner"}>owner</option>
               </select>
             </div>
-            <UIButton.button type="submit" variant="soft" size="sm">Add member</UIButton.button>
+            <UIButton.button type="submit" variant="primary" size="sm">Add member</UIButton.button>
           </form>
         </.panel>
 
@@ -343,7 +348,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
             No schedules configured.
           </div>
 
-          <div :if={@schedules != []} class="mb-4 divide-y divide-border rounded-lg border border-border">
+          <div :if={@schedules != []} class="mb-4 divide-y divide-border rounded-xl border border-border">
             <div
               :for={sched <- @schedules}
               class="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
@@ -472,7 +477,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
                 </option>
               </select>
             </div>
-            <UIButton.button type="submit" variant="soft" size="sm">Add schedule</UIButton.button>
+            <UIButton.button type="submit" variant="primary" size="sm">Add schedule</UIButton.button>
           </form>
         </.panel>
 
@@ -493,7 +498,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
             </button>
           </div>
 
-          <div :if={@outbound_endpoints != []} class="mb-4 divide-y divide-border rounded-lg border border-border">
+          <div :if={@outbound_endpoints != []} class="mb-4 divide-y divide-border rounded-xl border border-border">
             <div :for={ep <- @outbound_endpoints} class="flex items-center gap-3 px-3 py-2.5 text-sm">
               <button phx-click="select_endpoint" phx-value-id={ep.id} class="min-w-0 flex-1 text-left">
                 <span class={"block truncate font-mono text-xs #{if @selected_endpoint_id == ep.id, do: "text-primary font-medium", else: "text-text"}"}>{ep.url}</span>
@@ -518,7 +523,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
 
           <div :if={@selected_endpoint_id} class="mb-4">
             <p class="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">Recent deliveries</p>
-            <div :if={@endpoint_deliveries != []} class="divide-y divide-border rounded-lg border border-border">
+            <div :if={@endpoint_deliveries != []} class="divide-y divide-border rounded-xl border border-border">
               <div :for={d <- @endpoint_deliveries} class="flex items-center gap-3 px-3 py-2 text-xs">
                 <span class={"size-2 shrink-0 rounded-full #{case d.status do "delivered" -> "bg-emerald-500"; "failed" -> "bg-red-500"; _ -> "bg-amber-400" end}"} />
                 <span class="flex-1 truncate text-text-muted">{d.event_type}</span>
@@ -545,7 +550,7 @@ defmodule Contexla.Platform.Web.ApplicationInstanceSettingsLive do
                 </label>
               </div>
             </div>
-            <UIButton.button type="submit" variant="soft" size="sm">Add endpoint</UIButton.button>
+            <UIButton.button type="submit" variant="primary" size="sm">Add endpoint</UIButton.button>
           </form>
         </.panel>
 

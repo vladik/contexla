@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.AiPanelComponent do
+defmodule Contexla.Platform.Web.Intelligence.AiPanelComponent do
   @moduledoc """
   Interactive AI assistant LiveComponent for the agent workspace panel.
 

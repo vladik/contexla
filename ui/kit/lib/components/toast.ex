@@ -2,6 +2,7 @@ defmodule Contexla.UI.Kit.Toast do
   @moduledoc "Displays auto-dismissing flash notifications."
   use Phoenix.Component
   alias Contexla.UI.Kit.Icon
+  alias Phoenix.LiveView.JS
 
   attr(:flash, :map, default: %{})
   attr(:id, :string, default: "toast-group")
@@ -32,7 +33,9 @@ defmodule Contexla.UI.Kit.Toast do
       id={@id}
       role="alert"
       data-toast
+      data-flash-key={Atom.to_string(@kind)}
       phx-hook="ToastDismiss"
+      phx-remove={JS.transition("toast-animate-out", time: 300)}
       class={[
         "toast-animate-in flex w-full items-start gap-3 rounded-xl border p-4 shadow-lg transition-all duration-300",
         @kind == :info &&
@@ -47,14 +50,6 @@ defmodule Contexla.UI.Kit.Toast do
       <Icon.icon :if={@kind == :error} name="hero-exclamation-circle" class="mt-0.5 size-5 shrink-0" />
       <Icon.icon :if={@kind == :success} name="hero-check-circle" class="mt-0.5 size-5 shrink-0" />
       <p class="flex-1 text-sm font-medium">{@msg}</p>
-      <button
-        type="button"
-        data-toast-dismiss
-        class="shrink-0 opacity-50 transition-opacity hover:opacity-80"
-        aria-label="Close"
-      >
-        <Icon.icon name="hero-x-mark" class="size-4" />
-      </button>
     </div>
     """
   end

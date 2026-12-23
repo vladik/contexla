@@ -1,11 +1,11 @@
-defmodule Contexla.Platform.Web.ActivitiesLive do
+defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Intelligence.Runner
   alias Contexla.Platform.Operations
   alias Contexla.Platform.Packages
-  alias Contexla.Platform.Web.AiExplainComponent
+  alias Contexla.Platform.Web.Intelligence.AiExplainComponent
 
   @refresh_interval 15_000
   @page_size 25
@@ -20,6 +20,7 @@ defmodule Contexla.Platform.Web.ActivitiesLive do
     {:ok,
      socket
      |> assign(:page_title, "Activity Log")
+     |> assign(:breadcrumbs, [%{label: "Activity Log", href: nil}])
      |> assign(:operation_names, load_operation_names())
      |> assign(:filter_status, nil)
      |> assign(:cursor, nil)

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.ApplicationLive.Index do
+defmodule Contexla.Platform.Web.Applications.Index do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
@@ -10,6 +10,7 @@ defmodule Contexla.Platform.Web.ApplicationLive.Index do
     {:ok,
      socket
      |> assign(:page_title, "Applications")
+     |> assign(:breadcrumbs, [%{label: "Applications", href: nil}])
      |> assign(:applications, Applications.list_installed_applications(ctx))
      |> assign(:instances, Applications.list_instances(ctx))}
   end

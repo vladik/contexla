@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Webhooks.DeliveryWorker do
   use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 5
 
-  alias Contexla.Platform.Webhooks.{Delivery, Deliveries, Endpoints}
+  alias Contexla.Platform.Webhooks.{Deliveries, Endpoints}
 
   @impl true
   def perform(%Job{args: %{"delivery_id" => delivery_id}}) do

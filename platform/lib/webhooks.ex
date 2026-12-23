@@ -1,6 +1,6 @@
 defmodule Contexla.Platform.Webhooks do
   alias Contexla.Platform.Background.Queue
-  alias Contexla.Platform.Webhooks.{Deliveries, Delivery, DeliveryWorker, Endpoint, Endpoints}
+  alias Contexla.Platform.Webhooks.{Deliveries, DeliveryWorker, Endpoint, Endpoints}
 
   @supported_events ~w(operation.completed operation.failed)
 

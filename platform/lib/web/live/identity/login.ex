@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.UserLive.Login do
+defmodule Contexla.Platform.Web.Identity.Login do
   use Contexla.Platform.Web, :live_view
 
   @impl true
@@ -34,7 +34,7 @@ defmodule Contexla.Platform.Web.UserLive.Login do
                     {if @current_user_context, do: "Security check", else: "Your content operations platform"}
                   </p>
                   <h1 class="home-auth-title font-display text-[2.45rem] leading-[1.08] font-semibold tracking-[-0.04em] sm:text-5xl">
-                    {if @current_user_context, do: "Confirm it’s you", else: "Welcome to Contexla"}
+                    {if @current_user_context, do: "Confirm it's you", else: "Welcome to Contexla"}
                   </h1>
                   <p class="home-auth-copy mt-4 max-w-sm text-[1.05rem] leading-7 text-text-muted">
                     <%= if @current_user_context do %>
@@ -72,14 +72,14 @@ defmodule Contexla.Platform.Web.UserLive.Login do
                     required
                     class="input-field h-14 px-4 text-base"
                   />
-                  <.button
+                  <UIButton.button
                     class="btn btn-primary h-13 w-full text-base"
                     name={@form[:remember_me].name}
                     value="true"
                   >
                     Log in and stay logged in <span aria-hidden="true">→</span>
-                  </.button>
-                  <.button class="btn btn-soft h-12 w-full">Log in only this time</.button>
+                  </UIButton.button>
+                  <UIButton.button class="btn btn-soft h-12 w-full">Log in only this time</UIButton.button>
                 </.form>
               </div>
             </div>

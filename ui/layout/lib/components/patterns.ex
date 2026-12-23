@@ -24,11 +24,12 @@ defmodule Contexla.UI.Layout.Patterns do
   attr(:title, :string, required: true)
   attr(:description, :string, default: nil)
   attr(:class, :any, default: nil)
-  slot(:inner_block, required: true)
+  slot(:inner_block)
+  slot(:actions)
 
   def form_section(assigns) do
     ~H"""
-    <section class={[@class, "rounded-xl border border-border bg-surface-raised/45"]}>
+    <section class={[@class, "rounded-xl border border-border bg-surface"]}>
       <div class="border-b border-border px-4 py-3 sm:px-5">
         <h3 class="text-sm font-semibold text-text">{@title}</h3>
         <p :if={@description} class="mt-0.5 text-xs leading-5 text-text-muted">
@@ -36,6 +37,9 @@ defmodule Contexla.UI.Layout.Patterns do
         </p>
       </div>
       <div class="space-y-4 p-4 sm:p-5">{render_slot(@inner_block)}</div>
+      <div :if={@actions != []} class="flex items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
+        {render_slot(@actions)}
+      </div>
     </section>
     """
   end

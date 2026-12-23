@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.OperationsLive do
+defmodule Contexla.Platform.Web.Platform.OperationsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.System
@@ -10,6 +10,7 @@ defmodule Contexla.Platform.Web.OperationsLive do
     socket =
       socket
       |> assign(:page_title, "Operations")
+      |> assign(:breadcrumbs, [%{label: "Operations", href: nil}])
       |> load_snapshot()
 
     if connected?(socket), do: schedule_refresh()

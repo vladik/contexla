@@ -35,6 +35,10 @@ defmodule Contexla.Platform.Identity.Users do
     |> Repo.one()
   end
 
+  def update_name(%User{} = user, name) do
+    user |> User.admin_update_name_changeset(%{name: name}) |> Repo.update()
+  end
+
   def reset_password(%User{} = user, attrs) do
     user
     |> User.admin_reset_password_changeset(attrs)

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.ApplicationLive.New do
+defmodule Contexla.Platform.Web.Applications.New do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
@@ -8,6 +8,10 @@ defmodule Contexla.Platform.Web.ApplicationLive.New do
     {:ok,
      socket
      |> assign(:page_title, "New Application Instance")
+     |> assign(:breadcrumbs, [
+       %{label: "Applications", href: "/applications"},
+       %{label: "New Instance", href: nil}
+     ])
      |> assign(
        :applications,
        Applications.list_installed_applications(socket.assigns.current_user_context)
