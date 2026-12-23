@@ -1,6 +1,6 @@
 defmodule Contexla.Platform.Packages.Archive do
   @moduledoc """
-  Validates and extracts `.contexla-app`, `.contexla-tool`, and `.contexla-adapter` package archives.
+  Validates and extracts `.contexla-app`, `.contexla-tool`, and `.contexla-connector` package archives.
 
   Archives are content-addressed — the same archive always extracts to the same
   cache directory path (`sha256-<digest>/`), so re-installing is a no-op.
@@ -8,9 +8,9 @@ defmodule Contexla.Platform.Packages.Archive do
 
   @app_manifest "application.json"
   @tool_manifest "tool.json"
-  @adapter_manifest "adapter.json"
+  @connector_manifest "connector.json"
 
-  @type archive_type :: :application | :tool | :adapter
+  @type archive_type :: :application | :tool | :connector
 
   @type install_result :: %{
           type: archive_type(),
@@ -63,7 +63,7 @@ defmodule Contexla.Platform.Packages.Archive do
     cond do
       Map.has_key?(files, @app_manifest) -> {:ok, :application, files[@app_manifest]}
       Map.has_key?(files, @tool_manifest) -> {:ok, :tool, files[@tool_manifest]}
-      Map.has_key?(files, @adapter_manifest) -> {:ok, :adapter, files[@adapter_manifest]}
+      Map.has_key?(files, @connector_manifest) -> {:ok, :connector, files[@connector_manifest]}
       true -> {:error, :missing_manifest}
     end
   end
