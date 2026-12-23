@@ -3,6 +3,22 @@ defmodule Mix.Tasks.Contexla.Platform.BundleRegistry.Migrate do
 
   @shortdoc "Runs migrations owned by registered Application packages"
 
+  @moduledoc """
+  Runs database migrations declared by each registered Application package.
+
+  Must be run after `mix ecto.migrate` whenever a new Application bundle is
+  deployed. Each Application owns its own database schema; this task iterates
+  all installed Applications and applies any pending migrations.
+
+      mix contexla.platform.bundle_registry.migrate
+
+  ## Production (Elixir release — no mix available)
+
+  Use the release eval command instead:
+
+      bin/contexla eval 'Contexla.Platform.BundleRegistry.Migrations.run_all()'
+  """
+
   @impl true
   def run([]) do
     previous = Application.get_env(:contexla, :start_registered_packages, true)
