@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Application do
     Contexla.Platform.Background.Jobs.attach()
 
     children = [
-      Contexla.Platform.Web.Telemetry,
+      Contexla.Platform.Telemetry,
       Contexla.Platform.Repo,
       {DNSCluster, query: Application.get_env(:contexla, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Contexla.PubSub},

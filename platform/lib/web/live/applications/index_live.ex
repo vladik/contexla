@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.Applications.Index do
+defmodule Contexla.Platform.Web.Applications.IndexLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications

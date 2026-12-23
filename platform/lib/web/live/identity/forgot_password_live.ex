@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.Identity.ForgotPassword do
+defmodule Contexla.Platform.Web.Identity.ForgotPasswordLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Identity

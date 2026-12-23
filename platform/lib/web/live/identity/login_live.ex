@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.Identity.Login do
+defmodule Contexla.Platform.Web.Identity.LoginLive do
   use Contexla.Platform.Web, :live_view
 
   @impl true

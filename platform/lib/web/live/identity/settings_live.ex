@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.Identity.Settings do
+defmodule Contexla.Platform.Web.Identity.SettingsLive do
   use Contexla.Platform.Web, :live_view
 
   on_mount {Contexla.Platform.Web.UserAuth, :require_sudo_mode}

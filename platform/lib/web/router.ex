@@ -78,7 +78,7 @@ defmodule Contexla.Platform.Web.Router do
     scope "/dev" do
       pipe_through :browser
 
-      live_dashboard "/dashboard", metrics: Contexla.Platform.Web.Telemetry
+      live_dashboard "/dashboard", metrics: Contexla.Platform.Telemetry
     end
   end
 
@@ -92,7 +92,7 @@ defmodule Contexla.Platform.Web.Router do
         {Contexla.Platform.Web.UserAuth, :require_authenticated},
         {Contexla.Platform.Web.UserAuth, :assign_navigation}
       ] do
-      live "/users/settings", Identity.Settings, :edit
+      live "/users/settings", Identity.SettingsLive, :edit
     end
 
     post "/users/update-password", UserSessionController, :update_password
@@ -118,9 +118,9 @@ defmodule Contexla.Platform.Web.Router do
         {Contexla.Platform.Web.UserAuth, :require_authenticated},
         {Contexla.Platform.Web.UserAuth, :assign_navigation}
       ] do
-      live "/", Applications.Index, :index
-      live "/applications", Applications.Index, :index
-      live "/applications/new", Applications.New, :new
+      live "/", Applications.IndexLive, :index
+      live "/applications", Applications.IndexLive, :index
+      live "/applications/new", Applications.NewLive, :new
       live "/applications/:instance_id/settings", Applications.SettingsLive, :edit
       live "/agent", Intelligence.AgentLive, :index
       live "/agent/:session_id", Intelligence.AgentLive, :show
@@ -168,9 +168,9 @@ defmodule Contexla.Platform.Web.Router do
 
     live_session :current_user,
       on_mount: [{Contexla.Platform.Web.UserAuth, :mount_current_user_context}] do
-      live "/users/log-in", Identity.Login, :new
-      live "/users/forgot-password", Identity.ForgotPassword, :new
-      live "/users/reset-password/:token", Identity.ResetPassword, :edit
+      live "/users/log-in", Identity.LoginLive, :new
+      live "/users/forgot-password", Identity.ForgotPasswordLive, :new
+      live "/users/reset-password/:token", Identity.ResetPasswordLive, :edit
     end
 
     post "/users/log-in", UserSessionController, :create

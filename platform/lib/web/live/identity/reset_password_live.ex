@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.Identity.ResetPassword do
+defmodule Contexla.Platform.Web.Identity.ResetPasswordLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Identity
