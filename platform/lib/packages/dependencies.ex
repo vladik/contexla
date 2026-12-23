@@ -1,5 +1,5 @@
-defmodule Contexla.Platform.Packages.SystemRequirements do
-  @moduledoc "Runs shell-based system requirement checks declared in tool manifests."
+defmodule Contexla.Platform.Packages.Dependencies do
+  @moduledoc "Checks whether external executables required by a tool are present on the host."
 
   @spec check([map()]) :: {:ok, [map()]} | {:error, [map()]}
   def check([]), do: {:ok, []}

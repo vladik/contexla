@@ -333,10 +333,10 @@ defmodule Contexla.Platform.Packages.Registry do
   end
 
   defp run_tool_checks(definition, module) do
-    alias Contexla.Platform.Packages.SystemRequirements
+    alias Contexla.Platform.Packages.Dependencies
 
     sys_results =
-      case SystemRequirements.check(definition.system_requirements) do
+      case Dependencies.check(definition.system_requirements) do
         {:ok, results} -> results
         {:error, results} -> results
       end
