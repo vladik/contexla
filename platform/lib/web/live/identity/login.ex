@@ -81,6 +81,10 @@ defmodule Contexla.Platform.Web.Identity.Login do
                   </UIButton.button>
                   <UIButton.button class="btn btn-soft h-12 w-full">Log in only this time</UIButton.button>
                 </.form>
+
+                <p class="mt-6 text-sm text-text-muted">
+                  <a href={~p"/users/forgot-password"} class="font-medium text-primary hover:underline">Forgot your password?</a>
+                </p>
               </div>
             </div>
 

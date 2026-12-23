@@ -503,11 +503,6 @@ defmodule Contexla.Platform.Web.Layouts do
   defp applications_active?(current_path),
     do: current_path in ["/", "/applications"]
 
-  defp instance_settings_active?(current_path, instance) do
-    String.ends_with?(current_path, "/settings") or
-      (instance.settings_path && String.ends_with?(current_path, "/#{instance.settings_path}"))
-  end
-
   defp agent_context(current_path, instances) do
     case Enum.find(instances, &instance_active?(current_path, &1.id)) do
       nil ->

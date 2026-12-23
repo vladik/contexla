@@ -15,7 +15,12 @@ defmodule Contexla.Platform.Web.Router do
   end
 
   defp assign_root_shell(conn, _opts) do
-    mode = if conn.request_path == "/users/log-in", do: :public, else: :platform
+    public_path? =
+      conn.request_path == "/users/log-in" or
+        conn.request_path == "/users/forgot-password" or
+        String.starts_with?(conn.request_path, "/users/reset-password/")
+
+    mode = if public_path?, do: :public, else: :platform
 
     instances =
       case conn.assigns[:current_user_context] do
@@ -164,6 +169,8 @@ defmodule Contexla.Platform.Web.Router do
     live_session :current_user,
       on_mount: [{Contexla.Platform.Web.UserAuth, :mount_current_user_context}] do
       live "/users/log-in", Identity.Login, :new
+      live "/users/forgot-password", Identity.ForgotPassword, :new
+      live "/users/reset-password/:token", Identity.ResetPassword, :edit
     end
 
     post "/users/log-in", UserSessionController, :create

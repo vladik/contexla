@@ -81,6 +81,13 @@ defmodule Contexla.Platform.Identity.Users do
 
   def transfer_ownership(_, _), do: {:error, :not_owner}
 
+  def reset_password_by_email(email, password) when is_binary(email) and is_binary(password) do
+    case Repo.get_by(User, email: email) do
+      nil -> {:error, :user_not_found}
+      user -> reset_password(user, %{password: password, password_confirmation: password})
+    end
+  end
+
   def bootstrap_admin(attrs) when is_map(attrs) do
     if Repo.exists?(User) do
       {:error, :already_bootstrapped}

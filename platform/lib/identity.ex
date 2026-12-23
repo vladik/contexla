@@ -35,7 +35,7 @@ defmodule Contexla.Platform.Identity do
   authenticated user is present before the function runs.
   """
 
-  alias Contexla.Platform.Identity.{ApiTokens, User, SessionTokens, Users}
+  alias Contexla.Platform.Identity.{ApiTokens, Notifier, PasswordResets, User, SessionTokens, Users}
 
   # --- User management (admin) ---
 
@@ -70,6 +70,47 @@ defmodule Contexla.Platform.Identity do
   def get_first_admin, do: Users.get_first_admin()
 
   def bootstrap_admin(attrs) when is_map(attrs), do: Users.bootstrap_admin(attrs)
+
+  @doc """
+  Generates a password reset token for the user with the given email and delivers
+  the reset link via email. Always returns `:ok` — even when the email is not
+  registered — to prevent account enumeration.
+
+  `url_fun` receives the encoded token and must return the full reset URL:
+
+      Identity.request_password_reset(email, fn token ->
+        url(~p"/users/reset-password/\#{token}")
+      end)
+  """
+  def request_password_reset(email, url_fun) when is_binary(email) and is_function(url_fun, 1) do
+    if user = Users.get_by_email(email) do
+      token = PasswordResets.generate_token(user)
+      Notifier.deliver_password_reset(user, url_fun.(token))
+    end
+
+    :ok
+  end
+
+  @doc "Returns the user for a valid, unexpired password reset token, or nil."
+  def get_user_by_reset_token(token), do: PasswordResets.get_user_by_token(token)
+
+  @doc """
+  Resets the password using a valid token. Invalidates all existing sessions.
+  Returns `{:ok, user}` or `{:error, :invalid_or_expired_token | changeset}`.
+  """
+  def reset_password_via_token(token, attrs), do: PasswordResets.consume_token(token, attrs)
+
+  @doc """
+  Resets the password for the user with the given email address.
+
+  Sets `must_change_password: true` so the user is forced to choose a new
+  password on next login. Intended for emergency recovery when no admin can
+  log in. Can be called from a production release shell:
+
+      bin/contexla eval 'Contexla.Platform.Identity.reset_password_by_email("admin@example.com", "new-temp-password")'
+  """
+  def reset_password_by_email(email, password) when is_binary(email) and is_binary(password),
+    do: Users.reset_password_by_email(email, password)
 
   # --- Sudo mode ---
 
