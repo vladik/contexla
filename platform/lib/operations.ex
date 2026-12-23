@@ -13,8 +13,7 @@ defmodule Contexla.Platform.Operations do
   alias Contexla.Platform.Operations.{Runs, RerunWorker}
   alias Contexla.Applications.Sdk.Error
   alias Contexla.Applications.Sdk.Instance, as: SDKInstance
-  alias Contexla.Platform.{Applications, Notifications}
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.{Applications, Notifications, Packages}
   alias Contexla.Platform.Validators.JsonSchema
 
   @doc "Lists recent runs visible to the given ctx, optionally scoped to one instance."
@@ -66,7 +65,7 @@ defmodule Contexla.Platform.Operations do
     triggers_input_mapping = Keyword.get(opts, :triggers_input_mapping)
 
     with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
-         {:ok, {entry, definition}} <- Registry.fetch_application_entry(instance.application_id),
+         {:ok, {entry, definition}} <- Packages.fetch_application_entry(instance.application_id),
          operation when not is_nil(operation) <-
            Enum.find(definition.operations, &(&1.id == operation_id)),
          true <- function_exported?(entry, :execute_operation, 3),
@@ -92,7 +91,7 @@ defmodule Contexla.Platform.Operations do
     approved? = Keyword.get(opts, :approved, false)
 
     with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
-         {:ok, {entry, definition}} <- Registry.fetch_application_entry(instance.application_id),
+         {:ok, {entry, definition}} <- Packages.fetch_application_entry(instance.application_id),
          operation when not is_nil(operation) <-
            Enum.find(definition.operations, &(&1.id == operation_id)),
          :ok <- allow_transport(operation, transport),

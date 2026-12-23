@@ -79,7 +79,7 @@ defmodule Contexla.Platform.System.Monitoring do
   defp packages do
     %{
       applications:
-        Enum.map(safe_registry(&Packages.Registry.applications/0), fn definition ->
+        Enum.map(safe_registry(&Packages.applications/0), fn definition ->
           %{
             id: definition.id,
             name: definition.name,
@@ -90,9 +90,9 @@ defmodule Contexla.Platform.System.Monitoring do
           }
         end),
       tools:
-        Enum.map(safe_registry(&Packages.Registry.tools/0), fn definition ->
+        Enum.map(safe_registry(&Packages.tools/0), fn definition ->
           checks =
-            case safe_registry(fn -> Packages.Registry.tool_checks(definition.id) end) do
+            case safe_registry(fn -> Packages.tool_checks(definition.id) end) do
               {:ok, c} -> c
               _ -> %{system_requirements: [], health: :skipped}
             end
@@ -120,7 +120,7 @@ defmodule Contexla.Platform.System.Monitoring do
           }
         end),
       connectors:
-        Enum.map(safe_registry(&Packages.Registry.connectors/0), fn definition ->
+        Enum.map(safe_registry(&Packages.connectors/0), fn definition ->
           %{
             id: definition.id,
             connector_key: definition.connector_key,

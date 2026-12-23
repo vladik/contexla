@@ -54,7 +54,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
 
     entries =
       Enum.flat_map(instances, fn instance ->
-        case Packages.Registry.fetch_application(instance.application_id) do
+        case Packages.fetch_application(instance.application_id) do
           {:ok, definition} ->
             label =
               if focused_instance && focused_instance.id == instance.id,
@@ -81,7 +81,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   end
 
   defp tools_section do
-    definitions = Packages.Registry.tools()
+    definitions = Packages.tools()
 
     entries =
       Enum.map(definitions, fn definition ->
@@ -98,7 +98,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   end
 
   defp connectors_section do
-    definitions = Packages.Registry.connectors()
+    definitions = Packages.connectors()
 
     entries =
       Enum.map(definitions, fn definition ->

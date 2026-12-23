@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Connections.OAuth
   alias Contexla.Platform.Connections.Gateway.{Guard, Sessions}
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.Packages
 
   @doc "Read using the connector declared on the connection. Result includes :connector_key."
   @spec read(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
@@ -38,7 +38,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_read(%{endpoint: _} = params, %Connection{} = connection) do
-    with {:ok, definition} <- Registry.fetch_connector(connection.connector_key),
+    with {:ok, definition} <- Packages.fetch_connector(connection.connector_key),
          {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
       result =
@@ -116,7 +116,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_read_all(params, connection, max_pages) do
-    case Registry.fetch_connector(connection.connector_key) do
+    case Packages.fetch_connector(connection.connector_key) do
       {:ok, definition} ->
         if function_exported?(definition.entry_module, :fetch_page, 3) do
           with {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
@@ -191,7 +191,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_write(%{endpoint: _, method: _} = params, %Connection{} = connection) do
-    with {:ok, definition} <- Registry.fetch_connector(connection.connector_key),
+    with {:ok, definition} <- Packages.fetch_connector(connection.connector_key),
          {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
       result =
@@ -246,7 +246,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_receive_webhook(request, %Connection{} = connection) do
-    case Registry.fetch_connector(connection.connector_key) do
+    case Packages.fetch_connector(connection.connector_key) do
       {:ok, definition} ->
         if function_exported?(definition.entry_module, :validate_webhook, 2) do
           try do
@@ -271,7 +271,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   @doc "Tests connectivity for a connection without opening a persistent session."
   @spec test_connection(Connection.t()) :: :ok | {:error, term()}
   def test_connection(%Connection{} = connection) do
-    case Registry.fetch_connector(connection.connector_key) do
+    case Packages.fetch_connector(connection.connector_key) do
       {:ok, definition} ->
         mod = definition.entry_module
 
@@ -296,12 +296,12 @@ defmodule Contexla.Platform.Connections.Gateway do
 
   @doc "Returns the connector definition for a given key."
   @spec connector_definition(String.t()) :: {:ok, map()} | {:error, :not_found}
-  def connector_definition(connector_key), do: Registry.fetch_connector(connector_key)
+  def connector_definition(connector_key), do: Packages.fetch_connector(connector_key)
 
   @doc "Returns available connectors as [{connector_key, label}] for use in UI selectors."
   @spec available_connectors() :: [{String.t(), String.t()}]
   def available_connectors do
-    Registry.connectors()
+    Packages.connectors()
     |> Enum.map(fn definition -> {definition.connector_key, definition.name} end)
     |> Enum.sort_by(&elem(&1, 1))
   end
@@ -309,7 +309,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   @doc "Returns the settings field specs for a given connector key."
   @spec settings_fields(String.t()) :: [map()]
   def settings_fields(connector_key) do
-    case Registry.fetch_connector(connector_key) do
+    case Packages.fetch_connector(connector_key) do
       {:ok, definition} -> definition.entry_module.settings_fields()
       {:error, :not_found} -> []
     end
@@ -318,7 +318,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   @doc "Returns the manifest capacity defaults for a connector key."
   @spec connector_manifest_defaults(String.t()) :: map()
   def connector_manifest_defaults(connector_key) do
-    case Registry.fetch_connector(connector_key) do
+    case Packages.fetch_connector(connector_key) do
       {:ok, definition} ->
         %{
           failure_threshold: definition.failure_threshold,

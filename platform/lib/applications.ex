@@ -9,12 +9,12 @@ defmodule Contexla.Platform.Applications do
 
   alias Contexla.Platform.Identity.{User, UserContext}
   alias Contexla.Platform.Applications.{Instance, Instances}
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.Packages
   alias Contexla.Platform.System
 
   @doc "Returns definitions for Applications installed in this release."
   def list_installed_applications(%UserContext{user: %User{}}) do
-    Registry.applications()
+    Packages.applications()
   end
 
   @doc "Lists all Application Instances."
@@ -24,7 +24,7 @@ defmodule Contexla.Platform.Applications do
 
   @doc "Lists generic Instance navigation entries with their Application icons."
   def list_navigation_instances(%UserContext{} = ctx) do
-    icons = Map.new(Registry.applications(), &{&1.id, &1.icon})
+    icons = Map.new(Packages.applications(), &{&1.id, &1.icon})
 
     ctx
     |> list_instances()
@@ -75,7 +75,7 @@ defmodule Contexla.Platform.Applications do
   match so it won't re-trigger the mismatch on the next access.
   """
   def ensure_compatible(%Instance{} = instance) do
-    case Registry.fetch_application(instance.application_id) do
+    case Packages.fetch_application(instance.application_id) do
       {:ok, %{version: version}} when version == instance.application_version ->
         {:ok, instance}
 
@@ -103,7 +103,7 @@ defmodule Contexla.Platform.Applications do
         %{"application_id" => application_id} = attrs
       ) do
     with :ok <- check_instance_creation_allowed(role),
-         {:ok, definition} <- Registry.fetch_application(application_id),
+         {:ok, definition} <- Packages.fetch_application(application_id),
          config when is_map(config) <- Map.get(attrs, "config", %{}),
          {:ok, normalized_config} <- definition.entry_module.validate_instance_config(config) do
       attrs = Map.put(attrs, "config", normalized_config)
@@ -163,7 +163,7 @@ defmodule Contexla.Platform.Applications do
 
   def update_instance_config(%UserContext{} = ctx, id, config) when is_map(config) do
     with {:ok, instance} <- fetch_instance(ctx, id),
-         {:ok, definition} <- Registry.fetch_application(instance.application_id),
+         {:ok, definition} <- Packages.fetch_application(instance.application_id),
          {:ok, normalized_config} <- definition.entry_module.validate_instance_config(config) do
       changeset = Instance.config_changeset(instance, normalized_config)
 
@@ -198,7 +198,7 @@ defmodule Contexla.Platform.Applications do
   end
 
   defp settings_path(application_id) do
-    case Registry.fetch_settings_surface(application_id) do
+    case Packages.fetch_settings_surface(application_id) do
       {:ok, surface} -> surface.path
       {:error, :not_found} -> nil
     end

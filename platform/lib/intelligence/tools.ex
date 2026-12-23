@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   alias Contexla.Platform.Applications.Services
   alias Contexla.Platform.Intelligence.Approvals
   alias Contexla.Platform.Identity.UserContext
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.Packages
 
   @doc """
   Returns all tool specs for the given ctx.
@@ -121,7 +121,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   end
 
   defp application_specs do
-    Registry.applications()
+    Packages.applications()
     |> Enum.flat_map(fn definition ->
       Enum.map(definition.operations, fn op ->
         base_description = "[#{definition.name}] #{op.description || op.name}"
@@ -143,7 +143,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   end
 
   defp tool_package_specs do
-    Registry.tools()
+    Packages.tools()
     |> Enum.flat_map(fn definition ->
       manifest = definition.entry_module.__manifest__()
       op_schemas = Map.get(manifest, "operationSchemas", %{})
@@ -196,7 +196,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
       else
         Enum.map_join(connections, "\n", fn c ->
           connector_meta =
-            case Registry.fetch_connector(c.connector_key) do
+            case Packages.fetch_connector(c.connector_key) do
               {:ok, def} ->
                 caps = Enum.map_join(def.capabilities, ",", &to_string/1)
                 " capabilities=#{caps}  connector_desc=#{def.description}"
@@ -316,7 +316,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   @tool_poll_timeout_ms 45_000
 
   defp invoke_tool_package(%UserContext{} = ctx, tool_id, operation, args) do
-    case Registry.fetch_tool(tool_id) do
+    case Packages.fetch_tool(tool_id) do
       {:ok, definition} ->
         instance_id = Map.get(args, "instance_id")
         input = args |> Map.drop(["instance_id"]) |> Map.put("operation", operation)

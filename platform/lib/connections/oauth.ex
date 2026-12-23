@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Connections.OAuth do
 
   require Logger
 
-  alias Contexla.Platform.Connections
+  alias Contexla.Platform.{Connections, Packages}
   alias Contexla.Platform.Connections.OAuth.StateStore
 
   @clock_skew_s 60
@@ -225,9 +225,7 @@ defmodule Contexla.Platform.Connections.OAuth do
   end
 
   defp fetch_definition(connector_key) do
-    alias Contexla.Platform.Packages.Registry
-
-    case Registry.fetch_connector(connector_key) do
+    case Packages.fetch_connector(connector_key) do
       {:ok, _} = ok -> ok
       {:error, :not_found} -> {:error, {:unknown_connector, connector_key}}
     end

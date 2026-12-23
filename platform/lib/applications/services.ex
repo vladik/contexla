@@ -11,6 +11,7 @@ defmodule Contexla.Platform.Applications.Services do
     Notifications,
     Operations,
     Applications,
+    Packages,
     Repo
   }
 
@@ -82,13 +83,12 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def request_tool(actor_id, instance_id, tool_id, tool_version, input, opts \\ []) do
-    alias Contexla.Platform.Packages.Registry
     alias Contexla.Platform.Tools
     alias Contexla.Platform.Tools.DispatchWorker
 
     location = Keyword.get(opts, :location)
 
-    with {:ok, definition} <- Registry.fetch_tool(tool_id),
+    with {:ok, definition} <- Packages.fetch_tool(tool_id),
          :ok <- check_tool_version(definition, tool_version),
          :ok <- check_location(location, definition.queue_name),
          {:ok, inv} <-
@@ -173,10 +173,8 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def connector_schema(connection_id) do
-    alias Contexla.Platform.Packages.Registry
-
     with {:ok, connection} <- Connections.fetch_connection(connection_id),
-         {:ok, definition} <- Registry.fetch_connector(connection.connector_key) do
+         {:ok, definition} <- Packages.fetch_connector(connection.connector_key) do
       module = definition.entry_module
 
       if function_exported?(module, :discover_schema, 1) do
