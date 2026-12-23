@@ -41,6 +41,10 @@ defmodule Contexla.Platform.Web.Router do
     plug :accepts, ["json"]
   end
 
+  pipeline :api_auth do
+    plug Contexla.Platform.Web.Plugs.ApiAuth
+  end
+
   scope "/oauth2", Contexla.Platform.Web do
     pipe_through :browser
 
@@ -64,6 +68,14 @@ defmodule Contexla.Platform.Web.Router do
     pipe_through :api
 
     post "/", McpController, :handle
+  end
+
+  scope "/api", Contexla.Platform.Web.Api do
+    pipe_through [:api, :api_auth]
+
+    get "/runs/:id", RunController, :show
+    get "/instances", InstanceController, :index
+    get "/instances/:id/runs", InstanceController, :runs
   end
 
   # Enable LiveDashboard in development

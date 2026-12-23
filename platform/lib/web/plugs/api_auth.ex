@@ -1,0 +1,22 @@
+defmodule Contexla.Platform.Web.Plugs.ApiAuth do
+  @moduledoc false
+
+  import Plug.Conn
+
+  alias Contexla.Platform.Api.Tokens
+
+  def init(opts), do: opts
+
+  def call(conn, _opts) do
+    with ["Bearer " <> raw_token] <- get_req_header(conn, "authorization"),
+         {:ok, token} <- Tokens.authenticate(raw_token) do
+      assign(conn, :api_token, token)
+    else
+      _ ->
+        conn
+        |> put_resp_content_type("application/json")
+        |> send_resp(401, ~s({"error":"unauthorized"}))
+        |> halt()
+    end
+  end
+end
