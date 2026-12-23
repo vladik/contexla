@@ -19,10 +19,36 @@ defmodule Contexla.Platform.Notifications do
   @doc "Lists recipients for a group, ordered by insertion."
   def list_recipients(group_id), do: Recipients.list_for_group(group_id)
 
-  @doc "Adds a recipient to a group. Active immediately — no verification required."
+  @doc """
+  Adds a recipient to a group. Active immediately — no verification required.
+
+  For `webhook_url` recipients, generates a per-recipient signing secret and
+  returns `{:ok, raw_secret, recipient}` where `raw_secret` is a hex string
+  shown to the user exactly once. For all other channels returns `{:ok, nil, recipient}`.
+  """
+  def add_recipient(group_id, %{"channel" => "webhook_url"} = attrs) do
+    raw_bytes = :crypto.strong_rand_bytes(32)
+    raw_secret = Base.encode16(raw_bytes, case: :lower)
+    prefix = String.slice(raw_secret, 0, 8)
+
+    attrs =
+      Map.merge(attrs, %{
+        "group_id" => group_id,
+        "signing_secret" => %{"secret" => raw_secret},
+        "signing_prefix" => prefix
+      })
+
+    case Recipients.insert(attrs) do
+      {:ok, recipient} -> {:ok, raw_secret, recipient}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   def add_recipient(group_id, attrs) do
-    attrs = Map.put(attrs, "group_id", group_id)
-    Recipients.insert(attrs)
+    case Recipients.insert(Map.put(attrs, "group_id", group_id)) do
+      {:ok, recipient} -> {:ok, nil, recipient}
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   def remove_recipient(id, group_id) do

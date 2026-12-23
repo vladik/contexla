@@ -2,6 +2,8 @@ defmodule Contexla.Platform.Notifications.Recipient do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias Contexla.Platform.EctoTypes.EncryptedMap
+
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
@@ -10,6 +12,8 @@ defmodule Contexla.Platform.Notifications.Recipient do
   schema "notification_recipients" do
     field :channel, :string
     field :address, :string
+    field :signing_secret, EncryptedMap
+    field :signing_prefix, :string
 
     belongs_to :group, Contexla.Platform.Notifications.Group
 
@@ -18,7 +22,7 @@ defmodule Contexla.Platform.Notifications.Recipient do
 
   def changeset(recipient, attrs) do
     recipient
-    |> cast(attrs, [:group_id, :channel, :address])
+    |> cast(attrs, [:group_id, :channel, :address, :signing_secret, :signing_prefix])
     |> validate_required([:group_id, :channel, :address])
     |> validate_inclusion(:channel, @valid_channels)
     |> validate_address()

@@ -11,7 +11,8 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
      |> assign(:selected_group, nil)
      |> assign(:recipients, [])
      |> assign(:recipient_channel, "email")
-     |> assign(:recipient_address, "")}
+     |> assign(:recipient_address, "")
+     |> assign(:new_webhook_secret, nil)}
   end
 
   @impl true
@@ -48,6 +49,7 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
               |> assign(:recipients, Notifications.list_recipients(group.id))
               |> assign(:recipient_channel, "email")
               |> assign(:recipient_address, "")
+              |> assign(:new_webhook_secret, nil)
 
             {:error, _} ->
               push_navigate(socket, to: ~p"/notifications")
@@ -88,6 +90,7 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
               recipients={@recipients}
               recipient_channel={@recipient_channel}
               recipient_address={@recipient_address}
+              new_webhook_secret={@new_webhook_secret}
             />
         <% end %>
       </.surface>
@@ -169,6 +172,7 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
   attr :recipients, :list, required: true
   attr :recipient_channel, :string, required: true
   attr :recipient_address, :string, required: true
+  attr :new_webhook_secret, :string, default: nil
 
   defp show_view(assigns) do
     ~H"""
@@ -219,6 +223,12 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
         </.form_section>
       </form>
 
+      <div :if={@new_webhook_secret} class="rounded-xl border border-warning bg-warning/10 px-4 py-3 text-sm">
+        <p class="font-semibold text-text">Signing secret — copy it now</p>
+        <p class="mt-0.5 text-xs text-text-muted">This is shown once. Share it with the webhook recipient to enable HMAC-SHA256 signature verification.</p>
+        <code class="mt-2 block break-all font-mono text-xs text-text">{@new_webhook_secret}</code>
+      </div>
+
       <.form_section title="Recipients" description="Channels that receive notifications from this group.">
         <div :if={@recipients == []} class="text-sm text-text-muted">No recipients yet.</div>
         <div :if={@recipients != []} class="divide-y divide-border rounded-xl border border-border">
@@ -230,6 +240,7 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
               />
               <span class="truncate font-mono text-xs text-text">{r.address}</span>
               <.badge>{r.channel}</.badge>
+              <span :if={r.signing_prefix} class="font-mono text-xs text-text-muted">{r.signing_prefix}…</span>
             </div>
             <button
               phx-click="remove_recipient"
@@ -308,11 +319,12 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
     group = socket.assigns.selected_group
 
     case Notifications.add_recipient(group.id, %{"channel" => channel, "address" => address}) do
-      {:ok, _recipient} ->
+      {:ok, raw_secret, _recipient} ->
         {:noreply,
          socket
          |> assign(:recipients, Notifications.list_recipients(group.id))
          |> assign(:recipient_address, "")
+         |> assign(:new_webhook_secret, raw_secret)
          |> put_flash(:success, "Recipient added.")}
 
       {:error, changeset} ->

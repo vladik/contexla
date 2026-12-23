@@ -19,7 +19,9 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
         :ok
 
       %Recipient{channel: channel, address: address} = recipient ->
-        case Notifier.deliver(channel, address, subject, body, metadata) do
+        signing_secret = recipient.signing_secret && recipient.signing_secret["secret"]
+
+        case Notifier.deliver(channel, address, subject, body, metadata, signing_secret) do
           :ok ->
             :ok
 

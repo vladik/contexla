@@ -23,8 +23,7 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
      |> assign(:retention_runs_days, System.get_setting("retention_runs_days") || "90")
      |> assign(:retention_deliveries_days, System.get_setting("retention_deliveries_days") || "30")
      |> assign(:retention_events_days, System.get_setting("retention_events_days") || "30")
-     |> assign(:notification_from_email, System.get_setting("notification_from_email") || "")
-     |> assign(:notification_webhook_secret, System.get_setting("notification_webhook_secret") || "")}
+     |> assign(:notification_from_email, System.get_setting("notification_from_email") || "")}
   end
 
   @impl true
@@ -54,28 +53,6 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
      socket
      |> assign(:notification_from_email, email)
      |> put_flash(:success, "Notification settings saved.")}
-  end
-
-  @impl true
-  def handle_event("save_webhook_secret", %{"notification_webhook_secret" => secret}, socket) do
-    secret = String.trim(secret)
-    System.set_setting("notification_webhook_secret", if(secret == "", do: nil, else: secret))
-
-    {:noreply,
-     socket
-     |> assign(:notification_webhook_secret, secret)
-     |> put_flash(:success, "Webhook secret saved.")}
-  end
-
-  @impl true
-  def handle_event("generate_webhook_secret", _params, socket) do
-    secret = :crypto.strong_rand_bytes(32) |> Base.encode16(case: :lower)
-    System.set_setting("notification_webhook_secret", secret)
-
-    {:noreply,
-     socket
-     |> assign(:notification_webhook_secret, secret)
-     |> put_flash(:success, "Webhook secret generated and saved.")}
   end
 
   @impl true
@@ -195,43 +172,6 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
                 />
               </div>
               <:actions>
-                <UIButton.button type="submit" variant="primary" size="sm">Save</UIButton.button>
-              </:actions>
-            </.form_section>
-          </form>
-
-          <%!-- Webhook signing secret --%>
-          <form phx-submit="save_webhook_secret">
-            <.form_section
-              title="Webhook signing"
-              description="When set, outbound webhook notifications include an X-Contexla-Signature header so recipients can verify the payload."
-            >
-              <div class="space-y-3">
-                <div class="flex items-center justify-between gap-4">
-                  <div>
-                    <p class="text-sm font-medium text-text">Signing secret</p>
-                    <p class="mt-0.5 text-xs text-text-muted">
-                      Share this secret with webhook recipients to enable HMAC-SHA256 verification.
-                    </p>
-                  </div>
-                  <input
-                    type="text"
-                    name="notification_webhook_secret"
-                    value={@notification_webhook_secret}
-                    placeholder="Not configured"
-                    class="w-72 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
-                  />
-                </div>
-              </div>
-              <:actions>
-                <UIButton.button
-                  type="button"
-                  variant="soft"
-                  size="sm"
-                  phx-click="generate_webhook_secret"
-                >
-                  Generate new secret
-                </UIButton.button>
                 <UIButton.button type="submit" variant="primary" size="sm">Save</UIButton.button>
               </:actions>
             </.form_section>

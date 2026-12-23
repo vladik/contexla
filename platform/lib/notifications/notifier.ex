@@ -6,7 +6,7 @@ defmodule Contexla.Platform.Notifications.Notifier do
   alias Contexla.Platform.Mailer
   alias Contexla.Platform.System
 
-  def deliver("email", address, subject, body, metadata) do
+  def deliver("email", address, subject, body, metadata, _signing_secret) do
     email =
       new()
       |> to(address)
@@ -21,9 +21,9 @@ defmodule Contexla.Platform.Notifications.Notifier do
     end
   end
 
-  def deliver("webhook_url", url, subject, body, metadata) do
+  def deliver("webhook_url", url, subject, body, metadata, signing_secret) do
     payload = Jason.encode!(%{subject: subject, body: body, metadata: metadata})
-    headers = [{"content-type", "application/json"}] ++ signature_headers(payload)
+    headers = [{"content-type", "application/json"}] ++ signature_headers(payload, signing_secret)
 
     case Finch.build(:post, url, headers, payload)
          |> Finch.request(Contexla.Platform.Finch) do
@@ -33,17 +33,19 @@ defmodule Contexla.Platform.Notifications.Notifier do
     end
   end
 
-  def deliver(channel, _address, _subject, _body, _metadata),
+  def deliver(channel, _address, _subject, _body, _metadata, _signing_secret),
     do: {:error, "unknown channel: #{channel}"}
 
-  defp signature_headers(payload) do
-    case System.get_setting("notification_webhook_secret") do
-      nil ->
-        []
+  defp signature_headers(_payload, nil), do: []
 
-      secret ->
-        sig = :crypto.mac(:hmac, :sha256, secret, payload) |> Base.encode16(case: :lower)
+  defp signature_headers(payload, raw_hex) do
+    case Base.decode16(raw_hex, case: :lower) do
+      {:ok, key} ->
+        sig = :crypto.mac(:hmac, :sha256, key, payload) |> Base.encode16(case: :lower)
         [{"x-contexla-signature", "sha256=#{sig}"}]
+
+      :error ->
+        []
     end
   end
 
