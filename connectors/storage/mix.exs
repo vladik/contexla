@@ -14,7 +14,7 @@ defmodule Contexla.Connectors.Storage.MixProject do
   def application do
     [
       mod: {Contexla.Connectors.Storage.Application, []},
-      extra_applications: [:logger, :inets]
+      extra_applications: [:logger]
     ]
   end
 
@@ -23,6 +23,7 @@ defmodule Contexla.Connectors.Storage.MixProject do
       {:contexla_connector_sdk, path: "../sdk"},
       {:ex_aws, "~> 2.5"},
       {:ex_aws_s3, "~> 2.5"},
+      {:hackney, "~> 4.0"},
       {:sweet_xml, "~> 0.7"}
     ]
   end

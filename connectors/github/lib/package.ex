@@ -95,60 +95,60 @@ defmodule Contexla.Connectors.Github.Package do
 
   @impl true
   def fetch_page(%{endpoint: path}, cursor, connection_or_state) do
-    token = access_token(connection_or_state)
+    with {:ok, url} <- resolve_page_url(path, cursor) do
+      token = access_token(connection_or_state)
 
-    url =
-      case cursor do
-        :first -> @api_base <> path
-        {:cursor, next_url} -> next_url
+      options =
+        [
+          url: url,
+          retry: false,
+          receive_timeout: 30_000,
+          decode_body: false,
+          headers:
+            auth_headers(token) ++
+              [{"accept", "application/vnd.github+json"}, {"x-github-api-version", "2022-11-28"}]
+        ]
+        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+
+      case Req.get(options) do
+        {:ok, %Req.Response{status: status, body: body, headers: resp_headers}}
+        when status in 200..299 and is_binary(body) and byte_size(body) <= @max_bytes ->
+          items =
+            case Jason.decode(body) do
+              {:ok, list} when is_list(list) -> list
+              {:ok, item} -> [item]
+              _ -> []
+            end
+
+          {:ok,
+           %{
+             items: items,
+             next_cursor: parse_next_cursor(resp_headers),
+             raw: body,
+             fetched_at: DateTime.utc_now(:second)
+           }}
+
+        {:ok, %Req.Response{status: status}} when status in 200..299 ->
+          {:error, :response_too_large}
+
+        {:ok, %Req.Response{status: 401}} ->
+          {:error, :unauthorized}
+
+        {:ok, %Req.Response{status: 403}} ->
+          {:error, :forbidden}
+
+        {:ok, %Req.Response{status: status}} ->
+          {:error, {:http_status, status}}
+
+        {:error, _reason} ->
+          {:error, :connection_unavailable}
       end
-
-    options =
-      [
-        url: url,
-        retry: false,
-        receive_timeout: 30_000,
-        decode_body: false,
-        headers:
-          auth_headers(token) ++
-            [{"accept", "application/vnd.github+json"}, {"x-github-api-version", "2022-11-28"}]
-      ]
-      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
-
-    case Req.get(options) do
-      {:ok, %Req.Response{status: status, body: body, headers: resp_headers}}
-      when status in 200..299 and is_binary(body) and byte_size(body) <= @max_bytes ->
-        items =
-          case Jason.decode(body) do
-            {:ok, list} when is_list(list) -> list
-            {:ok, item} -> [item]
-            _ -> []
-          end
-
-        {:ok,
-         %{
-           items: items,
-           next_cursor: parse_next_cursor(resp_headers),
-           raw: body,
-           fetched_at: DateTime.utc_now(:second)
-         }}
-
-      {:ok, %Req.Response{status: status}} when status in 200..299 ->
-        {:error, :response_too_large}
-
-      {:ok, %Req.Response{status: 401}} ->
-        {:error, :unauthorized}
-
-      {:ok, %Req.Response{status: 403}} ->
-        {:error, :forbidden}
-
-      {:ok, %Req.Response{status: status}} ->
-        {:error, {:http_status, status}}
-
-      {:error, _reason} ->
-        {:error, :connection_unavailable}
     end
   end
+
+  defp resolve_page_url(path, :first), do: {:ok, @api_base <> path}
+  defp resolve_page_url(_path, {:cursor, url}), do: {:ok, url}
+  defp resolve_page_url(_path, _), do: {:error, :unsupported_cursor}
 
   defp parse_next_cursor(headers) do
     link =
@@ -172,7 +172,7 @@ defmodule Contexla.Connectors.Github.Package do
     token = access_token(connection)
 
     if token == "" do
-      {:error, :not_authorized}
+      {:error, :unauthorized}
     else
       options =
         [

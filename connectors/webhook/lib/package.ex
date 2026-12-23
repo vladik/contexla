@@ -107,7 +107,8 @@ defmodule Contexla.Connectors.Webhook.Package do
   end
 
   defp secure_compare(a, b) when byte_size(a) == byte_size(b) do
-    :crypto.exor(a, b) == :binary.copy(<<0>>, byte_size(a))
+    key = :crypto.strong_rand_bytes(32)
+    :crypto.mac(:hmac, :sha256, key, a) == :crypto.mac(:hmac, :sha256, key, b)
   end
 
   defp secure_compare(_, _), do: false

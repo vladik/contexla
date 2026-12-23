@@ -5,6 +5,7 @@ defmodule Contexla.Connectors.Http.Package do
   use Contexla.Connectors.Sdk.ConnectorManifest
 
   alias Contexla.Connectors.Sdk.Settings.Fields, as: Settings
+  alias Contexla.Connectors.Sdk.Http, as: HttpHelpers
 
   @max_bytes 32 * 1024 * 1024
 
@@ -22,32 +23,33 @@ defmodule Contexla.Connectors.Http.Package do
   @impl true
   def open_connection(connection) do
     endpoint = (connection.settings || %{})["endpoint"] || ""
+    credentials = connection.credentials || %{}
 
     if endpoint == "" do
       {:error, :missing_endpoint}
     else
-      options =
-        [url: endpoint, retry: false, receive_timeout: 10_000, decode_body: false, method: :head]
-        |> Keyword.merge(auth_options(connection.credentials))
-        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+      base = String.trim_trailing(endpoint, "/")
 
-      case Req.request(options) do
-        {:ok, _} -> {:ok, %{base_endpoint: String.trim_trailing(endpoint, "/"), credentials: connection.credentials || %{}}}
-        {:error, _} -> {:error, :connection_unavailable}
+      case HttpHelpers.probe(base, credentials) do
+        :ok -> {:ok, %{base_endpoint: base, credentials: credentials}}
+        error -> error
       end
     end
   end
 
   @impl true
   def check_connection(%{base_endpoint: endpoint, credentials: credentials}) do
-    options =
-      [url: endpoint, retry: false, receive_timeout: 10_000, decode_body: false, method: :head]
-      |> Keyword.merge(auth_options(credentials))
-      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+    HttpHelpers.probe(endpoint, credentials)
+  end
 
-    case Req.request(options) do
-      {:ok, _} -> :ok
-      {:error, _} -> {:error, :connection_unavailable}
+  @impl true
+  def test_connection(connection) do
+    endpoint = (connection.settings || %{})["endpoint"] || ""
+
+    if endpoint == "" do
+      {:error, :missing_endpoint}
+    else
+      HttpHelpers.test(endpoint, connection.credentials)
     end
   end
 
@@ -57,13 +59,14 @@ defmodule Contexla.Connectors.Http.Package do
 
     options =
       [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
-      |> Keyword.merge(auth_options(state.credentials))
+      |> Keyword.merge(HttpHelpers.auth_options(state.credentials))
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
     case Req.get(options) do
       {:ok, %Req.Response{status: status, body: body} = response}
       when status in 200..299 and is_binary(body) and byte_size(body) <= @max_bytes ->
         media_type = content_type(response)
+
         {:ok,
          %{
            data: maybe_parse_json(body, media_type),
@@ -100,7 +103,7 @@ defmodule Contexla.Connectors.Http.Package do
         decode_body: false
       ]
       |> Keyword.merge(payload_content_type(payload))
-      |> Keyword.merge(auth_options(state.credentials))
+      |> Keyword.merge(HttpHelpers.auth_options(state.credentials))
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
     case Req.request(options) do
@@ -127,7 +130,7 @@ defmodule Contexla.Connectors.Http.Package do
 
     options =
       [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
-      |> Keyword.merge(auth_options(state.credentials))
+      |> Keyword.merge(HttpHelpers.auth_options(state.credentials))
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
     case Req.get(options) do
@@ -174,37 +177,14 @@ defmodule Contexla.Connectors.Http.Package do
           end)
 
         case sig do
-          nil ->
-            {:error, :missing_signature}
-
-          "sha256=" <> hex ->
-            verify_hmac(body, secret, hex)
-
-          hex ->
-            verify_hmac(body, secret, hex)
+          nil -> {:error, :missing_signature}
+          "sha256=" <> hex -> verify_hmac(body, secret, hex)
+          hex -> verify_hmac(body, secret, hex)
         end
     end
   end
 
-  @impl true
-  def test_connection(connection) do
-    endpoint = (connection.settings || %{})["endpoint"] || ""
-
-    if endpoint == "" do
-      {:error, :missing_endpoint}
-    else
-      options =
-        [url: endpoint, retry: false, receive_timeout: 10_000, decode_body: false, method: :head]
-        |> Keyword.merge(auth_options(connection.credentials))
-        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
-
-      case Req.request(options) do
-        {:ok, %Req.Response{status: status}} when status in 200..499 -> :ok
-        {:ok, %Req.Response{status: status}} -> {:error, {:http_status, status}}
-        {:error, _reason} -> {:error, :connection_unavailable}
-      end
-    end
-  end
+  # ── Private ─────────────────────────────────────────────────────────────────
 
   defp resolve_url(%{base_endpoint: base}, path) when is_binary(path) do
     if String.starts_with?(path, ["http://", "https://"]) do
@@ -244,10 +224,7 @@ defmodule Contexla.Connectors.Http.Package do
   end
 
   defp verify_hmac(body, secret, received_hex) do
-    expected =
-      :crypto.mac(:hmac, :sha256, secret, body)
-      |> Base.encode16(case: :lower)
-
+    expected = :crypto.mac(:hmac, :sha256, secret, body) |> Base.encode16(case: :lower)
     comparison_key = :crypto.strong_rand_bytes(32)
 
     if :crypto.mac(:hmac, :sha256, comparison_key, expected) ==
@@ -288,22 +265,4 @@ defmodule Contexla.Connectors.Http.Package do
     do: [headers: [{"content-type", "application/json"}]]
 
   defp payload_content_type(_), do: []
-
-  defp auth_options(%{"auth_type" => "bearer", "token" => token}) do
-    [headers: [{"authorization", "Bearer #{token}"}]]
-  end
-
-  defp auth_options(%{"auth_type" => "basic", "username" => u, "password" => p}) do
-    [headers: [{"authorization", "Basic #{Base.encode64("#{u}:#{p}")}"}]]
-  end
-
-  defp auth_options(%{"auth_type" => "api_key_header", "header_name" => name, "header_value" => value}) do
-    [headers: [{name, value}]]
-  end
-
-  defp auth_options(%{"auth_type" => "api_key_query", "param_name" => name, "param_value" => value}) do
-    [params: [{name, value}]]
-  end
-
-  defp auth_options(_), do: []
 end

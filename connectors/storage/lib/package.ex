@@ -193,7 +193,7 @@ defmodule Contexla.Connectors.Storage.Package do
         access_key_id: access_key,
         secret_access_key: secret_key,
         region: region,
-        http_client: ExAws.Request.Httpc
+        http_client: ExAws.Request.Hackney
       ]
 
       overrides =
@@ -225,10 +225,17 @@ defmodule Contexla.Connectors.Storage.Package do
     end
   end
 
+  defp require_setting(settings, "bucket") do
+    case settings["bucket"] do
+      v when is_binary(v) and v != "" -> {:ok, v}
+      _ -> {:error, :missing_bucket}
+    end
+  end
+
   defp require_setting(settings, key) do
     case settings[key] do
       v when is_binary(v) and v != "" -> {:ok, v}
-      _ -> {:error, String.to_atom("missing_#{key}")}
+      _ -> {:error, :missing_setting}
     end
   end
 
