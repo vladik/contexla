@@ -31,8 +31,6 @@ defmodule Contexla.Platform.Notifications.Groups do
 
   def delete(%Group{} = group), do: Repo.delete(group)
 
-  def get!(id), do: Repo.get!(Group, id)
-
   def get(id) do
     case Repo.get(Group, id) do
       nil -> {:error, :not_found}

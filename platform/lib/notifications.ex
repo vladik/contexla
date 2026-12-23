@@ -14,8 +14,6 @@ defmodule Contexla.Platform.Notifications do
 
   def delete_group(%Group{} = group), do: Groups.delete(group)
 
-  def get_group!(id), do: Groups.get!(id)
-
   def fetch_group(id), do: Groups.get(id)
 
   @doc "Lists recipients for a group, ordered by insertion."
