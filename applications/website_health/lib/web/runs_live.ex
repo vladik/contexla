@@ -18,21 +18,13 @@ defmodule Contexla.Applications.WebsiteHealth.Web.RunsLive do
 
     if Phoenix.LiveView.connected?(socket) do
       Runtime.subscribe("website_health:#{instance.id}")
+
+      if run_id && run_active?(socket.assigns[:current_run]) do
+        Process.send_after(self(), :poll, @poll_interval)
+      end
     end
 
     {:ok, socket}
-  end
-
-  @impl true
-  def handle_params(params, _uri, socket) do
-    run_id = params["run_id"]
-    socket = load_state(socket, run_id)
-
-    if run_id && run_active?(socket.assigns[:current_run]) do
-      Process.send_after(self(), :poll, @poll_interval)
-    end
-
-    {:noreply, socket}
   end
 
   @impl true
