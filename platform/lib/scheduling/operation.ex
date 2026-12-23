@@ -12,7 +12,6 @@ defmodule Contexla.Platform.Scheduling.Operation do
     field :operation_id, :string
     field :cron_expression, :string
     field :enabled, :boolean, default: true
-    field :last_run_at, :utc_datetime
     field :notification_group_id, :binary_id
     field :max_attempts, :integer, default: 3
     field :max_concurrent, :integer
@@ -30,7 +29,6 @@ defmodule Contexla.Platform.Scheduling.Operation do
       :operation_id,
       :cron_expression,
       :enabled,
-      :last_run_at,
       :notification_group_id,
       :max_attempts,
       :max_concurrent,

@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.Scheduling do
-  @moduledoc "Public door for scheduled operations and maintenance windows."
+  @moduledoc "Public facade for scheduled operations and maintenance windows."
 
   alias Contexla.Platform.Scheduling.{Operations, Maintenance}
 
