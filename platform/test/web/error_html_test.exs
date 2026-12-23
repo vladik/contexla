@@ -1,7 +1,6 @@
 defmodule Contexla.Platform.Test.Test.Web.ErrorHTMLTest do
   use Contexla.Platform.Test.Support.ConnCase, async: true
 
-  # Bring render_to_string/4 for testing custom views
   import Phoenix.Template, only: [render_to_string: 4]
 
   test "renders 404.html" do
