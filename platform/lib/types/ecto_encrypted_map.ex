@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Types.EncryptedMap do
+defmodule Contexla.Platform.Types.EctoEncryptedMap do
   @moduledoc "Ecto type that encrypts a map to a base64 string using AES-256-GCM."
 
   use Ecto.Type

@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Webhooks.Endpoint do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Types.EncryptedMap
+  alias Contexla.Platform.Types.EctoEncryptedMap
 
   @supported_events ~w(operation.completed operation.failed)
 
@@ -12,7 +12,7 @@ defmodule Contexla.Platform.Webhooks.Endpoint do
   schema "webhook_endpoints" do
     field :name, :string
     field :url, :string
-    field :signing_secret, EncryptedMap
+    field :signing_secret, EctoEncryptedMap
     field :signing_prefix, :string
     field :events, {:array, :string}, default: []
     field :enabled, :boolean, default: true

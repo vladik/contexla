@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Notifications.Recipient do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Types.EncryptedMap
+  alias Contexla.Platform.Types.EctoEncryptedMap
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -12,7 +12,7 @@ defmodule Contexla.Platform.Notifications.Recipient do
   schema "notification_recipients" do
     field :channel, :string
     field :address, :string
-    field :signing_secret, EncryptedMap
+    field :signing_secret, EctoEncryptedMap
     field :signing_prefix, :string
 
     belongs_to :group, Contexla.Platform.Notifications.Group
