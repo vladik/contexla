@@ -19,7 +19,7 @@ defmodule Contexla.Platform.Webhooks do
   """
 
   alias Contexla.Platform.Background.Queue
-  alias Contexla.Platform.Webhooks.{Deliveries, DeliveryWorker, Endpoint, Endpoints}
+  alias Contexla.Platform.Webhooks.{Deliveries, DeliveryWorker, DispatchWorker, Endpoint, Endpoints}
 
   @supported_events ~w(operation.completed operation.failed)
 
@@ -72,28 +72,17 @@ defmodule Contexla.Platform.Webhooks do
   @doc """
   Dispatches an event to all enabled endpoints on an instance that subscribe to it.
 
-  Creates a delivery record per endpoint and enqueues a DeliveryWorker for each.
+  Enqueues a single `DispatchWorker` job that fans out to per-endpoint
+  `DeliveryWorker` jobs. This keeps the caller path to one DB insert
+  regardless of how many endpoints are configured.
   """
   def dispatch_event(instance_id, event_type, payload) when event_type in @supported_events do
-    endpoints =
-      Endpoints.list_enabled_for_instance(instance_id)
-      |> Enum.filter(&(event_type in (&1.events || [])))
-
-    Enum.each(endpoints, fn endpoint ->
-      delivery_attrs = %{
-        endpoint_id: endpoint.id,
-        event_type: event_type,
-        operation_run_id: Map.get(payload, :run_id)
-      }
-
-      case Deliveries.insert(delivery_attrs) do
-        {:ok, delivery} ->
-          DeliveryWorker.new(%{delivery_id: delivery.id}) |> Queue.enqueue()
-
-        _ ->
-          :ok
-      end
-    end)
+    DispatchWorker.new(%{
+      instance_id: instance_id,
+      event_type: event_type,
+      run_id: Map.get(payload, :run_id)
+    })
+    |> Queue.enqueue()
 
     :ok
   end
