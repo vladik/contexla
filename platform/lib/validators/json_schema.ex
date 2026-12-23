@@ -34,6 +34,7 @@ defmodule Contexla.Platform.Validators.JsonSchema do
     end)
   end
 
+  defp validate(value, %{"type" => "array"}, _path) when is_list(value), do: :ok
   defp validate(value, %{"type" => "string"}, _path) when is_binary(value), do: :ok
   defp validate(value, %{"type" => "integer"}, _path) when is_integer(value), do: :ok
   defp validate(value, %{"type" => "number"}, _path) when is_number(value), do: :ok
