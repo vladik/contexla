@@ -43,6 +43,7 @@ defmodule Contexla.Platform.Applications.Instance do
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 500)
     |> validate_format(:name, ~r/\S/, message: "must contain a visible character")
+    |> validate_format(:icon, ~r/^hero-[a-z0-9-]+$/)
     |> unique_constraint([:application_id, :name])
     |> foreign_key_constraint(:created_by_user_id)
   end

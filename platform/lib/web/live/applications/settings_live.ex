@@ -57,6 +57,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
     {:noreply, assign(socket, :form, to_form(%{changeset | action: :validate}, as: :instance))}
   end
 
+  @impl true
   def handle_event("invite_member", %{"email" => email, "role" => role}, socket) do
     instance = socket.assigns.instance
 
@@ -76,18 +77,21 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
     end
   end
 
+  @impl true
   def handle_event("update_member_role", %{"id" => id, "role" => role}, socket) do
     instance = socket.assigns.instance
     Memberships.update_role(id, instance.id, role)
     {:noreply, assign(socket, :memberships, Memberships.list_for_instance(instance.id))}
   end
 
+  @impl true
   def handle_event("remove_member", %{"id" => id}, socket) do
     instance = socket.assigns.instance
     Memberships.remove(id, instance.id)
     {:noreply, assign(socket, :memberships, Memberships.list_for_instance(instance.id))}
   end
 
+  @impl true
   def handle_event("add_schedule", params, socket) do
     instance = socket.assigns.instance
 
@@ -130,21 +134,24 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
     end
   end
 
+  @impl true
   def handle_event("delete_schedule", %{"id" => id}, socket) do
     instance = socket.assigns.instance
     Scheduling.delete_operation(socket.assigns.current_user_context, id, instance.id)
     {:noreply, assign(socket, :schedules, Scheduling.list_operations(instance.id))}
   end
 
+  @impl true
   def handle_event("toggle_schedule", %{"id" => id, "enabled" => enabled}, socket) do
     instance = socket.assigns.instance
     Scheduling.toggle_operation(socket.assigns.current_user_context, id, instance.id, enabled == "true")
     {:noreply, assign(socket, :schedules, Scheduling.list_operations(instance.id))}
   end
 
+  @impl true
   def handle_event("add_endpoint", params, socket) do
     instance = socket.assigns.instance
-    attrs = Map.take(params, ["name", "url", "events"])
+    attrs = Map.take(params, ["url", "events"])
 
     case Webhooks.create_endpoint(instance.id, attrs) do
       {:ok, raw_secret, _endpoint} ->
@@ -161,6 +168,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
     end
   end
 
+  @impl true
   def handle_event("delete_endpoint", %{"id" => id}, socket) do
     instance = socket.assigns.instance
     Webhooks.delete_endpoint(id, instance.id)
@@ -176,12 +184,14 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
      |> assign(:new_endpoint_secret, nil)}
   end
 
+  @impl true
   def handle_event("toggle_endpoint", %{"id" => id, "enabled" => enabled}, socket) do
     instance = socket.assigns.instance
     Webhooks.toggle_endpoint(id, instance.id, enabled == "true")
     {:noreply, assign(socket, :outbound_endpoints, Webhooks.list_endpoints(instance.id))}
   end
 
+  @impl true
   def handle_event("select_endpoint", %{"id" => id}, socket) do
     deliveries = Webhooks.list_deliveries(id)
 
@@ -191,16 +201,19 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
      |> assign(:endpoint_deliveries, deliveries)}
   end
 
+  @impl true
   def handle_event("redeliver_delivery", %{"id" => id}, socket) do
     Webhooks.redeliver(id)
     deliveries = Webhooks.list_deliveries(socket.assigns.selected_endpoint_id)
     {:noreply, assign(socket, :endpoint_deliveries, deliveries)}
   end
 
+  @impl true
   def handle_event("dismiss_endpoint_secret", _params, socket) do
     {:noreply, assign(socket, :new_endpoint_secret, nil)}
   end
 
+  @impl true
   def handle_event("save", %{"instance" => attrs}, socket) do
     case Applications.update_instance_settings(
            socket.assigns.current_user_context,
@@ -509,6 +522,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
               <select
                 phx-change="toggle_endpoint"
                 phx-value-id={ep.id}
+                name="enabled"
                 class="rounded border border-border bg-surface px-2 py-1 text-xs text-text"
               >
                 <option value="true" selected={ep.enabled}>Enabled</option>
