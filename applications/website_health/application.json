@@ -14,7 +14,6 @@
     {"name": "website_health_default", "concurrency": 5}
   ],
   "tools": ["com.contexla.tool.web-browser", "com.contexla.tool.storage"],
-  "requiredAdapterContracts": [],
   "surfaces": [
     {
       "id": "new",

@@ -6,7 +6,6 @@ defmodule Contexla.Platform.Release do
   @spec migrate_all() :: :ok
   def migrate_all do
     load_app!()
-    prepare_artifact_storage!()
     migrate_platform!()
     start_for_package_migrations!()
 
@@ -81,12 +80,6 @@ defmodule Contexla.Platform.Release do
       {:error, {:already_loaded, @app}} -> :ok
       {:error, reason} -> raise "Contexla load failed: #{error_code(reason)}"
     end
-  end
-
-  defp prepare_artifact_storage! do
-    @app
-    |> Application.fetch_env!(:artifact_storage_path)
-    |> File.mkdir_p!()
   end
 
   defp fetch_env!(name) do

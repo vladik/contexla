@@ -2,10 +2,9 @@ defmodule Contexla.Applications.Sdk.Application do
   @moduledoc """
   Behaviour implemented by a trusted Contexla Application package.
 
-  `definition/0`, `available_operations/0`, and `required_adapter_contracts/0`
-  are automatically implemented when you add `use Contexla.Applications.Sdk.Manifest`
-  to your Package module. Only implement them manually if you are not using the
-  manifest macro.
+  `definition/0` and `available_operations/0` are automatically implemented
+  when you add `use Contexla.Applications.Sdk.Manifest` to your Package module.
+  Only implement them manually if you are not using the manifest macro.
 
   ## migrate_install/1
 
@@ -47,9 +46,6 @@ defmodule Contexla.Applications.Sdk.Application do
   @callback validate_instance_config(map()) :: {:ok, map()} | {:error, term()}
   @callback available_operations() :: [Operation.t()]
 
-  @doc "Returns adapter contract IDs required by this application. Auto-implemented by Manifest as `[]`."
-  @callback required_adapter_contracts() :: [String.t()]
-
   @callback migrate_install(module()) :: :ok | {:error, term()}
 
   @doc """
@@ -65,5 +61,5 @@ defmodule Contexla.Applications.Sdk.Application do
               | {:error, term()}
               | {:download, binary(), keyword()}
 
-  @optional_callbacks migrate_install: 1, execute_operation: 3, required_adapter_contracts: 0
+  @optional_callbacks migrate_install: 1, execute_operation: 3
 end

@@ -61,7 +61,6 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestApplication do
           label: "Test settings"
         }
       ],
-      required_adapter_contracts: ["contexla.test.source.v1"]
     }
   end
 
@@ -71,9 +70,6 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestApplication do
 
   @impl true
   def available_operations, do: @operations
-
-  @impl true
-  def required_adapter_contracts, do: ["contexla.test.source.v1"]
 
   @impl true
   def execute_operation("test.echo", _instance, %{"message" => message}) do

@@ -13,15 +13,8 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback update_instance_config(binary(), binary(), map()) ::
               {:ok, Instance.t()} | {:error, term()}
 
-  @callback get_artifact(binary(), binary()) :: {:ok, struct()} | {:error, term()}
-  @callback list_artifacts(binary(), binary()) :: [struct()]
-  @callback artifact_path(struct()) :: Path.t()
-
   @callback invoke_operation(binary(), binary(), binary(), map(), keyword()) :: term()
   @callback enqueue(module(), map(), keyword()) :: {:ok, struct()} | {:error, term()}
-
-  @callback import_source(actor_id :: binary(), instance_id :: binary(), contract :: String.t(), path :: Path.t(), opts :: keyword()) ::
-              {:ok, struct()} | {:error, term()}
 
   @callback gateway_read(connection_id :: binary(), path_template :: String.t(), entity_ref :: String.t() | nil) ::
               {:ok, map()} | {:error, term()}

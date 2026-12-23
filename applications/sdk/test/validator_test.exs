@@ -36,8 +36,7 @@ defmodule Contexla.Applications.Sdk.Test.ValidatorTest do
             role: :instance,
             kind: :settings
           }
-        ],
-        required_adapter_contracts: required_adapter_contracts()
+        ]
       }
     end
 
@@ -46,9 +45,6 @@ defmodule Contexla.Applications.Sdk.Test.ValidatorTest do
 
     @impl true
     def available_operations, do: [@operation]
-
-    @impl true
-    def required_adapter_contracts, do: ["example.source.v1"]
   end
 
   test "validates an Application module and returns its definition" do

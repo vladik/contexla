@@ -11,7 +11,6 @@ defmodule Contexla.Platform.Applications.Services do
     Notifications,
     Operations,
     Applications,
-    Artifacts,
     Repo
   }
 
@@ -24,13 +23,6 @@ defmodule Contexla.Platform.Applications.Services do
 
   def update_instance_config(actor_id, id, config),
     do: Applications.update_instance_config(ctx!(actor_id), id, config)
-
-  def get_artifact(actor_id, id), do: Artifacts.fetch(ctx!(actor_id), id)
-
-  def list_artifacts(actor_id, instance_id),
-    do: Artifacts.list_for_instance(ctx!(actor_id), instance_id)
-
-  def artifact_path(artifact), do: Artifacts.local_path(artifact)
 
   def invoke_operation(actor_id, instance_id, operation_id, input, options \\ []) do
     Operations.invoke(
@@ -54,25 +46,6 @@ defmodule Contexla.Platform.Applications.Services do
   def connection_health(connection_id) do
     alias Contexla.Platform.Connections.Gateway
     Gateway.connection_health(connection_id)
-  end
-
-  def import_source(actor_id, instance_id, contract, path, opts) do
-    ctx = ctx!(actor_id)
-
-    with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
-         {:ok, contents} <- File.read(path) do
-      sha256 = :crypto.hash(:sha256, contents) |> Base.encode16(case: :lower)
-      byte_size_val = byte_size(contents)
-      validation = %{sha256: sha256, byte_size: byte_size_val, source_type: "file"}
-
-      attrs = %{
-        kind: "source_snapshot",
-        filename: Keyword.get(opts, :filename, Path.basename(path)),
-        metadata: %{"adapter_contract" => contract}
-      }
-
-      Artifacts.store_validated_source(ctx, instance, path, validation, attrs)
-    end
   end
 
   def gateway_write(connection_id, path_template, params) do

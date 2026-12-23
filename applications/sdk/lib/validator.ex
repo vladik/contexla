@@ -10,8 +10,7 @@ defmodule Contexla.Applications.Sdk.Validator do
   @required_callbacks [
     definition: 0,
     validate_instance_config: 1,
-    available_operations: 0,
-    required_adapter_contracts: 0
+    available_operations: 0
   ]
 
   @spec validate_module(module()) :: {:ok, Definition.t()} | {:error, term()}

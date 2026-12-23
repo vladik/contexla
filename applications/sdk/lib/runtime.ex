@@ -27,17 +27,6 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def update_instance_config(actor_id, instance_id, config),
     do: platform().update_instance_config(actor_id, instance_id, config)
 
-  @spec get_artifact(binary(), binary()) :: {:ok, struct()} | {:error, term()}
-  def get_artifact(actor_id, artifact_id),
-    do: platform().get_artifact(actor_id, artifact_id)
-
-  @spec list_artifacts(binary(), binary()) :: [struct()]
-  def list_artifacts(actor_id, instance_id),
-    do: platform().list_artifacts(actor_id, instance_id)
-
-  @spec artifact_path(struct()) :: Path.t()
-  def artifact_path(artifact), do: platform().artifact_path(artifact)
-
   @spec invoke_operation(binary(), binary(), binary(), map(), keyword()) :: term()
   def invoke_operation(actor_id, instance_id, operation_id, input, options \\ []),
     do: platform().invoke_operation(actor_id, instance_id, operation_id, input, options)
@@ -128,21 +117,6 @@ defmodule Contexla.Applications.Sdk.Runtime do
           {:ok, struct()} | {:error, term()}
   def get_tool_invocation(actor_id, instance_id, invocation_id),
     do: platform().get_tool_invocation(actor_id, instance_id, invocation_id)
-
-  @doc """
-  Imports an uploaded file as a typed source artifact on the platform.
-
-  `contract` identifies the adapter contract the source conforms to
-  (e.g. `"drupal.assessment.snapshot.v1"`). `path` is the local path of the
-  uploaded file. Options may include `filename:` for the display filename.
-
-  Returns `{:ok, artifact}` on success. The artifact's `metadata` map includes
-  `"adapter_contract"` so callers can retrieve the contract later.
-  """
-  @spec import_source(binary(), binary(), String.t(), Path.t(), keyword()) ::
-          {:ok, struct()} | {:error, term()}
-  def import_source(actor_id, instance_id, contract, path, opts \\ []),
-    do: platform().import_source(actor_id, instance_id, contract, path, opts)
 
   @spec gateway_read(binary() | nil, String.t(), String.t() | nil) ::
           {:ok, map()} | {:error, term()}

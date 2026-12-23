@@ -26,7 +26,6 @@ config :contexla,
   application_packages: [],
   tool_packages: [],
   connector_packages: [],
-  artifact_storage_path: Path.expand("../.tmp/artifacts", __DIR__),
   packages_path: Path.expand("../packages", __DIR__),
   packages_cache_path: Path.expand("../.tmp/packages/cache", __DIR__),
   req_options: [finch: Contexla.Platform.Finch]
@@ -45,7 +44,6 @@ config :contexla, Oban,
   queues: [
     default: 10,
     content_integrity_monitor_default: 5,
-    contexla_estate_default: 5,
     website_health_default: 5,
     content_feeder_default: 5,
     content_feeder_delivery: 5

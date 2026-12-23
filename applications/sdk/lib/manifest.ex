@@ -48,11 +48,6 @@ defmodule Contexla.Applications.Sdk.Manifest do
       def available_operations do
         Contexla.Applications.Sdk.Manifest.to_operations(unquote(escaped))
       end
-
-      @impl true
-      def required_adapter_contracts do
-        Map.get(unquote(escaped), "requiredAdapterContracts", [])
-      end
     end
   end
 
@@ -72,8 +67,7 @@ defmodule Contexla.Applications.Sdk.Manifest do
       config_schema: Map.get(manifest, "configSchema", %{}),
       queues: to_queues(manifest),
       operations: to_operations(manifest),
-      surfaces: to_surfaces(manifest),
-      required_adapter_contracts: Map.get(manifest, "requiredAdapterContracts", [])
+      surfaces: to_surfaces(manifest)
     }
   end
 

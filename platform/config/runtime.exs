@@ -84,13 +84,6 @@ if config_env() == :prod do
 
   config :contexla, :credential_encryption_key, credential_encryption_key
 
-
-  artifact_storage_path =
-    System.get_env("CONTEXLA_ARTIFACTS_PATH") ||
-      raise "environment variable CONTEXLA_ARTIFACTS_PATH is missing"
-
-  config :contexla, artifact_storage_path: artifact_storage_path
-
   database_url =
     System.get_env("DATABASE_URL") ||
       raise """

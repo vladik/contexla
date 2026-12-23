@@ -14,7 +14,6 @@
     {"name": "default", "concurrency": 5}
   ],
   "tools": [],
-  "requiredAdapterContracts": [],
   "surfaces": [
     {"id": "new", "path": "new", "label": "New Instance", "module": "Contexla.Applications.UptimeMonitor.Web.NewLive", "role": "new"},
     {

@@ -20,8 +20,7 @@ defmodule Contexla.Applications.Sdk.Definition do
     config_schema: %{},
     queues: [],
     operations: [],
-    surfaces: [],
-    required_adapter_contracts: []
+    surfaces: []
   ]
 
   @type t :: %__MODULE__{
@@ -37,8 +36,7 @@ defmodule Contexla.Applications.Sdk.Definition do
           config_schema: map(),
           queues: [Queue.t()],
           operations: [Operation.t()],
-          surfaces: [Surface.t()],
-          required_adapter_contracts: [String.t()]
+          surfaces: [Surface.t()]
         }
 
   @spec validate(t()) :: :ok | {:error, term()}
@@ -56,8 +54,7 @@ defmodule Contexla.Applications.Sdk.Definition do
       {:config_schema, definition.config_schema, &is_map/1},
       {:queues, definition.queues, &queues?/1},
       {:operations, definition.operations, &operations?/1},
-      {:surfaces, definition.surfaces, &surfaces?/1},
-      {:required_adapter_contracts, definition.required_adapter_contracts, &string_list?/1}
+      {:surfaces, definition.surfaces, &surfaces?/1}
     ]
 
     with nil <- Enum.find(validators, fn {_field, value, validator} -> not validator.(value) end),
@@ -106,8 +103,6 @@ defmodule Contexla.Applications.Sdk.Definition do
     do:
       is_list(value) and
         Enum.all?(value, &(match?(%Operation{}, &1) and Operation.validate(&1) == :ok))
-
-  defp string_list?(value), do: is_list(value) and Enum.all?(value, &non_empty_string?/1)
 
   defp surfaces?(value),
     do:

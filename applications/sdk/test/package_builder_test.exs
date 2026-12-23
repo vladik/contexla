@@ -27,8 +27,7 @@ defmodule Contexla.Applications.Sdk.Test.PackageBuilderTest do
             role: :instance,
             kind: :settings
           }
-        ],
-        required_adapter_contracts: []
+        ]
       }
     end
 
@@ -37,9 +36,6 @@ defmodule Contexla.Applications.Sdk.Test.PackageBuilderTest do
 
     @impl true
     def available_operations, do: []
-
-    @impl true
-    def required_adapter_contracts, do: []
   end
 
   test "builds a deterministic archive with compiled code, priv files, and checksums" do

@@ -9,7 +9,6 @@ defmodule Contexla.Platform.System.Diagnostics do
   def check do
     checks = %{
       database: database(),
-      artifact_storage: artifact_storage(),
       oban: oban(),
       package_registry: process(Contexla.Platform.Packages.Registry)
     }
@@ -27,13 +26,6 @@ defmodule Contexla.Platform.System.Diagnostics do
     _error -> :error
   catch
     _kind, _reason -> :error
-  end
-
-  defp artifact_storage do
-    :contexla
-    |> Application.fetch_env!(:artifact_storage_path)
-    |> File.dir?()
-    |> if(do: :ok, else: :error)
   end
 
   defp oban do

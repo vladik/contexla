@@ -4,12 +4,7 @@ import Config
 config :pbkdf2_elixir, :rounds, 1
 
 config :contexla,
-  application_packages: [Contexla.Platform.Test.Support.PackageFixtures.TestApplication],
-  artifact_storage_path:
-    Path.expand(
-      "../.tmp/test-artifacts/#{System.get_env("MIX_TEST_PARTITION", "default")}",
-      __DIR__
-    )
+  application_packages: [Contexla.Platform.Test.Support.PackageFixtures.TestApplication]
 
 config :contexla, Oban, testing: :manual, queues: false
 
