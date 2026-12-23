@@ -1,29 +1,29 @@
-defmodule Contexla.Platform.Test.Packages.RegistryTest do
+defmodule Contexla.Platform.Test.BundleRegistry.StoreTest do
   use ExUnit.Case, async: true
 
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.BundleRegistry.Store
 
   setup_all do
-    if Process.whereis(Registry) do
+    if Process.whereis(Store) do
       :ok
     else
-      start_supervised!(Registry)
+      start_supervised!(Store)
       :ok
     end
   end
 
   test "registers an Application through its SDK definition" do
-    assert [application] = Registry.applications()
+    assert [application] = Store.applications()
     assert application.id == "com.contexla.test.application"
 
-    assert {:ok, ^application} = Registry.fetch_application(application.id)
+    assert {:ok, ^application} = Store.fetch_application(application.id)
 
     assert [{Contexla.Platform.Test.Support.PackageFixtures.TestApplication, ^application}] =
-             Registry.application_entries()
+             Store.application_entries()
   end
 
   test "returns not found for unknown package identities" do
-    assert {:error, :not_found} = Registry.fetch_application("missing")
+    assert {:error, :not_found} = Store.fetch_application("missing")
   end
 
   describe "node role" do
@@ -38,10 +38,10 @@ defmodule Contexla.Platform.Test.Packages.RegistryTest do
       assert Application.get_env(:contexla, :node_role, :all) == :all
     end
 
-    test "registry loads applications regardless of node_role" do
+    test "store loads applications regardless of node_role" do
       for role <- [:all, :web, :worker] do
         Application.put_env(:contexla, :node_role, role)
-        assert [_] = Registry.applications()
+        assert [_] = Store.applications()
       end
     end
   end

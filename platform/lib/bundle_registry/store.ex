@@ -1,11 +1,11 @@
-defmodule Contexla.Platform.Packages.Registry do
+defmodule Contexla.Platform.BundleRegistry.Store do
   @moduledoc """
   Runtime registry for independently compiled trusted packages.
 
   Loads Applications, Connectors, and Tools from config-registered metadata.
-  Archive-based packages are pre-extracted by `Packages.Installer` before this
-  registry starts; the registry reads ebin paths from app env and never touches
-  archive files directly.
+  Bundle-based packages are pre-extracted by `BundleRegistry.Installer` before this
+  store starts; the store reads ebin paths from app env and never touches
+  bundle files directly.
 
   Development registrations (atom modules) and installed packages (ebin maps)
   go through the same validators — the platform never compiles against any
@@ -76,7 +76,7 @@ defmodule Contexla.Platform.Packages.Registry do
       {:ok, %{applications: applications, tools: tools, connectors: connectors}}
     else
       {:error, reason} ->
-        Logger.error("Packages.Registry failed to load: #{inspect(reason)}")
+        Logger.error("BundleRegistry.Store failed to load: #{inspect(reason)}")
         {:stop, reason}
     end
   end
@@ -333,7 +333,7 @@ defmodule Contexla.Platform.Packages.Registry do
   end
 
   defp run_tool_checks(definition, module) do
-    alias Contexla.Platform.Packages.Dependencies
+    alias Contexla.Platform.BundleRegistry.Dependencies
 
     sys_results =
       case Dependencies.check(definition.system_requirements) do
@@ -375,7 +375,7 @@ defmodule Contexla.Platform.Packages.Registry do
   end
 
   # Test fixtures and code compiled directly into the host may use the host OTP
-  # Application. It is already being started while this registry initializes.
+  # Application. It is already being started while this store initializes.
   defp maybe_start_registered_application(:contexla), do: :ok
 
   defp maybe_start_registered_application(application) do

@@ -1,7 +1,7 @@
-defmodule Contexla.Platform.Test.Packages.MigrationsTest do
+defmodule Contexla.Platform.Test.BundleRegistry.MigrationsTest do
   use ExUnit.Case, async: true
 
-  alias Contexla.Platform.Packages.Migrations
+  alias Contexla.Platform.BundleRegistry.Migrations
 
   defmodule NoMigrations do
   end

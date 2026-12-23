@@ -21,8 +21,8 @@ defmodule Contexla.Platform.Application do
       Contexla.Platform.Connections.Gateway.Guard,
       Contexla.Platform.Connections.Gateway.SessionSupervisor,
       Contexla.Platform.Connections.Gateway.Sessions,
-      Contexla.Platform.Packages.Installer,
-      Contexla.Platform.Packages.Registry,
+      Contexla.Platform.BundleRegistry.Installer,
+      Contexla.Platform.BundleRegistry.Store,
       Contexla.Platform.Web.Endpoint
     ]
 

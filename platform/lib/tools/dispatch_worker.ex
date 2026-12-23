@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
   use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
 
-  alias Contexla.Platform.Packages
+  alias Contexla.Platform.BundleRegistry
   alias Contexla.Platform.Tools
 
   @impl true
@@ -19,7 +19,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
         max_attempts: max_attempts
       }) do
     with {:ok, inv} <- Tools.fetch_by_id(inv_id),
-         {:ok, definition} <- Packages.fetch_tool(tool_id) do
+         {:ok, definition} <- BundleRegistry.fetch_tool(tool_id) do
       Tools.mark_running(inv_id)
 
       result =

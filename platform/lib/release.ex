@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Release do
     migrate_platform!()
     start_for_package_migrations!()
 
-    case Contexla.Platform.Packages.Migrations.run_all() do
+    case Contexla.Platform.BundleRegistry.Migrations.run_all() do
       :ok -> :ok
       {:error, reason} -> raise "registered package migration failed: #{error_code(reason)}"
     end

@@ -10,7 +10,7 @@ defmodule Contexla.Platform.System.Diagnostics do
     checks = %{
       database: database(),
       oban: oban(),
-      package_registry: process(Contexla.Platform.Packages.Registry)
+      package_registry: process(Contexla.Platform.BundleRegistry.Store)
     }
 
     status = if Enum.all?(checks, fn {_name, result} -> result == :ok end), do: :ok, else: :error

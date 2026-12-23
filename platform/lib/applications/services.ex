@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Applications.Services do
     Notifications,
     Operations,
     Applications,
-    Packages,
+    BundleRegistry,
     Repo
   }
 
@@ -88,7 +88,7 @@ defmodule Contexla.Platform.Applications.Services do
 
     location = Keyword.get(opts, :location)
 
-    with {:ok, definition} <- Packages.fetch_tool(tool_id),
+    with {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
          :ok <- check_tool_version(definition, tool_version),
          :ok <- check_location(location, definition.queue_name),
          {:ok, inv} <-
@@ -174,7 +174,7 @@ defmodule Contexla.Platform.Applications.Services do
 
   def connector_schema(connection_id) do
     with {:ok, connection} <- Connections.fetch_connection(connection_id),
-         {:ok, definition} <- Packages.fetch_connector(connection.connector_key) do
+         {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key) do
       module = definition.entry_module
 
       if function_exported?(module, :discover_schema, 1) do

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Packages.Runtime do
+defmodule Contexla.Platform.BundleRegistry.Runtime do
   @moduledoc """
   Runtime queries for active platform capabilities.
   """

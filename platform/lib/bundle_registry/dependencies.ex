@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Packages.Dependencies do
+defmodule Contexla.Platform.BundleRegistry.Dependencies do
   @moduledoc "Checks whether external executables required by a tool are present on the host."
 
   @spec check([map()]) :: {:ok, [map()]} | {:error, [map()]}

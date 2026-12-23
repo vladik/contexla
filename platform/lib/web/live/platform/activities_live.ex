@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Intelligence.Runner
   alias Contexla.Platform.Operations
-  alias Contexla.Platform.Packages
+  alias Contexla.Platform.BundleRegistry
   alias Contexla.Platform.Web.Intelligence.AiExplainComponent
 
   @refresh_interval 15_000
@@ -160,7 +160,7 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
   end
 
   defp load_operation_names do
-    Packages.applications()
+    BundleRegistry.applications()
     |> Enum.flat_map(fn definition ->
       Enum.map(definition.operations, fn op -> {op.id, op.name} end)
     end)

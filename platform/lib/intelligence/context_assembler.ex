@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   - Optional focused instance context
   """
 
-  alias Contexla.Platform.{Applications, Packages}
+  alias Contexla.Platform.{Applications, BundleRegistry}
   alias Contexla.Platform.Identity.UserContext
 
   @doc """
@@ -54,7 +54,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
 
     entries =
       Enum.flat_map(instances, fn instance ->
-        case Packages.fetch_application(instance.application_id) do
+        case BundleRegistry.fetch_application(instance.application_id) do
           {:ok, definition} ->
             label =
               if focused_instance && focused_instance.id == instance.id,
@@ -81,7 +81,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   end
 
   defp tools_section do
-    definitions = Packages.tools()
+    definitions = BundleRegistry.tools()
 
     entries =
       Enum.map(definitions, fn definition ->
@@ -98,7 +98,7 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
   end
 
   defp connectors_section do
-    definitions = Packages.connectors()
+    definitions = BundleRegistry.connectors()
 
     entries =
       Enum.map(definitions, fn definition ->

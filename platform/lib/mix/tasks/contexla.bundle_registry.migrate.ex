@@ -1,4 +1,4 @@
-defmodule Mix.Tasks.Contexla.Platform.Packages.Migrate do
+defmodule Mix.Tasks.Contexla.Platform.BundleRegistry.Migrate do
   use Mix.Task
 
   @shortdoc "Runs migrations owned by registered Application packages"
@@ -15,7 +15,7 @@ defmodule Mix.Tasks.Contexla.Platform.Packages.Migrate do
     try do
       Mix.Task.run("app.start")
 
-      case Contexla.Platform.Packages.Migrations.run_all() do
+      case Contexla.Platform.BundleRegistry.Migrations.run_all() do
         :ok -> Mix.shell().info("Registered Application migrations are current.")
         {:error, reason} -> Mix.raise("Application migration failed: #{inspect(reason)}")
       end
@@ -25,6 +25,6 @@ defmodule Mix.Tasks.Contexla.Platform.Packages.Migrate do
   end
 
   def run(_args) do
-    Mix.raise("usage: mix contexla.platform.packages.migrate")
+    Mix.raise("usage: mix contexla.platform.bundle_registry.migrate")
   end
 end

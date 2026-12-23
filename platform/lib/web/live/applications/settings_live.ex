@@ -4,15 +4,15 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   alias Contexla.Platform.Applications
   alias Contexla.Platform.Notifications
   alias Contexla.Platform.Webhooks
-  alias Contexla.Platform.Packages
+  alias Contexla.Platform.BundleRegistry
   alias Contexla.Platform.Scheduling
 
   @impl true
   def mount(%{"instance_id" => instance_id}, _session, socket) do
     ctx = socket.assigns.current_user_context
     instance = Applications.get_instance!(ctx, instance_id)
-    {:ok, definition} = Packages.fetch_application(instance.application_id)
-    {:ok, settings_surface} = Packages.fetch_settings_surface(instance.application_id)
+    {:ok, definition} = BundleRegistry.fetch_application(instance.application_id)
+    {:ok, settings_surface} = BundleRegistry.fetch_settings_surface(instance.application_id)
     {:ok, changeset} = Applications.change_instance_settings(ctx, instance.id)
 
     {:ok,

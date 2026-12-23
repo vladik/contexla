@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Packages.Bundle do
+defmodule Contexla.Platform.BundleRegistry.Bundle do
   @moduledoc """
   Validates and extracts `.contexla-app`, `.contexla-tool`, and `.contexla-connector` package bundles.
 

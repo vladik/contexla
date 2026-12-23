@@ -4,10 +4,10 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
   require Logger
 
   alias Contexla.Platform.Applications
-  alias Contexla.Platform.Packages
+  alias Contexla.Platform.BundleRegistry
 
   def new(conn, %{"application_id" => application_id, "surface" => path} = params) do
-    with {:ok, surface} <- Packages.fetch_surface(application_id, path, :new) do
+    with {:ok, surface} <- BundleRegistry.fetch_surface(application_id, path, :new) do
       Phoenix.LiveView.Controller.live_render(conn, surface.module,
         session: %{
           "actor_id" => conn.assigns.current_user_context.user.id,
@@ -26,7 +26,7 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
     ctx = conn.assigns.current_user_context
 
     with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
-         {:ok, surface} <- Packages.fetch_surface(instance.application_id, path, :instance) do
+         {:ok, surface} <- BundleRegistry.fetch_surface(instance.application_id, path, :instance) do
       Phoenix.LiveView.Controller.live_render(conn, surface.module,
         session: %{
           "instance" => instance_session(instance, ctx.user.id),
@@ -44,7 +44,7 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
     ctx = conn.assigns.current_user_context
 
     with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
-         {:ok, surface} <- Packages.fetch_default_surface(instance.application_id) do
+         {:ok, surface} <- BundleRegistry.fetch_default_surface(instance.application_id) do
       render_instance_surface(conn, surface, instance, ctx.user.id, params)
     else
       error ->

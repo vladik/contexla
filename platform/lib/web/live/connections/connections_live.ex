@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Connections.{Gateway, OAuth}
   alias Contexla.Platform.Connections.WebhookSubscriptions
-  alias Contexla.Platform.Packages
+  alias Contexla.Platform.BundleRegistry
 
   @impl true
   def mount(_params, _session, socket) do
@@ -963,7 +963,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
 
   defp operations_for_instance(instance_id) do
     with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
-         {:ok, definition} <- Packages.fetch_application(instance.application_id) do
+         {:ok, definition} <- BundleRegistry.fetch_application(instance.application_id) do
       definition.operations
     else
       _ -> []

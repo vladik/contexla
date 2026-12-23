@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Packages.Migrations do
+defmodule Contexla.Platform.BundleRegistry.Migrations do
   @moduledoc """
   Explicitly runs migrations owned by registered trusted Applications.
 
@@ -7,12 +7,12 @@ defmodule Contexla.Platform.Packages.Migrations do
   server accepts traffic.
   """
 
-  alias Contexla.Platform.Packages.Registry
+  alias Contexla.Platform.BundleRegistry.Store
   alias Contexla.Platform.Repo
 
   @spec run_all() :: :ok | {:error, term()}
   def run_all do
-    run(Registry.application_entries(), Repo)
+    run(Store.application_entries(), Repo)
   end
 
   @doc false

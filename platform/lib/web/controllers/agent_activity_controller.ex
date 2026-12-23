@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Web.AgentActivityController do
   use Contexla.Platform.Web, :controller
 
   alias Contexla.Platform.Operations
-  alias Contexla.Platform.Packages
+  alias Contexla.Platform.BundleRegistry
 
   def index(conn, params) do
     ctx = conn.assigns.current_user_context
@@ -28,7 +28,7 @@ defmodule Contexla.Platform.Web.AgentActivityController do
   end
 
   defp operation_name_map do
-    Packages.applications()
+    BundleRegistry.applications()
     |> Enum.flat_map(fn definition ->
       Enum.map(definition.operations, fn op -> {op.id, op.name} end)
     end)

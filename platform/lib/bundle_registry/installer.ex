@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Packages.Installer do
+defmodule Contexla.Platform.BundleRegistry.Installer do
   @moduledoc """
   Scans the packages directory at startup and installs any bundles found there.
 
@@ -6,8 +6,8 @@ defmodule Contexla.Platform.Packages.Installer do
   `.contexla-tool` bundles are added to `:tool_packages` config.
   `.contexla-connector` bundles are added to `:connector_packages` config.
 
-  Must start before `Contexla.Platform.Packages.Registry` in the supervision tree
-  so that the registry reads the fully populated config lists.
+  Must start before `Contexla.Platform.BundleRegistry.Store` in the supervision tree
+  so that the store reads the fully populated config lists.
 
   Bundles are content-addressed — the same bundle always extracts to the same
   cache slot, so re-installing on restart is cheap and idempotent.
@@ -16,7 +16,7 @@ defmodule Contexla.Platform.Packages.Installer do
   use GenServer
   require Logger
 
-  alias Contexla.Platform.Packages.Bundle
+  alias Contexla.Platform.BundleRegistry.Bundle
 
   def start_link(opts \\ []) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -41,7 +41,7 @@ defmodule Contexla.Platform.Packages.Installer do
 
     if app_bundles != [] or tool_bundles != [] or connector_bundles != [] do
       Logger.info(
-        "Packages installer: found #{length(app_bundles)} app(s), " <>
+        "BundleRegistry installer: found #{length(app_bundles)} app(s), " <>
           "#{length(tool_bundles)} tool(s), #{length(connector_bundles)} connector(s)"
       )
     end
@@ -58,19 +58,19 @@ defmodule Contexla.Platform.Packages.Installer do
     if app_registrations != [] do
       existing = Application.get_env(:contexla, :application_packages, [])
       Application.put_env(:contexla, :application_packages, existing ++ app_registrations)
-      Logger.info("Packages installer: registered #{length(app_registrations)} application(s)")
+      Logger.info("BundleRegistry installer: registered #{length(app_registrations)} application(s)")
     end
 
     if tool_registrations != [] do
       existing = Application.get_env(:contexla, :tool_packages, [])
       Application.put_env(:contexla, :tool_packages, existing ++ tool_registrations)
-      Logger.info("Packages installer: registered #{length(tool_registrations)} tool(s)")
+      Logger.info("BundleRegistry installer: registered #{length(tool_registrations)} tool(s)")
     end
 
     if connector_registrations != [] do
       existing = Application.get_env(:contexla, :connector_packages, [])
       Application.put_env(:contexla, :connector_packages, existing ++ connector_registrations)
-      Logger.info("Packages installer: registered #{length(connector_registrations)} connector(s)")
+      Logger.info("BundleRegistry installer: registered #{length(connector_registrations)} connector(s)")
     end
   end
 
@@ -81,13 +81,13 @@ defmodule Contexla.Platform.Packages.Installer do
 
       {:ok, %{type: other}} ->
         Logger.warning(
-          "Packages installer: #{Path.basename(bundle_path)} has type #{other}, expected #{expected_type} — skipped"
+          "BundleRegistry installer: #{Path.basename(bundle_path)} has type #{other}, expected #{expected_type} — skipped"
         )
         []
 
       {:error, reason} ->
         Logger.error(
-          "Packages installer: failed to install #{Path.basename(bundle_path)}: #{inspect(reason)}"
+          "BundleRegistry installer: failed to install #{Path.basename(bundle_path)}: #{inspect(reason)}"
         )
         []
     end
