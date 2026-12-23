@@ -3,7 +3,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.AnalyzeWorker do
 
   use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
 
-  alias Contexla.Platform.Background.Queue
   alias Contexla.Applications.Sdk.{Runtime, Worker}
   alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.NotifyWorker

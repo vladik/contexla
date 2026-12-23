@@ -20,8 +20,7 @@ defmodule Contexla.Connectors.File.MixProject do
 
   defp deps do
     [
-      {:contexla_connector_sdk, path: "../sdk"},
-      {:req, "~> 0.5"}
+      {:contexla_connector_sdk, path: "../sdk"}
     ]
   end
 end

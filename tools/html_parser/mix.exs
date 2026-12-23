@@ -19,10 +19,7 @@ defmodule Contexla.Tools.HtmlParser.MixProject do
   defp deps do
     [
       {:contexla_tool_sdk, path: "../sdk"},
-      {:oban, "~> 2.24"},
-      {:jason, "~> 1.4"},
       {:finch, "~> 0.18"},
-      {:req, "~> 0.7"},
       {:floki, "~> 0.37"}
     ]
   end

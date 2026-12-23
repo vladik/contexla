@@ -382,7 +382,10 @@ defmodule Contexla.Applications.Sdk.Worker do
 
   defmacro __using__(opts) do
     quote do
-      use Contexla.Platform.Background.Worker, unquote(opts)
+      use Oban.Worker, unquote(opts)
+      alias Oban.Job
+      alias Contexla.Platform.Background.Queue
+      @compile {:no_warn_undefined, [Contexla.Platform.Background.Queue]}
     end
   end
 

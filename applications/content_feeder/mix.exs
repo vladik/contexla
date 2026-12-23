@@ -20,14 +20,8 @@ defmodule Contexla.Applications.ContentFeeder.MixProject do
     [
       {:contexla_application_sdk, path: "../sdk"},
       {:contexla_ui_layout, path: "../../ui/layout"},
-      {:ecto_sql, "~> 3.14"},
-      {:postgrex, ">= 0.0.0"},
-      {:oban, "~> 2.24"},
-      {:jason, "~> 1.4"},
-      {:req, "~> 0.7"},
       {:floki, "~> 0.37"},
-      {:crontab, "~> 1.1"},
-      {:bandit, "~> 1.15", only: [:dev, :test]}
+      {:crontab, "~> 1.1"}
     ]
   end
 

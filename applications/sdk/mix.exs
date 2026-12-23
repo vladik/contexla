@@ -21,7 +21,12 @@ defmodule Contexla.Applications.Sdk.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:jason, "~> 1.2"}
+      {:jason, "~> 1.4"},
+      {:oban, "~> 2.24"},
+      {:ecto_sql, "~> 3.14"},
+      {:postgrex, "~> 0.23"},
+      {:req, "~> 0.7"},
+      {:bandit, "~> 1.15", only: [:dev, :test]}
     ]
   end
 end

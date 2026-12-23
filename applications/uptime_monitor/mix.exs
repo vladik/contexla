@@ -22,10 +22,7 @@ defmodule Contexla.Applications.UptimeMonitor.MixProject do
   defp deps do
     [
       {:contexla_application_sdk, path: "../sdk"},
-      {:contexla_ui_layout, path: "../../ui/layout"},
-      {:ecto_sql, "~> 3.14"},
-      {:postgrex, ">= 0.0.0"},
-      {:jason, "~> 1.4"}
+      {:contexla_ui_layout, path: "../../ui/layout"}
     ]
   end
 

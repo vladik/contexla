@@ -16,6 +16,9 @@ defmodule Contexla.Connectors.Sdk.MixProject do
   end
 
   defp deps do
-    [{:jason, "~> 1.2"}]
+    [
+      {:jason, "~> 1.4"},
+      {:req, "~> 0.7"}
+    ]
   end
 end

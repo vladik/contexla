@@ -17,7 +17,9 @@ defmodule Contexla.Tools.Sdk.MixProject do
 
   defp deps do
     [
-      {:jason, "~> 1.2"}
+      {:jason, "~> 1.4"},
+      {:oban, "~> 2.24"},
+      {:req, "~> 0.7"}
     ]
   end
 end

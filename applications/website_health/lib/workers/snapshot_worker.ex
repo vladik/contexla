@@ -12,7 +12,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
   require Logger
 
-  alias Contexla.Platform.Background.Queue
   alias Contexla.Applications.Sdk.{Runtime, Worker, Workflow}
   alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.{AggregateWorker, ScreenshotUploadWorker}
@@ -134,7 +133,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end)
   end
 
-  defp save_result(run_id, instance_id, actor_id, page_id, profile_name, result, wf_run_id \\ nil) do
+  defp save_result(run_id, instance_id, actor_id, page_id, profile_name, result, wf_run_id) do
     {status, response_time_ms, error, extra_opts, screenshot_base64} =
       case result do
         {:ok, output} -> extract_metrics(output)

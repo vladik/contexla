@@ -23,8 +23,7 @@ defmodule Contexla.Connectors.Storage.MixProject do
       {:contexla_connector_sdk, path: "../sdk"},
       {:ex_aws, "~> 2.5"},
       {:ex_aws_s3, "~> 2.5"},
-      {:sweet_xml, "~> 0.7"},
-      {:jason, "~> 1.2"}
+      {:sweet_xml, "~> 0.7"}
     ]
   end
 end

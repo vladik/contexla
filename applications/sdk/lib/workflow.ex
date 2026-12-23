@@ -34,6 +34,8 @@ defmodule Contexla.Applications.Sdk.Workflow do
 
   alias Contexla.Platform.Background.{Queue, Workflows}
 
+  @compile {:no_warn_undefined, [Contexla.Platform.Background.Workflows, Contexla.Platform.Background.Queue]}
+
   @doc "Starts a new tracked workflow run."
   def start(type, opts \\ []), do: Workflows.start_run(type, opts)
 
