@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.Packages do
-  @moduledoc "Public door for the package registry and runtime capabilities."
+  @moduledoc "Public facade for the package registry and runtime capabilities."
 
   alias Contexla.Platform.Packages.{Registry, Runtime}
 

@@ -1,15 +1,15 @@
 defmodule Contexla.Platform.Packages.Installer do
   @moduledoc """
-  Scans the packages directory at startup and installs any archives found there.
+  Scans the packages directory at startup and installs any bundles found there.
 
-  `.contexla-app` archives are added to `:application_packages` config.
-  `.contexla-tool` archives are added to `:tool_packages` config.
-  `.contexla-connector` archives are added to `:connector_packages` config.
+  `.contexla-app` bundles are added to `:application_packages` config.
+  `.contexla-tool` bundles are added to `:tool_packages` config.
+  `.contexla-connector` bundles are added to `:connector_packages` config.
 
   Must start before `Contexla.Platform.Packages.Registry` in the supervision tree
   so that the registry reads the fully populated config lists.
 
-  Archives are content-addressed — the same archive always extracts to the same
+  Bundles are content-addressed — the same bundle always extracts to the same
   cache slot, so re-installing on restart is cheap and idempotent.
   """
 
@@ -35,25 +35,25 @@ defmodule Contexla.Platform.Packages.Installer do
   end
 
   defp scan_and_install(packages_path, cache_path) do
-    app_archives = Path.wildcard(Path.join(packages_path, "*.contexla-app"))
-    tool_archives = Path.wildcard(Path.join(packages_path, "*.contexla-tool"))
-    connector_archives = Path.wildcard(Path.join(packages_path, "*.contexla-connector"))
+    app_bundles = Path.wildcard(Path.join(packages_path, "*.contexla-app"))
+    tool_bundles = Path.wildcard(Path.join(packages_path, "*.contexla-tool"))
+    connector_bundles = Path.wildcard(Path.join(packages_path, "*.contexla-connector"))
 
-    if app_archives != [] or tool_archives != [] or connector_archives != [] do
+    if app_bundles != [] or tool_bundles != [] or connector_bundles != [] do
       Logger.info(
-        "Packages installer: found #{length(app_archives)} app(s), " <>
-          "#{length(tool_archives)} tool(s), #{length(connector_archives)} connector(s)"
+        "Packages installer: found #{length(app_bundles)} app(s), " <>
+          "#{length(tool_bundles)} tool(s), #{length(connector_bundles)} connector(s)"
       )
     end
 
     app_registrations =
-      Enum.flat_map(app_archives, &install_archive(&1, cache_path, :application))
+      Enum.flat_map(app_bundles, &install_bundle(&1, cache_path, :application))
 
     tool_registrations =
-      Enum.flat_map(tool_archives, &install_archive(&1, cache_path, :tool))
+      Enum.flat_map(tool_bundles, &install_bundle(&1, cache_path, :tool))
 
     connector_registrations =
-      Enum.flat_map(connector_archives, &install_archive(&1, cache_path, :connector))
+      Enum.flat_map(connector_bundles, &install_bundle(&1, cache_path, :connector))
 
     if app_registrations != [] do
       existing = Application.get_env(:contexla, :application_packages, [])
@@ -74,20 +74,20 @@ defmodule Contexla.Platform.Packages.Installer do
     end
   end
 
-  defp install_archive(archive_path, cache_path, expected_type) do
-    case Bundle.install(archive_path, cache_path) do
+  defp install_bundle(bundle_path, cache_path, expected_type) do
+    case Bundle.install(bundle_path, cache_path) do
       {:ok, %{type: ^expected_type, ebin: ebin, entry_module: entry_module}} ->
         [%{ebin: ebin, entry_module: entry_module}]
 
       {:ok, %{type: other}} ->
         Logger.warning(
-          "Packages installer: #{Path.basename(archive_path)} has type #{other}, expected #{expected_type} — skipped"
+          "Packages installer: #{Path.basename(bundle_path)} has type #{other}, expected #{expected_type} — skipped"
         )
         []
 
       {:error, reason} ->
         Logger.error(
-          "Packages installer: failed to install #{Path.basename(archive_path)}: #{inspect(reason)}"
+          "Packages installer: failed to install #{Path.basename(bundle_path)}: #{inspect(reason)}"
         )
         []
     end
