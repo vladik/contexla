@@ -26,6 +26,7 @@ defmodule Contexla.Connectors.Sdk.Validator do
       :read -> function_exported?(module, :read, 2)
       :write -> function_exported?(module, :write, 2)
       :receive -> function_exported?(module, :validate_webhook, 2)
+      :subscribe -> function_exported?(module, :subscribe, 3)
       _ -> false
     end)
   end

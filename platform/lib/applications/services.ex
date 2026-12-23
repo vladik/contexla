@@ -53,7 +53,7 @@ defmodule Contexla.Platform.Applications.Services do
     alias Contexla.Platform.Connections.Gateway
 
     connection = Connections.get_connection!(connection_id)
-    endpoint = build_gateway_endpoint(connection, path_template, nil)
+    resource = build_gateway_endpoint(connection, path_template, nil)
     method = Map.get(params, :method, Map.get(params, "method", :post))
 
     payload =
@@ -63,23 +63,23 @@ defmodule Contexla.Platform.Applications.Services do
         Map.get(params, "payload", Map.get(params, :body, Map.get(params, "body", %{})))
       )
 
-    Gateway.write(%{endpoint: endpoint, method: method, payload: payload}, connection)
+    Gateway.write(%{resource: resource, method: method, payload: payload}, connection)
   end
 
   def gateway_read(connection_id, path_template, entity_ref) do
     alias Contexla.Platform.Connections.Gateway
 
     connection = Connections.get_connection!(connection_id)
-    endpoint = build_gateway_endpoint(connection, path_template, entity_ref)
-    Gateway.read(%{endpoint: endpoint, ref: entity_ref, options: %{}}, connection)
+    resource = build_gateway_endpoint(connection, path_template, entity_ref)
+    Gateway.read(%{resource: resource, ref: entity_ref, options: %{}}, connection)
   end
 
   def gateway_read_all(connection_id, path_template, opts) do
     alias Contexla.Platform.Connections.Gateway
 
     connection = Connections.get_connection!(connection_id)
-    endpoint = build_gateway_endpoint(connection, path_template, nil)
-    Gateway.read_all(%{endpoint: endpoint, options: %{}}, connection, opts)
+    resource = build_gateway_endpoint(connection, path_template, nil)
+    Gateway.read_all(%{resource: resource, options: %{}}, connection, opts)
   end
 
   def request_tool(actor_id, instance_id, tool_id, tool_version, input, opts \\ []) do

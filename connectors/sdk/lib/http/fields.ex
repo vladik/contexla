@@ -1,10 +1,10 @@
-defmodule Contexla.Connectors.Sdk.Settings.Fields do
+defmodule Contexla.Connectors.Sdk.Http.Fields do
   @moduledoc """
-  Reusable field group declarations for connector connection forms.
+  Reusable form field declarations for HTTP-based connector connection forms.
 
   ## Usage
 
-      alias Contexla.Connectors.Sdk.Settings.Fields, as: Settings
+      alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
 
       @impl true
       def settings_fields do
@@ -225,11 +225,9 @@ defmodule Contexla.Connectors.Sdk.Settings.Fields do
 
       Settings.endpoint() ++ Settings.oauth2_credentials()
 
-  The `:oauth2_status` field (type `:oauth2`) is a sentinel — it renders as an
-  "Authorize" button in the UI rather than a text input. The platform stores
-  the resulting `access_token`, `refresh_token`, and `token_expires_at` in
-  `connection.credentials` automatically; connector authors do not declare
-  those fields.
+  The `:oauth2_status` field (type `:oauth2`) renders as an "Authorize" button.
+  The platform stores `access_token`, `refresh_token`, and `token_expires_at` in
+  `connection.credentials` automatically.
   """
   def oauth2_credentials do
     [
@@ -281,9 +279,7 @@ defmodule Contexla.Connectors.Sdk.Settings.Fields do
   Two fields are returned:
   - `signing_secret` — the HMAC secret; leave blank to skip signature verification
   - `replay_window_seconds` — reject requests whose timestamp header is older than
-    this many seconds (default 300 when a signing secret is set); leave blank or set
-    to 0 to disable; only checked when the sender includes a timestamp header such as
-    `webhook-timestamp`, `x-slack-request-timestamp`, or `stripe-signature t=...`
+    this many seconds (default 300 when a signing secret is set); set to 0 to disable
   """
   def signing_secret do
     [

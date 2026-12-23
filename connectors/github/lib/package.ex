@@ -22,9 +22,10 @@ defmodule Contexla.Connectors.Github.Package do
   """
 
   @behaviour Contexla.Connectors.Sdk.Connector
+  @behaviour Contexla.Connectors.Sdk.OAuth2
   use Contexla.Connectors.Sdk.ConnectorManifest
 
-  alias Contexla.Connectors.Sdk.Settings.Fields, as: Settings
+  alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
 
   @api_base "https://api.github.com"
   @max_bytes 32 * 1024 * 1024
@@ -49,7 +50,7 @@ defmodule Contexla.Connectors.Github.Package do
   end
 
   @impl true
-  def read(%{endpoint: path}, connection_or_state) do
+  def read(%{resource: path}, connection_or_state) do
     token = access_token(connection_or_state)
     url = @api_base <> path
 
@@ -94,7 +95,7 @@ defmodule Contexla.Connectors.Github.Package do
   end
 
   @impl true
-  def fetch_page(%{endpoint: path}, cursor, connection_or_state) do
+  def fetch_page(%{resource: path}, cursor, connection_or_state) do
     with {:ok, url} <- resolve_page_url(path, cursor) do
       token = access_token(connection_or_state)
 

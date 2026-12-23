@@ -18,7 +18,7 @@ defmodule Contexla.Platform.Connections.Gateway do
 
   @doc "Read using the connector declared on the connection. Result includes :connector_key."
   @spec read(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
-  def read(%{endpoint: _} = params, %Connection{} = connection) do
+  def read(%{resource: _} = params, %Connection{} = connection) do
     t0 = System.monotonic_time(:millisecond)
     result = do_read(params, connection)
     duration_ms = System.monotonic_time(:millisecond) - t0
@@ -37,7 +37,7 @@ defmodule Contexla.Platform.Connections.Gateway do
     result
   end
 
-  defp do_read(%{endpoint: _} = params, %Connection{} = connection) do
+  defp do_read(%{resource: _} = params, %Connection{} = connection) do
     with {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key),
          {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
@@ -91,7 +91,7 @@ defmodule Contexla.Platform.Connections.Gateway do
              truncated: boolean()
            }}
           | {:error, term()}
-  def read_all(%{endpoint: _} = params, %Connection{} = connection, opts \\ []) do
+  def read_all(%{resource: _} = params, %Connection{} = connection, opts \\ []) do
     max_pages = Keyword.get(opts, :max_pages, 10)
     t0 = System.monotonic_time(:millisecond)
     result = do_read_all(params, connection, max_pages)
@@ -172,7 +172,7 @@ defmodule Contexla.Platform.Connections.Gateway do
 
   @doc "Write data using the connector declared on the connection. Result includes :connector_key."
   @spec write(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
-  def write(%{endpoint: _, method: _} = params, %Connection{} = connection) do
+  def write(%{resource: _, method: _} = params, %Connection{} = connection) do
     t0 = System.monotonic_time(:millisecond)
     result = do_write(params, connection)
     duration_ms = System.monotonic_time(:millisecond) - t0
@@ -191,7 +191,7 @@ defmodule Contexla.Platform.Connections.Gateway do
     result
   end
 
-  defp do_write(%{endpoint: _, method: _} = params, %Connection{} = connection) do
+  defp do_write(%{resource: _, method: _} = params, %Connection{} = connection) do
     with {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key),
          {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do

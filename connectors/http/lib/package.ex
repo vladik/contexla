@@ -2,9 +2,10 @@ defmodule Contexla.Connectors.Http.Package do
   @moduledoc "Makes HTTP requests and returns the response body. JSON responses are auto-parsed."
 
   @behaviour Contexla.Connectors.Sdk.Connector
+  @behaviour Contexla.Connectors.Sdk.Webhook
   use Contexla.Connectors.Sdk.ConnectorManifest
 
-  alias Contexla.Connectors.Sdk.Settings.Fields, as: Settings
+  alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
   alias Contexla.Connectors.Sdk.Http, as: HttpHelpers
 
   @max_bytes 32 * 1024 * 1024
@@ -54,7 +55,7 @@ defmodule Contexla.Connectors.Http.Package do
   end
 
   @impl true
-  def read(%{endpoint: path}, state) do
+  def read(%{resource: path}, state) do
     url = resolve_url(state, path)
 
     options =
@@ -89,7 +90,7 @@ defmodule Contexla.Connectors.Http.Package do
   end
 
   @impl true
-  def write(%{endpoint: path, payload: payload} = params, state) do
+  def write(%{resource: path, payload: payload} = params, state) do
     method = Map.get(params, :method, :post)
     url = resolve_url(state, path)
 
@@ -119,7 +120,7 @@ defmodule Contexla.Connectors.Http.Package do
   end
 
   @impl true
-  def fetch_page(%{endpoint: path}, cursor, state) do
+  def fetch_page(%{resource: path}, cursor, state) do
     url =
       case cursor do
         :first -> resolve_url(state, path)

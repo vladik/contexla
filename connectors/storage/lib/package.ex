@@ -114,7 +114,7 @@ defmodule Contexla.Connectors.Storage.Package do
   end
 
   @impl true
-  def read(%{endpoint: key}, %{bucket: bucket, prefix: prefix, config: config}) do
+  def read(%{resource: key}, %{bucket: bucket, prefix: prefix, config: config}) do
     full_key = prefix <> key
 
     case ExAws.S3.get_object(bucket, full_key) |> ExAws.request(config) do
@@ -147,7 +147,7 @@ defmodule Contexla.Connectors.Storage.Package do
   end
 
   @impl true
-  def write(%{endpoint: key, payload: payload} = params, %{bucket: bucket, prefix: prefix, config: config}) do
+  def write(%{resource: key, payload: payload} = params, %{bucket: bucket, prefix: prefix, config: config}) do
     full_key = prefix <> key
     method = Map.get(params, :method, :put)
 

@@ -4,7 +4,7 @@ defmodule Contexla.Connectors.File.Package do
   @behaviour Contexla.Connectors.Sdk.Connector
   use Contexla.Connectors.Sdk.ConnectorManifest
 
-  alias Contexla.Connectors.Sdk.Settings.Fields, as: Settings
+  alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
   alias Contexla.Connectors.Sdk.Http, as: HttpHelpers
 
   @max_bytes 50 * 1024 * 1024
@@ -50,7 +50,7 @@ defmodule Contexla.Connectors.File.Package do
   end
 
   @impl true
-  def read(%{endpoint: endpoint}, state) do
+  def read(%{resource: endpoint}, state) do
     options =
       [url: endpoint, retry: false, receive_timeout: 60_000, decode_body: false]
       |> Keyword.merge(HttpHelpers.auth_options(state.credentials))
@@ -83,7 +83,7 @@ defmodule Contexla.Connectors.File.Package do
   end
 
   @impl true
-  def write(%{endpoint: endpoint, payload: payload} = params, state) do
+  def write(%{resource: endpoint, payload: payload} = params, state) do
     method = Map.get(params, :method, :put)
 
     options =
