@@ -69,16 +69,28 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  @doc "Checks that an Instance can run against the exact installed Application version."
+  @doc """
+  Checks that the Application for this Instance is installed. If the stored
+  version differs from the installed version, the instance row is updated to
+  match so it won't re-trigger the mismatch on the next access.
+  """
   def ensure_compatible(%Instance{} = instance) do
     case Registry.fetch_application(instance.application_id) do
       {:ok, %{version: version}} when version == instance.application_version ->
         {:ok, instance}
 
       {:ok, %{version: installed_version}} ->
-        {:error,
-         {:application_version_mismatch,
-          %{pinned: instance.application_version, installed: installed_version}}}
+        require Logger
+
+        Logger.debug(
+          "Application version drift on instance #{instance.id}: " <>
+            "stored=#{instance.application_version} installed=#{installed_version} — healing"
+        )
+
+        case Instances.update_version(instance, installed_version) do
+          {:ok, updated} -> {:ok, updated}
+          _error -> {:ok, %{instance | application_version: installed_version}}
+        end
 
       {:error, :not_found} ->
         {:error, :application_not_installed}

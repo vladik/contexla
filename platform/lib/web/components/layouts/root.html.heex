@@ -27,7 +27,7 @@
       current_user_context={assigns[:current_user_context]}
       current_path={assigns[:current_path] || "/"}
       instances={assigns[:navigation_instances] || []}
-      breadcrumbs={@breadcrumbs || []}
+      breadcrumbs={assigns[:breadcrumbs] || []}
     >
       {@inner_content}
     </.platform_shell>

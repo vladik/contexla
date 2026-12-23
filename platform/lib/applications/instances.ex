@@ -22,6 +22,12 @@ defmodule Contexla.Platform.Applications.Instances do
     |> Repo.all()
   end
 
+  def update_version(%Instance{} = instance, version) do
+    instance
+    |> Ecto.Changeset.change(application_version: version)
+    |> Repo.update()
+  end
+
   def transact_with_audit(changeset, ctx, operation, event_fn) do
     Repo.transaction(fn ->
       with {:ok, instance} <- apply(Repo, operation, [changeset]),

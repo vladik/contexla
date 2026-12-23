@@ -1,6 +1,8 @@
 defmodule Contexla.Platform.Web.ApplicationSurfaceController do
   use Contexla.Platform.Web, :controller
 
+  require Logger
+
   alias Contexla.Platform.Applications
   alias Contexla.Platform.Packages
 
@@ -14,7 +16,9 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
         }
       )
     else
-      _ -> send_resp(conn, :not_found, "Application surface not found")
+      error ->
+        Logger.warning("Surface not found: app=#{application_id} path=#{path} reason=#{inspect(error)}")
+        send_resp(conn, :not_found, "Application surface not found")
     end
   end
 
@@ -30,7 +34,9 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
         }
       )
     else
-      _ -> send_resp(conn, :not_found, "Application surface not found")
+      error ->
+        Logger.warning("Surface not found: instance=#{instance_id} path=#{path} reason=#{inspect(error)}")
+        send_resp(conn, :not_found, "Application surface not found")
     end
   end
 
@@ -41,7 +47,9 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
          {:ok, surface} <- Packages.fetch_default_surface(instance.application_id) do
       render_instance_surface(conn, surface, instance, ctx.user.id, params)
     else
-      _ -> send_resp(conn, :not_found, "Application surface not found")
+      error ->
+        Logger.warning("Default surface not found: instance=#{instance_id} reason=#{inspect(error)}")
+        send_resp(conn, :not_found, "Application surface not found")
     end
   end
 
