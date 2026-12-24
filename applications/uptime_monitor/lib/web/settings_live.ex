@@ -12,6 +12,11 @@ defmodule Contexla.Applications.UptimeMonitor.Web.SettingsLive do
     {:ok,
      socket
      |> assign(:instance, instance)
+     |> assign(:breadcrumbs, [
+       %{label: "Applications", href: "/applications"},
+       %{label: instance.name, href: "/applications/#{instance.id}"},
+       %{label: "Targets", href: nil}
+     ])
      |> assign(:connections, connections)
      |> assign(:form_name, "")
      |> assign(:form_connection_id, first_connection_id(connections))

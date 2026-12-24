@@ -7,7 +7,15 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.IndexLive do
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
     instance = Instance.from_session!(data)
-    socket = socket |> assign(:instance, instance) |> load()
+
+    socket =
+      socket
+      |> assign(:instance, instance)
+      |> assign(:breadcrumbs, [
+        %{label: "Applications", href: "/applications"},
+        %{label: instance.name, href: nil}
+      ])
+      |> load()
 
     if connected?(socket) && map_size(socket.assigns.overview.active_runs) > 0 do
       Process.send_after(self(), :poll, 2_000)

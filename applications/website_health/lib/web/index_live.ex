@@ -10,7 +10,14 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
   def mount(_params, %{"instance" => data}, socket) do
     instance = Instance.from_session!(data)
 
-    socket = socket |> assign(:instance, instance) |> load_state()
+    socket =
+      socket
+      |> assign(:instance, instance)
+      |> assign(:breadcrumbs, [
+        %{label: "Applications", href: "/applications"},
+        %{label: instance.name, href: nil}
+      ])
+      |> load_state()
 
     if Phoenix.LiveView.connected?(socket) do
       Runtime.subscribe("website_health:#{instance.id}")

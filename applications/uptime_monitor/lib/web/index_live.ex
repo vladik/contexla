@@ -7,7 +7,15 @@ defmodule Contexla.Applications.UptimeMonitor.Web.IndexLive do
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
     instance = Instance.from_session!(data)
-    {:ok, socket |> assign(:instance, instance) |> load_state()}
+
+    {:ok,
+     socket
+     |> assign(:instance, instance)
+     |> assign(:breadcrumbs, [
+       %{label: "Applications", href: "/applications"},
+       %{label: instance.name, href: nil}
+     ])
+     |> load_state()}
   end
 
   @impl true

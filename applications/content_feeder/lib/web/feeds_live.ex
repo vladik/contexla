@@ -15,6 +15,11 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
     {:ok,
      assign(socket,
        instance: instance,
+       breadcrumbs: [
+         %{label: "Applications", href: "/applications"},
+         %{label: instance.name, href: "/applications/#{instance.id}"},
+         %{label: "Feeds", href: nil}
+       ],
        feeds: feeds,
        connections: connections,
        selected_feed: nil,

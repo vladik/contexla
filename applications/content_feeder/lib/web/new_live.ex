@@ -9,6 +9,10 @@ defmodule Contexla.Applications.ContentFeeder.Web.NewLive do
      socket
      |> assign(:actor_id, actor_id)
      |> assign(:application_id, application_id)
+     |> assign(:breadcrumbs, [
+       %{label: "Applications", href: "/applications"},
+       %{label: "New Instance", href: nil}
+     ])
      |> assign(:form, to_form(%{"icon" => "", "name" => "", "description" => "", "purpose" => ""}, as: :instance))}
   end
 

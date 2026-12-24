@@ -14,6 +14,11 @@ defmodule Contexla.Applications.ContentFeeder.Web.RunsLive do
     socket =
       socket
       |> assign(:instance, instance)
+      |> assign(:breadcrumbs, [
+        %{label: "Applications", href: "/applications"},
+        %{label: instance.name, href: "/applications/#{instance.id}"},
+        %{label: "Runs", href: nil}
+      ])
       |> load_state(run_id)
 
     if Phoenix.LiveView.connected?(socket) do

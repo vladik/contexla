@@ -6,7 +6,17 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.SettingsLive do
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
     instance = Instance.from_session!(data)
-    {:ok, assign(socket, instance: instance, form: to_form(instance.config, as: :settings))}
+
+    {:ok,
+     assign(socket,
+       instance: instance,
+       breadcrumbs: [
+         %{label: "Applications", href: "/applications"},
+         %{label: instance.name, href: "/applications/#{instance.id}"},
+         %{label: "Settings", href: nil}
+       ],
+       form: to_form(instance.config, as: :settings)
+     )}
   end
 
   @impl true

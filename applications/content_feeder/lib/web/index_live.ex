@@ -12,7 +12,16 @@ defmodule Contexla.Applications.ContentFeeder.Web.IndexLive do
 
     Runtime.subscribe("content_feeder:#{instance.id}")
 
-    {:ok, assign(socket, instance: instance, feeds: feeds, recent_runs: recent_runs)}
+    {:ok,
+     assign(socket,
+       instance: instance,
+       breadcrumbs: [
+         %{label: "Applications", href: "/applications"},
+         %{label: instance.name, href: nil}
+       ],
+       feeds: feeds,
+       recent_runs: recent_runs
+     )}
   end
 
   @impl true

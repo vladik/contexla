@@ -20,6 +20,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
     {:ok,
      assign(socket,
        instance: instance,
+       breadcrumbs: [
+         %{label: "Applications", href: "/applications"},
+         %{label: instance.name, href: "/applications/#{instance.id}"},
+         %{label: "Monitors", href: nil}
+       ],
        monitors: monitors,
        archived_monitors: archived_monitors,
        available_connections: Runtime.list_connections(),

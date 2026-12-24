@@ -10,7 +10,16 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.DevLive do
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
     instance = Instance.from_session!(data)
-    {:ok, socket |> assign(:instance, instance) |> load_simulator_state()}
+
+    {:ok,
+     socket
+     |> assign(:instance, instance)
+     |> assign(:breadcrumbs, [
+       %{label: "Applications", href: "/applications"},
+       %{label: instance.name, href: "/applications/#{instance.id}"},
+       %{label: "Dev", href: nil}
+     ])
+     |> load_simulator_state()}
   end
 
   @impl true

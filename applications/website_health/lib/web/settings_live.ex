@@ -27,6 +27,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.SettingsLive do
     socket =
       socket
       |> assign(:instance, instance)
+      |> assign(:breadcrumbs, [
+        %{label: "Applications", href: "/applications"},
+        %{label: instance.name, href: "/applications/#{instance.id}"},
+        %{label: "Configuration", href: nil}
+      ])
       |> assign(:connections, connections)
       |> assign(:tab, "pages")
       |> assign(:form_name, "")
