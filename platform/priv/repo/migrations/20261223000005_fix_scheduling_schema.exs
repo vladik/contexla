@@ -2,8 +2,6 @@ defmodule Contexla.Platform.Repo.Migrations.FixSchedulingSchema do
   use Ecto.Migration
 
   def change do
-    rename table(:scheduled_maintenance), to: table(:scheduling_maintenance_windows)
-
     alter table(:scheduled_operations) do
       add :notification_group_id, :binary_id
       add :max_concurrent, :integer
