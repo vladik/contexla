@@ -156,6 +156,24 @@ as a second safety net. Repeated fetches of the same feed are idempotent.
 
 ## Connection model
 
+Content Feeder uses a mixed approach: public, unauthenticated feeds fetch
+directly via URL; authenticated or shared endpoints use a platform Connection.
+This avoids requiring a configured Connection for simple RSS/Atom feeds while
+still providing auth, circuit breaking, and audit events where they matter.
+
+The rule: if `source_connection_id` is set, **all** auth and circuit-breaking
+come from the Connection — the Fetcher never layers its own credential logic on
+top. If nil, the Fetcher owns a plain unauthenticated HTTP call.
+
+When to use a Connection vs. a direct URL:
+
+| Scenario | Use |
+|---|---|
+| Public RSS, Atom, or JSON feed (no auth) | URL on the Feed, no Connection |
+| API with key, token, or Basic auth | `source_connection_id` → `http` Connection |
+| Shared endpoint used by multiple instances | `source_connection_id` → shared Connection |
+| Destination CMS, DAM, or API | `destination_connection_id` → `http` Connection |
+
 - **Source connection** (`source_connection_id`): optional `http` platform
   Connection. When set, JSON fetches go through `Runtime.gateway_read_all/3`
   (paginated) and RSS/Atom fetches through `Runtime.gateway_read/3`. Both
