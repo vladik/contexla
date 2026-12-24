@@ -344,9 +344,15 @@ defmodule Contexla.Platform.BundleRegistry.Store do
     health =
       if function_exported?(module, :health_check, 0) and
            Enum.all?(sys_results, &(&1.status == :ok)) do
-        case module.health_check() do
-          :ok -> :ok
-          {:error, reason} -> {:error, reason}
+        try do
+          case module.health_check() do
+            :ok -> :ok
+            {:error, reason} -> {:error, reason}
+          end
+        rescue
+          e -> {:error, {:health_check_exception, Exception.message(e)}}
+        catch
+          kind, reason -> {:error, {kind, reason}}
         end
       else
         :skipped
