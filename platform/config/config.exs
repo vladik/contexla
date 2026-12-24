@@ -28,7 +28,7 @@ config :contexla,
   connector_packages: [],
   packages_path: Path.expand("../packages", __DIR__),
   packages_cache_path: Path.expand("../.tmp/packages/cache", __DIR__),
-  req_options: [finch: Contexla.Platform.Finch]
+  req_options: [finch: [name: Contexla.Platform.Finch]]
 
 config :contexla, Oban,
   engine: Oban.Engines.Basic,
