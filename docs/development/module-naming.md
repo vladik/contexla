@@ -27,6 +27,7 @@ applications -> Contexla.Applications
 tools        -> Contexla.Tools
 integrations -> Contexla.Integrations
 connectors   -> Contexla.Connectors
+intelligence -> Contexla.Intelligence
 platform     -> Contexla.Platform
 ```
 
@@ -82,28 +83,28 @@ Applications is demonstrated and the shared contract is real.
 ## Other package examples
 
 ```text
-tools/extract_json_value/lib/runtime.ex
--> Contexla.Tools.ExtractJsonValue.Runtime
+tools/html_parser/lib/parser.ex
+-> Contexla.Tools.HtmlParser.Parser
 
-integrations/sitecore/lib/client.ex
--> Contexla.Integrations.Sitecore.Client
+integrations/drupal/lib/client.ex
+-> Contexla.Integrations.Drupal.Client
 
-connectors/drupal_snapshot/lib/collector.ex
--> Contexla.Connectors.DrupalSnapshot.Collector
+connectors/http/lib/adapter.ex
+-> Contexla.Connectors.Http.Adapter
 
-platform/lib/tool_runtime/invocation.ex
--> Contexla.Platform.ToolRuntime.Invocation
+platform/lib/bundle_registry/store.ex
+-> Contexla.Platform.BundleRegistry.Store
 ```
 
 Test modules for those packages insert `Test` after the package name or, for
 the platform, after `Platform`:
 
 ```text
-tools/extract_json_value/test/runtime_test.exs
--> Contexla.Tools.ExtractJsonValue.Test.RuntimeTest
+tools/html_parser/test/parser_test.exs
+-> Contexla.Tools.HtmlParser.Test.ParserTest
 
-platform/test/tool_runtime/invocation_test.exs
--> Contexla.Platform.Test.ToolRuntime.InvocationTest
+platform/test/bundle_registry/store_test.exs
+-> Contexla.Platform.Test.BundleRegistry.StoreTest
 ```
 
 ## Enforcement
