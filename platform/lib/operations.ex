@@ -215,7 +215,11 @@ defmodule Contexla.Platform.Operations do
   end
 
   defp complete_result({:raised, error, stacktrace}, run) do
-    {module, _function, _arity, location} = List.first(stacktrace)
+    {module, location} =
+      case stacktrace do
+        [{m, _, _, loc} | _] -> {m, loc}
+        _ -> {nil, []}
+      end
 
     Logger.error(
       "Application Operation failed run_id=#{run.id} " <>

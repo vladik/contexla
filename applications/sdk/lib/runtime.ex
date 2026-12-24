@@ -152,7 +152,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @doc """
   Returns the current health status for a connection.
 
-  - `{:healthy, nil}` — circuit closed, no active session backoff
+  - `{:healthy, map()}` — circuit closed, no active session backoff
   - `{:degraded, map()}` — recent read failures but below circuit-open threshold
   - `{:unavailable, atom()}` — circuit open or session in exponential backoff
 
