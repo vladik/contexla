@@ -44,34 +44,21 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
       monitor = repo().preload(monitor, [:facts, sources: sq])
 
       repo().transaction(fn ->
-        run =
-          %Run{}
-          |> Run.create_changeset(%{
-            monitor_id: monitor.id,
-            application_instance_id: instance.id,
-            initiated_by_user_id: instance.actor_id,
-            status: :queued
-          })
-          |> repo().insert!()
-
-        if monitor.scope_source_id do
-          scope_source = Enum.find(monitor.sources, &(&1.id == monitor.scope_source_id))
-
-          if scope_source do
-            %SourceCheck{}
-            |> SourceCheck.changeset(%{run_id: run.id, source_id: scope_source.id, status: :pending})
-            |> repo().insert!()
-          end
+        with {:ok, run} <-
+               %Run{}
+               |> Run.create_changeset(%{
+                 monitor_id: monitor.id,
+                 application_instance_id: instance.id,
+                 initiated_by_user_id: instance.actor_id,
+                 status: :queued
+               })
+               |> repo().insert(),
+             :ok <- insert_initial_checks(run, monitor),
+             {:ok, _job} <- Runtime.enqueue(RunWorker, %{"integrity_run_id" => run.id}) do
+          run
         else
-          Enum.each(monitor.sources, fn source ->
-            %SourceCheck{}
-            |> SourceCheck.changeset(%{run_id: run.id, source_id: source.id, status: :pending})
-            |> repo().insert!()
-          end)
+          {:error, reason} -> repo().rollback(reason)
         end
-
-        {:ok, _job} = Runtime.enqueue(RunWorker, %{"integrity_run_id" => run.id})
-        run
       end)
     else
       nil -> {:error, :monitor_not_found}
@@ -270,19 +257,20 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
 
           attrs = Map.put(attrs, "sort_order", (max_order || -1) + 1)
 
-          case %Source{} |> Source.changeset(attrs) |> repo().insert() do
-            {:ok, source} ->
+          repo().transaction(fn ->
+            with {:ok, source} <- %Source{} |> Source.changeset(attrs) |> repo().insert() do
               if source.role == :scope do
-                monitor
-                |> Monitor.changeset(%{scope_source_id: source.id})
-                |> repo().update!()
+                case monitor |> Monitor.changeset(%{scope_source_id: source.id}) |> repo().update() do
+                  {:ok, _} -> source
+                  {:error, reason} -> repo().rollback(reason)
+                end
+              else
+                source
               end
-
-              {:ok, source}
-
-            error ->
-              error
-          end
+            else
+              {:error, reason} -> repo().rollback(reason)
+            end
+          end)
       end
     end
   end
@@ -297,30 +285,31 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
           old_role = source.role
           attrs = normalize_source_attrs(attrs)
 
-          case source |> Source.changeset(attrs) |> repo().update() do
-            {:ok, updated} ->
-              monitor = repo().get!(Monitor, updated.monitor_id)
+          repo().transaction(fn ->
+            with {:ok, updated} <- source |> Source.changeset(attrs) |> repo().update() do
+              monitor = repo().get(Monitor, updated.monitor_id)
 
-              cond do
-                updated.role == :scope ->
-                  monitor
-                  |> Monitor.changeset(%{scope_source_id: updated.id})
-                  |> repo().update!()
+              result =
+                cond do
+                  updated.role == :scope ->
+                    monitor |> Monitor.changeset(%{scope_source_id: updated.id}) |> repo().update()
 
-                old_role == :scope and monitor.scope_source_id == updated.id ->
-                  monitor
-                  |> Monitor.changeset(%{scope_source_id: nil})
-                  |> repo().update!()
+                  old_role == :scope and monitor.scope_source_id == updated.id ->
+                    monitor |> Monitor.changeset(%{scope_source_id: nil}) |> repo().update()
 
-                true ->
-                  :ok
+                  true ->
+                    :ok
+                end
+
+              case result do
+                {:ok, _} -> updated
+                :ok -> updated
+                {:error, reason} -> repo().rollback(reason)
               end
-
-              {:ok, updated}
-
-            error ->
-              error
-          end
+            else
+              {:error, reason} -> repo().rollback(reason)
+            end
+          end)
       end
     end
   end
@@ -332,20 +321,25 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
           {:error, :not_found}
 
         source ->
-          monitor = repo().get!(Monitor, source.monitor_id)
+          monitor = repo().get(Monitor, source.monitor_id)
 
-          case repo().delete(source) do
-            {:ok, _} ->
-              if monitor.scope_source_id == source.id do
-                monitor
-                |> Monitor.changeset(%{scope_source_id: nil})
-                |> repo().update!()
+          repo().transaction(fn ->
+            with {:ok, _} <- repo().delete(source) do
+              if monitor && monitor.scope_source_id == source.id do
+                case monitor |> Monitor.changeset(%{scope_source_id: nil}) |> repo().update() do
+                  {:ok, _} -> :ok
+                  {:error, reason} -> repo().rollback(reason)
+                end
+              else
+                :ok
               end
-
-              :ok
-
-            {:error, cs} ->
-              {:error, cs}
+            else
+              {:error, reason} -> repo().rollback(reason)
+            end
+          end)
+          |> case do
+            {:ok, _} -> :ok
+            error -> error
           end
       end
     end
@@ -354,7 +348,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
   def upsert_target_fact_profiles(%Instance{} = instance, target_id, profiles) do
     with :ok <- ensure_instance(instance) do
       repo().transaction(fn ->
-        Enum.each(profiles, fn {fact_id, expected, comparison_type, pattern} ->
+        Enum.reduce_while(profiles, :ok, fn {fact_id, expected, comparison_type, pattern}, _acc ->
           attrs = %{
             source_id: target_id,
             fact_id: fact_id,
@@ -363,16 +357,21 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
             pattern: if(pattern == "" or is_nil(pattern), do: nil, else: pattern)
           }
 
-          %TargetFactProfile{}
-          |> TargetFactProfile.changeset(attrs)
-          |> repo().insert!(
-            on_conflict: {:replace, [:expected, :comparison_type, :pattern, :updated_at]},
-            conflict_target: [:source_id, :fact_id]
-          )
+          case %TargetFactProfile{}
+               |> TargetFactProfile.changeset(attrs)
+               |> repo().insert(
+                 on_conflict: {:replace, [:expected, :comparison_type, :pattern, :updated_at]},
+                 conflict_target: [:source_id, :fact_id]
+               ) do
+            {:ok, _} -> {:cont, :ok}
+            {:error, reason} -> {:halt, repo().rollback(reason)}
+          end
         end)
       end)
-
-      :ok
+      |> case do
+        {:ok, _} -> :ok
+        error -> error
+      end
     end
   end
 
@@ -399,8 +398,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
               |> List.insert_at(new_idx, source)
 
             repo().transaction(fn ->
-              Enum.each(Enum.with_index(reordered), fn {s, i} ->
-                s |> Source.changeset(%{sort_order: i}) |> repo().update!()
+              Enum.reduce_while(Enum.with_index(reordered), :ok, fn {s, i}, _acc ->
+                case s |> Source.changeset(%{sort_order: i}) |> repo().update() do
+                  {:ok, _} -> {:cont, :ok}
+                  {:error, reason} -> {:halt, repo().rollback(reason)}
+                end
               end)
             end)
           end
@@ -458,48 +460,47 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
     base_url = "http://localhost:4205"
 
     repo().transaction(fn ->
-      monitor =
-        %Monitor{}
-        |> Monitor.changeset(%{
-          application_instance_id: instance.id,
-          name: "Program content delivery",
-          entity_type: "programs",
-          status: :active
-        })
-        |> repo().insert!()
-
-      Enum.each(demo_facts(), fn attrs ->
-        %Fact{}
-        |> Fact.changeset(Map.put(attrs, :monitor_id, monitor.id))
-        |> repo().insert!()
-      end)
-
-      scope_source =
-        %Source{}
-        |> Source.changeset(%{
-          monitor_id: monitor.id,
-          key: "scope",
-          name: "Program catalog (scope)",
-          role: :scope,
-          fetch_strategy: :fetch_all_entities,
-          url: base_url <> "/scope/programs",
-          array_path: "programs",
-          ref_field: "id",
-          mappings: %{}
-        })
-        |> repo().insert!()
-
-      Enum.each(demo_data_sources(base_url), fn attrs ->
-        %Source{}
-        |> Source.changeset(Map.put(attrs, :monitor_id, monitor.id))
-        |> repo().insert!()
-      end)
-
-      monitor
-      |> Monitor.changeset(%{scope_source_id: scope_source.id})
-      |> repo().update!()
-
-      %{"monitor_id" => monitor.id, "created" => true}
+      with {:ok, monitor} <-
+             %Monitor{}
+             |> Monitor.changeset(%{
+               application_instance_id: instance.id,
+               name: "Program content delivery",
+               entity_type: "programs",
+               status: :active
+             })
+             |> repo().insert(),
+           :ok <-
+             insert_all(demo_facts(), fn attrs ->
+               %Fact{} |> Fact.changeset(Map.put(attrs, :monitor_id, monitor.id)) |> repo().insert()
+             end),
+           {:ok, scope_source} <-
+             %Source{}
+             |> Source.changeset(%{
+               monitor_id: monitor.id,
+               key: "scope",
+               name: "Program catalog (scope)",
+               role: :scope,
+               fetch_strategy: :fetch_all_entities,
+               url: base_url <> "/scope/programs",
+               array_path: "programs",
+               ref_field: "id",
+               mappings: %{}
+             })
+             |> repo().insert(),
+           :ok <-
+             insert_all(demo_data_sources(base_url), fn attrs ->
+               %Source{}
+               |> Source.changeset(Map.put(attrs, :monitor_id, monitor.id))
+               |> repo().insert()
+             end),
+           {:ok, _} <-
+             monitor
+             |> Monitor.changeset(%{scope_source_id: scope_source.id})
+             |> repo().update() do
+        %{"monitor_id" => monitor.id, "created" => true}
+      else
+        {:error, reason} -> repo().rollback(reason)
+      end
     end)
   end
 
@@ -744,6 +745,33 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
   defp valid_transition(status, :resolved) when status in [:open, :acknowledged], do: :ok
   defp valid_transition(status, status), do: :ok
   defp valid_transition(_current, _target), do: {:error, :invalid_issue_transition}
+
+  defp insert_initial_checks(run, monitor) do
+    sources =
+      if monitor.scope_source_id do
+        Enum.filter(monitor.sources, &(&1.id == monitor.scope_source_id))
+      else
+        monitor.sources
+      end
+
+    Enum.reduce_while(sources, :ok, fn source, _acc ->
+      case %SourceCheck{}
+           |> SourceCheck.changeset(%{run_id: run.id, source_id: source.id, status: :pending})
+           |> repo().insert() do
+        {:ok, _} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  defp insert_all(items, insert_fn) do
+    Enum.reduce_while(items, :ok, fn attrs, _acc ->
+      case insert_fn.(attrs) do
+        {:ok, _} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
 
   defp ensure_instance(%Instance{application_id: @application_id}), do: :ok
   defp ensure_instance(_instance), do: {:error, :wrong_application}
