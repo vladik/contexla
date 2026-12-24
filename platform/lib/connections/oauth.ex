@@ -156,12 +156,12 @@ defmodule Contexla.Platform.Connections.OAuth do
 
       {:ok, %Req.Response{body: %{"error" => "invalid_grant"}}} ->
         # Concurrent refresh may have already succeeded — re-read and check
-        fresh = Connections.get_connection!(connection.id)
+        case Connections.fetch_connection(connection.id) do
+          {:ok, fresh} ->
+            if token_needs_refresh?(fresh), do: {:error, :token_refresh_failed}, else: {:ok, fresh}
 
-        if token_needs_refresh?(fresh) do
-          {:error, :token_refresh_failed}
-        else
-          {:ok, fresh}
+          {:error, :not_found} ->
+            {:error, :connection_not_found}
         end
 
       {:ok, %Req.Response{body: body}} ->

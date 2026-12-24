@@ -53,11 +53,13 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
   def handle_call({:get_or_open, connection, definition}, _from, state) do
     case Map.get(state.sessions, connection.id) do
       pid when is_pid(pid) ->
-        if Process.alive?(pid) do
-          {:reply, {:ok, Session.get_state(pid)}, state}
-        else
-          state = %{state | sessions: Map.delete(state.sessions, connection.id)}
-          open_new_session(connection, definition, state)
+        case (try do {:ok, Session.get_state(pid)} catch :exit, _ -> :dead end) do
+          {:ok, connector_state} ->
+            {:reply, {:ok, connector_state}, state}
+
+          :dead ->
+            state = %{state | sessions: Map.delete(state.sessions, connection.id)}
+            open_new_session(connection, definition, state)
         end
 
       {:backing_off, _, _, _, _} ->

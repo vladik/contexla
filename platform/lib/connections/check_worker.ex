@@ -15,11 +15,9 @@ defmodule Contexla.Platform.Connections.CheckWorker do
 
   @impl true
   def perform(%Job{}) do
-    Repo.transaction(fn ->
-      Connection
-      |> Repo.stream()
-      |> Enum.each(&check/1)
-    end)
+    Connection
+    |> Repo.all()
+    |> Enum.each(&check/1)
 
     :ok
   end

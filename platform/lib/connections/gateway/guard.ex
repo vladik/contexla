@@ -161,7 +161,7 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
 
   @impl true
   def init(_opts) do
-    :ets.new(@table, [:named_table, :set, :public, {:read_concurrency, true}])
+    :ets.new(@table, [:named_table, :set, :protected, {:read_concurrency, true}])
     # ref_pids: %{monitor_ref => {caller_pid, connection_id}}
     {:ok, %{ref_pids: %{}}}
   end
