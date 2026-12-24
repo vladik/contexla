@@ -64,7 +64,7 @@ defmodule Contexla.Applications.UptimeMonitor.Package do
       |> Task.async_stream(
         fn target ->
           {status, response_time_ms, error} = probe(target, instance)
-          {:ok, _} = Targets.record_check(target.id, instance.id, status, response_time_ms, error)
+          Targets.record_check(target.id, instance.id, status, response_time_ms, error)
           %{"target_id" => target.id, "name" => target.name, "status" => to_string(status)}
         end,
         timeout: 35_000,
