@@ -1,12 +1,9 @@
 defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.Applications
   alias Contexla.Platform.Connections
   alias Contexla.Platform.Connections.Connection
-  alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Connections.{Gateway, OAuth}
-  alias Contexla.Platform.Connections.WebhookSubscriptions
   alias Contexla.Platform.BundleRegistry
 
   @impl true
@@ -20,14 +17,8 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
      |> assign(:conn_connector_key, "http")
      |> assign(:conn_field_values, %{})
      |> assign(:conn_manifest_defaults, %{})
-     |> assign(:conn_events, [])
      |> assign(:conn_supports_receive, false)
      |> assign(:conn_webhook_url, nil)
-     |> assign(:conn_subscriptions, [])
-     |> assign(:conn_all_instances, [])
-     |> assign(:conn_sub_instance_id, "")
-     |> assign(:conn_sub_operations, [])
-     |> assign(:conn_sub_operation_id, "")
      |> assign(:conn_kv_entries, %{})
      |> load_connections()}
   end
@@ -43,10 +34,8 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           |> assign(:conn_connector_key, "http")
           |> assign(:conn_field_values, %{})
           |> assign(:conn_manifest_defaults, %{})
-          |> assign(:conn_events, [])
           |> assign(:conn_supports_receive, false)
           |> assign(:conn_webhook_url, nil)
-          |> assign(:conn_subscriptions, [])
           |> assign(:conn_kv_entries, %{})
 
         :new ->
@@ -58,8 +47,6 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           |> assign(:conn_form, to_form(Connection.changeset(%Connection{}, %{})))
           |> assign(:conn_supports_receive, false)
           |> assign(:conn_webhook_url, nil)
-          |> assign(:conn_events, [])
-          |> assign(:conn_subscriptions, [])
           |> assign(:conn_kv_entries, default_kv_entries("http"))
 
         :edit ->
@@ -75,14 +62,8 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           |> assign(:conn_manifest_defaults, BundleRegistry.connector_manifest_defaults(connection.connector_key))
           |> assign(:conn_editing, connection)
           |> assign(:conn_form, to_form(Connection.changeset(connection, %{})))
-          |> assign(:conn_events, ConnectionEvents.list_for_connection(connection.id, limit: 20))
           |> assign(:conn_supports_receive, connector_supports_receive?(connection.connector_key))
           |> assign(:conn_webhook_url, webhook_url(connection.id))
-          |> assign(:conn_subscriptions, WebhookSubscriptions.list_all_for_connection(connection.id))
-          |> assign(:conn_all_instances, load_all_instances())
-          |> assign(:conn_sub_instance_id, "")
-          |> assign(:conn_sub_operations, [])
-          |> assign(:conn_sub_operation_id, "")
           |> assign(:conn_kv_entries, initial_kv_entries(connection))
       end
 
@@ -212,54 +193,6 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
     end
   end
 
-  def handle_event("sub_select_instance", %{"instance_id" => instance_id}, socket) do
-    operations = operations_for_instance(instance_id)
-    first_op = List.first(operations)
-
-    {:noreply,
-     socket
-     |> assign(:conn_sub_instance_id, instance_id)
-     |> assign(:conn_sub_operations, operations)
-     |> assign(:conn_sub_operation_id, if(first_op, do: first_op.id, else: ""))}
-  end
-
-  def handle_event("sub_select_operation", %{"operation_id" => op_id}, socket) do
-    {:noreply, assign(socket, :conn_sub_operation_id, op_id)}
-  end
-
-  def handle_event("add_webhook_sub", _params, socket) do
-    %{
-      conn_editing: connection,
-      conn_sub_instance_id: instance_id,
-      conn_sub_operation_id: operation_id
-    } = socket.assigns
-
-    if instance_id != "" and operation_id != "" do
-      WebhookSubscriptions.create(connection.id, %{
-        application_instance_id: instance_id,
-        operation_id: operation_id,
-        enabled: true
-      })
-    end
-
-    subscriptions = WebhookSubscriptions.list_all_for_connection(connection.id)
-    {:noreply, assign(socket, :conn_subscriptions, subscriptions)}
-  end
-
-  def handle_event("delete_webhook_sub", %{"id" => sub_id}, socket) do
-    connection = socket.assigns.conn_editing
-    WebhookSubscriptions.delete(sub_id, connection.id)
-    subscriptions = WebhookSubscriptions.list_all_for_connection(connection.id)
-    {:noreply, assign(socket, :conn_subscriptions, subscriptions)}
-  end
-
-  def handle_event("toggle_webhook_sub", %{"id" => sub_id, "enabled" => enabled}, socket) do
-    connection = socket.assigns.conn_editing
-    WebhookSubscriptions.toggle(sub_id, connection.id, enabled == "true")
-    subscriptions = WebhookSubscriptions.list_all_for_connection(connection.id)
-    {:noreply, assign(socket, :conn_subscriptions, subscriptions)}
-  end
-
   @impl true
   def handle_info(:oauth_complete, socket) do
     updated_editing =
@@ -315,12 +248,6 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
               conn_manifest_defaults={@conn_manifest_defaults}
               conn_supports_receive={@conn_supports_receive}
               conn_webhook_url={@conn_webhook_url}
-              conn_subscriptions={@conn_subscriptions}
-              conn_all_instances={@conn_all_instances}
-              conn_sub_instance_id={@conn_sub_instance_id}
-              conn_sub_operations={@conn_sub_operations}
-              conn_sub_operation_id={@conn_sub_operation_id}
-              conn_events={@conn_events}
               conn_healths={@conn_healths}
               conn_kv_entries={@conn_kv_entries}
             />
@@ -535,12 +462,6 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   attr :conn_manifest_defaults, :map, required: true
   attr :conn_supports_receive, :boolean, required: true
   attr :conn_webhook_url, :any, required: true
-  attr :conn_subscriptions, :list, required: true
-  attr :conn_all_instances, :list, required: true
-  attr :conn_sub_instance_id, :string, required: true
-  attr :conn_sub_operations, :list, required: true
-  attr :conn_sub_operation_id, :string, required: true
-  attr :conn_events, :list, required: true
   attr :conn_healths, :map, required: true
   attr :conn_kv_entries, :map, required: true
 
@@ -746,127 +667,6 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
         />
       </.form_section>
 
-      <.form_section
-        :if={@conn_supports_receive}
-        title="Webhook triggers"
-        description="Operations to run when this connection receives a webhook. Each incoming webhook dispatches all enabled triggers."
-      >
-        <div :if={@conn_subscriptions != []} class="divide-y divide-border rounded-xl border border-border">
-          <div
-            :for={sub <- @conn_subscriptions}
-            class="flex items-center justify-between gap-3 px-3 py-2 text-xs"
-          >
-            <div class="min-w-0">
-              <span class={[
-                "inline-block rounded-full px-2 py-0.5 font-medium text-[11px]",
-                if(sub.enabled, do: "bg-primary-subtle text-primary", else: "bg-surface-raised text-text-muted")
-              ]}>
-                {if sub.enabled, do: "enabled", else: "disabled"}
-              </span>
-              <span class="ml-2 truncate text-text">{sub.operation_id}</span>
-              <span class="ml-1 text-text-muted">on {short_id(sub.application_instance_id)}</span>
-            </div>
-            <div class="flex shrink-0 gap-1">
-              <UIButton.button
-                type="button"
-                phx-click="toggle_webhook_sub"
-                phx-value-id={sub.id}
-                phx-value-enabled={to_string(!sub.enabled)}
-                variant="ghost"
-                size="sm"
-              >
-                {if sub.enabled, do: "Disable", else: "Enable"}
-              </UIButton.button>
-              <UIButton.button
-                type="button"
-                phx-click="delete_webhook_sub"
-                phx-value-id={sub.id}
-                variant="ghost"
-                size="sm"
-              >
-                Remove
-              </UIButton.button>
-            </div>
-          </div>
-        </div>
-        <div class="space-y-2 rounded-lg border border-border px-3 py-3">
-          <p class="text-xs font-medium text-text-muted">Add trigger</p>
-          <div class="flex flex-wrap items-end gap-2">
-            <div>
-              <label class="mb-1 block text-xs text-text-muted">Instance</label>
-              <form phx-change="sub_select_instance">
-                <select
-                  name="instance_id"
-                  class="block rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="">Select instance…</option>
-                  <option
-                    :for={inst <- @conn_all_instances}
-                    value={inst.id}
-                    selected={@conn_sub_instance_id == inst.id}
-                  >
-                    {inst.name}
-                  </option>
-                </select>
-              </form>
-            </div>
-            <div :if={@conn_sub_instance_id != "" and @conn_sub_operations != []}>
-              <label class="mb-1 block text-xs text-text-muted">Operation</label>
-              <form phx-change="sub_select_operation">
-                <select
-                  name="operation_id"
-                  class="block rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option
-                    :for={op <- @conn_sub_operations}
-                    value={op.id}
-                    selected={@conn_sub_operation_id == op.id}
-                  >
-                    {op.name || op.id}
-                  </option>
-                </select>
-              </form>
-            </div>
-            <UIButton.button
-              :if={@conn_sub_instance_id != "" and @conn_sub_operation_id != ""}
-              type="button"
-              phx-click="add_webhook_sub"
-              variant="soft"
-              size="sm"
-            >
-              Add
-            </UIButton.button>
-          </div>
-        </div>
-      </.form_section>
-
-      <.form_section title="Recent activity" description="Last 20 events for this connection.">
-        <p :if={@conn_events == []} class="text-sm text-text-muted">No activity recorded yet.</p>
-        <div :if={@conn_events != []} class="divide-y divide-border rounded-xl border border-border">
-          <div
-            :for={event <- @conn_events}
-            class="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
-          >
-            <div class="flex min-w-0 items-center gap-2">
-              <span class={["inline-flex rounded-full px-2 py-0.5 font-medium", event_type_class(event.event_type)]}>
-                {event.event_type}
-              </span>
-              <span :if={event.outcome} class={["inline-flex rounded-full px-2 py-0.5 font-medium", outcome_class(event.outcome)]}>
-                {event.outcome}
-              </span>
-              <span :if={event.error_code} class="truncate text-danger">{event.error_code}</span>
-            </div>
-            <div class="shrink-0 text-end text-text-muted">
-              <span :if={event.duration_ms}>
-                {if event.duration_ms < 1000, do: "#{event.duration_ms}ms", else: "#{Float.round(event.duration_ms / 1000, 1)}s"}
-                ·
-              </span>
-              <span>{format_event_time(event.inserted_at)}</span>
-            </div>
-          </div>
-        </div>
-      </.form_section>
-
       <div class="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface px-5 py-4">
         <div>
           <p class="text-sm font-semibold text-text">Delete connection</p>
@@ -1049,40 +849,6 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
 
     Map.put(params, "credentials", merged)
   end
-
-  defp event_type_class("read"), do: "bg-primary-subtle text-primary"
-  defp event_type_class("write"), do: "bg-primary-subtle text-primary"
-  defp event_type_class("circuit_open"), do: "bg-danger/10 text-danger"
-  defp event_type_class("circuit_close"), do: "bg-primary-subtle text-primary"
-  defp event_type_class("rate_limited"), do: "bg-amber-100 text-amber-700"
-  defp event_type_class(_), do: "bg-surface-raised text-text-muted"
-
-  defp outcome_class("ok"), do: "bg-primary-subtle text-primary"
-  defp outcome_class("error"), do: "bg-danger/10 text-danger"
-  defp outcome_class(_), do: "bg-surface-raised text-text-muted"
-
-  defp format_event_time(nil), do: "—"
-  defp format_event_time(%DateTime{} = dt), do: Calendar.strftime(dt, "%H:%M:%S")
-
-  defp load_all_instances do
-    Applications.list_instances_unscoped()
-  rescue
-    _ -> []
-  end
-
-  defp operations_for_instance(""), do: []
-
-  defp operations_for_instance(instance_id) do
-    with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
-         {:ok, definition} <- BundleRegistry.fetch_application(instance.application_id) do
-      definition.operations
-    else
-      _ -> []
-    end
-  end
-
-  defp short_id(id) when is_binary(id), do: String.slice(id, 0, 8)
-  defp short_id(_), do: "?"
 
   defp connector_supports_receive?(connector_key) do
     case BundleRegistry.fetch_connector(connector_key) do

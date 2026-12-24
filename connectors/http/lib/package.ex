@@ -2,7 +2,6 @@ defmodule Contexla.Connectors.Http.Package do
   @moduledoc "Makes HTTP requests and returns the response body. JSON responses are auto-parsed."
 
   @behaviour Contexla.Connectors.Sdk.Connector
-  @behaviour Contexla.Connectors.Sdk.Http.Webhook
   use Contexla.Connectors.Sdk.ConnectorManifest
 
   alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
@@ -10,16 +9,14 @@ defmodule Contexla.Connectors.Http.Package do
 
   @max_bytes 32 * 1024 * 1024
 
-  @signature_headers ~w(x-signature x-signature-256 x-webhook-signature x-hub-signature-256 x-hmac-signature)
-
   @impl true
   def label, do: "HTTP"
 
   @impl true
-  def capabilities, do: [:read, :write, :receive]
+  def capabilities, do: [:read, :write]
 
   @impl true
-  def settings_fields, do: Settings.endpoint() ++ Settings.http_auth() ++ Settings.signing_secret()
+  def settings_fields, do: Settings.endpoint() ++ Settings.default_headers() ++ Settings.http_auth()
 
   @impl true
   def open_connection(connection) do
@@ -163,28 +160,6 @@ defmodule Contexla.Connectors.Http.Package do
     end
   end
 
-  @impl true
-  def validate_webhook(connection, %{headers: headers, body: body}) do
-    secret = (connection.credentials || %{})["signing_secret"]
-
-    cond do
-      is_nil(secret) or secret == "" ->
-        :ok
-
-      true ->
-        sig =
-          Enum.find_value(headers, fn {k, v} ->
-            if k in @signature_headers, do: v
-          end)
-
-        case sig do
-          nil -> {:error, :missing_signature}
-          "sha256=" <> hex -> verify_hmac(body, secret, hex)
-          hex -> verify_hmac(body, secret, hex)
-        end
-    end
-  end
-
   # ── Private ─────────────────────────────────────────────────────────────────
 
   defp resolve_url(%{base_endpoint: base}, path) when is_binary(path) do
@@ -221,18 +196,6 @@ defmodule Contexla.Connectors.Http.Package do
         {{:page, n}, _} -> {:page, n + 1}
         _ -> :done
       end
-    end
-  end
-
-  defp verify_hmac(body, secret, received_hex) do
-    expected = :crypto.mac(:hmac, :sha256, secret, body) |> Base.encode16(case: :lower)
-    comparison_key = :crypto.strong_rand_bytes(32)
-
-    if :crypto.mac(:hmac, :sha256, comparison_key, expected) ==
-         :crypto.mac(:hmac, :sha256, comparison_key, String.downcase(received_hex)) do
-      :ok
-    else
-      {:error, :invalid_signature}
     end
   end
 

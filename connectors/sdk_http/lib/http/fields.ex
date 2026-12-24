@@ -24,6 +24,25 @@ defmodule Contexla.Connectors.Sdk.Http.Fields do
   so connector authors don't need to set any of these manually.
   """
 
+  @doc "Default request headers — Connection section, optional. Merged into every outbound request."
+  def default_headers do
+    [
+      %{
+        key: :default_headers,
+        label: "Default headers",
+        type: :key_value_list,
+        secret: false,
+        store: :settings,
+        section: :connection,
+        required: false,
+        hint: "Headers added to every outbound request. Use for static API keys, versioning headers, or vendor-required metadata.",
+        placeholder: nil,
+        options: nil,
+        show_when: nil
+      }
+    ]
+  end
+
   @doc "Base URL field — Connection section, required."
   def endpoint do
     [
