@@ -33,8 +33,8 @@ Contexla uses portfolio-led market development alongside paid validation.
   services; Solution is not a platform entity.
 - Weak response to a completed demonstration is a reason to stop or reposition,
   not to add speculative features.
-- Digital Estate Assessment is retained as an architecture proof and is no
-  longer the active commercial priority.
+- Digital Estate Assessment proved the platform architecture and was
+  subsequently removed from the active codebase.
 - Content Integrity Monitor is the current first serious portfolio hypothesis.
   Its initial proof is generic and bounded to configured facts across
   JSON/CSV, HTTP JSON, and HTML representations with deterministic comparison,

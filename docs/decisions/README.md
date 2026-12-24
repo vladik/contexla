@@ -27,8 +27,6 @@ Date: YYYY-MM-DD
 - [0005 — Controlled packages for trusted OTP extensions](0005-controlled-trusted-packages.md)
 - [0006 — Manual UI and agents share services](0006-manual-and-agent-service-boundary.md)
 - [0008 — Immutable content-addressed Artifact storage](0008-content-addressed-artifacts.md)
-- [0010 — Bundled Application domain and infrastructure execution boundary](0010-bundled-application-domain-execution.md)
-
 - [0011 — Independent Application packages](0011-independent-application-packages.md)
 
 - [0012: Shared platform shell and independent UI package](0012-shared-ui-shell-and-components.md)
@@ -52,6 +50,8 @@ Date: YYYY-MM-DD
   superseded by 0024 while retaining its dependency-isolation requirements.
 - [0009 — Capability contracts and Processor implementations](0009-capability-processor-runtime.md),
   superseded by 0024.
+- [0010 — Bundled Application domain and infrastructure execution boundary](0010-bundled-application-domain-execution.md),
+  superseded by 0011.
 
 Create additional ADRs when implementation makes choices concrete, for
 example:

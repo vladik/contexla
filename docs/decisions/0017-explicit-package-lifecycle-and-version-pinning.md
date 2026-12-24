@@ -31,8 +31,8 @@ ID. Multi-version execution and automated Instance upgrades are not implied.
 
 - Application supervision trees actually participate in runtime execution.
 - Server startup is read-only with respect to schema migrations.
-- Deployment automation must run `mix contexla.packages.migrate` after platform
-  migrations and before accepting traffic.
+- Deployment automation must run `mix contexla.platform.bundle_registry.migrate`
+  after platform migrations and before accepting traffic.
 - Package upgrades that change a version make existing Instances unavailable
   until an explicit upgrade policy migrates or repins them.
 - A future production installer must preserve the same staged lifecycle.
