@@ -23,7 +23,12 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
          {:ok, inv} <- Tools.mark_running(inv) do
       result =
         try do
-          definition.entry_module.execute(inv.input, [])
+          case definition.entry_module.execute(inv.input, []) do
+            {:ok, output} when is_map(output) -> {:ok, output}
+            {:ok, _} -> {:error, :invalid_tool_result}
+            {:error, _} = error -> error
+            other -> {:error, {:unexpected_result, other}}
+          end
         rescue
           e -> {:error, {:tool_exception, Exception.message(e)}}
         catch
