@@ -14,7 +14,8 @@ defmodule Contexla.Connectors.Sdk.Definition do
     description: "",
     skills: "",
     capabilities: [],
-    health_check_interval_ms: 60_000
+    health_check_interval_ms: 60_000,
+    topology: :any
   ]
 
   @type t :: %__MODULE__{
@@ -30,6 +31,7 @@ defmodule Contexla.Connectors.Sdk.Definition do
           description: String.t(),
           skills: String.t(),
           capabilities: [atom()],
-          health_check_interval_ms: pos_integer()
+          health_check_interval_ms: pos_integer(),
+          topology: :any | :standalone | :distributed
         }
 end

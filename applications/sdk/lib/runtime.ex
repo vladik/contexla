@@ -42,6 +42,22 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @spec enqueue(module(), map(), keyword()) :: {:ok, struct()} | {:error, term()}
   def enqueue(worker, args, options \\ []), do: platform().enqueue(worker, args, options)
 
+  @doc "Starts a tracked workflow run. Returns `{:ok, run}` where `run.id` is passed to the other workflow functions."
+  @spec workflow_start(String.t(), keyword()) :: {:ok, struct()} | {:error, term()}
+  def workflow_start(type, opts \\ []), do: platform().workflow_start(type, opts)
+
+  @doc "Fans out a list of Oban job changesets atomically within a workflow run."
+  @spec workflow_fan_out(binary(), [struct()]) :: {:ok, struct()} | {:error, term()}
+  def workflow_fan_out(run_id, jobs), do: platform().workflow_fan_out(run_id, jobs)
+
+  @doc "Marks one step as done. Returns `{:ok, run, :done}` for the caller completing the last step; others get `{:ok, run, :in_progress}`."
+  @spec workflow_step_done(binary()) :: {:ok, struct(), :done | :in_progress} | {:error, term()}
+  def workflow_step_done(run_id), do: platform().workflow_step_done(run_id)
+
+  @doc "Marks the workflow run as failed. Idempotent."
+  @spec workflow_step_failed(binary(), term()) :: {:ok, struct()} | {:error, term()}
+  def workflow_step_failed(run_id, reason), do: platform().workflow_step_failed(run_id, reason)
+
   @doc """
   Requests an asynchronous platform tool invocation.
 
@@ -118,12 +134,12 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def get_tool_invocation(actor_id, instance_id, invocation_id),
     do: platform().get_tool_invocation(actor_id, instance_id, invocation_id)
 
-  @spec gateway_read(binary() | nil, String.t(), String.t() | nil) ::
+  @spec connection_read(binary() | nil, String.t(), String.t() | nil) ::
           {:ok, map()} | {:error, term()}
-  def gateway_read(connection_id, path_template, entity_ref \\ nil)
-  def gateway_read(nil, _path_template, _entity_ref), do: {:error, :no_connection}
-  def gateway_read(connection_id, path_template, entity_ref),
-    do: platform().gateway_read(connection_id, path_template, entity_ref)
+  def connection_read(connection_id, path_template, entity_ref \\ nil)
+  def connection_read(nil, _path_template, _entity_ref), do: {:error, :no_connection}
+  def connection_read(connection_id, path_template, entity_ref),
+    do: platform().connection_read(connection_id, path_template, entity_ref)
 
   @doc """
   Fetches all pages from a paginated connection endpoint.
@@ -135,7 +151,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
 
   - `max_pages:` — maximum number of pages to fetch (default 10)
   """
-  @spec gateway_read_all(binary() | nil, String.t(), keyword()) ::
+  @spec connection_read_all(binary() | nil, String.t(), keyword()) ::
           {:ok,
            %{
              items: list(),
@@ -144,10 +160,10 @@ defmodule Contexla.Applications.Sdk.Runtime do
              truncated: boolean()
            }}
           | {:error, term()}
-  def gateway_read_all(connection_id, path_template, opts \\ [])
-  def gateway_read_all(nil, _path_template, _opts), do: {:error, :no_connection}
-  def gateway_read_all(connection_id, path_template, opts),
-    do: platform().gateway_read_all(connection_id, path_template, opts)
+  def connection_read_all(connection_id, path_template, opts \\ [])
+  def connection_read_all(nil, _path_template, _opts), do: {:error, :no_connection}
+  def connection_read_all(connection_id, path_template, opts),
+    do: platform().connection_read_all(connection_id, path_template, opts)
 
   @doc """
   Returns the current health status for a connection.
@@ -167,29 +183,29 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def list_connections(), do: platform().list_connections()
 
   @typedoc """
-  Params for `gateway_write/3`.
+  Params for `connection_write/3`.
 
   - `method` — HTTP verb to use (required)
-  - `payload` — body map sent to the connection endpoint (optional)
+  - `payload` — body sent to the connection endpoint (optional)
   """
-  @type gateway_write_params :: %{
+  @type connection_write_params :: %{
           required(:method) => :post | :put | :patch | :delete,
-          optional(:payload) => map()
+          optional(:payload) => map() | binary()
         }
 
   @doc """
   Writes data to a connection endpoint using the connection's configured connector.
 
-  `params` is a `t:gateway_write_params/0` map — `method:` is required,
+  `params` is a `t:connection_write_params/0` map — `method:` is required,
   `payload:` is optional.
 
   Returns `{:ok, result}` on success where `result` includes `:connector_key`.
   """
-  @spec gateway_write(binary() | nil, String.t(), gateway_write_params()) ::
+  @spec connection_write(binary() | nil, String.t(), connection_write_params()) ::
           {:ok, map()} | {:error, term()}
-  def gateway_write(nil, _path_template, _params), do: {:error, :no_connection}
-  def gateway_write(connection_id, path_template, params),
-    do: platform().gateway_write(connection_id, path_template, params)
+  def connection_write(nil, _path_template, _params), do: {:error, :no_connection}
+  def connection_write(connection_id, path_template, params),
+    do: platform().connection_write(connection_id, path_template, params)
 
   @doc "Creates a scheduled operation for the given instance. Optionally scoped to a `resource_id`."
   @spec create_schedule(binary(), binary(), map()) :: {:ok, struct()} | {:error, term()}
@@ -338,6 +354,10 @@ defmodule Contexla.Applications.Sdk.Runtime do
   """
   @spec subscribe(String.t()) :: :ok | {:error, term()}
   def subscribe(topic), do: platform().subscribe(topic)
+
+  @doc "Returns the current deployment topology: `:standalone` or `:distributed`."
+  @spec topology() :: :standalone | :distributed
+  def topology, do: platform().topology()
 
   defp platform, do: service!(:platform)
 

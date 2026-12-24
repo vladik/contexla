@@ -28,6 +28,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
      |> assign(:conn_sub_instance_id, "")
      |> assign(:conn_sub_operations, [])
      |> assign(:conn_sub_operation_id, "")
+     |> assign(:conn_kv_entries, %{})
      |> load_connections()}
   end
 
@@ -46,18 +47,20 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           |> assign(:conn_supports_receive, false)
           |> assign(:conn_webhook_url, nil)
           |> assign(:conn_subscriptions, [])
+          |> assign(:conn_kv_entries, %{})
 
         :new ->
           socket
           |> assign(:conn_connector_key, "http")
           |> assign(:conn_field_values, %{})
-          |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults("http"))
+          |> assign(:conn_manifest_defaults, BundleRegistry.connector_manifest_defaults("http"))
           |> assign(:conn_editing, %Connection{})
           |> assign(:conn_form, to_form(Connection.changeset(%Connection{}, %{})))
           |> assign(:conn_supports_receive, false)
           |> assign(:conn_webhook_url, nil)
           |> assign(:conn_events, [])
           |> assign(:conn_subscriptions, [])
+          |> assign(:conn_kv_entries, default_kv_entries("http"))
 
         :edit ->
           connection = Connections.get_connection!(params["id"])
@@ -69,7 +72,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           socket
           |> assign(:conn_connector_key, connection.connector_key)
           |> assign(:conn_field_values, initial_field_values(connection))
-          |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(connection.connector_key))
+          |> assign(:conn_manifest_defaults, BundleRegistry.connector_manifest_defaults(connection.connector_key))
           |> assign(:conn_editing, connection)
           |> assign(:conn_form, to_form(Connection.changeset(connection, %{})))
           |> assign(:conn_events, ConnectionEvents.list_for_connection(connection.id, limit: 20))
@@ -80,6 +83,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           |> assign(:conn_sub_instance_id, "")
           |> assign(:conn_sub_operations, [])
           |> assign(:conn_sub_operation_id, "")
+          |> assign(:conn_kv_entries, initial_kv_entries(connection))
       end
 
     {:noreply, socket}
@@ -90,13 +94,16 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
     {:noreply,
      socket
      |> assign(:conn_connector_key, key)
-     |> assign(:conn_field_values, %{})
-     |> assign(:conn_manifest_defaults, Gateway.connector_manifest_defaults(key))
-     |> assign(:conn_supports_receive, connector_supports_receive?(key))}
+     |> assign(:conn_field_values, connector_default_field_values(key))
+     |> assign(:conn_manifest_defaults, BundleRegistry.connector_manifest_defaults(key))
+     |> assign(:conn_supports_receive, connector_supports_receive?(key))
+     |> assign(:conn_kv_entries, default_kv_entries(key))}
   end
 
   def handle_event("validate_conn", %{"connection" => params}, socket) do
     field_values = Map.merge(params["settings"] || %{}, params["credentials"] || %{})
+    fields = BundleRegistry.settings_fields(socket.assigns.conn_connector_key)
+    kv_entries = extract_kv_entries(params, fields, socket.assigns.conn_kv_entries)
 
     changeset =
       socket.assigns.conn_editing
@@ -107,32 +114,52 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
      socket
      |> assign(:conn_form, to_form(changeset))
      |> assign(:conn_editing, Ecto.Changeset.apply_changes(changeset))
-     |> assign(:conn_field_values, field_values)}
+     |> assign(:conn_field_values, field_values)
+     |> assign(:conn_kv_entries, kv_entries)}
+  end
+
+  def handle_event("add_kv_row", %{"field" => field_key}, socket) do
+    entries = Map.update(socket.assigns.conn_kv_entries, field_key, [{"", ""}], &(&1 ++ [{"", ""}]))
+    {:noreply, assign(socket, :conn_kv_entries, entries)}
+  end
+
+  def handle_event("remove_kv_row", %{"field" => field_key, "index" => idx_str}, socket) do
+    idx = String.to_integer(idx_str)
+    entries = Map.update(socket.assigns.conn_kv_entries, field_key, [], &List.delete_at(&1, idx))
+    {:noreply, assign(socket, :conn_kv_entries, entries)}
   end
 
   def handle_event("save_conn", %{"connection" => params}, socket) do
+    connector_key = socket.assigns.conn_connector_key
+    params = normalize_kv_params(params, connector_key)
+    params = fill_absent_multi_select(params, connector_key)
     params = maybe_merge_credentials(socket.assigns.live_action, socket.assigns.conn_editing, params)
     ctx = socket.assigns.current_user_context
 
-    result =
-      case socket.assigns.live_action do
-        :new -> Connections.create_connection(ctx, params)
-        :edit -> Connections.update_connection(ctx, socket.assigns.conn_editing, params)
+    with :ok <- validate_required_connector_fields(socket.assigns.conn_connector_key, params) do
+      result =
+        case socket.assigns.live_action do
+          :new -> Connections.create_connection(ctx, params)
+          :edit -> Connections.update_connection(ctx, socket.assigns.conn_editing, params)
+        end
+
+      case result do
+        {:ok, _connection} ->
+          {:noreply,
+           socket
+           |> load_connections()
+           |> put_flash(:success, "Connection saved.")
+           |> push_navigate(to: ~p"/connections")}
+
+        {:error, changeset} ->
+          {:noreply,
+           socket
+           |> assign(:conn_form, to_form(changeset))
+           |> put_flash(:error, "Could not save connection.")}
       end
-
-    case result do
-      {:ok, _connection} ->
-        {:noreply,
-         socket
-         |> load_connections()
-         |> put_flash(:success, "Connection saved.")
-         |> push_navigate(to: ~p"/connections")}
-
-      {:error, changeset} ->
-        {:noreply,
-         socket
-         |> assign(:conn_form, to_form(changeset))
-         |> put_flash(:error, "Could not save connection.")}
+    else
+      {:error, missing} ->
+        {:noreply, put_flash(socket, :error, "Required fields missing: #{Enum.join(missing, ", ")}")}
     end
   end
 
@@ -174,7 +201,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
     redirect_uri = url(~p"/oauth2/callback")
 
     result =
-      with {:ok, definition} <- Gateway.connector_definition(connector_key),
+      with {:ok, definition} <- BundleRegistry.fetch_connector(connector_key),
            {:ok, auth_url} <- OAuth.build_authorization_url(connection, definition, redirect_uri, user_id) do
         {:ok, auth_url}
       end
@@ -277,6 +304,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
               conn_connector_key={@conn_connector_key}
               conn_field_values={@conn_field_values}
               conn_manifest_defaults={@conn_manifest_defaults}
+              conn_kv_entries={@conn_kv_entries}
             />
           <% :edit -> %>
             <.edit_view
@@ -294,6 +322,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
               conn_sub_operation_id={@conn_sub_operation_id}
               conn_events={@conn_events}
               conn_healths={@conn_healths}
+              conn_kv_entries={@conn_kv_entries}
             />
         <% end %>
       </.surface>
@@ -331,6 +360,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   attr :conn_connector_key, :string, required: true
   attr :conn_field_values, :map, required: true
   attr :conn_manifest_defaults, :map, required: true
+  attr :conn_kv_entries, :map, required: true
 
   defp new_view(assigns) do
     ~H"""
@@ -342,7 +372,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
             class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
           >
             <option
-              :for={{key, label} <- Gateway.available_connectors()}
+              :for={{key, label} <- BundleRegistry.available_connectors()}
               value={key}
               selected={@conn_connector_key == key}
             >
@@ -398,8 +428,42 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                 </UIButton.button>
                 <p class="mt-1 text-xs text-text-muted">Save the connection first, then authorize.</p>
               </div>
+              <div :if={field.type == :key_value_list} class="space-y-2">
+                <div
+                  :for={{{pair_k, pair_v}, i} <- Enum.with_index(Map.get(@conn_kv_entries, to_string(field.key), [{"", ""}]))}
+                  class="flex items-center gap-2"
+                >
+                  <input type="text" name={"connection[#{field_store(field)}][#{field.key}][#{i}][key]"} value={pair_k} placeholder="Name" phx-debounce="300" class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50" />
+                  <input type="text" name={"connection[#{field_store(field)}][#{field.key}][#{i}][value]"} value={pair_v} placeholder="Value" phx-debounce="300" class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50" />
+                  <button type="button" phx-click="remove_kv_row" phx-value-field={field.key} phx-value-index={i} class="shrink-0 text-text-muted hover:text-danger"><.icon name="hero-x-mark" class="size-4" /></button>
+                </div>
+                <button type="button" phx-click="add_kv_row" phx-value-field={field.key} class="text-xs text-primary hover:underline">+ Add row</button>
+              </div>
+              <div :if={field.type == :multi_select} class="space-y-1.5">
+                <label
+                  :for={{opt_label, opt_value} <- field.options}
+                  class="flex items-center gap-2 text-sm cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    name={"connection[#{field_store(field)}][#{field.key}][]"}
+                    value={opt_value}
+                    checked={opt_value in field_current_value(field, @conn_editing, @conn_field_values)}
+                    class="rounded border-border text-primary focus:ring-primary/50"
+                  />
+                  {opt_label}
+                </label>
+              </div>
+              <textarea
+                :if={field.type == :ssh_key}
+                name={conn_field_name(field)}
+                rows="6"
+                placeholder={conn_field_placeholder(field, :new)}
+                autocomplete="off"
+                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >{if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}</textarea>
               <input
-                :if={field.type != :select and field.type != :oauth2}
+                :if={field.type not in [:select, :oauth2, :key_value_list, :multi_select, :ssh_key]}
                 type={conn_input_type(field.type)}
                 name={conn_field_name(field)}
                 value={if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}
@@ -478,6 +542,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   attr :conn_sub_operation_id, :string, required: true
   attr :conn_events, :list, required: true
   attr :conn_healths, :map, required: true
+  attr :conn_kv_entries, :map, required: true
 
   defp edit_view(assigns) do
     ~H"""
@@ -505,7 +570,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
             class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
           >
             <option
-              :for={{key, label} <- Gateway.available_connectors()}
+              :for={{key, label} <- BundleRegistry.available_connectors()}
               value={key}
               selected={@conn_connector_key == key}
             >
@@ -570,8 +635,42 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                   </UIButton.button>
                 </div>
               </div>
+              <div :if={field.type == :key_value_list} class="space-y-2">
+                <div
+                  :for={{{pair_k, pair_v}, i} <- Enum.with_index(Map.get(@conn_kv_entries, to_string(field.key), [{"", ""}]))}
+                  class="flex items-center gap-2"
+                >
+                  <input type="text" name={"connection[#{field_store(field)}][#{field.key}][#{i}][key]"} value={pair_k} placeholder="Name" phx-debounce="300" class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50" />
+                  <input type="text" name={"connection[#{field_store(field)}][#{field.key}][#{i}][value]"} value={pair_v} placeholder="Value" phx-debounce="300" class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50" />
+                  <button type="button" phx-click="remove_kv_row" phx-value-field={field.key} phx-value-index={i} class="shrink-0 text-text-muted hover:text-danger"><.icon name="hero-x-mark" class="size-4" /></button>
+                </div>
+                <button type="button" phx-click="add_kv_row" phx-value-field={field.key} class="text-xs text-primary hover:underline">+ Add row</button>
+              </div>
+              <div :if={field.type == :multi_select} class="space-y-1.5">
+                <label
+                  :for={{opt_label, opt_value} <- field.options}
+                  class="flex items-center gap-2 text-sm cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    name={"connection[#{field_store(field)}][#{field.key}][]"}
+                    value={opt_value}
+                    checked={opt_value in field_current_value(field, @conn_editing, @conn_field_values)}
+                    class="rounded border-border text-primary focus:ring-primary/50"
+                  />
+                  {opt_label}
+                </label>
+              </div>
+              <textarea
+                :if={field.type == :ssh_key}
+                name={conn_field_name(field)}
+                rows="6"
+                placeholder={conn_field_placeholder(field, :edit)}
+                autocomplete="off"
+                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >{if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}</textarea>
               <input
-                :if={field.type != :select and field.type != :oauth2}
+                :if={field.type not in [:select, :oauth2, :key_value_list, :multi_select, :ssh_key]}
                 type={conn_input_type(field.type)}
                 name={conn_field_name(field)}
                 value={if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}
@@ -840,14 +939,19 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   end
 
   defp initial_field_values(connection) do
-    settings = Map.new(connection.settings || %{}, fn {k, v} -> {k, to_string(v)} end)
-    creds = Map.new(connection.credentials || %{}, fn {k, v} -> {k, to_string(v)} end)
+    to_field_value = fn
+      v when is_list(v) -> v
+      v -> to_string(v)
+    end
+
+    settings = Map.new(connection.settings || %{}, fn {k, v} -> {k, to_field_value.(v)} end)
+    creds = Map.new(connection.credentials || %{}, fn {k, v} -> {k, to_field_value.(v)} end)
     Map.merge(settings, creds)
   end
 
   defp grouped_visible_fields(connector_key, field_values) do
     connector_key
-    |> Gateway.settings_fields()
+    |> BundleRegistry.settings_fields()
     |> Enum.chunk_by(& &1.section)
     |> Enum.map(fn [first | _] = group ->
       visible = Enum.filter(group, &show_field?(&1, field_values))
@@ -886,6 +990,13 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
     field_values[to_string(field.key)] || ""
   end
 
+  defp field_current_value(%{type: :multi_select} = field, _conn_editing, field_values) do
+    case field_values[to_string(field.key)] do
+      v when is_list(v) -> v
+      _ -> []
+    end
+  end
+
   defp field_current_value(%{secret: true}, _conn_editing, _field_values), do: ""
 
   defp field_current_value(field, conn_editing, _field_values) do
@@ -907,7 +1018,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   defp field_hint(_), do: nil
 
   defp connector_label(connector_key) do
-    Gateway.available_connectors()
+    BundleRegistry.available_connectors()
     |> Enum.find(fn {key, _} -> key == connector_key end)
     |> case do
       {_, label} -> label
@@ -974,9 +1085,135 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   defp short_id(_), do: "?"
 
   defp connector_supports_receive?(connector_key) do
-    case Gateway.connector_definition(connector_key) do
+    case BundleRegistry.fetch_connector(connector_key) do
       {:ok, definition} -> :receive in definition.entry_module.capabilities()
       _ -> false
+    end
+  end
+
+  defp validate_required_connector_fields(connector_key, params) do
+    settings = params["settings"] || %{}
+    credentials = params["credentials"] || %{}
+    field_values = Map.merge(settings, credentials)
+
+    missing =
+      BundleRegistry.settings_fields(connector_key)
+      |> Enum.filter(fn field ->
+        field.required and
+          show_field?(field, field_values) and
+          blank_value?(field_values[to_string(field.key)])
+      end)
+      |> Enum.map(& &1.label)
+
+    if missing == [], do: :ok, else: {:error, missing}
+  end
+
+  defp blank_value?(nil), do: true
+  defp blank_value?(""), do: true
+  defp blank_value?([]), do: true
+  defp blank_value?(_), do: false
+
+  defp default_kv_entries(connector_key) do
+    BundleRegistry.settings_fields(connector_key)
+    |> Enum.filter(&(&1.type == :key_value_list))
+    |> Map.new(&{to_string(&1.key), [{"", ""}]})
+  end
+
+  defp initial_kv_entries(connection) do
+    fields = BundleRegistry.settings_fields(connection.connector_key)
+
+    fields
+    |> Enum.filter(&(&1.type == :key_value_list))
+    |> Map.new(fn field ->
+      store_map =
+        if field.store == :credentials,
+          do: connection.credentials || %{},
+          else: connection.settings || %{}
+
+      pairs =
+        case store_map[to_string(field.key)] do
+          list when is_list(list) and list != [] ->
+            Enum.map(list, fn item -> {item["key"] || "", item["value"] || ""} end)
+
+          _ ->
+            [{"", ""}]
+        end
+
+      {to_string(field.key), pairs}
+    end)
+  end
+
+  defp extract_kv_entries(params, fields, existing_entries) do
+    fields
+    |> Enum.filter(&(&1.type == :key_value_list))
+    |> Enum.reduce(existing_entries, fn field, acc ->
+      store = if field.store == :credentials, do: "credentials", else: "settings"
+      key = to_string(field.key)
+      raw = get_in(params, [store, key])
+
+      if is_map(raw) do
+        pairs =
+          raw
+          |> Enum.sort_by(fn {k, _} ->
+            case Integer.parse(k) do
+              {n, ""} -> n
+              _ -> 0
+            end
+          end)
+          |> Enum.map(fn {_, pair} -> {pair["key"] || "", pair["value"] || ""} end)
+
+        Map.put(acc, key, if(pairs == [], do: [{"", ""}], else: pairs))
+      else
+        acc
+      end
+    end)
+  end
+
+  defp normalize_kv_params(params, connector_key) do
+    fields = BundleRegistry.settings_fields(connector_key)
+
+    fields
+    |> Enum.filter(&(&1.type == :key_value_list))
+    |> Enum.reduce(params, fn field, acc ->
+      store = if field.store == :credentials, do: "credentials", else: "settings"
+      key = to_string(field.key)
+      raw = get_in(acc, [store, key]) || %{}
+
+      list =
+        raw
+        |> Enum.sort_by(fn {k, _} ->
+          case Integer.parse(k) do
+            {n, ""} -> n
+            _ -> 0
+          end
+        end)
+        |> Enum.map(fn {_, pair} -> %{"key" => pair["key"] || "", "value" => pair["value"] || ""} end)
+        |> Enum.reject(fn %{"key" => k} -> k == "" end)
+
+      update_in(acc, [store], &Map.put(&1 || %{}, key, list))
+    end)
+  end
+
+  defp fill_absent_multi_select(params, connector_key) do
+    fields = BundleRegistry.settings_fields(connector_key)
+
+    fields
+    |> Enum.filter(&(&1.type == :multi_select))
+    |> Enum.reduce(params, fn field, acc ->
+      store = if field.store == :credentials, do: "credentials", else: "settings"
+      key = to_string(field.key)
+      update_in(acc, [store], &Map.put_new(&1 || %{}, key, []))
+    end)
+  end
+
+  defp connector_default_field_values(connector_key) do
+    case BundleRegistry.fetch_connector(connector_key) do
+      {:ok, definition} ->
+        mod = definition.entry_module
+        if function_exported?(mod, :default_field_values, 0), do: mod.default_field_values(), else: %{}
+
+      _ ->
+        %{}
     end
   end
 

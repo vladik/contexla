@@ -4,7 +4,7 @@ defmodule Contexla.Applications.Sdk.Definition do
   Derived at runtime from the application's application.json manifest.
   """
 
-  alias Contexla.Applications.Sdk.{Operation, Queue, Surface}
+  alias Contexla.Applications.Sdk.{Operation, QueueSpec, Surface}
 
   @enforce_keys [:id, :name, :icon, :version, :otp_application, :entry_module]
   defstruct [
@@ -20,7 +20,8 @@ defmodule Contexla.Applications.Sdk.Definition do
     config_schema: %{},
     queues: [],
     operations: [],
-    surfaces: []
+    surfaces: [],
+    topology: :any
   ]
 
   @type t :: %__MODULE__{
@@ -34,9 +35,10 @@ defmodule Contexla.Applications.Sdk.Definition do
           description: String.t(),
           skills: String.t(),
           config_schema: map(),
-          queues: [Queue.t()],
+          queues: [QueueSpec.t()],
           operations: [Operation.t()],
-          surfaces: [Surface.t()]
+          surfaces: [Surface.t()],
+          topology: :any | :standalone | :distributed
         }
 
   @spec validate(t()) :: :ok | {:error, term()}
@@ -54,7 +56,8 @@ defmodule Contexla.Applications.Sdk.Definition do
       {:config_schema, definition.config_schema, &is_map/1},
       {:queues, definition.queues, &queues?/1},
       {:operations, definition.operations, &operations?/1},
-      {:surfaces, definition.surfaces, &surfaces?/1}
+      {:surfaces, definition.surfaces, &surfaces?/1},
+      {:topology, definition.topology, &valid_topology?/1}
     ]
 
     with nil <- Enum.find(validators, fn {_field, value, validator} -> not validator.(value) end),
@@ -97,7 +100,7 @@ defmodule Contexla.Applications.Sdk.Definition do
   defp queues?(value),
     do:
       is_list(value) and
-        Enum.all?(value, &(match?(%Queue{}, &1) and Queue.validate(&1) == :ok))
+        Enum.all?(value, &(match?(%QueueSpec{}, &1) and QueueSpec.validate(&1) == :ok))
 
   defp operations?(value),
     do:
@@ -108,6 +111,8 @@ defmodule Contexla.Applications.Sdk.Definition do
     do:
       is_list(value) and
         Enum.all?(value, &(match?(%Surface{}, &1) and Surface.validate(&1) == :ok))
+
+  defp valid_topology?(value), do: value in [:any, :standalone, :distributed]
 
   defp optional_identifier?(nil), do: true
 

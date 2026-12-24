@@ -299,44 +299,6 @@ defmodule Contexla.Platform.Connections.Gateway do
     end
   end
 
-  @doc "Returns the connector definition for a given key."
-  @spec connector_definition(String.t()) :: {:ok, map()} | {:error, :not_found}
-  def connector_definition(connector_key), do: BundleRegistry.fetch_connector(connector_key)
-
-  @doc "Returns available connectors as [{connector_key, label}] for use in UI selectors."
-  @spec available_connectors() :: [{String.t(), String.t()}]
-  def available_connectors do
-    BundleRegistry.connectors()
-    |> Enum.map(fn definition -> {definition.connector_key, definition.name} end)
-    |> Enum.sort_by(&elem(&1, 1))
-  end
-
-  @doc "Returns the settings field specs for a given connector key."
-  @spec settings_fields(String.t()) :: [map()]
-  def settings_fields(connector_key) do
-    case BundleRegistry.fetch_connector(connector_key) do
-      {:ok, definition} -> definition.entry_module.settings_fields()
-      {:error, :not_found} -> []
-    end
-  end
-
-  @doc "Returns the manifest capacity defaults for a connector key."
-  @spec connector_manifest_defaults(String.t()) :: map()
-  def connector_manifest_defaults(connector_key) do
-    case BundleRegistry.fetch_connector(connector_key) do
-      {:ok, definition} ->
-        %{
-          failure_threshold: definition.failure_threshold,
-          max_concurrency: definition.max_concurrency,
-          rate_limit_per_minute: definition.rate_limit_per_minute,
-          health_check_interval_ms: definition.health_check_interval_ms
-        }
-
-      {:error, :not_found} ->
-        %{}
-    end
-  end
-
   @doc """
   Returns the current health status for a connection.
 

@@ -57,7 +57,12 @@ defmodule Contexla.Platform.Web.Platform.OperationsLive do
         </:header>
 
         <div class="space-y-4">
-          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <.stat
+              label="Topology"
+              value={topology_label(@snapshot.topology)}
+              hint="Deployment topology for this installation"
+            />
             <.stat
               label="Platform readiness"
               value={status_label(@snapshot.diagnostics.status)}
@@ -284,6 +289,10 @@ defmodule Contexla.Platform.Web.Platform.OperationsLive do
     </.panel>
     """
   end
+
+  defp topology_label(:standalone), do: "Standalone"
+  defp topology_label(:distributed), do: "Distributed"
+  defp topology_label(_), do: "Unknown"
 
   defp status_class(status) when status in [:ok, :succeeded, :completed, :running, :ready],
     do: "bg-primary-subtle text-primary"

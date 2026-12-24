@@ -73,6 +73,7 @@ defmodule Contexla.Platform.BundleRegistry.Store do
          {:ok, connectors} <- load_connectors() do
       provision_queues(applications)
       provision_tool_queues(tools)
+      warn_topology_mismatches(applications, tools, connectors)
       {:ok, %{applications: applications, tools: tools, connectors: connectors}}
     else
       {:error, reason} ->
@@ -465,6 +466,38 @@ defmodule Contexla.Platform.BundleRegistry.Store do
         roles = value |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
         if roles == [], do: :all, else: roles
     end
+  end
+
+  defp warn_topology_mismatches(applications, tools, connectors) do
+    alias Contexla.Platform.Topology
+    topology = Topology.current()
+
+    Enum.each(applications, fn {_id, {_module, definition}} ->
+      unless Topology.compatible?(definition.topology) do
+        Logger.warning(
+          "Application #{definition.id} requires topology :#{definition.topology} " <>
+            "but current topology is :#{topology} — it may not function correctly"
+        )
+      end
+    end)
+
+    Enum.each(tools, fn {_id, {_module, definition, _checks}} ->
+      unless Topology.compatible?(definition.topology) do
+        Logger.warning(
+          "Tool #{definition.id} requires topology :#{definition.topology} " <>
+            "but current topology is :#{topology} — it may not function correctly"
+        )
+      end
+    end)
+
+    Enum.each(connectors, fn {_key, {_module, definition}} ->
+      unless Topology.compatible?(definition.topology) do
+        Logger.warning(
+          "Connector #{definition.connector_key} requires topology :#{definition.topology} " <>
+            "but current topology is :#{topology} — it may not function correctly"
+        )
+      end
+    end)
   end
 
   # Returns the list of location tags this node serves, e.g. ["nyc", "eu_west"].

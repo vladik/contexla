@@ -16,10 +16,10 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback invoke_operation(binary(), binary(), binary(), map(), keyword()) :: term()
   @callback enqueue(module(), map(), keyword()) :: {:ok, struct()} | {:error, term()}
 
-  @callback gateway_read(connection_id :: binary(), path_template :: String.t(), entity_ref :: String.t() | nil) ::
+  @callback connection_read(connection_id :: binary(), path_template :: String.t(), entity_ref :: String.t() | nil) ::
               {:ok, map()} | {:error, term()}
 
-  @callback gateway_read_all(connection_id :: binary(), path_template :: String.t(), opts :: keyword()) ::
+  @callback connection_read_all(connection_id :: binary(), path_template :: String.t(), opts :: keyword()) ::
               {:ok,
                %{
                  items: list(),
@@ -34,7 +34,7 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
 
   @callback list_connections() :: [map()]
 
-  @callback gateway_write(connection_id :: binary(), path_template :: String.t(), params :: map()) ::
+  @callback connection_write(connection_id :: binary(), path_template :: String.t(), params :: map()) ::
               {:ok, map()} | {:error, term()}
 
   @callback request_tool(binary(), binary(), binary(), binary(), map(), keyword()) ::
@@ -74,7 +74,24 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
                       connection_summary: 1,
                       connector_schema: 1,
                       broadcast: 2,
-                      subscribe: 1
+                      subscribe: 1,
+                      workflow_start: 2,
+                      workflow_fan_out: 2,
+                      workflow_step_done: 1,
+                      workflow_step_failed: 2,
+                      topology: 0
+
+  @callback workflow_start(type :: String.t(), opts :: keyword()) ::
+              {:ok, struct()} | {:error, term()}
+
+  @callback workflow_fan_out(run_id :: binary(), jobs :: [struct()]) ::
+              {:ok, struct()} | {:error, term()}
+
+  @callback workflow_step_done(run_id :: binary()) ::
+              {:ok, struct(), :done | :in_progress} | {:error, term()}
+
+  @callback workflow_step_failed(run_id :: binary(), reason :: term()) ::
+              {:ok, struct()} | {:error, term()}
 
   @callback record_audit_event(
               actor_id :: binary(),
@@ -104,4 +121,6 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback broadcast(topic :: String.t(), message :: term()) :: :ok | {:error, term()}
 
   @callback subscribe(topic :: String.t()) :: :ok | {:error, term()}
+
+  @callback topology() :: :standalone | :distributed
 end

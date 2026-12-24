@@ -31,7 +31,10 @@ defmodule Contexla.Connectors.Sdk.Connector do
             | :integer
             | :boolean
             | :certificate
-            | :oauth2,
+            | :oauth2
+            | :key_value_list
+            | :multi_select
+            | :ssh_key,
           secret: boolean(),
           store: :settings | :credentials,
           section: :connection | :authentication | nil,
@@ -64,6 +67,16 @@ defmodule Contexla.Connectors.Sdk.Connector do
   - `:boolean` — checkbox toggle
   - `:certificate` — multi-line PEM certificate input; stored encrypted
   - `:oauth2` — renders as an "Authorize" button; handled by the platform
+  - `:key_value_list` — dynamic list of name/value string pairs; stored as
+    `[%{"key" => string, "value" => string}]`. Use for HTTP headers, JDBC
+    properties, MQTT metadata, or any open-ended map the user builds at runtime.
+  - `:multi_select` — zero or more values from a fixed option set; stored as
+    `[string]`. Use for Kafka topics, SFTP directories, event type subscriptions,
+    or any case where multiple known options can be active simultaneously.
+    `options` must be `[{label, value}]` as with `:select`.
+  - `:ssh_key` — multi-line private key in OpenSSH or PEM/PKCS8 format; stored
+    encrypted. Distinct from `:certificate` (X.509) — use this for SFTP,
+    Git-over-SSH, and similar key-auth protocols.
 
   ## `store`
 
@@ -270,8 +283,8 @@ defmodule Contexla.Connectors.Sdk.Connector do
   @doc """
   Fetch one page of results. Implement when the endpoint returns paginated lists.
 
-  The gateway calls `fetch_page/3` in a loop via `Gateway.read_all/3`, advancing
-  the cursor with each `next_cursor` until `:done` or `max_pages` is reached.
+  The platform calls `fetch_page/3` in a loop, advancing the cursor with each
+  `next_cursor` until `:done` or `max_pages` is reached.
   """
   @callback fetch_page(params :: read_params(), cursor :: page_cursor(), state :: term() | nil) ::
               {:ok, page_result()} | {:error, term()}

@@ -35,7 +35,8 @@ defmodule Contexla.Tools.Sdk.Validator do
          operations: manifest["operations"] || [],
          operation_schemas: parse_operation_schemas(manifest["operationSchemas"] || %{}),
          system_requirements: parse_system_requirements(manifest["systemRequirements"] || []),
-         node_roles: parse_node_roles(manifest["nodeRoles"])
+         node_roles: parse_node_roles(manifest["nodeRoles"]),
+         topology: parse_topology(manifest["topology"])
        }}
     end
   end
@@ -77,4 +78,8 @@ defmodule Contexla.Tools.Sdk.Validator do
   defp parse_node_roles(nil), do: []
   defp parse_node_roles(roles) when is_list(roles), do: Enum.filter(roles, &is_binary/1)
   defp parse_node_roles(_), do: []
+
+  defp parse_topology("standalone"), do: :standalone
+  defp parse_topology("distributed"), do: :distributed
+  defp parse_topology(_), do: :any
 end

@@ -3,9 +3,9 @@
   "connectorId": "com.contexla.connector.storage",
   "connectorKey": "storage",
   "name": "Storage",
-  "description": "Reads and writes objects in S3-compatible object storage (AWS S3, MinIO, Cloudflare R2, Backblaze B2). Credentials are stored encrypted.",
-  "skills": "Use for storing and fetching binary objects, files, and media. Capability: read and write. Supply the object key as the endpoint parameter. Credentials (access key + secret) are stored encrypted. Compatible with any S3-compatible API — set a custom endpoint for MinIO, R2, or Backblaze. JSON map payloads are automatically encoded; binary payloads are stored as-is.",
-  "version": "0.1.0",
+  "description": "Reads and writes objects in object storage. Supports S3-compatible services (AWS S3, MinIO, SeaweedFS, Cloudflare R2, Backblaze B2) and Azure Blob Storage. Credentials are stored encrypted.",
+  "skills": "Use for storing and fetching binary objects, files, and media. Capability: read and write. Supply the object key as the resource parameter. Supports two providers selected at connection level: s3_compatible for AWS S3 and any S3-compatible service including MinIO and SeaweedFS for local installs, azure_blob for Azure Blob Storage via SAS token. JSON map payloads are automatically encoded; binary payloads are stored as-is.",
+  "version": "0.2.0",
   "otpApplication": "contexla_connector_storage",
   "entryModule": "Contexla.Connectors.Storage.Package",
   "sdkRequirement": "~> 0.1"

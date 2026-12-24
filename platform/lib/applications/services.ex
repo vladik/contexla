@@ -41,6 +41,26 @@ defmodule Contexla.Platform.Applications.Services do
     worker.new(args, options) |> Queue.enqueue()
   end
 
+  def workflow_start(type, opts) do
+    alias Contexla.Platform.Background.Workflows
+    Workflows.start_run(type, opts)
+  end
+
+  def workflow_fan_out(run_id, jobs) do
+    alias Contexla.Platform.Background.Workflows
+    Workflows.fan_out(run_id, jobs)
+  end
+
+  def workflow_step_done(run_id) do
+    alias Contexla.Platform.Background.Workflows
+    Workflows.step_completed(run_id)
+  end
+
+  def workflow_step_failed(run_id, reason) do
+    alias Contexla.Platform.Background.Workflows
+    Workflows.step_failed(run_id, reason)
+  end
+
   def list_connections do
     Connections.list_connections()
     |> Enum.map(fn conn -> %{id: conn.id, name: conn.name, connector_key: conn.connector_key} end)
@@ -51,7 +71,7 @@ defmodule Contexla.Platform.Applications.Services do
     Gateway.connection_health(connection_id)
   end
 
-  def gateway_write(connection_id, path_template, params) do
+  def connection_write(connection_id, path_template, params) do
     alias Contexla.Platform.Connections.Gateway
 
     with {:ok, connection} <- fetch_connection(connection_id) do
@@ -69,7 +89,7 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  def gateway_read(connection_id, path_template, entity_ref) do
+  def connection_read(connection_id, path_template, entity_ref) do
     alias Contexla.Platform.Connections.Gateway
 
     with {:ok, connection} <- fetch_connection(connection_id) do
@@ -78,7 +98,7 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  def gateway_read_all(connection_id, path_template, opts) do
+  def connection_read_all(connection_id, path_template, opts) do
     alias Contexla.Platform.Connections.Gateway
 
     with {:ok, connection} <- fetch_connection(connection_id) do
@@ -206,6 +226,10 @@ defmodule Contexla.Platform.Applications.Services do
 
   def subscribe(topic) do
     Phoenix.PubSub.subscribe(Contexla.PubSub, topic)
+  end
+
+  def topology do
+    Contexla.Platform.Topology.current()
   end
 
   defp build_gateway_endpoint(connection, path_template, entity_ref) do

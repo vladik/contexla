@@ -64,7 +64,8 @@ defmodule Contexla.Connectors.Sdk.Validator do
          max_concurrency: manifest["maxConcurrency"],
          rate_limit_per_minute: manifest["rateLimitPerMinute"],
          failure_threshold: manifest["failureThreshold"],
-         health_check_interval_ms: manifest["healthCheckIntervalMs"] || 60_000
+         health_check_interval_ms: manifest["healthCheckIntervalMs"] || 60_000,
+         topology: parse_topology(manifest["topology"])
        }}
     end
   end
@@ -74,4 +75,8 @@ defmodule Contexla.Connectors.Sdk.Validator do
   defp parse_otp_application(name) when is_binary(name) do
     {:ok, String.to_atom(name)}
   end
+
+  defp parse_topology("standalone"), do: :standalone
+  defp parse_topology("distributed"), do: :distributed
+  defp parse_topology(_), do: :any
 end

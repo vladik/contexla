@@ -15,7 +15,8 @@ defmodule Contexla.Tools.Sdk.Definition do
     operations: [],
     operation_schemas: %{},
     system_requirements: [],
-    node_roles: []
+    node_roles: [],
+    topology: :any
   ]
 
   @type operation_schema :: %{
@@ -39,6 +40,7 @@ defmodule Contexla.Tools.Sdk.Definition do
           operations: [String.t()],
           operation_schemas: %{optional(String.t()) => operation_schema()},
           system_requirements: [%{name: String.t(), check: String.t()}],
-          node_roles: [String.t()]
+          node_roles: [String.t()],
+          topology: :any | :standalone | :distributed
         }
 end

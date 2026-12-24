@@ -24,6 +24,14 @@ node_role =
 
 config :contexla, node_role: node_role
 
+topology =
+  case System.get_env("CONTEXLA_TOPOLOGY", "standalone") do
+    "distributed" -> :distributed
+    _ -> :standalone
+  end
+
+config :contexla, topology: topology
+
 if key = System.get_env("CONTEXLA_MCP_API_KEY") do
   config :contexla, mcp_api_key: key
 end

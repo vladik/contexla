@@ -19,7 +19,7 @@ defmodule Contexla.Applications.Sdk.Manifest do
   root (one level above the `lib/` directory containing this module).
   """
 
-  alias Contexla.Applications.Sdk.{Definition, Operation, Queue, Surface}
+  alias Contexla.Applications.Sdk.{Definition, Operation, QueueSpec, Surface}
 
   defmacro __using__(_opts) do
     manifest_path =
@@ -67,9 +67,14 @@ defmodule Contexla.Applications.Sdk.Manifest do
       config_schema: Map.get(manifest, "configSchema", %{}),
       queues: to_queues(manifest),
       operations: to_operations(manifest),
-      surfaces: to_surfaces(manifest)
+      surfaces: to_surfaces(manifest),
+      topology: parse_topology(Map.get(manifest, "topology"))
     }
   end
+
+  defp parse_topology("standalone"), do: :standalone
+  defp parse_topology("distributed"), do: :distributed
+  defp parse_topology(_), do: :any
 
   @doc "Converts the manifest operations object to Operation structs."
   @spec to_operations(map()) :: [Operation.t()]
@@ -125,7 +130,7 @@ defmodule Contexla.Applications.Sdk.Manifest do
     manifest
     |> Map.get("queues", [%{"name" => "default", "concurrency" => 10}])
     |> Enum.map(fn q ->
-      %Queue{
+      %QueueSpec{
         name: q["name"] |> String.to_atom(),
         concurrency: q["concurrency"]
       }

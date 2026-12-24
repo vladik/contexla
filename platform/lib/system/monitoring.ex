@@ -14,7 +14,7 @@ defmodule Contexla.Platform.System.Monitoring do
   alias Contexla.Platform.Operations.Run, as: OperationRun
   alias Contexla.Platform.AuditLog.Entry, as: AuditEntry
   alias Contexla.Platform.System.Diagnostics
-  alias Contexla.Platform.{BundleRegistry, Repo}
+  alias Contexla.Platform.{BundleRegistry, Repo, Topology}
 
   @recent_limit 20
 
@@ -23,6 +23,7 @@ defmodule Contexla.Platform.System.Monitoring do
     {:ok,
      %{
        captured_at: DateTime.utc_now(:second),
+       topology: Topology.current(),
        diagnostics: Diagnostics.check(),
        counts: counts(),
        packages: packages(),
@@ -41,6 +42,7 @@ defmodule Contexla.Platform.System.Monitoring do
       {:ok,
        %{
          captured_at: iso8601(snapshot.captured_at),
+         topology: to_string(snapshot.topology),
          diagnostics: %{
            status: to_string(snapshot.diagnostics.status),
            checks: stringify_values(snapshot.diagnostics.checks)
