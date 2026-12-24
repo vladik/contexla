@@ -1,13 +1,13 @@
-defmodule Contexla.Connectors.Sdk.Http do
+defmodule Contexla.Connectors.Http.Shared do
   @moduledoc """
-  Shared HTTP utilities for connector packages.
+  Shared HTTP utilities for HTTP-based connector packages.
 
   Provides auth header building and URL probing so connector implementations
   share a single tested copy of these primitives instead of duplicating them.
 
   ## Usage
 
-      alias Contexla.Connectors.Sdk.Http, as: HttpHelpers
+      alias Contexla.Connectors.Http.Shared, as: HttpHelpers
 
       def open_connection(connection) do
         endpoint = (connection.settings || %{})["endpoint"] || ""
@@ -43,11 +43,19 @@ defmodule Contexla.Connectors.Sdk.Http do
     [headers: [{"authorization", "Basic #{Base.encode64("#{u}:#{p}")}"}]]
   end
 
-  def auth_options(%{"auth_type" => "api_key_header", "header_name" => name, "header_value" => value}) do
+  def auth_options(%{
+        "auth_type" => "api_key_header",
+        "header_name" => name,
+        "header_value" => value
+      }) do
     [headers: [{name, value}]]
   end
 
-  def auth_options(%{"auth_type" => "api_key_query", "param_name" => name, "param_value" => value}) do
+  def auth_options(%{
+        "auth_type" => "api_key_query",
+        "param_name" => name,
+        "param_value" => value
+      }) do
     [params: [{name, value}]]
   end
 

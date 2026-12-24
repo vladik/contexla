@@ -25,7 +25,7 @@ defmodule Contexla.Connectors.Github.Package do
   @behaviour Contexla.Connectors.Sdk.OAuth2
   use Contexla.Connectors.Sdk.ConnectorManifest
 
-  alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
+  alias Contexla.Connectors.Http.Shared.Fields, as: Settings
 
   @api_base "https://api.github.com"
   @max_bytes 32 * 1024 * 1024

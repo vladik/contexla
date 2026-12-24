@@ -5,8 +5,8 @@ defmodule Contexla.Connectors.Http.Package do
   @behaviour Contexla.Connectors.Sdk.Webhook
   use Contexla.Connectors.Sdk.ConnectorManifest
 
-  alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
-  alias Contexla.Connectors.Sdk.Http, as: HttpHelpers
+  alias Contexla.Connectors.Http.Shared.Fields, as: Settings
+  alias Contexla.Connectors.Http.Shared, as: HttpHelpers
 
   @max_bytes 32 * 1024 * 1024
 

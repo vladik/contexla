@@ -1,10 +1,10 @@
-defmodule Contexla.Connectors.Sdk.Http.Fields do
+defmodule Contexla.Connectors.Http.Shared.Fields do
   @moduledoc """
   Reusable form field declarations for HTTP-based connector connection forms.
 
   ## Usage
 
-      alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
+      alias Contexla.Connectors.Http.Shared.Fields, as: Settings
 
       @impl true
       def settings_fields do

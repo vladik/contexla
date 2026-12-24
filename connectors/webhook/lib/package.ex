@@ -5,7 +5,7 @@ defmodule Contexla.Connectors.Webhook.Package do
   @behaviour Contexla.Connectors.Sdk.Webhook
   use Contexla.Connectors.Sdk.ConnectorManifest
 
-  alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
+  alias Contexla.Connectors.Http.Shared.Fields, as: Settings
 
   @default_replay_window_seconds 300
 
