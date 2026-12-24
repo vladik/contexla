@@ -16,6 +16,13 @@ defmodule Contexla.Applications.ContentFeeder.Feeds do
 
   def get_feed!(id), do: Runtime.repo!().get!(Feed, id)
 
+  def get_feed(id) do
+    case Runtime.repo!().get(Feed, id) do
+      nil -> {:error, :not_found}
+      feed -> {:ok, feed}
+    end
+  end
+
   def get_feed_by_connection(instance_id, connection_id) do
     Feed
     |> where(application_instance_id: ^instance_id, source_connection_id: ^connection_id)
@@ -56,6 +63,13 @@ defmodule Contexla.Applications.ContentFeeder.Feeds do
   # ── Entries ────────────────────────────────────────────────────────────
 
   def get_entry!(id), do: Runtime.repo!().get!(Entry, id)
+
+  def get_entry(id) do
+    case Runtime.repo!().get(Entry, id) do
+      nil -> {:error, :not_found}
+      entry -> {:ok, entry}
+    end
+  end
 
   def list_entries(feed_id, opts \\ []) do
     limit = Keyword.get(opts, :limit, 50)

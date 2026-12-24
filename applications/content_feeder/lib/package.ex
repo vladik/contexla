@@ -48,9 +48,10 @@ defmodule Contexla.Applications.ContentFeeder.Package do
         %Instance{id: instance_id, actor_id: actor_id},
         %{"feed_id" => feed_id}
       ) do
-    feed = Feeds.get_feed!(feed_id)
-    ensure_scheduler_schedule(actor_id, instance_id)
-    FetchWorker.enqueue(feed, instance_id)
+    with {:ok, feed} <- Feeds.get_feed(feed_id) do
+      ensure_scheduler_schedule(actor_id, instance_id)
+      FetchWorker.enqueue(feed, instance_id)
+    end
   end
 
   def execute_operation(
@@ -58,7 +59,9 @@ defmodule Contexla.Applications.ContentFeeder.Package do
         %Instance{},
         %{"feed_id" => feed_id}
       ) do
-    feed_id |> Feeds.get_feed!() |> Feeds.pause_feed()
+    with {:ok, feed} <- Feeds.get_feed(feed_id) do
+      Feeds.pause_feed(feed)
+    end
   end
 
   def execute_operation(
@@ -66,7 +69,9 @@ defmodule Contexla.Applications.ContentFeeder.Package do
         %Instance{},
         %{"feed_id" => feed_id}
       ) do
-    feed_id |> Feeds.get_feed!() |> Feeds.resume_feed()
+    with {:ok, feed} <- Feeds.get_feed(feed_id) do
+      Feeds.resume_feed(feed)
+    end
   end
 
   def execute_operation(
@@ -74,11 +79,11 @@ defmodule Contexla.Applications.ContentFeeder.Package do
         %Instance{},
         %{"feed_id" => feed_id}
       ) do
-    feed = Feeds.get_feed!(feed_id)
-
-    case Fetcher.fetch(feed) do
-      {:ok, entries} -> {:ok, %{entries: Enum.take(entries, 10), total: length(entries)}}
-      {:error, reason} -> {:error, reason}
+    with {:ok, feed} <- Feeds.get_feed(feed_id) do
+      case Fetcher.fetch(feed) do
+        {:ok, entries} -> {:ok, %{entries: Enum.take(entries, 10), total: length(entries)}}
+        {:error, reason} -> {:error, reason}
+      end
     end
   end
 
@@ -101,21 +106,22 @@ defmodule Contexla.Applications.ContentFeeder.Package do
         %Instance{id: instance_id, actor_id: actor_id},
         %{"entry_id" => entry_id}
       ) do
-    entry = Feeds.get_entry!(entry_id)
-    {:ok, approved} = Feeds.mark_entry_pending(entry)
-    feed = Feeds.get_feed!(entry.feed_id)
-    DeliveryWorker.enqueue(approved, feed, instance_id, actor_id)
+    with {:ok, entry} <- Feeds.get_entry(entry_id),
+         {:ok, approved} <- Feeds.mark_entry_pending(entry),
+         {:ok, feed} <- Feeds.get_feed(entry.feed_id) do
+      DeliveryWorker.enqueue(approved, feed, instance_id, actor_id)
 
-    Task.start(fn ->
-      Runtime.record_audit_event(actor_id, instance_id, %{
-        action: "feeder.entry.approved",
-        resource_type: "entry",
-        resource_id: entry_id,
-        metadata: %{feed_id: feed.id}
-      })
-    end)
+      Task.start(fn ->
+        Runtime.record_audit_event(actor_id, instance_id, %{
+          action: "feeder.entry.approved",
+          resource_type: "entry",
+          resource_id: entry_id,
+          metadata: %{feed_id: feed.id}
+        })
+      end)
 
-    :ok
+      :ok
+    end
   end
 
   # Reject a pending_review entry: mark :skipped, no delivery.
@@ -124,19 +130,19 @@ defmodule Contexla.Applications.ContentFeeder.Package do
         %Instance{id: instance_id, actor_id: actor_id},
         %{"entry_id" => entry_id}
       ) do
-    entry = Feeds.get_entry!(entry_id)
-    {:ok, _} = Feeds.mark_entry_skipped(entry)
+    with {:ok, entry} <- Feeds.get_entry(entry_id),
+         {:ok, _} <- Feeds.mark_entry_skipped(entry) do
+      Task.start(fn ->
+        Runtime.record_audit_event(actor_id, instance_id, %{
+          action: "feeder.entry.rejected",
+          resource_type: "entry",
+          resource_id: entry_id,
+          metadata: %{feed_id: entry.feed_id}
+        })
+      end)
 
-    Task.start(fn ->
-      Runtime.record_audit_event(actor_id, instance_id, %{
-        action: "feeder.entry.rejected",
-        resource_type: "entry",
-        resource_id: entry_id,
-        metadata: %{feed_id: entry.feed_id}
-      })
-    end)
-
-    :ok
+      :ok
+    end
   end
 
   def execute_operation(_operation, %Instance{}, _input),
