@@ -30,7 +30,7 @@ config :contexla, Contexla.Platform.Web.Endpoint,
   server: false
 
 # Print only warnings and errors during test
-config :contexla, :credential_encryption_key,
+config :contexla, :encryption_key,
   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
 config :logger, level: :warning

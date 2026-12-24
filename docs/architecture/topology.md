@@ -38,7 +38,7 @@ counts but requires more configuration.
 ```text
 DATABASE_URL                   postgresql://user:pass@localhost/contexla
 SECRET_KEY_BASE                (generate with: mix phx.gen.secret)
-CREDENTIAL_ENCRYPTION_KEY      (generate with: :crypto.strong_rand_bytes(32) |> Base.encode64())
+CONTEXLA_ENCRYPTION_KEY      (generate with: :crypto.strong_rand_bytes(32) |> Base.encode64())
 CONTEXLA_ARTIFACTS_PATH        /srv/contexla/artifacts
 PHX_HOST                       your-domain.example.com
 PORT                           4100
@@ -74,7 +74,7 @@ PHX_SERVER                     true
    - Skip for now (storage-dependent application features will not function until
      a storage connection is added in Settings → Connections).
 4. **Generate secrets.** The installer generates `SECRET_KEY_BASE` and
-   `CREDENTIAL_ENCRYPTION_KEY` and writes them to a local `.env` file.
+   `CONTEXLA_ENCRYPTION_KEY` and writes them to a local `.env` file.
 5. **Run migrations.** `bin/contexla eval "Contexla.Release.migrate_all()"`.
 6. **Bootstrap admin.** Set `CONTEXLA_ADMIN_EMAIL` and `CONTEXLA_ADMIN_PASSWORD`,
    run `bin/contexla eval "Contexla.Release.bootstrap_admin()"`.
@@ -104,7 +104,7 @@ separated: web nodes handle HTTP/LiveView; worker nodes run Oban queues.
 ```text
 DATABASE_URL                   postgresql://user:pass@db-host/contexla
 SECRET_KEY_BASE                (same value on every node)
-CREDENTIAL_ENCRYPTION_KEY      (same value on every node)
+CONTEXLA_ENCRYPTION_KEY      (same value on every node)
 CONTEXLA_ARTIFACTS_PATH        /mnt/shared/artifacts   ← must be shared storage or unused
 PHX_HOST                       your-domain.example.com
 PORT                           4100
@@ -168,7 +168,7 @@ Oban Pro's Smart engine and is a future upgrade path.
    installer explains that the same hostname must resolve to every node IP, and that
    the same `RELEASE_COOKIE` value must be set on every node.
 5. **Generate shared secrets.** The installer generates `SECRET_KEY_BASE` and
-   `CREDENTIAL_ENCRYPTION_KEY` and prints them once. The operator must distribute
+   `CONTEXLA_ENCRYPTION_KEY` and prints them once. The operator must distribute
    these to every node's environment before starting the cluster.
 6. **Run migrations (once, from any node).** `bin/contexla eval "Contexla.Release.migrate_all()"`.
 7. **Bootstrap admin (once, from any node).** Same as Standalone.

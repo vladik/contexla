@@ -38,7 +38,7 @@ defmodule Contexla.Platform.Types.EctoEncryptedMap do
 
   defp key do
     :contexla
-    |> Application.fetch_env!(:credential_encryption_key)
+    |> Application.fetch_env!(:encryption_key)
     |> Base.decode64!()
   end
 end
