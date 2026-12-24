@@ -52,34 +52,37 @@ defmodule Contexla.Platform.Applications.Services do
   def gateway_write(connection_id, path_template, params) do
     alias Contexla.Platform.Connections.Gateway
 
-    connection = Connections.get_connection!(connection_id)
-    resource = build_gateway_endpoint(connection, path_template, nil)
-    method = Map.get(params, :method, Map.get(params, "method", :post))
+    with {:ok, connection} <- fetch_connection(connection_id) do
+      resource = build_gateway_endpoint(connection, path_template, nil)
+      method = Map.get(params, :method, Map.get(params, "method", :post))
 
-    payload =
-      Map.get(
-        params,
-        :payload,
-        Map.get(params, "payload", Map.get(params, :body, Map.get(params, "body", %{})))
-      )
+      payload =
+        Map.get(
+          params,
+          :payload,
+          Map.get(params, "payload", Map.get(params, :body, Map.get(params, "body", %{})))
+        )
 
-    Gateway.write(%{resource: resource, method: method, payload: payload}, connection)
+      Gateway.write(%{resource: resource, method: method, payload: payload}, connection)
+    end
   end
 
   def gateway_read(connection_id, path_template, entity_ref) do
     alias Contexla.Platform.Connections.Gateway
 
-    connection = Connections.get_connection!(connection_id)
-    resource = build_gateway_endpoint(connection, path_template, entity_ref)
-    Gateway.read(%{resource: resource, ref: entity_ref, options: %{}}, connection)
+    with {:ok, connection} <- fetch_connection(connection_id) do
+      resource = build_gateway_endpoint(connection, path_template, entity_ref)
+      Gateway.read(%{resource: resource, ref: entity_ref, options: %{}}, connection)
+    end
   end
 
   def gateway_read_all(connection_id, path_template, opts) do
     alias Contexla.Platform.Connections.Gateway
 
-    connection = Connections.get_connection!(connection_id)
-    resource = build_gateway_endpoint(connection, path_template, nil)
-    Gateway.read_all(%{resource: resource, options: %{}}, connection, opts)
+    with {:ok, connection} <- fetch_connection(connection_id) do
+      resource = build_gateway_endpoint(connection, path_template, nil)
+      Gateway.read_all(%{resource: resource, options: %{}}, connection, opts)
+    end
   end
 
   def request_tool(actor_id, instance_id, tool_id, tool_version, input, opts \\ []) do
@@ -173,7 +176,7 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def connector_schema(connection_id) do
-    with {:ok, connection} <- Connections.fetch_connection(connection_id),
+    with {:ok, connection} <- fetch_connection(connection_id),
          {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key) do
       module = definition.entry_module
 
@@ -183,7 +186,9 @@ defmodule Contexla.Platform.Applications.Services do
         :not_supported
       end
     else
-      _ -> {:error, :connection_not_found}
+      {:error, :connection_not_found} = e -> e
+      {:error, :not_found} -> {:error, :connector_not_installed}
+      error -> error
     end
   end
 
@@ -229,6 +234,13 @@ defmodule Contexla.Platform.Applications.Services do
 
   defp location_queue(base, nil), do: base
   defp location_queue(base, location), do: :"#{base}_#{location}"
+
+  defp fetch_connection(id) do
+    case Connections.fetch_connection(id) do
+      {:ok, _} = ok -> ok
+      {:error, :not_found} -> {:error, :connection_not_found}
+    end
+  end
 
   defp ctx!(actor_id), do: UserContext.for_user(Repo.get!(User, actor_id))
 end

@@ -160,7 +160,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
   for unreachable systems.
   """
   @spec connection_health(binary()) ::
-          {:healthy, nil} | {:degraded, map()} | {:unavailable, atom()}
+          {:healthy, map()} | {:degraded, map()} | {:unavailable, atom()}
   def connection_health(connection_id), do: platform().connection_health(connection_id)
 
   @spec list_connections() :: [map()]

@@ -30,7 +30,7 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
               | {:error, term()}
 
   @callback connection_health(binary()) ::
-              {:healthy, nil} | {:degraded, map()} | {:unavailable, atom()}
+              {:healthy, map()} | {:degraded, map()} | {:unavailable, atom()}
 
   @callback list_connections() :: [map()]
 
