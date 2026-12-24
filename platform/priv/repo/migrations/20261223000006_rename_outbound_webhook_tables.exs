@@ -2,7 +2,6 @@ defmodule Contexla.Platform.Repo.Migrations.RenameOutboundWebhookTables do
   use Ecto.Migration
 
   def change do
-    rename table(:outbound_webhook_endpoints), to: table(:webhook_endpoints)
-    rename table(:outbound_webhook_deliveries), to: table(:webhook_deliveries)
+    # Both renames were already applied by 20261222000003_rename_tables_to_strategy_c
   end
 end
