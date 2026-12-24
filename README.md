@@ -65,8 +65,8 @@ See [business intent and current priorities](docs/product/business-intent-and-pr
 - **Application** — an independently useful business use case with its own
   domain, tables, jobs, UI, APIs, and reports.
 - **Application Instance** — a configured use of an installed Application, such
-  as an assessment of one Drupal estate. One installation may have many
-  instances of the same Application.
+  as a Content Integrity Monitor watching one website. One installation may have
+  many instances of the same Application.
 - **Application Operation** - an Application-owned command exposed to the UI,
   API, agents, or approved triggers. Invoking an Operation may create a Run.
 - **Connector** — an optional component installed in or near an external system
@@ -80,49 +80,39 @@ See [business intent and current priorities](docs/product/business-intent-and-pr
 - **Artifact/Evidence** — durable output that supports a result, finding, or
   decision.
 
-See [docs/README.md](docs/README.md) for the documentation map.
+See [docs/development/getting-started.md](docs/development/getting-started.md) to run the platform.
 
 ## Status
 
 Contexla is at the commercial-validation and first architecture-proof stage.
-Applications own their Processors (pure functions) and Workers directly.
-The former Capability/Processor/Binding and unified Tool runtimes have both
-been removed.
-The platform now compiles and boots without concrete Applications. Digital
-Estate Assessment and Drupal compile independently and are loaded through the
-SDK registry; the Application owns its PostgreSQL schema, migrations, execution,
-reports, and UI surfaces behind generic platform routes.
-External registered packages now start as real OTP Applications. Package builds
-validate manifest identity against compiled definitions, Application migrations
-run explicitly rather than during registry startup, and configured Instances
-refuse to execute against a different installed Application version.
-Application Operations now pass through a declared and auditable platform
-boundary that enforces structured input, command/read transport, and
-authenticated approval before calling package code.
-The platform owns the shared authenticated shell and visual system, while the
-independent `contexla_ui` package gives Applications route-free components and
-semantic styling without coupling them to platform web code.
-Configured Instance surfaces now share a standard Application frame and proven
-form/list-detail composition patterns. The Application SDK can generate an
-independently compiled starter package that uses those contracts without
-depending on the platform or Digital Estate Assessment.
-The shell includes a context-aware Agent workspace with an honest unconfigured
-state. It is a UI foundation only: no Agent provider, session persistence, or
-tool execution is implemented yet.
-Installation administrators now have a read-only Operations Console for
-bounded readiness, registered package state, recent Application Operation Invocations, Oban jobs, and lifecycle audit activity. The
-console uses safe error/reference data and links to affected Application Instances
-without copying Application-owned Runs or exposing payloads and secrets.
-Administrators can export the same bounded operational evidence as a checksummed
-support bundle. An isolated automated failure drill verifies that useful
-references survive while planted credentials, content, payloads, job arguments,
-error details, audit metadata, and user email addresses do not leak.
-See [the development guide](docs/development/getting-started.md) to run the
-current platform.
 
-The independent Content Integrity Monitor package now provides the first
-bounded portfolio-product slice: Application-owned Monitors, Sources, Facts,
-Runs, Observations, Issues, and Evidence; exact JSON/HTML extraction processors; and a synthetic external content chain
-for local demonstration. This remains a market hypothesis until prospects
-validate and fund a pilot or integration.
+The platform compiles and boots with zero concrete packages. Applications,
+Tools, Connectors, and Integrations are independently compiled OTP applications
+registered through the bundle registry at startup. Each Application owns its
+PostgreSQL schema, migrations, workers, processors, UI surfaces, and Oban
+queues. Package builds validate manifest identity against compiled definitions;
+Application migrations run through an explicit task; Instances refuse to execute
+against a different installed Application version.
+
+Application Operations pass through a declared platform boundary that enforces
+structured input, command/read transport, authenticated approval, and Invocation
+history before calling Application code.
+
+The `contexla_ui` package gives Applications route-free components and semantic
+styling without coupling them to platform web code. Instance surfaces share a
+standard Application frame with documented composition patterns.
+
+The shell includes a context-aware Agent workspace (UI only — no AI provider,
+session persistence, or tool execution is implemented yet).
+
+Administrators have a read-only Operations Console showing readiness, registered
+package state, recent Invocations, Oban job metadata, and lifecycle audit
+events. Payloads, secrets, and exception text are excluded. Administrators can
+export a checksummed support bundle; an isolated failure drill verifies that
+private markers cannot enter any bundle entry.
+
+**Content Integrity Monitor** is the active portfolio proof: Application-owned
+Monitors, Sources, Facts, Runs, Observations, Issues, and Evidence; exact
+JSON/HTML extraction processors; synthetic content chain for local demonstration.
+This remains a market hypothesis until prospects validate and fund a pilot.
 
