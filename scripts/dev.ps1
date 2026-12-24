@@ -27,6 +27,11 @@ function Ebin {
   return $path.Replace("\", "/")
 }
 
+# ── Ensure Hex is up to date (avoid per-package "new version" noise) ──────────
+Write-Host "==> Updating Hex" -ForegroundColor Cyan
+mix local.hex --force
+if ($LASTEXITCODE -ne 0) { throw "mix local.hex failed" }
+
 # ── Applications ──────────────────────────────────────────────────────────────
 Build-Package "applications/content_integrity_monitor"
 Build-Package "applications/uptime_monitor"
