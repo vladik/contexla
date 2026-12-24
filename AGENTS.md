@@ -5,10 +5,9 @@ boundaries below when planning or changing it.
 
 ## Before making changes
 
-1. Read `README.md` and `docs/README.md`.
-2. Read the documents linked for the area being changed.
-3. Check Git status and preserve unrelated user changes.
-4. State assumptions when a decision is not documented.
+1. Read `README.md` and the relevant docs in `docs/` for the area being changed.
+2. Check Git status and preserve unrelated user changes.
+3. State assumptions when a decision is not documented.
 
 ## Product constraints
 
@@ -137,20 +136,17 @@ win broader integration and automation projects. A paid need is the strongest
 signal but is not required before a bounded portfolio proof. Read
 `docs/product/business-intent-and-priorities.md` before proposing product work.
 
-1. Treat Digital Estate Assessment as an architecture proof. Do not extend it
-   unless it is needed as a technical fixture or a buyer specifically validates
-   its standalone outcome.
-2. Keep the documented standalone Content Integrity Monitor contract,
+1. Keep the documented standalone Content Integrity Monitor contract,
    synthetic demonstration, proof boundary, and stop condition authoritative.
-3. Complete the Content Integrity Monitor UI so non-technical users can
+2. Complete the Content Integrity Monitor UI so non-technical users can
    understand results at a glance: replace the current stats-and-issues layout
    with a fact × source matrix showing healthy/overdue/missing/unavailable
    states, and ensure the demo flow (create → run → inspect) is self-evident.
-4. Publish and show the completed use case before broadening integrations,
+3. Publish and show the completed use case before broadening integrations,
    comparison behavior, or platform infrastructure.
-5. Add Agent operation only after the deterministic Application works manually
+4. Add Agent operation only after the deterministic Application works manually
    through the same Application services.
-6. Start another Application only when it passes the standalone-value and
+5. Start another Application only when it passes the standalone-value and
    bounded-portfolio tests.
 
 Before adding platform infrastructure, identify the current Application proof
@@ -159,125 +155,48 @@ mean building the hypothetical full platform.
 
 ## Current implementation state
 
-- Tools are independently compiled OTP applications that wrap a single external
-  capability (CLI, port process, or HTTP API). Each tool ships a `tool.json`
-  manifest, implements `Contexla.Tools.Sdk.Tool`, and runs its own Oban worker
-  queue. Applications declare tool dependencies in `application.json` ("tools"
-  array) and invoke them through `Contexla.Applications.Sdk.Runtime` using
-  persisted invocation IDs and Oban polling. The former Capability/Processor/
-  Binding unified tool runtime has been removed; tools are now independent OTP
-  packages, not platform-owned processors.
-- `pdf_text` under `tools/pdf_text` is the reference single-operation tool
-  (pdftotext via System.cmd). `tools/sdk` provides the tool SDK, generator, and
-  `mix contexla.tool.package` packaging task. `tool.json` supports `operations`
-  (list of operation names) and `systemRequirements` (shell checks). The platform
-  Registry runs system requirement checks at tool registration time; `Registry.tool_checks/1`
-  returns results. The Operations Console shows tool status (ready/missing_requirements/unhealthy)
-  and lists missing runtime dependencies.
-- `web_browser` under `tools/web_browser` is the reference multi-operation tool.
-  It renders web pages in a headless Chromium browser via Playwright and exposes
-  ten operations: screenshot, pdf, accessibility (axe-core), html, dom_snapshot,
-  inspect_links, inspect_metadata, console_errors, network_requests, execute_script.
-  The entry module routes by `"operation"` key in the input map. Each operation is
-  an isolated module under `lib/operations/`. Requires Chromium and Node.js on the
-  host — declared via `systemRequirements` in tool.json. Browser contexts are
-  created fresh per job via `BrowserPool`; the shared `Playwright.Browser` instance
-  is managed by `PlaywrightServer` under the OTP supervision tree.
-- Gateway adapters (Generic REST API JSON, HTML, CSV) are independently compiled
-  OTP apps under `adapters/`. Each adapter implements `Contexla.Adapters.Sdk.Adapter`
-  and is loaded by the platform Registry at startup. `adapters/sdk` provides the
-  packaging SDK and `mix contexla.adapter.package` task. The platform's `Gateway`
-  module dispatches to adapters through Registry at runtime instead of a
-  compile-time map. In development, adapters are registered as atom modules via
-  `adapter_packages` config in `dev.exs`; installed archives (`.contexla-adapter`)
-  are scanned and loaded by the `Packages.Installer` at startup.
+**Package model:** Tools, Connectors, and Integrations are independently
+compiled OTP applications registered through the platform's bundle registry at
+startup. The platform depends only on their SDKs. `scripts/dev.ps1` compiles
+all packages and starts the platform with them source-linked.
 
-- Digital Estate Assessment is independently compiled and source-linked through
-  the runtime registry; it is not a platform dependency.
-- The platform owns stable generic Application routes and dynamically mounts
-  package-declared LiveView surfaces.
-- External registered OTP Applications are started with their supervision trees.
-  Package manifests are checked against compiled definitions, Application
-  migrations run through an explicit task, and Instance access enforces the
-  exact registered version.
-- Application Operations have declared command/read and input contracts. The
-  platform records Operation Invocations and links Application-owned Runs when
-  supplied; Digital Estate Assessment starts Runs through this boundary.
-- Applications use explicit typed `Contexla.Applications.Sdk.Runtime` functions
-  for shared host services. Dynamic platform function dispatch is not part of
-  the SDK contract.
-- Current Instance and source-import lifecycle actions produce append-only Audit
-  Events. Tool/Operation audit projections redact schema-marked
-  sensitive fields, and persisted or user-facing failures use bounded codes/messages
-  rather than serialized internal terms.
-- GitHub CI independently format-checks, compiles, and tests every Mix project;
-  its PostgreSQL-backed platform job also builds assets; Application jobs build
-  trusted `.contexla-app` archives; Tool jobs build trusted `.contexla-tool`
-  archives; Adapter jobs build trusted `.contexla-adapter` archives.
-- The package-neutral platform builds as a BEAM release. Release-safe commands
-  explicitly migrate platform and Application schemas, bootstrap the initial
-  administrator, and run bounded diagnostics; server startup never performs
-  those mutations. PostgreSQL and Artifact storage are one backup boundary.
-- Application packages declare a shared icon, one new-Instance surface, and one
-  default Instance surface. The sidebar is Instance-first and canonical
-  `/applications/:instance_id` URLs resolve through that default declaration.
-- Every Instance has platform-owned General settings for its name and optional
-  icon override. Every Application declares one settings surface for its own
-  mutable domain configuration; configuration updates remain Application-
-  validated through the SDK boundary.
-- The platform shell includes a context-aware Contexla Agent workspace with
-  Chat and Activity views. It currently exposes only an honest unconfigured
-  state; no AI provider, Agent Session persistence, tool execution, or approval
-  runtime is implemented. Agent Sessions must remain separate from authoritative
-  Application Runs and Tool Invocations.
-- `contexla_ui` provides the shared Application frame and demonstrated layout
-  patterns. The SDK starter generates an independently compiled package using
-  those contracts; it is scaffolding, not a bundled product Application.
-- The Application owns the `contexla_estate` PostgreSQL schema and migration
-  lifecycle. Instances share its tables through `application_instance_id`.
-- The fixture-backed Digital Estate Assessment vertical slice is implemented:
-  create Instance, upload/validate Artifact, queue Oban Run, normalize through
-  the Drupal Adapter, invoke the bundled Composer Tool, persist
-  evidence/inventory/relationships/findings, inspect results, and render
-  HTML/JSON reports. The
-  HTML report includes decision and scope, method, declared limitations,
-  inventory, comparison, finding provenance, review history, and evidence.
-- Findings preserve deterministic versus expert origin, and status changes are
-  recorded as append-only Review Decisions with reviewer and rationale.
-- Installation administrators have a read-only Operations Console with bounded
-  readiness, registered package state, recent Operation Invocations, Oban job
-  metadata, lifecycle audit events, and Application Instance links.
-  Payloads, job arguments, secrets, Artifact contents, and exception text are
-  intentionally excluded; external uptime checks and logs remain required.
-- Administrators can download an in-memory, checksummed support bundle from the
-  Operations Console. Its allow-list and exclusions are documented under
-  `docs/operations/`; the isolated operations failure drill must continue to
-  prove that private markers cannot enter any bundle entry.
-- Consecutive successful Snapshots for an Instance and target are compared by
-  stable inventory identity, preserving added, changed, and removed values.
-- A read-only Drush collector spike under `connectors/drupal_snapshot/` has been
-  run against a disposable Drupal 11 site. Clean and seeded synthetic-college
-  snapshots completed the real Artifact, Oban, persistence, comparison,
-  deterministic Finding, and report path. Aggregate
-  content/media counts are normalized as evidence-backed Resources.
-- The synthetic proof is not real buyer evidence and must not be presented as
-  commercial validation. Local DDEV database checkpoints and generated ZIPs are
-  development state, not repository fixtures or customer artifacts.
-- Digital Estate Assessment is retained as an architecture proof, not the
-  current commercial priority. The active portfolio hypothesis is a generic
-  Content Integrity Monitor that detects missing, stale, or inconsistent facts
-  across configured authoritative sources and delivered representations. Its
-  first proof must remain bounded as described in
-  `docs/product/business-intent-and-priorities.md`.
-- Content Integrity Monitor is independently generated and owns its
-  `contexla_integrity` schema, Monitors, Sources, Facts, Runs, source checks,
-  Observations, Issues, Evidence, workers, and UI. Its first slice uses exact
-  JSON/HTML extraction processors and a development-only synthetic content chain.
-  PostgreSQL-backed overdue, pending, missing, healthy, and unavailable modes
-  completed through Operations, Oban, evidence, Issue reconciliation, and history. This is a technical portfolio proof, not market
-  validation.
-- Repository-wide module namespaces follow the folder-matched convention:
-  `Contexla.Platform.*` for the platform, `Contexla.Applications.*` for
-  Applications, and `Contexla.Integrations.*` for Integrations. The former
-  `Contexla.*` and `Contexla.Web.*` namespaces have been removed.
+**Tools** (`tools/`): `pdf_text` is the reference single-operation tool
+(pdftotext via `System.cmd`). `web_browser` is the reference multi-operation
+tool — headless Chromium via Playwright, exposing ten operations (screenshot,
+pdf, accessibility, html, dom_snapshot, inspect_links, inspect_metadata,
+console_errors, network_requests, execute_script). Each tool ships a
+`tool.json` manifest, implements `Contexla.Tools.Sdk.Tool`, and runs its own
+Oban worker queue. Applications invoke tools through
+`Contexla.Applications.Sdk.Runtime` using persisted invocation IDs and Oban
+polling.
 
+**Connectors** (`connectors/`): http, webhook, and storage connectors are
+independently compiled OTP apps. Each implements `Contexla.Connectors.Sdk`.
+
+**Applications** (`applications/`): Content Integrity Monitor, Uptime Monitor,
+Content Feeder, and Website Health are the active portfolio applications.
+Each owns its PostgreSQL schema, migrations, workers, processors, UI surfaces,
+and Oban queues. Content Integrity Monitor is the current primary portfolio
+proof: it owns Monitors, Sources, Facts, Runs, Observations, Issues, and
+Evidence; exact JSON/HTML extraction processors; and a development-only
+synthetic content chain covering overdue, pending, missing, healthy, and
+unavailable modes.
+
+**AI workspace:** The platform shell includes a Contexla Agent workspace with
+Chat and Activity views. It currently shows only an honest unconfigured state;
+no AI provider, Session persistence, tool execution, or approval runtime is
+implemented. Agent Sessions are separate from authoritative Application Runs
+and Tool Invocations.
+
+**Operations Console:** Administrators have a read-only console showing
+readiness, registered package state, recent Operation Invocations, Oban job
+metadata, and lifecycle audit events. Payloads, job arguments, secrets,
+Artifact contents, and exception text are intentionally excluded. Administrators
+can download a checksummed support bundle; the operations failure drill must
+continue to prove that private markers cannot enter any bundle entry.
+
+**Module namespaces:** `Contexla.Platform.*` for the platform,
+`Contexla.Applications.*` for Applications, `Contexla.Connectors.*` for
+Connectors, `Contexla.Tools.*` for Tools, `Contexla.Integrations.*` for
+Integrations, `Contexla.Intelligence.*` for AI providers. The former
+`Contexla.*` and `Contexla.Web.*` namespaces have been removed.
