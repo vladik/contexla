@@ -27,7 +27,7 @@ defmodule Contexla.Platform.BundleRegistry.Installer do
     packages_path = Application.get_env(:contexla, :packages_path)
     cache_path = Application.get_env(:contexla, :packages_cache_path)
 
-    if packages_path && File.dir?(packages_path) do
+    if packages_path && cache_path && File.dir?(packages_path) do
       scan_and_install(packages_path, cache_path)
     end
 

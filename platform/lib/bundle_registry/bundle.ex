@@ -98,7 +98,12 @@ defmodule Contexla.Platform.BundleRegistry.Bundle do
     if File.dir?(dir) do
       :ok
     else
-      extract_files(files, dir)
+      case extract_files(files, dir) do
+        :ok -> :ok
+        error ->
+          File.rm_rf(dir)
+          error
+      end
     end
   end
 
