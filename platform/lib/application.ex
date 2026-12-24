@@ -5,8 +5,20 @@ defmodule Contexla.Platform.Application do
 
   use Application
 
+  if Application.compile_env(:contexla, :dev_routes, false) do
+    defp drop_econnaborted(%{msg: {:report, %{report: report}}}, _) when is_list(report) do
+      if Keyword.get(report, :reason) == :econnaborted, do: :stop, else: :ignore
+    end
+
+    defp drop_econnaborted(_, _), do: :ignore
+  end
+
   @impl true
   def start(_type, _args) do
+    if Application.compile_env(:contexla, :dev_routes, false) do
+      :logger.add_handler_filter(:default, :econnaborted, {&drop_econnaborted/2, []})
+    end
+
     Contexla.Platform.Connections.Events.EventHandler.attach()
     Contexla.Platform.Background.Jobs.attach()
 
