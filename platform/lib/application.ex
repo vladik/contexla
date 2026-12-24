@@ -46,9 +46,11 @@ defmodule Contexla.Platform.Application do
     :ok
   end
 
-  defp drop_econnaborted(%{msg: {:report, %{report: report}}}, _) when is_list(report) do
-    if Keyword.get(report, :reason) == :econnaborted, do: :stop, else: :ignore
-  end
+  defp drop_econnaborted(
+         %{msg: {:report, %{label: {:gen_server, :terminate}, reason: :econnaborted}}},
+         _
+       ),
+       do: :stop
 
   defp drop_econnaborted(_, _), do: :ignore
 end
