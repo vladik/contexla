@@ -26,12 +26,15 @@ defmodule Contexla.Connectors.Webhook.Package do
 
       secret ->
         expected = :crypto.mac(:hmac, :sha256, secret, body) |> Base.encode16(case: :lower)
-        signature = extract_signature(headers)
 
-        if secure_compare(expected, signature) do
-          check_replay(connection, headers)
-        else
-          {:error, :invalid_signature}
+        case extract_signature(headers) do
+          nil ->
+            {:error, :missing_signature}
+
+          signature ->
+            if secure_compare(expected, signature),
+              do: check_replay(connection, headers),
+              else: {:error, :invalid_signature}
         end
     end
   end
@@ -98,7 +101,7 @@ defmodule Contexla.Connectors.Webhook.Package do
   # ── Signature verification ──────────────────────────────────────────────────
 
   defp extract_signature(headers) do
-    Enum.find_value(headers, "", fn
+    Enum.find_value(headers, nil, fn
       {"x-hub-signature-256", "sha256=" <> sig} -> sig
       {"x-hub-signature-256", sig} -> sig
       {"x-signature-256", sig} -> sig

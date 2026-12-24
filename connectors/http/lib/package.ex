@@ -10,7 +10,7 @@ defmodule Contexla.Connectors.Http.Package do
 
   @max_bytes 32 * 1024 * 1024
 
-  @signature_headers ~w(x-signature x-webhook-signature x-hub-signature-256 x-hmac-signature)
+  @signature_headers ~w(x-signature x-signature-256 x-webhook-signature x-hub-signature-256 x-hmac-signature)
 
   @impl true
   def label, do: "HTTP"

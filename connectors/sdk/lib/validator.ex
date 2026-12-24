@@ -5,30 +5,47 @@ defmodule Contexla.Connectors.Sdk.Validator do
 
   @spec validate_module(module()) :: {:ok, Definition.t()} | {:error, term()}
   def validate_module(module) when is_atom(module) do
-    with true <- Code.ensure_loaded?(module),
-         true <- function_exported?(module, :connector_key, 0),
-         true <- function_exported?(module, :connector_version, 0),
-         true <- function_exported?(module, :label, 0),
-         true <- function_exported?(module, :capabilities, 0),
-         true <- function_exported?(module, :settings_fields, 0),
-         true <- function_exported?(module, :__manifest__, 0),
+    with :ok <- ensure_loaded(module),
+         :ok <- require_callback(module, :connector_key, 0),
+         :ok <- require_callback(module, :connector_version, 0),
+         :ok <- require_callback(module, :label, 0),
+         :ok <- require_callback(module, :capabilities, 0),
+         :ok <- require_callback(module, :settings_fields, 0),
+         :ok <- require_callback(module, :__manifest__, 0),
          caps <- module.capabilities(),
-         true <- caps != [],
-         true <- capabilities_implemented?(module, caps) do
+         :ok <- require_capabilities(caps),
+         :ok <- capabilities_implemented?(module, caps) do
       build_definition(module, module.__manifest__())
-    else
-      false -> {:error, :invalid_connector_module}
     end
   end
 
+  defp ensure_loaded(module) do
+    if Code.ensure_loaded?(module), do: :ok, else: {:error, {:module_not_loaded, module}}
+  end
+
+  defp require_callback(module, fun, arity) do
+    if function_exported?(module, fun, arity),
+      do: :ok,
+      else: {:error, {:missing_callback, fun, arity}}
+  end
+
+  defp require_capabilities([]), do: {:error, :empty_capabilities}
+  defp require_capabilities(_), do: :ok
+
   defp capabilities_implemented?(module, caps) do
-    Enum.all?(caps, fn
-      :read -> function_exported?(module, :read, 2)
-      :write -> function_exported?(module, :write, 2)
-      :receive -> function_exported?(module, :validate_webhook, 2)
-      :subscribe -> function_exported?(module, :subscribe, 3)
-      _ -> false
-    end)
+    missing =
+      Enum.reject(caps, fn
+        :read -> function_exported?(module, :read, 2)
+        :write -> function_exported?(module, :write, 2)
+        :receive -> function_exported?(module, :validate_webhook, 2)
+        :subscribe -> function_exported?(module, :subscribe, 3)
+        _ -> true
+      end)
+
+    case missing do
+      [] -> :ok
+      _ -> {:error, {:missing_callbacks_for_capabilities, missing}}
+    end
   end
 
   defp build_definition(module, manifest) do

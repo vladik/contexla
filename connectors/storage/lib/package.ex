@@ -225,19 +225,15 @@ defmodule Contexla.Connectors.Storage.Package do
     end
   end
 
-  defp require_setting(settings, "bucket") do
-    case settings["bucket"] do
-      v when is_binary(v) and v != "" -> {:ok, v}
-      _ -> {:error, :missing_bucket}
-    end
-  end
-
   defp require_setting(settings, key) do
     case settings[key] do
       v when is_binary(v) and v != "" -> {:ok, v}
-      _ -> {:error, :missing_setting}
+      _ -> {:error, missing_error(key)}
     end
   end
+
+  defp missing_error("bucket"), do: :missing_bucket
+  defp missing_error(_), do: :missing_setting
 
   defp content_type_from_headers(headers) do
     headers
