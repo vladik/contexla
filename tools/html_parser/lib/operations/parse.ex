@@ -25,7 +25,12 @@ defmodule Contexla.Tools.HtmlParser.Operations.Parse do
   def run(params, _opts) do
     with {:ok, html} <- Client.get_html(params),
          {:ok, tree} <- Floki.parse_document(html) do
-      nodes = Enum.map(tree, &serialize/1)
+      nodes = Enum.flat_map(tree, fn node ->
+        case serialize(node) do
+          nil -> []
+          n -> [n]
+        end
+      end)
       {:ok, %{"tree" => nodes, "node_count" => length(nodes)}}
     else
       {:error, reason} -> {:error, reason}

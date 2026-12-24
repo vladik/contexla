@@ -18,14 +18,14 @@ defmodule Contexla.Tools.PdfText.Client do
   def call(%{"url" => url}) do
     path = temp_path()
 
-    result =
+    try do
       with {:ok, _} <- download(url, path),
            {:ok, text} <- extract(path) do
         {:ok, %{"text" => text, "character_count" => String.length(text)}}
       end
-
-    File.rm(path)
-    result
+    after
+      File.rm(path)
+    end
   end
 
   defp download(url, path) do

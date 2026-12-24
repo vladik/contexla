@@ -101,16 +101,31 @@ defmodule Contexla.Tools.WebBrowser.PlaywrightServer do
   end
 
   def handle_info({port, {:exit_status, code}}, %{port: port} = state) do
-    Logger.warning("WebBrowser: Node.js process exited (status #{code})")
+    Logger.warning("WebBrowser: Node.js process exited (status #{code}), restarting in 5s")
     fail_all_pending(state.pending, {:error, :node_process_exited})
-    error = state.error || "node process exited with status #{code}"
-    {:noreply, %{state | port: nil, pending: %{}, buffer: "", error: error}}
+    Process.send_after(self(), :restart_node, 5_000)
+    {:noreply, %{state | port: nil, pending: %{}, buffer: "", error: "node process exited with status #{code}"}}
   end
 
   def handle_info({port, :closed}, %{port: port} = state) do
-    Logger.warning("WebBrowser: Node.js process closed")
+    Logger.warning("WebBrowser: Node.js process closed, restarting in 5s")
     fail_all_pending(state.pending, {:error, :node_process_closed})
+    Process.send_after(self(), :restart_node, 5_000)
     {:noreply, %{state | port: nil, pending: %{}, buffer: "", error: "node process closed unexpectedly"}}
+  end
+
+  def handle_info(:restart_node, state) do
+    case start_node_process() do
+      {:ok, port} ->
+        Logger.info("WebBrowser: Node.js process restarted")
+        {:noreply, %{state | port: port, error: nil}}
+
+      {:error, reason} ->
+        msg = format_start_error(reason)
+        Logger.warning("WebBrowser: restart failed — #{msg}, retrying in 30s")
+        Process.send_after(self(), :restart_node, 30_000)
+        {:noreply, %{state | error: msg}}
+    end
   end
 
   def handle_info(_msg, state), do: {:noreply, state}

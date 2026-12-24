@@ -43,7 +43,7 @@ defmodule Contexla.Platform.Intelligence.Sessions do
   def append_turn(session_id, role, content) do
     %Turn{}
     |> Turn.changeset(%{agent_session_id: session_id, role: role, content: content})
-    |> Turns.insert()
+    |> Repo.insert()
   end
 
   @spec set_title(Session.t(), String.t()) :: {:ok, Session.t()} | {:error, Ecto.Changeset.t()}

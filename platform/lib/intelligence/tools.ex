@@ -145,17 +145,14 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp tool_package_specs do
     BundleRegistry.tools()
     |> Enum.flat_map(fn definition ->
-      manifest = definition.entry_module.__manifest__()
-      op_schemas = Map.get(manifest, "operationSchemas", %{})
-      tool_description = Map.get(manifest, "description", definition.name)
+      tool_description = if definition.description != "", do: definition.description, else: definition.name
 
       Enum.map(definition.operations, fn op_name ->
-        op_schema = Map.get(op_schemas, op_name, %{})
-        op_description = Map.get(op_schema, "description", "#{op_name} operation")
+        op_schema = Map.get(definition.operation_schemas, op_name, %{})
+        op_description = op_schema[:description] || "#{op_name} operation"
 
         input_schema =
-          op_schema
-          |> Map.get("inputSchema", %{})
+          (op_schema[:input_schema] || %{})
           |> strip_operation_field()
           |> with_optional_instance_id()
 
@@ -250,7 +247,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
     end
   end
 
-  defp get_operation_run(_scope, nil), do: {:error, "Missing required argument: run_id"}
+  defp get_operation_run(_ctx, nil), do: {:error, "Missing required argument: run_id"}
 
   defp get_operation_run(ctx, run_id) do
     case Operations.fetch_run(ctx, run_id) do
