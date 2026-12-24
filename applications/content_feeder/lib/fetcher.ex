@@ -7,14 +7,14 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
   @doc """
   Fetches a feed and returns a list of normalized entry maps.
 
-  - JSON + connection: `gateway_read_all` — paginated, authenticated, circuit-broken.
-  - RSS/Atom + connection: `gateway_read` — authenticated fetch, app parses XML.
+  - JSON + connection: `connection_read_all` — paginated, authenticated, circuit-broken.
+  - RSS/Atom + connection: `connection_read` — authenticated fetch, app parses XML.
   - Any type, no connection: direct HTTP, single page, no auth.
   """
   @spec fetch(Feed.t()) :: {:ok, [map()]} | {:error, term()}
   def fetch(%Feed{source_connection_id: conn_id, source_type: :json, url: url})
       when not is_nil(conn_id) do
-    case Runtime.gateway_read_all(conn_id, url, max_pages: 20) do
+    case Runtime.connection_read_all(conn_id, url, max_pages: 20) do
       {:ok, %{items: items}} -> {:ok, normalize_connection_items(items)}
       {:error, reason} -> {:error, reason}
     end
@@ -22,7 +22,7 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
 
   def fetch(%Feed{source_connection_id: conn_id, source_type: type, url: url})
       when not is_nil(conn_id) do
-    case Runtime.gateway_read(conn_id, url) do
+    case Runtime.connection_read(conn_id, url) do
       {:ok, %{raw: raw}} -> parse_xml(raw, xml_tag(type))
       {:error, reason} -> {:error, reason}
     end
@@ -50,7 +50,7 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
     {:ok, parse_json_feed(body)}
   end
 
-  # Items returned by gateway_read_all via fetch_page. Each item is either:
+  # Items returned by connection_read_all via fetch_page. Each item is either:
   # - a direct object (array-style API: GET /posts → [{...}, {...}])
   # - a wrapper document (JSON Feed: {"items": [...]})
   defp normalize_connection_items(items) when is_list(items) do

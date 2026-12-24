@@ -43,6 +43,7 @@ Date: YYYY-MM-DD
 - [0023: Portfolio-led market development](0023-portfolio-led-market-development.md)
 - [0024: Unified Tool execution model](0024-unified-tool-execution-model.md)
 - [0025: Repository-shaped module namespaces](0025-repository-shaped-module-namespaces.md)
+- [0026: Standalone and Distributed deployment topologies](0026-standalone-distributed-topology.md)
 
 ## Superseded decisions
 

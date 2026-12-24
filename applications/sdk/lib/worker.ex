@@ -9,7 +9,7 @@ defmodule Contexla.Applications.Sdk.Worker do
       use Contexla.Applications.Sdk.Worker, queue: :my_queue, max_attempts: 3
 
   Within `Ecto.Multi` chains, replace direct `Oban.insert` calls with
-  `Background.Queue.in_multi/3` and `Background.Queue.enqueue_all_in_multi/3`.
+  `Queue.in_multi/3` and `Queue.enqueue_all_in_multi/3`.
 
   Oban workers support two multi-job execution patterns: **linear chain** and
   **fan-out + aggregate**. Both pass state through the database — job args
@@ -42,7 +42,7 @@ defmodule Contexla.Applications.Sdk.Worker do
           with {:ok, image_paths} <- extract_images(id) do
             Ecto.Multi.new()
             |> Ecto.Multi.run(:save, fn _, _ -> save_image_paths(id, image_paths) end)
-            |> Background.Queue.in_multi(:next, OcrWorker.new(%{"record_id" => id}))
+            |> Queue.in_multi(:next, OcrWorker.new(%{"record_id" => id}))
             |> Runtime.repo!().transaction()
             |> Worker.normalize_transaction()
           end
@@ -60,7 +60,7 @@ defmodule Contexla.Applications.Sdk.Worker do
           with {:ok, colors} <- run_ocr(image_paths) do
             Ecto.Multi.new()
             |> Ecto.Multi.run(:save, fn _, _ -> save_colors(id, colors) end)
-            |> Background.Queue.in_multi(:next, ValidateWorker.new(%{"record_id" => id}))
+            |> Queue.in_multi(:next, ValidateWorker.new(%{"record_id" => id}))
             |> Runtime.repo!().transaction()
             |> Worker.normalize_transaction()
           end
@@ -86,7 +86,7 @@ defmodule Contexla.Applications.Sdk.Worker do
     current job. The next job is never inserted until the current step succeeds.
   - Each job reads its inputs from the database using the `record_id`. If a job
     retries, it re-reads the latest state — it never re-runs earlier jobs.
-  - The final job has no `Background.Queue.in_multi` — it just saves the result and returns `:ok`.
+  - The final job has no `Queue.in_multi` — it just saves the result and returns `:ok`.
 
   ### Failure behavior
 
@@ -128,7 +128,6 @@ defmodule Contexla.Applications.Sdk.Worker do
         use Contexla.Applications.Sdk.Worker, queue: :default, max_attempts: 3
 
         alias Contexla.Applications.Sdk.{Runtime, Worker}
-        alias Contexla.Platform.Background
 
         def perform(%Job{args: %{"record_id" => id}}) do
           with {:ok, pages} <- extract_pages(id) do
@@ -138,7 +137,7 @@ defmodule Contexla.Applications.Sdk.Worker do
 
             Ecto.Multi.new()
             |> Ecto.Multi.run(:counter, fn _, _ -> set_jobs_total(id, length(pages)) end)
-            |> Background.Queue.enqueue_all_in_multi(:jobs, jobs)
+            |> Queue.enqueue_all_in_multi(:jobs, jobs)
             |> Runtime.repo!().transaction()
             |> Worker.normalize_transaction()
           end
@@ -149,7 +148,6 @@ defmodule Contexla.Applications.Sdk.Worker do
         use Contexla.Applications.Sdk.Worker, queue: :ocr, max_attempts: 10
 
         alias Contexla.Applications.Sdk.{Runtime, Worker}
-        alias Contexla.Platform.Background
 
         def perform(%Job{args: %{"record_id" => id, "page" => page}}) do
           with {:ok, colors} <- run_ocr(id, page) do
@@ -158,7 +156,7 @@ defmodule Contexla.Applications.Sdk.Worker do
             |> Ecto.Multi.run(:count, fn _, _             -> increment_completed(id) end)
             |> Ecto.Multi.run(:next,  fn _, %{count: row} ->
                  if row.jobs_completed == row.jobs_total do
-                   Background.Queue.enqueue(AggregateWorker.new(%{"record_id" => id}))
+                   Queue.enqueue(AggregateWorker.new(%{"record_id" => id}))
                  else
                    {:ok, :not_last}
                  end
@@ -183,7 +181,7 @@ defmodule Contexla.Applications.Sdk.Worker do
 
   ### How fan-out works
 
-  - `SplitWorker` inserts all `OcrWorker` jobs at once via `Background.Queue.enqueue_all_in_multi/3`
+  - `SplitWorker` inserts all `OcrWorker` jobs at once via `Queue.enqueue_all_in_multi/3`
     and sets the counter total — both in one transaction.
   - Each `OcrWorker` atomically saves its result, increments the counter, and
     checks if it was the last one. The check and the `AggregateWorker` insertion
@@ -259,7 +257,6 @@ defmodule Contexla.Applications.Sdk.Worker do
         use Contexla.Applications.Sdk.Worker, queue: :pdf, max_attempts: 3
 
         alias Contexla.Applications.Sdk.{Runtime, Worker}
-        alias Contexla.Platform.Background
         alias MyApp.{OcrWorker, Run}
 
         def perform(%Job{args: %{"run_id" => run_id}}) do
@@ -269,7 +266,7 @@ defmodule Contexla.Applications.Sdk.Worker do
             Ecto.Multi.new()
             |> Ecto.Multi.run(:save,  fn _, _ -> save_images(run_id, images) end)
             |> Ecto.Multi.run(:step,  fn _, _ -> set_step(run_id, "extract", :done) end)
-            |> Background.Queue.in_multi(:next, OcrWorker.new(%{"run_id" => run_id}))
+            |> Queue.in_multi(:next, OcrWorker.new(%{"run_id" => run_id}))
             |> Runtime.repo!().transaction()
             |> Worker.normalize_transaction()
           else
@@ -290,7 +287,7 @@ defmodule Contexla.Applications.Sdk.Worker do
       end
 
   Repeat the same pattern for `OcrWorker` (step `"ocr"`) and `ValidateWorker`
-  (step `"validate"`). The final worker has no `Background.Queue.in_multi` but still updates
+  (step `"validate"`). The final worker has no `Queue.in_multi` but still updates
   its step and the overall run status atomically:
 
       def perform(%Job{args: %{"run_id" => run_id}}) do
@@ -384,8 +381,7 @@ defmodule Contexla.Applications.Sdk.Worker do
     quote do
       use Oban.Worker, unquote(opts)
       alias Oban.Job
-      alias Contexla.Platform.Background.Queue
-      @compile {:no_warn_undefined, [Contexla.Platform.Background.Queue]}
+      alias Contexla.Applications.Sdk.Queue
     end
   end
 
@@ -401,11 +397,9 @@ defmodule Contexla.Applications.Sdk.Worker do
 
   ## Example
 
-      alias Contexla.Platform.Background
-
       Ecto.Multi.new()
       |> Ecto.Multi.run(:save, fn _, _ -> save(id, result) end)
-      |> Background.Queue.in_multi(:next, NextWorker.new(%{"record_id" => id}))
+      |> Queue.in_multi(:next, NextWorker.new(%{"record_id" => id}))
       |> Runtime.repo!().transaction()
       |> Worker.normalize_transaction()
   """

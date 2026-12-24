@@ -1,5 +1,5 @@
 defmodule Contexla.Applications.WebsiteHealth.Workers.ScreenshotUploadWorker do
-  @moduledoc "Uploads a screenshot to S3 via the Storage tool and records the key on the check result."
+  @moduledoc "Uploads a screenshot to S3 via the storage connector and records the key on the check result."
 
   use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 5
 
@@ -8,69 +8,30 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.ScreenshotUploadWorker do
   alias Contexla.Applications.Sdk.Runtime
   alias Contexla.Applications.WebsiteHealth.Pages
 
-  @tool_id "com.contexla.tool.storage"
-  @tool_version "0.1.0"
-  @poll_delay_seconds 5
-
   @impl true
-  def perform(%Job{args: %{"upload_invocation_id" => inv_id} = args}) do
-    %{
-      "check_result_id" => check_result_id,
-      "instance_id" => instance_id,
-      "actor_id" => actor_id
-    } = args
-
-    case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
-      {:ok, %{status: :succeeded, output: %{"key" => key}}} ->
-        Pages.update_check_screenshot_key(check_result_id, key)
-        :ok
-
-      {:ok, %{status: :succeeded}} ->
-        Logger.warning("ScreenshotUploadWorker: upload succeeded but no key in output")
-        :ok
-
-      {:ok, %{status: status}} when status in [:failed, :timed_out, :cancelled] ->
-        Logger.warning("ScreenshotUploadWorker: upload #{status} for check #{check_result_id}")
-        :ok
-
-      {:ok, _} ->
-        Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
-        :ok
-
-      {:error, reason} ->
-        Logger.warning("ScreenshotUploadWorker: get_tool_invocation failed: #{inspect(reason)}")
-        :ok
-    end
-  end
-
   def perform(%Job{args: args}) do
     %{
       "check_result_id" => check_result_id,
       "screenshot_base64" => base64,
       "storage_conn_id" => conn_id,
-      "instance_id" => instance_id,
-      "actor_id" => actor_id
+      "instance_id" => instance_id
     } = args
 
     key = "website_health/screenshots/#{instance_id}/#{check_result_id}.png"
+    body = Base.decode64!(base64)
 
-    input = %{
-      "operation" => "put_object",
-      "connection_id" => conn_id,
-      "key" => key,
-      "content_type" => "image/png",
-      "body_base64" => base64
-    }
+    case Runtime.connection_write(conn_id, key, %{method: :put, payload: body}) do
+      {:ok, %{ref: ref}} ->
+        Pages.update_check_screenshot_key(check_result_id, ref)
+        :ok
 
-    case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
-      {:ok, invocation} ->
-        new_args = Map.put(args, "upload_invocation_id", invocation.id)
-        Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
+      {:ok, _} ->
+        Pages.update_check_screenshot_key(check_result_id, key)
         :ok
 
       {:error, reason} ->
-        Logger.warning("ScreenshotUploadWorker: request_tool failed: #{inspect(reason)}")
-        :ok
+        Logger.warning("ScreenshotUploadWorker: connection_write failed: #{inspect(reason)}")
+        {:error, reason}
     end
   end
 end

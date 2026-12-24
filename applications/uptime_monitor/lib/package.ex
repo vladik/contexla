@@ -103,7 +103,7 @@ defmodule Contexla.Applications.UptimeMonitor.Package do
   defp probe(target, _instance) do
     t0 = System.monotonic_time(:millisecond)
 
-    result = Runtime.gateway_read(target.connection_id, target.path, nil)
+    result = Runtime.connection_read(target.connection_id, target.path, nil)
 
     elapsed = System.monotonic_time(:millisecond) - t0
 
