@@ -111,9 +111,9 @@ try {
   mix ecto.migrate
   if ($LASTEXITCODE -ne 0) { throw "platform migration failed" }
 
-  Write-Host "    [3/4] packages.migrate..." -ForegroundColor DarkGray
-  mix contexla.platform.packages.migrate
-  if ($LASTEXITCODE -ne 0) { throw "package migration failed" }
+  Write-Host "    [3/4] bundle_registry.migrate..." -ForegroundColor DarkGray
+  mix contexla.platform.bundle_registry.migrate
+  if ($LASTEXITCODE -ne 0) { throw "bundle_registry migration failed" }
 
   Write-Host "    [4/4] phx.server - open http://localhost:$Port once you see [info] Running" -ForegroundColor DarkGray
   $env:PORT = $Port.ToString()
