@@ -158,16 +158,6 @@ operation or generated Tools are added to it.
 
 ## Current portfolio decision
 
-Digital Estate Assessment proved important platform mechanics: independent
-packages, Application-owned data and migrations, generic surface mounting,
-Operations, durable Runs, Artifacts, Adapters, Tool invocation, evidence,
-Findings, reports, and operational support. Its current output has not shown
-enough standalone customer value to justify further product investment.
-
-It is retained as an architecture and integration proof. It is not the current
-commercial priority and must not dictate platform or portfolio scope through
-sunk cost.
-
 The current first serious portfolio hypothesis is **Content Integrity
 Monitor**:
 
@@ -202,19 +192,17 @@ want a pilot, integration, deployment, or related project.
 
 1. Preserve the platform's package-neutral architecture and the completed
    foundation proofs.
-2. Stop expanding Digital Estate Assessment unless it is needed as a technical
-   fixture or a buyer specifically validates its standalone outcome.
-3. Define the standalone Content Integrity product contract, buyer problem,
+2. Define the standalone Content Integrity product contract, buyer problem,
    demonstration, proof boundary, and stop condition before implementing it.
-4. Build the smallest deterministic vertical slice using synthetic HTTP/JSON,
+3. Build the smallest deterministic vertical slice using synthetic HTTP/JSON,
    HTML, and search/delivery representations.
-5. Publish the working use case and use it in direct outreach and buyer
+4. Publish the working use case and use it in direct outreach and buyer
    conversations before broadening integrations or comparison behavior.
-6. Add Agent operation only after the deterministic Application services and
+5. Add Agent operation only after the deterministic Application services and
    evidence model work manually.
-7. Add an isolated or AI-generated Tool only when the proof exposes a real
+6. Add an isolated or AI-generated Tool only when the proof exposes a real
    missing operation and use the reviewed package-delivery flow.
-8. Start another Application only when it passes the same standalone-value and
+7. Start another Application only when it passes the same standalone-value and
    bounded-portfolio tests.
 
 ## Decision discipline
