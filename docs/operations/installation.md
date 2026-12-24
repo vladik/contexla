@@ -28,6 +28,8 @@ PORT                           HTTP port, default 4100
 POOL_SIZE                      database pool size, default 10
 PHX_SERVER                     set to true only for the serving process
 CONTEXLA_APPLICATION_PACKAGES  optional semicolon-separated ebin|Entry.Module
+CONTEXLA_CONNECTOR_PACKAGES    optional semicolon-separated ebin|Entry.Module
+CONTEXLA_TOOL_PACKAGES         optional semicolon-separated ebin|Entry.Module
 CONTEXLA_INTEGRATION_PACKAGES  optional semicolon-separated ebin|Entry.Module
 ```
 
