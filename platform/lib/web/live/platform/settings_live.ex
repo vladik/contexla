@@ -198,6 +198,7 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
                   {case @encryption_key_source do
                     :env_var -> "Environment variable (CONTEXLA_ENCRYPTION_KEY)"
                     {:file, path} -> "File: #{path}"
+                    :config -> "Application config (dev/test)"
                     _ -> "Unknown"
                   end}
                 </dd>

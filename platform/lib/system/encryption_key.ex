@@ -36,7 +36,7 @@ defmodule Contexla.Platform.System.EncryptionKey do
     cond do
       System.get_env("CONTEXLA_ENCRYPTION_KEY") -> :env_var
       File.exists?(key_path()) -> {:file, key_path()}
-      true -> :not_yet_resolved
+      true -> :config
     end
   end
 
