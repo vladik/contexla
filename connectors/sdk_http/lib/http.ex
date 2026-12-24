@@ -1,4 +1,4 @@
-defmodule Contexla.Connectors.Http.Shared do
+defmodule Contexla.Connectors.Sdk.Http do
   @moduledoc """
   Shared HTTP utilities for HTTP-based connector packages.
 
@@ -7,7 +7,7 @@ defmodule Contexla.Connectors.Http.Shared do
 
   ## Usage
 
-      alias Contexla.Connectors.Http.Shared, as: HttpHelpers
+      alias Contexla.Connectors.Sdk.Http, as: HttpHelpers
 
       def open_connection(connection) do
         endpoint = (connection.settings || %{})["endpoint"] || ""

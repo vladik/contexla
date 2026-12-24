@@ -10,10 +10,10 @@ defmodule Contexla.Connectors.Sdk.Connector do
 
   ## Extension behaviours
 
-  Some capabilities require implementing an additional behaviour:
+  Some capabilities require implementing an additional behaviour from a protocol SDK:
 
-  - `Contexla.Connectors.Sdk.Webhook` — implement when capabilities includes `:receive`
-  - `Contexla.Connectors.Sdk.OAuth2` — implement when the connector uses OAuth2 Authorization Code flow
+  - `Contexla.Connectors.Sdk.Http.Webhook` — implement when capabilities includes `:receive` and the connector is HTTP-based
+  - `Contexla.Connectors.Sdk.Http.OAuth2` — implement when the connector uses OAuth2 Authorization Code flow
   """
 
   @type capability :: :read | :write | :receive | :subscribe

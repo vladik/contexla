@@ -2,10 +2,10 @@ defmodule Contexla.Connectors.Webhook.Package do
   @moduledoc "Receives inbound webhook events. Verifies HMAC-SHA256 signatures and optionally rejects replayed requests."
 
   @behaviour Contexla.Connectors.Sdk.Connector
-  @behaviour Contexla.Connectors.Sdk.Webhook
+  @behaviour Contexla.Connectors.Sdk.Http.Webhook
   use Contexla.Connectors.Sdk.ConnectorManifest
 
-  alias Contexla.Connectors.Http.Shared.Fields, as: Settings
+  alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
 
   @default_replay_window_seconds 300
 

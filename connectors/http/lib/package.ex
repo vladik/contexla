@@ -2,11 +2,11 @@ defmodule Contexla.Connectors.Http.Package do
   @moduledoc "Makes HTTP requests and returns the response body. JSON responses are auto-parsed."
 
   @behaviour Contexla.Connectors.Sdk.Connector
-  @behaviour Contexla.Connectors.Sdk.Webhook
+  @behaviour Contexla.Connectors.Sdk.Http.Webhook
   use Contexla.Connectors.Sdk.ConnectorManifest
 
-  alias Contexla.Connectors.Http.Shared.Fields, as: Settings
-  alias Contexla.Connectors.Http.Shared, as: HttpHelpers
+  alias Contexla.Connectors.Sdk.Http.Fields, as: Settings
+  alias Contexla.Connectors.Sdk.Http, as: HttpHelpers
 
   @max_bytes 32 * 1024 * 1024
 

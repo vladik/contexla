@@ -1,4 +1,4 @@
-defmodule Contexla.Connectors.Sdk.OAuth2 do
+defmodule Contexla.Connectors.Sdk.Http.OAuth2 do
   @moduledoc """
   Behaviour for connectors that authenticate via OAuth2 Authorization Code flow.
 
@@ -9,10 +9,10 @@ defmodule Contexla.Connectors.Sdk.OAuth2 do
 
       defmodule MyConnector.Package do
         @behaviour Contexla.Connectors.Sdk.Connector
-        @behaviour Contexla.Connectors.Sdk.OAuth2
+        @behaviour Contexla.Connectors.Sdk.Http.OAuth2
         use Contexla.Connectors.Sdk.ConnectorManifest
 
-        @impl Contexla.Connectors.Sdk.OAuth2
+        @impl Contexla.Connectors.Sdk.Http.OAuth2
         def oauth2_config do
           %{
             authorization_url: "https://provider.com/oauth/authorize",

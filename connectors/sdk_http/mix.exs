@@ -1,9 +1,9 @@
-defmodule Contexla.Connectors.HttpShared.MixProject do
+defmodule Contexla.Connectors.SdkHttp.MixProject do
   use Mix.Project
 
   def project do
     [
-      app: :contexla_connector_http_shared,
+      app: :contexla_connector_sdk_http,
       version: "0.1.0",
       elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,

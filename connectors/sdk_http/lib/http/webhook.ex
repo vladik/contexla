@@ -1,4 +1,4 @@
-defmodule Contexla.Connectors.Sdk.Webhook do
+defmodule Contexla.Connectors.Sdk.Http.Webhook do
   @moduledoc """
   Behaviour for connectors that receive inbound webhook requests.
 
@@ -9,13 +9,13 @@ defmodule Contexla.Connectors.Sdk.Webhook do
 
       defmodule MyConnector.Package do
         @behaviour Contexla.Connectors.Sdk.Connector
-        @behaviour Contexla.Connectors.Sdk.Webhook
+        @behaviour Contexla.Connectors.Sdk.Http.Webhook
         use Contexla.Connectors.Sdk.ConnectorManifest
 
         @impl true
         def capabilities, do: [:receive]
 
-        @impl Contexla.Connectors.Sdk.Webhook
+        @impl Contexla.Connectors.Sdk.Http.Webhook
         def validate_webhook(connection, request) do
           # verify HMAC or other signature; return :ok or {:error, reason}
         end
