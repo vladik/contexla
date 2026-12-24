@@ -188,6 +188,25 @@ no AI provider, Session persistence, tool execution, or approval runtime is
 implemented. Agent Sessions are separate from authoritative Application Runs
 and Tool Invocations.
 
+**Intelligence providers** (`intelligence/providers/`): Each provider is an
+independently compiled OTP app implementing `Contexla.Intelligence.Providers.Sdk.Provider`
+— `provider_key/0`, `models/0`, `complete/2`, and `stream/3`. Providers are
+registered in config (not via env var):
+
+```elixir
+config :contexla,
+  intelligence_providers: [
+    Contexla.Intelligence.Providers.Ollama.Provider,
+    Contexla.Intelligence.Providers.Anthropic.Provider
+  ]
+```
+
+The first entry is the default provider. Anthropic requires `ANTHROPIC_API_KEY`
+(or `config :contexla_intelligence_provider_anthropic, api_key: "..."`). Ollama
+requires a local server at `http://localhost:11434`. The message format follows
+the Anthropic content block model; see the SDK `@moduledoc` for the full
+contract.
+
 **Operations Console:** Administrators have a read-only console showing
 readiness, registered package state, recent Operation Invocations, Oban job
 metadata, and lifecycle audit events. Payloads, job arguments, secrets,
