@@ -94,7 +94,7 @@ defmodule Contexla.Platform.Connections.OAuth do
     with {:ok, %{connection_id: connection_id, connector_key: connector_key}} <-
            StateStore.pop(state_param),
          {:ok, definition} <- fetch_definition(connector_key),
-         connection <- Connections.get_connection!(connection_id),
+         {:ok, connection} <- load_connection(connection_id),
          {:ok, tokens} <- fetch_tokens(connection, definition, code, redirect_uri) do
       store_tokens(connection, tokens)
     end
@@ -145,7 +145,11 @@ defmodule Contexla.Platform.Connections.OAuth do
       "client_secret" => creds["oauth2_client_secret"] || ""
     }
 
-    case Req.post(url: config.token_url, form: body, retry: false, receive_timeout: 15_000) do
+    opts =
+      [url: config.token_url, form: body, retry: false, receive_timeout: 15_000]
+      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+
+    case Req.post(opts) do
       {:ok, %Req.Response{status: 200, body: body}} ->
         tokens = decode_token_response(body)
         store_tokens(connection, tokens)
@@ -181,7 +185,11 @@ defmodule Contexla.Platform.Connections.OAuth do
       "client_secret" => creds["oauth2_client_secret"] || ""
     }
 
-    case Req.post(url: config.token_url, form: body, retry: false, receive_timeout: 15_000) do
+    opts =
+      [url: config.token_url, form: body, retry: false, receive_timeout: 15_000]
+      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+
+    case Req.post(opts) do
       {:ok, %Req.Response{status: 200, body: body}} ->
         {:ok, decode_token_response(body)}
 
@@ -221,6 +229,15 @@ defmodule Contexla.Platform.Connections.OAuth do
     case Connections.store_credentials(connection, tokens) do
       {:ok, updated} -> {:ok, updated}
       {:error, _} = err -> err
+    end
+  end
+
+  defp load_connection(""), do: {:error, :connection_not_found}
+
+  defp load_connection(id) do
+    case Connections.fetch_connection(id) do
+      {:ok, _} = ok -> ok
+      {:error, :not_found} -> {:error, :connection_not_found}
     end
   end
 

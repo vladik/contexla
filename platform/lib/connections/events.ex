@@ -42,7 +42,7 @@ defmodule Contexla.Platform.Connections.Events do
   def connection_summary(connection_id) do
     rows =
       Event
-      |> where([e], e.connection_id == ^connection_id and e.event_type in ["read", "write"])
+      |> where([e], e.connection_id == ^connection_id and e.event_type in ["read", "write", "webhook_received"])
       |> select([e], %{outcome: e.outcome, duration_ms: e.duration_ms})
       |> Repo.all()
 
