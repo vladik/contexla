@@ -30,30 +30,40 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
     initial_steps =
       for {page, profile} <- pairs, into: %{}, do: {"#{page.id}:#{profile}", "pending"}
 
-    {:ok, run} = Runs.create(instance_id, actor_id, jobs_total, initial_steps)
-    {:ok, wf_run} = Workflow.start("website_health.check", application_instance_id: instance_id)
+    case Runs.create(instance_id, actor_id, jobs_total, initial_steps) do
+      {:error, reason} ->
+        {:error, reason}
 
-    Runtime.record_audit_event(actor_id, instance_id, %{
-      action: "website_health.run.started",
-      resource_type: "run",
-      resource_id: run.id,
-      metadata: %{"jobs_total" => jobs_total}
-    })
+      {:ok, run} ->
+        case Workflow.start("website_health.check", application_instance_id: instance_id) do
+          {:error, reason} ->
+            Runs.mark_failed(run.id, reason)
+            {:error, reason}
 
-    jobs =
-      Enum.map(pairs, fn {page, profile} ->
-        SnapshotWorker.new(%{
-          "run_id" => run.id,
-          "workflow_run_id" => wf_run.id,
-          "instance_id" => instance_id,
-          "actor_id" => actor_id,
-          "page_id" => page.id,
-          "profile_name" => profile
-        })
-      end)
+          {:ok, wf_run} ->
+            Runtime.record_audit_event(actor_id, instance_id, %{
+              action: "website_health.run.started",
+              resource_type: "run",
+              resource_id: run.id,
+              metadata: %{"jobs_total" => jobs_total}
+            })
 
-    with {:ok, _} <- Workflow.fan_out(wf_run.id, jobs) do
-      :ok
+            jobs =
+              Enum.map(pairs, fn {page, profile} ->
+                SnapshotWorker.new(%{
+                  "run_id" => run.id,
+                  "workflow_run_id" => wf_run.id,
+                  "instance_id" => instance_id,
+                  "actor_id" => actor_id,
+                  "page_id" => page.id,
+                  "profile_name" => profile
+                })
+              end)
+
+            with {:ok, _} <- Workflow.fan_out(wf_run.id, jobs) do
+              :ok
+            end
+        end
     end
   end
 

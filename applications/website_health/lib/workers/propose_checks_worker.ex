@@ -46,29 +46,34 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.ProposeChecksWorker do
   def perform(%Job{args: args}) do
     %{"page_id" => page_id, "instance_id" => instance_id, "actor_id" => actor_id} = args
 
-    page = Pages.get!(page_id, instance_id)
-    url = page.url || page.path
+    case Pages.get(page_id, instance_id) do
+      {:error, :not_found} ->
+        {:discard, :page_not_found}
 
-    input = %{
-      "operation" => "snapshot",
-      "url" => url,
-      "view_profile" => "desktop",
-      "captures" => [
-        %{"name" => "accessibility", "operation" => "accessibility"},
-        %{"name" => "console_errors", "operation" => "console_errors"}
-      ],
-      "on_partial_failure" => "continue"
-    }
+      {:ok, page} ->
+        url = page.url || page.path
 
-    case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
-      {:ok, invocation} ->
-        new_args = Map.put(args, "invocation_id", invocation.id)
-        Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
-        :ok
+        input = %{
+          "operation" => "snapshot",
+          "url" => url,
+          "view_profile" => "desktop",
+          "captures" => [
+            %{"name" => "accessibility", "operation" => "accessibility"},
+            %{"name" => "console_errors", "operation" => "console_errors"}
+          ],
+          "on_partial_failure" => "continue"
+        }
 
-      {:error, reason} ->
-        Logger.warning("ProposeChecksWorker: request_tool failed: #{inspect(reason)}")
-        store_and_broadcast(actor_id, instance_id, page_id, default_proposals())
+        case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
+          {:ok, invocation} ->
+            new_args = Map.put(args, "invocation_id", invocation.id)
+            Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
+            :ok
+
+          {:error, reason} ->
+            Logger.warning("ProposeChecksWorker: request_tool failed: #{inspect(reason)}")
+            store_and_broadcast(actor_id, instance_id, page_id, default_proposals())
+        end
     end
   end
 

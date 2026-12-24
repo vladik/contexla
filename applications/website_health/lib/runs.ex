@@ -57,22 +57,30 @@ defmodule Contexla.Applications.WebsiteHealth.Runs do
   end
 
   def mark_succeeded(run_id, summary \\ %{}) do
-    Runtime.repo!().get!(Run, run_id)
-    |> Run.status_changeset(%{
-      status: :succeeded,
-      summary: summary,
-      completed_at: DateTime.utc_now(:second)
-    })
-    |> Runtime.repo!().update!()
+    case Runtime.repo!().get(Run, run_id) do
+      nil -> {:error, :not_found}
+      run ->
+        run
+        |> Run.status_changeset(%{
+          status: :succeeded,
+          summary: summary,
+          completed_at: DateTime.utc_now(:second)
+        })
+        |> Runtime.repo!().update()
+    end
   end
 
   def mark_failed(run_id, error) do
-    Runtime.repo!().get!(Run, run_id)
-    |> Run.status_changeset(%{
-      status: :failed,
-      summary: %{"error" => inspect(error)},
-      completed_at: DateTime.utc_now(:second)
-    })
-    |> Runtime.repo!().update!()
+    case Runtime.repo!().get(Run, run_id) do
+      nil -> {:error, :not_found}
+      run ->
+        run
+        |> Run.status_changeset(%{
+          status: :failed,
+          summary: %{"error" => inspect(error)},
+          completed_at: DateTime.utc_now(:second)
+        })
+        |> Runtime.repo!().update()
+    end
   end
 end

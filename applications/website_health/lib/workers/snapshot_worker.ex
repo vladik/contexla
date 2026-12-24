@@ -62,40 +62,45 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
     Runs.update_step(run_id, "#{page_id}:#{profile_name}", :running)
 
-    page = Pages.get!(page_id, instance_id)
-    instance_config = load_config(actor_id, instance_id)
+    case Pages.get(page_id, instance_id) do
+      {:error, :not_found} ->
+        {:discard, :page_not_found}
 
-    collect =
-      Map.get(instance_config, "collect") ||
-        ["screenshot", "accessibility", "inspect_links", "console_errors"]
+      {:ok, page} ->
+        instance_config = load_config(actor_id, instance_id)
 
-    url = page.url || page.path
-    captures = Enum.map(collect, fn op -> %{"name" => op, "operation" => op} end)
+        collect =
+          Map.get(instance_config, "collect") ||
+            ["screenshot", "accessibility", "inspect_links", "console_errors"]
 
-    profile_config =
-      get_in(instance_config, ["view_profile_configs", profile_name]) || %{}
+        url = page.url || page.path
+        captures = Enum.map(collect, fn op -> %{"name" => op, "operation" => op} end)
 
-    input =
-      %{
-        "operation" => "snapshot",
-        "url" => url,
-        "view_profile" => profile_name,
-        "captures" => captures,
-        "on_partial_failure" => "continue"
-      }
-      |> maybe_put_assertions(page.rules)
-      |> maybe_put_location(page.location)
-      |> maybe_put_profile_config(profile_config)
+        profile_config =
+          get_in(instance_config, ["view_profile_configs", profile_name]) || %{}
 
-    case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
-      {:ok, invocation} ->
-        new_args = Map.put(args, "invocation_id", invocation.id)
-        Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
-        :ok
+        input =
+          %{
+            "operation" => "snapshot",
+            "url" => url,
+            "view_profile" => profile_name,
+            "captures" => captures,
+            "on_partial_failure" => "continue"
+          }
+          |> maybe_put_assertions(page.rules)
+          |> maybe_put_location(page.location)
+          |> maybe_put_profile_config(profile_config)
 
-      {:error, reason} ->
-        Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
-        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, inspect(reason)}, wf_run_id)
+        case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
+          {:ok, invocation} ->
+            new_args = Map.put(args, "invocation_id", invocation.id)
+            Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
+            :ok
+
+          {:error, reason} ->
+            Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
+            save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, inspect(reason)}, wf_run_id)
+        end
     end
   end
 
@@ -217,7 +222,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     |> Ecto.Multi.run(:run, fn repo, _ ->
       import Ecto.Query, only: [from: 2]
       repo.update_all(from(r in run_schema, where: r.id == ^run_id), inc: [jobs_completed: 1])
-      {:ok, repo.get!(run_schema, run_id)}
+      case repo.get(run_schema, run_id) do
+        nil -> {:error, :run_not_found}
+        run -> {:ok, run}
+      end
     end)
     |> Ecto.Multi.run(:maybe_aggregate, fn _repo, %{run: run} ->
       if run.jobs_completed >= run.jobs_total do

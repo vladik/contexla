@@ -13,6 +13,13 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     Runtime.repo!().get_by!(Page, id: page_id, instance_id: instance_id)
   end
 
+  def get(page_id, instance_id) do
+    case Runtime.repo!().get_by(Page, id: page_id, instance_id: instance_id) do
+      nil -> {:error, :not_found}
+      page -> {:ok, page}
+    end
+  end
+
   def add(instance_id, attrs) do
     %Page{}
     |> Page.changeset(Map.put(attrs, "instance_id", instance_id))
