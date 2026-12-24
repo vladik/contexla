@@ -19,20 +19,22 @@ defmodule Contexla.Platform.Applications.Services do
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Scheduling
 
-  def create_instance(actor_id, attrs), do: Applications.create_instance(ctx!(actor_id), attrs)
-  def get_instance(actor_id, id), do: Applications.fetch_instance(ctx!(actor_id), id)
+  def create_instance(actor_id, attrs) do
+    with {:ok, ctx} <- ctx(actor_id), do: Applications.create_instance(ctx, attrs)
+  end
 
-  def update_instance_config(actor_id, id, config),
-    do: Applications.update_instance_config(ctx!(actor_id), id, config)
+  def get_instance(actor_id, id) do
+    with {:ok, ctx} <- ctx(actor_id), do: Applications.fetch_instance(ctx, id)
+  end
+
+  def update_instance_config(actor_id, id, config) do
+    with {:ok, ctx} <- ctx(actor_id), do: Applications.update_instance_config(ctx, id, config)
+  end
 
   def invoke_operation(actor_id, instance_id, operation_id, input, options \\ []) do
-    Operations.invoke(
-      ctx!(actor_id),
-      instance_id,
-      operation_id,
-      input,
-      options
-    )
+    with {:ok, ctx} <- ctx(actor_id) do
+      Operations.invoke(ctx, instance_id, operation_id, input, options)
+    end
   end
 
   def enqueue(worker, args, options) when is_atom(worker) and is_map(args) and is_list(options) do
@@ -121,7 +123,7 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def create_schedule(actor_id, instance_id, attrs) do
-    Scheduling.create_operation(ctx!(actor_id), instance_id, attrs)
+    with {:ok, ctx} <- ctx(actor_id), do: Scheduling.create_operation(ctx, instance_id, attrs)
   end
 
   def list_schedules(instance_id, nil), do: Scheduling.list_operations(instance_id)
@@ -130,15 +132,18 @@ defmodule Contexla.Platform.Applications.Services do
     do: Scheduling.list_operations_for_resource(instance_id, resource_id)
 
   def update_schedule(actor_id, instance_id, schedule_id, attrs) do
-    Scheduling.update_operation(ctx!(actor_id), schedule_id, instance_id, attrs)
+    with {:ok, ctx} <- ctx(actor_id),
+      do: Scheduling.update_operation(ctx, schedule_id, instance_id, attrs)
   end
 
   def delete_schedule(actor_id, instance_id, schedule_id) do
-    Scheduling.delete_operation(ctx!(actor_id), schedule_id, instance_id)
+    with {:ok, ctx} <- ctx(actor_id),
+      do: Scheduling.delete_operation(ctx, schedule_id, instance_id)
   end
 
   def create_maintenance_window(actor_id, instance_id, resource_id, attrs) do
-    Scheduling.create_maintenance_window(ctx!(actor_id), instance_id, Map.put(attrs, :resource_id, resource_id))
+    with {:ok, ctx} <- ctx(actor_id),
+      do: Scheduling.create_maintenance_window(ctx, instance_id, Map.put(attrs, :resource_id, resource_id))
   end
 
   def list_maintenance_windows(instance_id, resource_id) do
@@ -146,7 +151,8 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def delete_maintenance_window(actor_id, instance_id, window_id) do
-    Scheduling.delete_maintenance_window(ctx!(actor_id), window_id, instance_id)
+    with {:ok, ctx} <- ctx(actor_id),
+      do: Scheduling.delete_maintenance_window(ctx, window_id, instance_id)
   end
 
   def in_maintenance?(instance_id, resource_id) do
@@ -154,13 +160,15 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def record_audit_event(actor_id, instance_id, attrs) do
-    AuditLog.record(ctx!(actor_id), %{
-      action: attrs[:action] || attrs["action"],
-      resource_type: attrs[:resource_type] || attrs["resource_type"],
-      resource_id: attrs[:resource_id] || attrs["resource_id"],
-      metadata: attrs[:metadata] || attrs["metadata"] || %{},
-      application_instance_id: instance_id
-    })
+    with {:ok, ctx} <- ctx(actor_id) do
+      AuditLog.record(ctx, %{
+        action: attrs[:action] || attrs["action"],
+        resource_type: attrs[:resource_type] || attrs["resource_type"],
+        resource_id: attrs[:resource_id] || attrs["resource_id"],
+        metadata: attrs[:metadata] || attrs["metadata"] || %{},
+        application_instance_id: instance_id
+      })
+    end
   end
 
   def notify(group_id, subject, body, metadata) do
@@ -242,5 +250,10 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  defp ctx!(actor_id), do: UserContext.for_user(Repo.get!(User, actor_id))
+  defp ctx(actor_id) do
+    case Repo.get(User, actor_id) do
+      nil -> {:error, :actor_not_found}
+      user -> {:ok, UserContext.for_user(user)}
+    end
+  end
 end
