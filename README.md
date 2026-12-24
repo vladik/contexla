@@ -54,8 +54,7 @@ outcome. Contexla is the reusable delivery foundation, not initially a generic
 Application marketplace. Early deployments are curated for the agreed solution
 without creating customer-specific code forks.
 
-Digital Estate Assessment is retained as an architecture proof, not the current
-commercial priority. The current first serious portfolio hypothesis is
+The current first serious portfolio hypothesis is
 **Content Integrity Monitor**: detect when important facts are missing, stale,
 or inconsistent across authoritative sources and delivered representations.
 
@@ -119,23 +118,6 @@ Administrators can export the same bounded operational evidence as a checksummed
 support bundle. An isolated automated failure drill verifies that useful
 references survive while planted credentials, content, payloads, job arguments,
 error details, audit metadata, and user email addresses do not leak.
-The repository contains an executable first Digital Estate Assessment vertical
-slice. An authenticated user can create an Assessment Instance, upload and
-validate a Drupal snapshot, retain it as immutable evidence, queue an Oban Run,
-normalize inventory through the Drupal Adapter, process the inventory,
-persist relationships and deterministic findings, inspect results, and produce
-HTML or JSON report output. Reviewers can disposition deterministic findings
-with an append-only rationale and add attributed expert findings. The slice is
-also compares consecutive normalized snapshots as added, changed, and removed
-inventory.
-
-A read-only Drush collector spike has now been exercised against a disposable
-Drupal 11 installation in both clean and synthetic-college states. Those
-snapshots completed the full Artifact, Oban, persistence, comparison, Finding,
-and JSON-report path. This is a stronger technical proof
-than hand-authored fixtures, but it is still synthetic evidence; real college
-evidence and customer review remain required for commercial validation.
-
 See [the development guide](docs/development/getting-started.md) to run the
 current platform.
 
