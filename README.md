@@ -58,8 +58,7 @@ The current first serious portfolio hypothesis is
 **Content Integrity Monitor**: detect when important facts are missing, stale,
 or inconsistent across authoritative sources and delivered representations.
 
-See [business intent and current priorities](docs/product/business-intent-and-priorities.md)
-and the [solution-led commercial model](docs/product/solution-led-commercial-model.md).
+See [business intent and current priorities](docs/product/business-intent-and-priorities.md).
 
 ## Architecture vocabulary
 
