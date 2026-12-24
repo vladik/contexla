@@ -318,7 +318,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           <.conn_row
             :for={conn <- @connections}
             conn={conn}
-            health={Map.get(@conn_healths, conn.id, {:healthy, nil})}
+            health={Map.get(@conn_healths, conn.id, {:healthy, %{}})}
           />
         </div>
       </div>
@@ -490,7 +490,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="font-semibold text-text">{@conn_editing.name}</span>
             <.badge variant="default">{connector_label(@conn_editing.connector_key)}</.badge>
-            <.health_dot health={Map.get(@conn_healths, @conn_editing.id, {:healthy, nil})} />
+            <.health_dot health={Map.get(@conn_healths, @conn_editing.id, {:healthy, %{}})} />
           </div>
           <p :if={@conn_editing.settings["endpoint"]} class="mt-0.5 text-xs text-text-muted">
             {@conn_editing.settings["endpoint"]}

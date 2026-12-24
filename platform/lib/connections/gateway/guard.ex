@@ -118,15 +118,15 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
   Returns the current health of a connection. Reads directly from ETS — no
   GenServer round-trip.
 
-  - `{:healthy, nil}` — circuit closed, no session issues
+  - `{:healthy, %{}}` — circuit closed, no session issues
   - `{:degraded, map()}` — recent failures below threshold, or half-open probe
   - `{:unavailable, reason}` — circuit open or session in exponential backoff
   """
-  @spec health(String.t()) :: {:healthy, nil} | {:degraded, map()} | {:unavailable, atom()}
+  @spec health(String.t()) :: {:healthy, map()} | {:degraded, map()} | {:unavailable, atom()}
   def health(connection_id) do
     case :ets.lookup(@table, connection_id) do
       [] ->
-        {:healthy, nil}
+        {:healthy, %{}}
 
       [{_, :open, _, _, _, _, _, _, _}] ->
         {:unavailable, :circuit_open}
@@ -141,7 +141,7 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
         {:degraded, %{failure_count: fc}}
 
       _ ->
-        {:healthy, nil}
+        {:healthy, %{}}
     end
   end
 

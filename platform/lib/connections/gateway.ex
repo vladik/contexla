@@ -20,7 +20,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   @spec read(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
   def read(%{resource: _} = params, %Connection{} = connection) do
     t0 = System.monotonic_time(:millisecond)
-    result = do_read(params, connection)
+    result = do_read(normalize_params(params), connection)
     duration_ms = System.monotonic_time(:millisecond) - t0
 
     _ =
@@ -63,6 +63,12 @@ defmodule Contexla.Platform.Connections.Gateway do
     end
   end
 
+  defp normalize_params(params) do
+    params
+    |> Map.put_new(:ref, nil)
+    |> Map.put_new(:options, %{})
+  end
+
   defp extract_error_code({:ok, _}), do: nil
   defp extract_error_code(:ok), do: nil
   defp extract_error_code({:error, reason}) when is_atom(reason), do: Atom.to_string(reason)
@@ -94,7 +100,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   def read_all(%{resource: _} = params, %Connection{} = connection, opts \\ []) do
     max_pages = Keyword.get(opts, :max_pages, 10)
     t0 = System.monotonic_time(:millisecond)
-    result = do_read_all(params, connection, max_pages)
+    result = do_read_all(normalize_params(params), connection, max_pages)
     duration_ms = System.monotonic_time(:millisecond) - t0
 
     pages = case result do
@@ -174,7 +180,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   @spec write(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
   def write(%{resource: _, method: _} = params, %Connection{} = connection) do
     t0 = System.monotonic_time(:millisecond)
-    result = do_write(params, connection)
+    result = do_write(normalize_params(params), connection)
     duration_ms = System.monotonic_time(:millisecond) - t0
 
     _ =
@@ -270,20 +276,22 @@ defmodule Contexla.Platform.Connections.Gateway do
   def test_connection(%Connection{} = connection) do
     case BundleRegistry.fetch_connector(connection.connector_key) do
       {:ok, definition} ->
-        mod = definition.entry_module
+        with {:ok, connection} <- OAuth.maybe_refresh(connection, definition) do
+          mod = definition.entry_module
 
-        cond do
-          function_exported?(mod, :test_connection, 1) ->
-            mod.test_connection(connection)
+          cond do
+            function_exported?(mod, :test_connection, 1) ->
+              mod.test_connection(connection)
 
-          function_exported?(mod, :open_connection, 1) ->
-            with {:ok, state} <- mod.open_connection(connection) do
-              if function_exported?(mod, :close_connection, 1), do: mod.close_connection(state)
+            function_exported?(mod, :open_connection, 1) ->
+              with {:ok, state} <- mod.open_connection(connection) do
+                if function_exported?(mod, :close_connection, 1), do: mod.close_connection(state)
+                :ok
+              end
+
+            true ->
               :ok
-            end
-
-          true ->
-            :ok
+          end
         end
 
       {:error, :not_found} ->
@@ -332,11 +340,11 @@ defmodule Contexla.Platform.Connections.Gateway do
   @doc """
   Returns the current health status for a connection.
 
-  - `{:healthy, nil}` — circuit closed, no active backoff
+  - `{:healthy, %{}}` — circuit closed, no active backoff
   - `{:degraded, map()}` — recent failures but circuit not yet open
   - `{:unavailable, reason}` — circuit open or session in backoff
   """
   @spec connection_health(String.t()) ::
-          {:healthy, nil} | {:degraded, map()} | {:unavailable, atom()}
+          {:healthy, map()} | {:degraded, map()} | {:unavailable, atom()}
   def connection_health(connection_id), do: Guard.health(connection_id)
 end
