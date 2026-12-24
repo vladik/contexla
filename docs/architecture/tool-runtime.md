@@ -3,13 +3,7 @@
 ## Status and decision
 
 This document is the normative technical design for executable Tools in
-Contexla. It replaces the earlier formal separation between Capability
-contracts, Processor implementations, and Capability Bindings.
-
-The implementation now uses the unified `tools` and `tool_invocations` model.
-The migration converts historical Capability/Processor invocation data into
-retired Tool records so operational provenance is retained. The Composer
-dependency proof now executes as one bundled Tool.
+Contexla.
 
 The v1 decision is:
 
@@ -690,23 +684,3 @@ The metadata Tool may use one PDF library while the OCR Tool uses another
 PDFium version and OCR dependencies. Their environments do not modify one
 another. Neither Tool decides the Application's final policy result.
 
-## Implemented migration
-
-The repository completed a bounded migration rather than retaining parallel
-public runtimes:
-
-1. introduced the Tool SDK manifest and Tool definition;
-2. merged contract and implementation metadata into one Tool record;
-3. replaced Capability Invocation with durable Tool Invocation;
-4. replaced binding resolution with explicit Tool ID/version in Application
-   configuration or operation input;
-5. converted the native Composer dependency proof into one bundled Tool;
-6. updated Application Operation requirements to reference exact Tools where
-   needed;
-7. updated the Operations Console and support projections;
-8. removed the old Capability/Processor runtime after data/code migration;
-9. will add an external child-process Runner only when the first reviewed external
-   Tool requires it;
-10. will add Python environment preparation only with that concrete Tool proof.
-
-Do not maintain both architectures as permanent public contracts.

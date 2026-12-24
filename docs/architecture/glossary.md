@@ -7,11 +7,10 @@ may use friendlier labels, but it must not silently change their meaning.
 
 A reusable, independently useful business Application installed in Contexla. An
 Application owns its domain behavior and may own tables, workers, UI, APIs,
-reports, and Application-specific Adapters. Digital Estate Assessment is the
-first implemented architecture proof; Content Integrity Monitor is the current
-portfolio hypothesis.
+reports, and Application-specific Adapters. Active Applications include Content
+Integrity Monitor, Uptime Monitor, Content Feeder, and Website Health.
 
-An Application is code and metadata, not a customer's configured assessment.
+An Application is code and metadata, not a customer's configured use of it.
 
 ## Application Definition
 
@@ -21,8 +20,8 @@ Adapter contracts, permissions, and compatibility.
 
 ## Application Instance
 
-A configured use of an installed Application. `College Drupal Estate` is an
-Instance of the Digital Estate Assessment Application. Instances own settings,
+A configured use of an installed Application. `Marketing Site Monitor` is an
+Instance of the Content Integrity Monitor Application. Instances own settings,
 scope, bindings, and history; they do not duplicate Application code.
 
 ## Application Operation
@@ -95,9 +94,9 @@ and source-native errors or identifiers.
 ## Connector
 
 An optional component that runs in or near an external system to expose bounded
-native data or events. The Drupal snapshot collector is a non-persistent
-Connector: it runs near Drupal, collects approved metadata, writes a package,
-and exits.
+native data or events. A non-persistent Connector runs near a system, collects
+approved metadata, writes a package, and exits; a persistent Connector maintains
+an event stream or webhook relay.
 
 ## Connection
 

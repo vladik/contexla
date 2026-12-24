@@ -6,17 +6,17 @@ An Application represents a complete, independently useful business use case.
 It may own Ecto schemas, tables, workers, supervision, services, UI, APIs,
 schedules, reports, policies, and Application-facing integration contracts.
 
-Examples include Digital Estate Assessment, Accessibility Monitor, Content
-Integrity, and Content Transport.
+Examples include Content Integrity Monitor, Uptime Monitor, Content Feeder,
+and Website Health.
 
 ## Application Instance
 
 An Application Instance is one configured use of an installed Application. It
 has a name, scope, settings, Connections, schedules, and history of Runs.
 
-Five Drupal sites can be represented as five instances when they require
-separate assessment scope and history, or as one instance containing five
-targets when the user wants a single estate-level assessment. That is an
+Five websites can be represented as five Content Integrity Monitor instances
+when they require separate monitoring scope and history, or as one instance
+containing five sources when a single combined view is preferred. That is an
 Application domain decision, not a tenancy mechanism.
 
 ## Application Operation
