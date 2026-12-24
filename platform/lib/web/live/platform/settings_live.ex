@@ -3,6 +3,8 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
 
   alias Contexla.Platform.Applications
   alias Contexla.Platform.System
+  alias Contexla.Platform.System.DataDir
+  alias Contexla.Platform.System.EncryptionKey
 
   @retention_keys ~w(retention_runs_days retention_deliveries_days retention_events_days)
 
@@ -23,7 +25,10 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
      |> assign(:retention_runs_days, System.get_setting("retention_runs_days") || "90")
      |> assign(:retention_deliveries_days, System.get_setting("retention_deliveries_days") || "30")
      |> assign(:retention_events_days, System.get_setting("retention_events_days") || "30")
-     |> assign(:notification_from_email, System.get_setting("notification_from_email") || "")}
+     |> assign(:notification_from_email, System.get_setting("notification_from_email") || "")
+     |> assign(:data_dir, DataDir.path())
+     |> assign(:encryption_key, Application.get_env(:contexla, :encryption_key))
+     |> assign(:encryption_key_source, EncryptionKey.source())}
   end
 
   @impl true
@@ -176,6 +181,46 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
               </:actions>
             </.form_section>
           </form>
+
+          <%!-- Security --%>
+          <.form_section
+            title="Security"
+            description="Encryption key used to protect connection credentials stored in the database."
+          >
+            <dl class="space-y-4 text-sm">
+              <div>
+                <dt class="mb-1 text-xs font-medium text-text-muted">Data directory</dt>
+                <dd class="font-mono text-xs text-text">{@data_dir}</dd>
+              </div>
+              <div>
+                <dt class="mb-1 text-xs font-medium text-text-muted">Key source</dt>
+                <dd class="text-text">
+                  {case @encryption_key_source do
+                    :env_var -> "Environment variable (CONTEXLA_ENCRYPTION_KEY)"
+                    {:file, path} -> "File: #{path}"
+                    _ -> "Unknown"
+                  end}
+                </dd>
+              </div>
+              <div :if={@encryption_key_source != :env_var}>
+                <dt class="mb-1 text-xs font-medium text-text-muted">
+                  Encryption key
+                  <span class="ml-1 font-normal text-text-muted">(back this up — losing it makes all connection credentials unrecoverable)</span>
+                </dt>
+                <input
+                  type="text"
+                  readonly
+                  value={@encryption_key}
+                  class="block w-full rounded-lg border border-border bg-surface-raised px-3 py-2 font-mono text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  onclick="this.select()"
+                />
+              </div>
+              <div :if={@encryption_key_source == :env_var}>
+                <dt class="mb-1 text-xs font-medium text-text-muted">Encryption key</dt>
+                <dd class="text-xs text-text-muted">Managed via environment variable — not shown here.</dd>
+              </div>
+            </dl>
+          </.form_section>
 
           <%!-- Administrator account --%>
           <.form_section

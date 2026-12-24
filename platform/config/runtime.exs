@@ -85,12 +85,9 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
-  encryption_key =
-    System.get_env("CONTEXLA_ENCRYPTION_KEY") ||
-      raise "environment variable CONTEXLA_ENCRYPTION_KEY is missing. " <>
-              "Generate with: :crypto.strong_rand_bytes(32) |> Base.encode64()"
-
-  config :contexla, :encryption_key, encryption_key
+  if key = System.get_env("CONTEXLA_ENCRYPTION_KEY") do
+    config :contexla, :encryption_key, key
+  end
 
   database_url =
     System.get_env("DATABASE_URL") ||
