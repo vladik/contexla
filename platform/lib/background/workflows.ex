@@ -56,33 +56,47 @@ defmodule Contexla.Platform.Background.Workflows do
       |> Repo.transaction()
 
     case result do
-      {:ok, _} -> {:ok, Repo.get!(WorkflowRun, run_id)}
-      {:error, _, reason, _} -> {:error, reason}
+      {:ok, _} ->
+        case Repo.get(WorkflowRun, run_id) do
+          nil -> {:error, :run_not_found}
+          run -> {:ok, run}
+        end
+
+      {:error, _, reason, _} ->
+        {:error, reason}
     end
   end
 
   @spec step_completed(binary()) :: {:ok, WorkflowRun.t(), :done | :in_progress} | {:error, term()}
   def step_completed(run_id) do
-    {1, [run]} =
-      from(r in WorkflowRun, where: r.id == ^run_id)
-      |> Repo.update_all([inc: [jobs_completed: 1]], returning: true)
+    case from(r in WorkflowRun, where: r.id == ^run_id)
+         |> Repo.update_all([inc: [jobs_completed: 1]], returning: true) do
+      {1, [run]} ->
+        cond do
+          run.status == :failed ->
+            {:ok, run, :in_progress}
 
-    cond do
-      run.status == :failed ->
-        {:ok, run, :in_progress}
+          run.jobs_total != nil and run.jobs_completed >= run.jobs_total ->
+            case from(r in WorkflowRun, where: r.id == ^run_id and r.status == :running)
+                 |> Repo.update_all(
+                   [set: [status: :done, completed_at: DateTime.utc_now(:second)]],
+                   returning: true
+                 ) do
+              {1, [completed_run]} ->
+                {:ok, completed_run, :done}
 
-      run.jobs_total != nil and run.jobs_completed >= run.jobs_total ->
-        {1, [completed_run]} =
-          from(r in WorkflowRun, where: r.id == ^run_id and r.status == :running)
-          |> Repo.update_all(
-            [set: [status: :done, completed_at: DateTime.utc_now(:second)]],
-            returning: true
-          )
+              {0, _} ->
+                # Concurrent worker already transitioned status to :done
+                run = Repo.get(WorkflowRun, run_id) || run
+                {:ok, run, :done}
+            end
 
-        {:ok, completed_run, :done}
+          true ->
+            {:ok, run, :in_progress}
+        end
 
-      true ->
-        {:ok, run, :in_progress}
+      {0, _} ->
+        {:error, :run_not_found}
     end
   end
 
@@ -96,8 +110,14 @@ defmodule Contexla.Platform.Background.Workflows do
       )
 
     case runs do
-      [run] -> {:ok, run}
-      [] -> {:ok, Repo.get!(WorkflowRun, run_id)}
+      [run] ->
+        {:ok, run}
+
+      [] ->
+        case Repo.get(WorkflowRun, run_id) do
+          nil -> {:error, :run_not_found}
+          run -> {:ok, run}
+        end
     end
   end
 
