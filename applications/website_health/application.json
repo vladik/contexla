@@ -45,6 +45,13 @@
       "role": "instance"
     },
     {
+      "id": "monitor_runs",
+      "path": "monitor_runs",
+      "label": "Monitor Runs",
+      "module": "Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive",
+      "role": "instance"
+    },
+    {
       "id": "settings",
       "path": "configuration",
       "label": "Configuration",

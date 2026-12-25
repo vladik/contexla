@@ -1,0 +1,274 @@
+defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
+  use Contexla.UI.Layout, :live_view
+
+  alias Contexla.Applications.Sdk.{Instance, Runtime}
+  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Runs}
+
+  @poll_interval 2_000
+
+  @impl true
+  def mount(_params, session, socket) do
+    instance = Instance.from_session!(session["instance"])
+    monitor_id = get_in(session, ["surface_params", "monitor_id"])
+    run_id = get_in(session, ["surface_params", "run_id"])
+
+    socket =
+      socket
+      |> assign(:instance, instance)
+      |> assign(:monitor, nil)
+      |> assign(:breadcrumbs, [
+        %{label: "Applications", href: "/applications"},
+        %{label: instance.name, href: "/applications/#{instance.id}"}
+      ])
+
+    socket =
+      case monitor_id && Monitors.get(monitor_id, instance.id) do
+        {:ok, monitor} ->
+          socket
+          |> assign(:monitor, monitor)
+          |> assign(:breadcrumbs, [
+            %{label: "Applications", href: "/applications"},
+            %{label: instance.name, href: "/applications/#{instance.id}"},
+            %{label: monitor.name, href: "/applications/#{instance.id}/monitor?monitor_id=#{monitor.id}"},
+            %{label: "Runs", href: nil}
+          ])
+          |> load_state(monitor, run_id)
+
+        _ ->
+          push_navigate(socket, to: "/applications/#{instance.id}")
+      end
+
+    if Phoenix.LiveView.connected?(socket) do
+      Runtime.subscribe("website_health:#{instance.id}")
+
+      if run_id && run_active?(socket.assigns[:current_run]) do
+        Process.send_after(self(), :poll, @poll_interval)
+      end
+    end
+
+    {:ok, socket}
+  end
+
+  @impl true
+  def handle_info({:run_completed, _run_id}, socket) do
+    {:noreply, load_state(socket, socket.assigns.monitor, socket.assigns.run_id)}
+  end
+
+  def handle_info(:poll, socket) do
+    socket = load_state(socket, socket.assigns.monitor, socket.assigns.run_id)
+
+    if socket.assigns.run_id && run_active?(socket.assigns[:current_run]) do
+      Process.send_after(self(), :poll, @poll_interval)
+    end
+
+    {:noreply, socket}
+  end
+
+  def handle_info(_, socket), do: {:noreply, socket}
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <.application_frame
+      id="monitor-runs"
+      icon="hero-globe-alt"
+      title={@monitor.name}
+      subtitle="Runs"
+      flash={assigns[:flash]}
+    >
+      <:navigation>
+        <.tabs id="website-health-navigation">
+          <:tab label="Monitors" icon="hero-squares-2x2" navigate={"/applications/#{@instance.id}"} />
+          <:tab label="Runs" icon="hero-queue-list" navigate={"/applications/#{@instance.id}/runs"} />
+        </.tabs>
+      </:navigation>
+
+      <div :if={is_nil(@run_id)}>
+        <div class="mb-4 flex items-center gap-2">
+          <.link
+            navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{@monitor.id}"}
+            class="flex items-center gap-1 text-sm text-text-muted hover:text-text"
+          >
+            <.icon name="hero-arrow-left" class="h-3.5 w-3.5" />
+            {@monitor.name}
+          </.link>
+        </div>
+
+        <div :if={@runs == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
+          No runs yet for this monitor.
+        </div>
+
+        <div :if={@runs != []}>
+          <div class="mb-1 grid grid-cols-[1.5rem_1fr_6rem_7rem_7rem] gap-3 px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-text-muted">
+            <span />
+            <span>Run</span>
+            <span class="text-right">Pages</span>
+            <span class="text-right">Violations</span>
+            <span class="text-right">Started</span>
+          </div>
+          <div class="divide-y divide-border rounded-lg border border-border">
+            <.link
+              :for={run <- @runs}
+              navigate={"/applications/#{@instance.id}/monitor_runs?monitor_id=#{@monitor.id}&run_id=#{run.id}"}
+              class="grid grid-cols-[1.5rem_1fr_6rem_7rem_7rem] items-center gap-3 px-3 py-2.5 text-sm hover:bg-surface-raised"
+            >
+              <span class={["h-2 w-2 rounded-full", run_dot(run.status)]} />
+              <span class="text-text">{run_label(run.status)}</span>
+              <span class="text-right text-text-muted">
+                {get_in(run.summary, ["pages_checked"]) || run.jobs_total || "—"}
+              </span>
+              <span class="text-right text-text-muted">
+                {case get_in(run.summary, ["violations"]) do
+                  v when is_list(v) -> length(v)
+                  _ -> "—"
+                end}
+              </span>
+              <span class="text-right text-xs text-text-muted">{format_dt(run.started_at)}</span>
+            </.link>
+          </div>
+        </div>
+      </div>
+
+      <div :if={@run_id && @current_run}>
+        <div class="mb-4 flex items-center gap-2">
+          <.link
+            navigate={"/applications/#{@instance.id}/monitor_runs?monitor_id=#{@monitor.id}"}
+            class="flex items-center gap-1 text-sm text-text-muted hover:text-text"
+          >
+            <.icon name="hero-arrow-left" class="h-3.5 w-3.5" />
+            All runs
+          </.link>
+        </div>
+
+        <div class="mb-6 rounded-lg border border-border bg-surface p-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <span class={["h-2.5 w-2.5 rounded-full", run_dot(@current_run.status)]} />
+              <span class="font-medium text-text">{run_label(@current_run.status)}</span>
+              <span :if={@current_run.summary} class="text-sm text-text-muted">
+                {get_in(@current_run.summary, ["pages_checked"]) || 0} pages checked,
+                {case get_in(@current_run.summary, ["violations"]) do
+                  v when is_list(v) -> length(v)
+                  _ -> 0
+                end} violation(s)
+              </span>
+            </div>
+            <div class="text-xs text-text-muted">
+              {format_dt(@current_run.started_at)}
+              <span :if={@current_run.completed_at}>→ {format_dt(@current_run.completed_at)}</span>
+            </div>
+          </div>
+
+          <div :if={run_active?(@current_run)} class="mt-3">
+            <div class="mb-1 flex justify-between text-xs text-text-muted">
+              <span>Checking pages…</span>
+              <span>{@current_run.jobs_completed || 0} / {@current_run.jobs_total || 0}</span>
+            </div>
+            <div class="h-1.5 w-full overflow-hidden rounded-full bg-surface-raised">
+              <div class="h-1.5 rounded-full bg-primary transition-all" style={"width: #{progress_pct(@current_run)}%"} />
+            </div>
+          </div>
+        </div>
+
+        <div :if={@checks == [] && run_active?(@current_run)} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
+          Checks are running…
+        </div>
+
+        <div :if={@checks != []}>
+          <div class="mb-1 grid grid-cols-[1.5rem_1fr_5rem_5rem_5rem_1fr] gap-3 px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-text-muted">
+            <span /><span>Page</span><span>Profile</span>
+            <span class="text-right">Response</span><span class="text-right">Assertions</span><span>Error</span>
+          </div>
+          <div class="divide-y divide-border rounded-lg border border-border">
+            <div :for={check <- @checks} class="grid grid-cols-[1.5rem_1fr_5rem_5rem_5rem_1fr] items-start gap-3 px-3 py-2.5 text-sm">
+              <span class={["mt-0.5 h-2 w-2 shrink-0 rounded-full", if(check.status == :healthy, do: "bg-emerald-500", else: "bg-red-500")]} />
+              <span class="font-medium text-text truncate">{Map.get(@page_index, check.page_id, "Unknown")}</span>
+              <span class="font-mono text-xs text-text-muted">{check.profile_name || "default"}</span>
+              <span class="text-right text-xs text-text-muted">{if check.response_time_ms, do: "#{check.response_time_ms} ms", else: "—"}</span>
+              <span class="text-right text-xs text-text-muted">{assertion_summary(check.assertion_results)}</span>
+              <span class="truncate text-xs text-red-500">{check.error || ""}</span>
+            </div>
+          </div>
+        </div>
+
+        <div :if={@checks == [] && !run_active?(@current_run)} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
+          No check results recorded for this run.
+        </div>
+      </div>
+
+      <div :if={@run_id && is_nil(@current_run)} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
+        Run not found.
+      </div>
+    </.application_frame>
+    """
+  end
+
+  defp load_state(socket, monitor, nil) do
+    runs = Runs.list_recent_for_monitor(monitor.id, 50)
+    pages = Pages.list_for_monitor(monitor.id)
+    page_index = Map.new(pages, &{&1.id, &1.name})
+
+    socket
+    |> assign(:run_id, nil)
+    |> assign(:current_run, nil)
+    |> assign(:checks, [])
+    |> assign(:runs, runs)
+    |> assign(:page_index, page_index)
+  end
+
+  defp load_state(socket, monitor, run_id) do
+    run = Runs.get(run_id)
+
+    if run && run.monitor_id == monitor.id do
+      checks = run_id |> Pages.checks_for_run() |> sort_checks()
+      pages = Pages.list_for_monitor(monitor.id)
+      page_index = Map.new(pages, &{&1.id, &1.name})
+
+      socket
+      |> assign(:run_id, run_id)
+      |> assign(:current_run, run)
+      |> assign(:checks, checks)
+      |> assign(:runs, [])
+      |> assign(:page_index, page_index)
+    else
+      load_state(socket, monitor, nil)
+    end
+  end
+
+  defp sort_checks(checks) do
+    Enum.sort_by(checks, fn c ->
+      {if(c.status == :failing, do: 0, else: 1), c.page_id, c.profile_name || ""}
+    end)
+  end
+
+  defp run_active?(nil), do: false
+  defp run_active?(%{status: status}), do: status in [:queued, :running]
+
+  defp progress_pct(%{jobs_total: t, jobs_completed: d}) when is_integer(t) and t > 0,
+    do: round(d / t * 100)
+
+  defp progress_pct(_), do: 0
+
+  defp run_dot(:succeeded), do: "bg-emerald-500"
+  defp run_dot(:failed), do: "bg-red-500"
+  defp run_dot(:running), do: "bg-blue-500 animate-pulse"
+  defp run_dot(_), do: "bg-gray-300"
+
+  defp run_label(:succeeded), do: "Succeeded"
+  defp run_label(:failed), do: "Failed"
+  defp run_label(:running), do: "Running"
+  defp run_label(:queued), do: "Queued"
+  defp run_label(_), do: "Unknown"
+
+  defp assertion_summary([]), do: "—"
+  defp assertion_summary(nil), do: "—"
+
+  defp assertion_summary(results) do
+    total = length(results)
+    passed = Enum.count(results, fn r -> Map.get(r, "passed") == true end)
+    if passed == total, do: "#{total}/#{total}", else: "#{passed}/#{total}"
+  end
+
+  defp format_dt(nil), do: ""
+  defp format_dt(%DateTime{} = dt), do: Calendar.strftime(dt, "%b %d %H:%M")
+end

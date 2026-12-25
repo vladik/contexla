@@ -58,6 +58,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       |> assign(:selected_page_id, nil)
       |> assign(:add_page_form_open, false)
       |> assign(:sitemap_importing, false)
+      |> assign(:sitemap_entries, nil)
       |> assign(:issues, [])
       |> assign(:endpoint_results, [])
       |> assign(:new_rule_type, "selector_exists")
@@ -172,10 +173,43 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     instance = socket.assigns.instance
     monitor = socket.assigns.monitor
     case Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.import_sitemap", %{"monitor_id" => monitor.id}, approved: true) do
-      {:ok, _, _}    -> {:noreply, socket |> assign(:sitemap_importing, true) |> put_flash(:info, "Fetching sitemap…")}
+      {:ok, _, _}    -> {:noreply, socket |> assign(:sitemap_importing, true) |> assign(:sitemap_entries, nil) |> put_flash(:info, "Fetching sitemap…")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Import failed: #{inspect(r)}")}
       {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
+  end
+
+  def handle_event("toggle_sitemap_entry", %{"path" => path}, socket) do
+    entries =
+      Enum.map(socket.assigns.sitemap_entries || [], fn e ->
+        if e["path"] == path, do: Map.update!(e, "selected", &(!&1)), else: e
+      end)
+    {:noreply, assign(socket, :sitemap_entries, entries)}
+  end
+
+  def handle_event("add_sitemap_pages", _params, socket) do
+    instance = socket.assigns.instance
+    monitor = socket.assigns.monitor
+    selected = Enum.filter(socket.assigns.sitemap_entries || [], & &1["selected"])
+
+    count =
+      Enum.reduce(selected, 0, fn entry, acc ->
+        case Runtime.invoke_operation(
+               instance.actor_id, instance.id, "website_health.add_page",
+               %{"monitor_id" => monitor.id, "name" => entry["name"], "path" => entry["path"]},
+               approved: true
+             ) do
+          {:ok, _, _} -> acc + 1
+          _ -> acc
+        end
+      end)
+
+    msg = if count == 0, do: "No pages added.", else: "#{count} page(s) added."
+    {:noreply, socket |> assign(:sitemap_entries, nil) |> load_state() |> put_flash(:info, msg)}
+  end
+
+  def handle_event("dismiss_sitemap", _params, socket) do
+    {:noreply, assign(socket, :sitemap_entries, nil)}
   end
 
   # Checks tab — per-page
@@ -286,6 +320,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     connection_id = Map.get(params, "connection_id", "")
 
     notification_group_id = Map.get(params, "notification_group_id", "") |> String.trim()
+    raw_configs = Map.get(params, "view_profile_configs", %{})
+    view_profile_configs = parse_profile_configs(raw_configs)
 
     attrs = %{
       "base_url" => Map.get(params, "base_url", monitor.base_url || ""),
@@ -294,7 +330,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       "collect" => collect,
       "screenshot_storage_connection_id" => Map.get(params, "screenshot_storage_connection_id"),
       "screenshot_storage_when" => Map.get(params, "screenshot_storage_when") || "always",
-      "notification_group_id" => if(notification_group_id == "", do: nil, else: notification_group_id)
+      "notification_group_id" => if(notification_group_id == "", do: nil, else: notification_group_id),
+      "view_profile_configs" => view_profile_configs
     }
 
     case invoke_update_monitor(instance, monitor.id, attrs) do
@@ -319,9 +356,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     {:noreply, socket}
   end
 
-  def handle_info({:sitemap_complete, _mid, count}, socket) do
-    msg = if count == 0, do: "No new pages found.", else: "#{count} page(s) added from sitemap."
-    {:noreply, socket |> assign(:sitemap_importing, false) |> load_state() |> put_flash(:info, msg)}
+  def handle_info({:sitemap_discovered, _mid, entries}, socket) do
+    entries_with_selection = Enum.map(entries, fn e -> Map.put(e, "selected", true) end)
+    {:noreply, socket |> assign(:sitemap_importing, false) |> assign(:sitemap_entries, entries_with_selection)}
   end
 
   def handle_info({:sitemap_error, _mid, msg}, socket) do
@@ -464,7 +501,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
             <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">Recent runs</h3>
             <div class="divide-y divide-border rounded-xl border border-border">
               <.link :for={run <- @recent_runs}
-                navigate={"/applications/#{@instance.id}/runs?run_id=#{run.id}"}
+                navigate={"/applications/#{@instance.id}/monitor_runs?monitor_id=#{@monitor.id}&run_id=#{run.id}"}
                 class="flex items-center justify-between gap-3 px-3 py-2.5 text-sm hover:bg-surface-raised">
                 <div class="flex items-center gap-2.5">
                   <span class={["h-2 w-2 rounded-full", run_dot(run.status)]} />
@@ -532,7 +569,37 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                 </form>
               </div>
 
-              <div :if={@pages == [] and not @add_page_form_open} class="p-6 text-center text-sm text-text-muted">
+              <div :if={@sitemap_entries != nil} class="border-b border-border bg-amber-50 dark:bg-amber-950/20 p-4">
+                <div class="mb-3 flex items-center justify-between">
+                  <div>
+                    <h4 class="text-sm font-semibold text-text">Sitemap import</h4>
+                    <p class="text-xs text-text-muted">{length(@sitemap_entries)} new page(s) found — select to add</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <.button phx-click="dismiss_sitemap" variant="ghost" size="sm">Dismiss</.button>
+                    <.button phx-click="add_sitemap_pages" size="sm"
+                      disabled={Enum.none?(@sitemap_entries, & &1["selected"])}>
+                      Add selected ({Enum.count(@sitemap_entries, & &1["selected"])})
+                    </.button>
+                  </div>
+                </div>
+                <div class="max-h-64 overflow-y-auto space-y-1">
+                  <label :for={entry <- @sitemap_entries}
+                    class="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5 hover:bg-amber-100 dark:hover:bg-amber-900/20">
+                    <input
+                      type="checkbox"
+                      checked={entry["selected"]}
+                      phx-click="toggle_sitemap_entry"
+                      phx-value-path={entry["path"]}
+                      class="rounded border-border text-primary"
+                    />
+                    <span class="font-mono text-sm text-text">{entry["path"]}</span>
+                    <span class="text-xs text-text-muted">{entry["name"]}</span>
+                  </label>
+                </div>
+              </div>
+
+              <div :if={@pages == [] and not @add_page_form_open and is_nil(@sitemap_entries)} class="p-6 text-center text-sm text-text-muted">
                 <p>No pages yet.</p>
                 <p class="mt-1">Add pages manually or import from your sitemap.</p>
               </div>
@@ -706,6 +773,48 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                     <input type="checkbox" name="collect[]" value={opt} checked={opt in (@monitor.collect || ["screenshot", "inspect_links", "console_errors"])} class="rounded border-border text-primary" />
                     {collect_label(opt)}
                   </label>
+                </div>
+              </.form_section>
+
+              <.form_section title="Per-profile config" description="Locale, cookies, and extra headers applied per viewport on each run.">
+                <div class="space-y-5">
+                  <div :for={profile <- @monitor.view_profiles || ["desktop"]} class="rounded-lg border border-border p-4">
+                    <h5 class="mb-3 text-xs font-semibold uppercase tracking-wide text-text-muted">{profile}</h5>
+                    <div class="space-y-3">
+                      <div>
+                        <label class="mb-1 block text-xs font-medium text-text-muted">Locale</label>
+                        <input
+                          type="text"
+                          name={"view_profile_configs[#{profile}][locale]"}
+                          value={get_in(@monitor.view_profile_configs, [profile, "locale"]) || ""}
+                          placeholder="e.g. en-US, fr-FR"
+                          class="w-full max-w-xs rounded border border-border bg-surface px-2.5 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label class="mb-1 block text-xs font-medium text-text-muted">
+                          Cookies <span class="font-normal">(JSON array: <code>[{"name":"x","value":"y"}]</code>)</span>
+                        </label>
+                        <textarea
+                          name={"view_profile_configs[#{profile}][cookies]"}
+                          rows="2"
+                          placeholder='[{"name": "session", "value": "abc"}]'
+                          class="w-full rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                        ><%= get_in(@monitor.view_profile_configs, [profile, "cookies"]) || "" %></textarea>
+                      </div>
+                      <div>
+                        <label class="mb-1 block text-xs font-medium text-text-muted">
+                          Extra headers <span class="font-normal">(JSON object: <code>{"X-Header": "value"}</code>)</span>
+                        </label>
+                        <textarea
+                          name={"view_profile_configs[#{profile}][headers]"}
+                          rows="2"
+                          placeholder='{"X-Custom-Header": "value"}'
+                          class="w-full rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                        ><%= get_in(@monitor.view_profile_configs, [profile, "headers"]) || "" %></textarea>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </.form_section>
 
@@ -1087,4 +1196,32 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp format_dt(nil), do: ""
   defp format_dt(%DateTime{} = dt), do: Calendar.strftime(dt, "%b %d %H:%M")
+
+  defp parse_profile_configs(raw) when is_map(raw) do
+    Map.new(raw, fn {profile, fields} ->
+      locale = (fields["locale"] || "") |> String.trim()
+
+      cookies =
+        case Jason.decode(String.trim(fields["cookies"] || "")) do
+          {:ok, list} when is_list(list) -> list
+          _ -> nil
+        end
+
+      headers =
+        case Jason.decode(String.trim(fields["headers"] || "")) do
+          {:ok, map} when is_map(map) -> map
+          _ -> nil
+        end
+
+      config =
+        %{}
+        |> then(fn c -> if locale != "", do: Map.put(c, "locale", locale), else: c end)
+        |> then(fn c -> if cookies, do: Map.put(c, "cookies", cookies), else: c end)
+        |> then(fn c -> if headers, do: Map.put(c, "headers", headers), else: c end)
+
+      {profile, config}
+    end)
+  end
+
+  defp parse_profile_configs(_), do: %{}
 end

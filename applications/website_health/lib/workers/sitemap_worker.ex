@@ -17,28 +17,30 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SitemapWorker do
       Runtime.broadcast("website_health:#{instance_id}", {:sitemap_error, monitor_id, "Monitor has no base URL configured"})
       {:error, :no_base_url}
     else
-      fetch_and_import(monitor_id, instance_id, base_url)
+      fetch_and_discover(monitor_id, instance_id, base_url)
     end
   end
 
-  defp fetch_and_import(monitor_id, instance_id, base_url) do
+  defp fetch_and_discover(monitor_id, instance_id, base_url) do
     sitemap_url = String.trim_trailing(base_url, "/") <> "/sitemap.xml"
 
     case Req.get(sitemap_url, receive_timeout: 15_000) do
       {:ok, %{status: 200, body: body}} ->
         paths = parse_sitemap(body, base_url)
         existing = Pages.list_for_monitor(monitor_id) |> Enum.map(& &1.path) |> MapSet.new()
-        new_paths = paths |> Enum.reject(&MapSet.member?(existing, &1)) |> Enum.take(@max_pages)
 
-        count =
-          Enum.reduce(new_paths, 0, fn path, acc ->
-            case Pages.add(monitor_id, instance_id, %{"name" => path_to_name(path), "path" => path}) do
-              {:ok, _} -> acc + 1
-              _ -> acc
-            end
-          end)
+        new_entries =
+          paths
+          |> Enum.reject(&MapSet.member?(existing, &1))
+          |> Enum.take(@max_pages)
+          |> Enum.map(fn path -> %{"path" => path, "name" => path_to_name(path)} end)
 
-        Runtime.broadcast("website_health:#{instance_id}", {:sitemap_complete, monitor_id, count})
+        if new_entries == [] do
+          Runtime.broadcast("website_health:#{instance_id}", {:sitemap_error, monitor_id, "No new pages found in sitemap"})
+        else
+          Runtime.broadcast("website_health:#{instance_id}", {:sitemap_discovered, monitor_id, new_entries})
+        end
+
         :ok
 
       {:ok, %{status: status}} ->
