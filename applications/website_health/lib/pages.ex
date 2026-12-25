@@ -152,13 +152,24 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     from(r in CheckResult,
       where: r.page_id in ^page_ids and r.checked_at >= ^since,
       order_by: [asc: r.checked_at],
-      select: {r.page_id, r.status, r.checked_at}
+      select: {r.page_id, r.health_verdict, r.checked_at}
     )
     |> Runtime.repo!().all()
     |> Enum.group_by(
-      fn {page_id, _status, _at} -> page_id end,
-      fn {_page_id, status, at} -> %{status: status, checked_at: at} end
+      fn {page_id, _verdict, _at} -> page_id end,
+      fn {_page_id, verdict, at} -> %{verdict: verdict, checked_at: at} end
     )
+  end
+
+  def latest_endpoint_results(monitor_id) do
+    from(cr in CheckResult,
+      where:
+        cr.monitor_id == ^monitor_id and
+          cr.operation in ^["inspect_certificate", "resolve_dns", "check_domain_expiry"],
+      distinct: cr.backend_identity,
+      order_by: [asc: cr.backend_identity, desc: cr.checked_at]
+    )
+    |> Runtime.repo!().all()
   end
 
   defp maybe_put(map, _key, nil), do: map

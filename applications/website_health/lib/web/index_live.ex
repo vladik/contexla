@@ -16,9 +16,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
         %{label: instance.name, href: nil}
       ])
       |> assign(:show_new_monitor_form, false)
-      |> assign(:new_monitor_name, "")
-      |> assign(:new_monitor_connection_id, "")
       |> assign(:connections, [])
+      |> assign(:health_counts, %{})
       |> load_state()
 
     if Phoenix.LiveView.connected?(socket) do
@@ -189,11 +188,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
               navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{monitor.id}"}
               class="grid grid-cols-[1.5rem_1fr_8rem_7rem_5rem] items-center gap-3 px-3 py-3 hover:bg-surface-raised"
             >
-              <span class={["h-2.5 w-2.5 rounded-full", monitor_dot(monitor, @statuses)]} />
+              <span class={["h-2.5 w-2.5 rounded-full", monitor_dot(monitor)]} />
               <div class="min-w-0">
                 <div class="font-medium text-text">{monitor.name}</div>
-                <div :if={monitor_summary(@statuses, monitor.id)} class="text-xs text-text-muted">
-                  {monitor_summary_text(@statuses, monitor.id)}
+                <div :if={monitor_summary_text(@health_counts, monitor.id)} class="text-xs text-text-muted">
+                  {monitor_summary_text(@health_counts, monitor.id)}
                 </div>
               </div>
               <div class="text-sm text-text-muted">
@@ -219,8 +218,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
   defp load_state(socket) do
     instance = socket.assigns.instance
     monitors = Monitors.list(instance.id)
-    statuses = Monitors.latest_status_per_monitor(instance.id)
     page_counts = Monitors.page_counts(instance.id)
+    health_counts = Monitors.page_health_counts(instance.id)
 
     latest_runs =
       monitors
@@ -230,31 +229,35 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
 
     socket
     |> assign(:monitors, monitors)
-    |> assign(:statuses, statuses)
+    |> assign(:health_counts, health_counts)
     |> assign(:page_counts, page_counts)
     |> assign(:latest_runs, latest_runs)
   end
 
-  defp monitor_dot(monitor, statuses) do
-    case Map.get(statuses, monitor.id) do
-      %{failing: n} when n > 0 -> "bg-red-500"
-      %{healthy: n} when n > 0 -> "bg-green-500"
+  defp monitor_dot(monitor) do
+    case monitor.health_state do
+      :failed -> "bg-red-500"
+      :degraded -> "bg-amber-400"
+      :healthy -> "bg-emerald-500"
       _ -> "bg-gray-300"
     end
   end
 
-  defp monitor_summary(statuses, monitor_id), do: Map.get(statuses, monitor_id)
+  defp monitor_summary_text(health_counts, monitor_id) do
+    counts = Map.get(health_counts, monitor_id, %{})
+    h = Map.get(counts, :healthy, 0)
+    d = Map.get(counts, :degraded, 0)
+    f = Map.get(counts, :failed, 0)
+    u = Map.get(counts, :unknown, 0)
 
-  defp monitor_summary_text(statuses, monitor_id) do
-    case Map.get(statuses, monitor_id) do
-      nil -> nil
-      %{healthy: h, failing: f, unknown: u} ->
-        parts = []
-        parts = if h > 0, do: ["#{h} healthy" | parts], else: parts
-        parts = if f > 0, do: ["#{f} failing" | parts], else: parts
-        parts = if u > 0, do: ["#{u} unknown" | parts], else: parts
-        Enum.join(Enum.reverse(parts), " · ")
-    end
+    parts =
+      []
+      |> then(fn p -> if h > 0, do: ["#{h} healthy" | p], else: p end)
+      |> then(fn p -> if d > 0, do: ["#{d} degraded" | p], else: p end)
+      |> then(fn p -> if f > 0, do: ["#{f} failing" | p], else: p end)
+      |> then(fn p -> if u > 0, do: ["#{u} unknown" | p], else: p end)
+
+    if parts == [], do: nil, else: Enum.join(Enum.reverse(parts), " · ")
   end
 
   defp format_dt(nil), do: ""

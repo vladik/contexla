@@ -2,7 +2,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Runs}
+  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Runs, HealthIssues}
 
   @poll_interval 2_000
 
@@ -58,6 +58,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       |> assign(:selected_page_id, nil)
       |> assign(:add_page_form_open, false)
       |> assign(:sitemap_importing, false)
+      |> assign(:issues, [])
+      |> assign(:endpoint_results, [])
       |> assign(:new_rule_type, "selector_exists")
       |> assign(:new_global_rule_type, "selector_exists")
       |> assign(:view_profiles, @view_profiles)
@@ -283,13 +285,16 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     collect = Map.get(params, "collect") || []
     connection_id = Map.get(params, "connection_id", "")
 
+    notification_group_id = Map.get(params, "notification_group_id", "") |> String.trim()
+
     attrs = %{
       "base_url" => Map.get(params, "base_url", monitor.base_url || ""),
       "connection_id" => if(connection_id == "", do: nil, else: connection_id),
       "view_profiles" => profiles,
       "collect" => collect,
       "screenshot_storage_connection_id" => Map.get(params, "screenshot_storage_connection_id"),
-      "screenshot_storage_when" => Map.get(params, "screenshot_storage_when") || "always"
+      "screenshot_storage_when" => Map.get(params, "screenshot_storage_when") || "always",
+      "notification_group_id" => if(notification_group_id == "", do: nil, else: notification_group_id)
     }
 
     case invoke_update_monitor(instance, monitor.id, attrs) do
@@ -329,7 +334,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, :availability_pct, availability_pct(assigns.history))
+    assigns =
+      assigns
+      |> assign(:availability_pct, availability_pct(assigns.history))
 
     ~H"""
     <.application_frame
@@ -360,7 +367,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         <%!-- Monitor summary line + inner tab bar --%>
         <div class="space-y-3">
           <div class="flex items-center gap-2 text-sm text-text-muted">
-            <span class={["inline-block h-2 w-2 rounded-full", overall_dot(@latest, @pages)]} />
+            <span class={["inline-block h-2 w-2 rounded-full", overall_dot(@monitor)]} />
             <span :if={@monitor.base_url} class="font-mono">{@monitor.base_url}</span>
             <span :if={!@monitor.base_url} class="italic">No base URL</span>
             <span class="text-text-muted/40">·</span>
@@ -370,10 +377,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
           </div>
 
           <div class="flex gap-5 border-b border-border">
-            <button :for={{id, label} <- [{"overview","Overview"},{"pages","Pages"},{"checks","Checks"},{"schedule","Schedule"},{"settings","Settings"}]}
+            <button :for={{id, label} <- [{"overview","Overview"},{"pages","Pages"},{"checks","Checks"},{"schedule","Schedule"},{"issues","Issues"},{"settings","Settings"}]}
               phx-click="switch_tab" phx-value-tab={id}
               class={inner_tab_cls(@tab, id)}>
-              {label}
+              {label}{if id == "issues" and @issues != [], do: " (#{length(@issues)})", else: ""}
             </button>
           </div>
         </div>
@@ -383,7 +390,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <.stat label="Availability" value={if @availability_pct, do: "#{@availability_pct}%", else: "—"} hint={if(@availability_pct, do: "last 24 h", else: "no data yet")} />
             <.stat label="Pages" value={to_string(length(@pages))} />
-            <.stat label="Failing" value={to_string(failing_count(@latest, @pages))} hint={if failing_count(@latest, @pages) == 0 and @pages != [], do: "all healthy", else: nil} />
+            <.stat label="Failing" value={to_string(failing_count(@pages))} hint={if failing_count(@pages) == 0 and @pages != [], do: "all healthy", else: nil} />
             <.stat label="Avg response" value={avg_response(@latest)} hint="last check per page" />
           </div>
 
@@ -397,12 +404,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
             </div>
           </div>
 
-          <div :if={failing_count(@latest, @pages) > 0} class="rounded-lg border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/20">
+          <div :if={failing_count(@pages) > 0} class="rounded-lg border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/20">
             <div class="border-b border-red-200 px-4 py-2.5 dark:border-red-900/50">
               <span class="text-sm font-semibold text-red-900 dark:text-red-400">Failing pages</span>
             </div>
             <div class="divide-y divide-red-100 dark:divide-red-900/30">
-              <div :for={page <- failing_pages(@pages, @latest)} class="flex items-center justify-between gap-3 px-4 py-3">
+              <div :for={page <- failing_pages(@pages)} class="flex items-center justify-between gap-3 px-4 py-3">
                 <div class="flex min-w-0 items-center gap-3">
                   <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" />
                   <span class="text-sm font-medium text-text">{page.name}</span>
@@ -428,7 +435,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
             </div>
             <div class="divide-y divide-border rounded-xl border border-border">
               <div :for={page <- @pages} class="grid grid-cols-[1.5rem_1fr_7rem_6rem_7rem] items-center gap-3 px-3 py-3">
-                <span class={["h-2 w-2 rounded-full", page_dot(Map.get(@latest, page.id))]} />
+                <span class={["h-2 w-2 rounded-full", page_dot(page.health_state)]} />
                 <div class="min-w-0">
                   <div class="font-medium text-text">{page.name}</div>
                   <div class="font-mono text-xs text-text-muted">{page.path}</div>
@@ -439,7 +446,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                     <span :for={_i <- 1..20} class="inline-block h-4 w-1 rounded-sm bg-surface-raised" />
                   <% else %>
                     <span :for={check <- Enum.take(ph, -20)}
-                      class={["inline-block h-4 w-1 rounded-sm", if(check.status == :healthy, do: "bg-emerald-500", else: "bg-red-500")]}
+                      class={["inline-block h-4 w-1 rounded-sm", history_bar_cls(check.verdict)]}
                       title={format_dt(check.checked_at)} />
                   <% end %>
                 </div>
@@ -466,6 +473,24 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                 </div>
                 <span class="text-xs text-text-muted">{format_dt(run.started_at)}</span>
               </.link>
+            </div>
+          </div>
+
+          <div :if={@endpoint_results != []}>
+            <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">Endpoint probes</h3>
+            <div class="divide-y divide-border rounded-xl border border-border">
+              <div :for={result <- @endpoint_results}
+                class="grid grid-cols-[1.5rem_1fr_7rem_7rem] items-center gap-3 px-3 py-2.5">
+                <span class={["h-2 w-2 rounded-full", verdict_dot(result.health_verdict)]} />
+                <div class="min-w-0">
+                  <div class="text-sm font-medium text-text">{probe_label(result.operation)}</div>
+                  <div class="font-mono text-xs text-text-muted truncate">{result.backend_identity}</div>
+                </div>
+                <span class={["text-xs font-medium", verdict_text_cls(result.health_verdict)]}>
+                  {probe_verdict_label(result.operation, result)}
+                </span>
+                <span class="text-right text-xs text-text-muted">{format_dt(result.checked_at)}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -616,6 +641,35 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
           </.panel>
         </div>
 
+        <%!-- ═══ ISSUES ═══ --%>
+        <div :if={@tab == "issues"} class="space-y-4">
+          <div :if={@issues == []} class="rounded-lg border border-dashed border-border bg-surface p-8 text-center">
+            <div class="flex items-center justify-center gap-2">
+              <span class="inline-block h-2 w-2 rounded-full bg-emerald-500" />
+              <span class="text-sm text-text-muted">No open issues.</span>
+            </div>
+          </div>
+
+          <div :if={@issues != []}>
+            <div class="mb-1 grid grid-cols-[1.5rem_1fr_7rem_7rem_5rem] gap-3 px-3 py-1 text-xs font-medium uppercase tracking-wide text-text-muted">
+              <span /><span>Issue</span><span>First seen</span><span>Last failed</span><span class="text-right">Age</span>
+            </div>
+            <div class="divide-y divide-border rounded-xl border border-border">
+              <div :for={issue <- @issues}
+                class="grid grid-cols-[1.5rem_1fr_7rem_7rem_5rem] items-center gap-3 px-3 py-3">
+                <span class={["h-2 w-2 rounded-full", issue_dot(issue.severity)]} />
+                <div class="min-w-0">
+                  <div class="text-sm font-medium text-text">{issue_category_label(issue.category)}</div>
+                  <div class="font-mono text-xs text-text-muted">{issue_severity_label(issue.severity)} · {String.slice(issue.fingerprint, 0, 12)}</div>
+                </div>
+                <span class="text-xs text-text-muted">{format_dt(issue.first_observed_at)}</span>
+                <span class="text-xs text-text-muted">{format_dt(issue.last_failed_at)}</span>
+                <span class="text-right text-xs text-text-muted">{issue_age(issue)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <%!-- ═══ SETTINGS ═══ --%>
         <div :if={@tab == "settings"} class="space-y-5">
           <form phx-submit="save_monitor_settings">
@@ -673,6 +727,16 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                     </select>
                   </div>
                 </div>
+              </.form_section>
+
+              <.form_section title="Notifications" description="Notification group that receives alerts when issues open or recover.">
+                <input
+                  type="text"
+                  name="notification_group_id"
+                  value={@monitor.notification_group_id || ""}
+                  placeholder="Group ID"
+                  class="block w-full max-w-md rounded border border-border bg-surface px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                />
               </.form_section>
 
               <:actions>
@@ -792,7 +856,17 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     history = Pages.history_per_page(monitor.id, hours: 24)
     latest_run = Runs.latest_for_monitor(monitor.id)
     recent_runs = Runs.list_recent_for_monitor(monitor.id, 5)
-    socket |> assign(:pages, pages) |> assign(:latest, latest) |> assign(:history, history) |> assign(:latest_run, latest_run) |> assign(:recent_runs, recent_runs)
+    issues = HealthIssues.list_open_for_monitor(monitor.id)
+    endpoint_results = Pages.latest_endpoint_results(monitor.id)
+
+    socket
+    |> assign(:pages, pages)
+    |> assign(:latest, latest)
+    |> assign(:history, history)
+    |> assign(:latest_run, latest_run)
+    |> assign(:recent_runs, recent_runs)
+    |> assign(:issues, issues)
+    |> assign(:endpoint_results, endpoint_results)
   end
 
   defp invoke_update_check(instance, page_id, attrs) do
@@ -805,27 +879,100 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp availability_pct(history) do
     all = history |> Map.values() |> List.flatten()
-    if all == [], do: nil, else: round(Enum.count(all, &(&1.status == :healthy)) / length(all) * 100)
+    if all == [], do: nil, else: round(Enum.count(all, &(&1.verdict == :healthy)) / length(all) * 100)
   end
 
-  defp failing_pages(pages, latest), do: Enum.filter(pages, fn p -> match?(%{status: :failing}, Map.get(latest, p.id)) end)
-  defp failing_count(latest, pages), do: Enum.count(pages, fn p -> match?(%{status: :failing}, Map.get(latest, p.id)) end)
+  defp failing_pages(pages), do: Enum.filter(pages, fn p -> p.health_state in [:failed, :degraded] end)
+  defp failing_count(pages), do: Enum.count(pages, fn p -> p.health_state in [:failed, :degraded] end)
   defp avg_response(latest) do
     times = latest |> Map.values() |> Enum.map(& &1.response_time_ms) |> Enum.reject(&is_nil/1)
     if times == [], do: "—", else: "#{round(Enum.sum(times) / length(times))} ms"
   end
 
-  defp overall_dot(latest, pages) do
-    cond do
-      Enum.any?(pages, fn p -> match?(%{status: :failing}, Map.get(latest, p.id)) end) -> "bg-red-500"
-      Enum.any?(pages, fn p -> match?(%{status: :healthy}, Map.get(latest, p.id)) end) -> "bg-emerald-500"
-      true -> "bg-gray-300"
+  defp overall_dot(monitor) do
+    case monitor.health_state do
+      :failed -> "bg-red-500"
+      :degraded -> "bg-amber-400"
+      :healthy -> "bg-emerald-500"
+      _ -> "bg-gray-300"
     end
   end
 
-  defp page_dot(%{status: :healthy}), do: "bg-emerald-500"
-  defp page_dot(%{status: :failing}), do: "bg-red-500"
+  defp page_dot(:healthy), do: "bg-emerald-500"
+  defp page_dot(:degraded), do: "bg-amber-400"
+  defp page_dot(:failed), do: "bg-red-500"
   defp page_dot(_), do: "bg-gray-300"
+
+  defp history_bar_cls(:healthy), do: "bg-emerald-500"
+  defp history_bar_cls(:degraded), do: "bg-amber-400"
+  defp history_bar_cls(:failed), do: "bg-red-500"
+  defp history_bar_cls(_), do: "bg-surface-raised"
+
+  defp verdict_dot(:healthy), do: "bg-emerald-500"
+  defp verdict_dot(:degraded), do: "bg-amber-400"
+  defp verdict_dot(:failed), do: "bg-red-500"
+  defp verdict_dot(_), do: "bg-gray-300"
+
+  defp verdict_text_cls(:healthy), do: "text-emerald-600 dark:text-emerald-400"
+  defp verdict_text_cls(:degraded), do: "text-amber-600 dark:text-amber-400"
+  defp verdict_text_cls(:failed), do: "text-red-600 dark:text-red-400"
+  defp verdict_text_cls(_), do: "text-text-muted"
+
+  defp probe_label("inspect_certificate"), do: "SSL certificate"
+  defp probe_label("resolve_dns"), do: "DNS"
+  defp probe_label("check_domain_expiry"), do: "Domain expiry"
+  defp probe_label(op), do: op
+
+  defp probe_verdict_label("inspect_certificate", %{ssl_expiry_date: date, health_verdict: verdict})
+       when not is_nil(date) do
+    days = DateTime.diff(date, DateTime.utc_now(:second), :day)
+
+    cond do
+      verdict == :failed -> "Expires #{days}d (critical)"
+      verdict == :degraded -> "Expires #{days}d (warning)"
+      true -> "Valid · expires #{days}d"
+    end
+  end
+
+  defp probe_verdict_label("inspect_certificate", _), do: "—"
+
+  defp probe_verdict_label("resolve_dns", %{health_verdict: :healthy}), do: "Resolved"
+  defp probe_verdict_label("resolve_dns", _), do: "No records"
+
+  defp probe_verdict_label("check_domain_expiry", %{health_verdict: :healthy}), do: "Registered"
+  defp probe_verdict_label("check_domain_expiry", %{health_verdict: :degraded}), do: "Expiring soon"
+  defp probe_verdict_label("check_domain_expiry", %{health_verdict: :failed}), do: "Expired / unregistered"
+  defp probe_verdict_label("check_domain_expiry", _), do: "—"
+  defp probe_verdict_label(_, _), do: "—"
+
+  defp issue_dot(:critical), do: "bg-red-500"
+  defp issue_dot(:warning), do: "bg-amber-400"
+  defp issue_dot(_), do: "bg-gray-300"
+
+  defp issue_severity_label(:critical), do: "Critical"
+  defp issue_severity_label(:warning), do: "Warning"
+  defp issue_severity_label(s), do: to_string(s)
+
+  defp issue_category_label(:assertion), do: "Assertion failure"
+  defp issue_category_label(:ssl), do: "SSL certificate"
+  defp issue_category_label(:network), do: "Network error"
+  defp issue_category_label(:dns), do: "DNS failure"
+  defp issue_category_label(:timeout), do: "Timeout"
+  defp issue_category_label(:worker), do: "Infrastructure"
+  defp issue_category_label(:performance), do: "Performance"
+  defp issue_category_label(c), do: to_string(c)
+
+  defp issue_age(%{first_observed_at: start}) when not is_nil(start) do
+    diff = DateTime.diff(DateTime.utc_now(:second), start, :second)
+
+    cond do
+      diff < 3600 -> "#{div(diff, 60)}m"
+      diff < 86400 -> "#{div(diff, 3600)}h"
+      true -> "#{div(diff, 86400)}d"
+    end
+  end
+
+  defp issue_age(_), do: "—"
 
   defp failure_detail(%{error: e}) when is_binary(e) and e != "" do
     if String.length(e) > 60, do: String.slice(e, 0, 60) <> "…", else: e
@@ -861,6 +1008,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp tab_label("pages"), do: "Pages"
   defp tab_label("checks"), do: "Checks"
   defp tab_label("schedule"), do: "Schedule"
+  defp tab_label("issues"), do: "Issues"
   defp tab_label("settings"), do: "Settings"
   defp tab_label(_), do: ""
 

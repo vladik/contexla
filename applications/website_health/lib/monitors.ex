@@ -56,6 +56,23 @@ defmodule Contexla.Applications.WebsiteHealth.Monitors do
     |> Map.new()
   end
 
+  def page_health_counts(instance_id) do
+    monitor_ids =
+      from(m in Monitor, where: m.instance_id == ^instance_id, select: m.id)
+      |> Runtime.repo!().all()
+
+    from(p in Page,
+      where: p.monitor_id in ^monitor_ids,
+      group_by: [p.monitor_id, p.health_state],
+      select: {p.monitor_id, p.health_state, count(p.id)}
+    )
+    |> Runtime.repo!().all()
+    |> Enum.reduce(%{}, fn {monitor_id, state, count}, acc ->
+      key = state || :unknown
+      Map.update(acc, monitor_id, %{key => count}, fn m -> Map.update(m, key, count, &(&1 + count)) end)
+    end)
+  end
+
   def update_health_state(monitor_id, new_state) do
     now = DateTime.utc_now(:second)
 
