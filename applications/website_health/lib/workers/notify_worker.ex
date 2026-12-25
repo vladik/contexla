@@ -4,18 +4,23 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.NotifyWorker do
   use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
 
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.WebsiteHealth.Runs
+  alias Contexla.Applications.WebsiteHealth.{Monitors, Runs}
 
   @impl true
   def perform(%Job{
-        args: %{"run_id" => run_id, "instance_id" => instance_id, "actor_id" => actor_id}
+        args: %{"run_id" => run_id, "instance_id" => instance_id} = args
       }) do
     run = Runs.get!(run_id)
     violations = get_in(run.summary, ["violations"]) || []
 
     if violations != [] do
-      instance_config = load_config(actor_id, instance_id)
-      group_id = Map.get(instance_config, "notification_group_id")
+      monitor_id = Map.get(args, "monitor_id")
+
+      group_id =
+        case monitor_id && Monitors.get!(monitor_id) do
+          nil -> nil
+          monitor -> monitor.notification_group_id
+        end
 
       count = length(violations)
       subject = "Website Health: #{count} rule violation(s) detected"
@@ -54,12 +59,5 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.NotifyWorker do
       end
     end)
     |> Enum.join("\n")
-  end
-
-  defp load_config(actor_id, instance_id) do
-    case Runtime.get_instance(actor_id, instance_id) do
-      {:ok, instance} -> instance.config || %{}
-      _ -> %{}
-    end
   end
 end

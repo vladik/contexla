@@ -18,7 +18,7 @@ defmodule Contexla.Platform.Webhooks do
   HMAC-SHA256 over the raw request body with the shared secret.
   """
 
-  alias Contexla.Platform.Background.Queue
+  alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Webhooks.{Deliveries, DeliveryWorker, DispatchWorker, Endpoint, Endpoints}
 
   @supported_events ~w(operation.completed operation.failed)

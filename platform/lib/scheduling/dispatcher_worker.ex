@@ -6,9 +6,9 @@ defmodule Contexla.Platform.Scheduling.DispatcherWorker do
   of every minute. Each due entry is dispatched as an independent background job.
   """
 
-  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 1
+  use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 1
 
-  alias Contexla.Platform.Background.Queue
+  alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Operations.RerunWorker
   alias Contexla.Platform.Scheduling.Operations
 

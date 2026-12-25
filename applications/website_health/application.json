@@ -3,12 +3,12 @@
   "applicationId": "com.contexla.application.website-health",
   "name": "Website Health",
   "icon": "hero-globe-alt",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "otpApplication": "contexla_website_health",
   "entryModule": "Contexla.Applications.WebsiteHealth.Package",
   "sdkRequirement": "~> 0.1",
   "databaseSchema": "contexla_website_health",
-  "description": "Monitor web pages for availability, accessibility, and performance using the web browser tool.",
+  "description": "Monitor web pages for availability, content integrity, and performance using the web browser tool.",
   "configSchema": {},
   "queues": [
     {"name": "website_health_default", "concurrency": 5}
@@ -25,10 +25,17 @@
     {
       "id": "index",
       "path": "index",
-      "label": "Health dashboard",
+      "label": "Monitors",
       "module": "Contexla.Applications.WebsiteHealth.Web.IndexLive",
       "role": "instance",
       "default": true
+    },
+    {
+      "id": "monitor",
+      "path": "monitor",
+      "label": "Monitor",
+      "module": "Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive",
+      "role": "instance"
     },
     {
       "id": "runs",
@@ -49,34 +56,128 @@
   "operations": {
     "jobs": [
       {
-        "id": "website_health.run_checks",
-        "name": "Run checks",
-        "description": "Fan out snapshot workers for all monitored pages and profiles.",
+        "id": "website_health.run_monitor",
+        "name": "Run monitor",
+        "description": "Fan out snapshot workers for all pages in a monitor.",
         "queue": "website_health_default",
         "maxAttempts": 1,
         "timeoutSeconds": 300,
         "requiresApproval": false,
         "inputSchema": {
           "type": "object",
+          "required": ["monitor_id"],
+          "additionalProperties": false,
+          "properties": {
+            "monitor_id": {"type": "string"}
+          }
+        }
+      },
+      {
+        "id": "website_health.run_all_monitors",
+        "name": "Run all monitors",
+        "description": "Fan out RunWorker for every monitor in the instance.",
+        "queue": "website_health_default",
+        "maxAttempts": 1,
+        "timeoutSeconds": 60,
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
           "additionalProperties": false,
           "properties": {}
+        }
+      },
+      {
+        "id": "website_health.import_sitemap",
+        "name": "Import from sitemap",
+        "description": "Fetch sitemap.xml from the monitor's base URL and discover page paths.",
+        "queue": "website_health_default",
+        "maxAttempts": 3,
+        "timeoutSeconds": 60,
+        "requiresApproval": false,
+        "inputSchema": {
+          "type": "object",
+          "required": ["monitor_id"],
+          "additionalProperties": false,
+          "properties": {
+            "monitor_id": {"type": "string"}
+          }
         }
       }
     ],
     "commands": [
       {
-        "id": "website_health.add_page",
-        "name": "Add page",
-        "description": "Add a web page to monitor.",
+        "id": "website_health.create_monitor",
+        "name": "Create monitor",
+        "description": "Create a new monitor with a base URL connection and optional pages.",
         "inputSchema": {
           "type": "object",
-          "required": ["name", "connection_id", "path", "url"],
+          "required": ["name"],
           "additionalProperties": false,
           "properties": {
             "name": {"type": "string"},
+            "base_url": {"type": "string"},
             "connection_id": {"type": "string"},
+            "view_profiles": {"type": "array", "items": {"type": "string"}},
+            "collect": {"type": "array", "items": {"type": "string"}},
+            "global_rules": {"type": "array"},
+            "screenshot_storage_connection_id": {"type": "string"},
+            "screenshot_storage_when": {"type": "string", "enum": ["always", "on_failure", "never"]},
+            "location": {"type": "string"},
+            "notification_group_id": {"type": "string"},
+            "view_profile_configs": {"type": "object"}
+          }
+        }
+      },
+      {
+        "id": "website_health.update_monitor",
+        "name": "Update monitor",
+        "description": "Update monitor configuration fields.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["monitor_id"],
+          "additionalProperties": false,
+          "properties": {
+            "monitor_id": {"type": "string"},
+            "name": {"type": "string"},
+            "base_url": {"type": "string"},
+            "connection_id": {"type": "string"},
+            "view_profiles": {"type": "array", "items": {"type": "string"}},
+            "collect": {"type": "array", "items": {"type": "string"}},
+            "global_rules": {"type": "array"},
+            "screenshot_storage_connection_id": {"type": "string"},
+            "screenshot_storage_when": {"type": "string", "enum": ["always", "on_failure", "never"]},
+            "location": {"type": "string"},
+            "notification_group_id": {"type": "string"},
+            "view_profile_configs": {"type": "object"}
+          }
+        }
+      },
+      {
+        "id": "website_health.delete_monitor",
+        "name": "Delete monitor",
+        "description": "Delete a monitor and its schedule.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["monitor_id"],
+          "additionalProperties": false,
+          "properties": {
+            "monitor_id": {"type": "string"}
+          }
+        }
+      },
+      {
+        "id": "website_health.add_page",
+        "name": "Add page",
+        "description": "Add a web page to a monitor.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["monitor_id", "name", "path"],
+          "additionalProperties": false,
+          "properties": {
+            "monitor_id": {"type": "string"},
+            "name": {"type": "string"},
             "path": {"type": "string"},
-            "url": {"type": "string", "description": "Full URL passed to the browser tool, e.g. https://example.com/page"}
+            "url": {"type": "string", "description": "Full URL override — overrides base_url + path if set"}
           }
         }
       },
@@ -122,12 +223,13 @@
                 "type": "object",
                 "required": ["type"],
                 "properties": {
-                  "type": {"type": "string", "enum": ["selector_exists", "text_contains", "element_count", "no_js_errors", "http_status"]},
+                  "type": {"type": "string", "enum": ["selector_exists", "text_contains", "element_count", "wait_for_selector", "no_js_errors", "http_status", "response_time_ms"]},
                   "selector": {"type": "string"},
                   "text": {"type": "string"},
                   "operator": {"type": "string", "enum": [">=", "==", "<="]},
                   "value": {"type": "integer"},
-                  "expected": {"type": "integer"}
+                  "expected": {"type": "integer"},
+                  "threshold": {"type": "integer"}
                 }
               }
             },
@@ -136,32 +238,15 @@
         }
       },
       {
-        "id": "website_health.update_config",
-        "name": "Update run configuration",
-        "description": "Save per-instance run configuration (view profiles, collect options, storage, rules, notifications, view_profile_configs).",
-        "inputSchema": {
-          "type": "object",
-          "additionalProperties": true,
-          "properties": {
-            "view_profiles": {"type": "array", "items": {"type": "string"}},
-            "collect": {"type": "array", "items": {"type": "string"}},
-            "screenshot_storage_connection_id": {"type": "string"},
-            "screenshot_storage_when": {"type": "string", "enum": ["always", "on_failure", "never"]},
-            "rules": {"type": "array"},
-            "notification_group_id": {"type": "string"},
-            "view_profile_configs": {"type": "object"}
-          }
-        }
-      },
-      {
         "id": "website_health.update_schedule",
         "name": "Set schedule",
-        "description": "Create or update the cron schedule for automated run checks.",
+        "description": "Create or update the cron schedule for a monitor.",
         "inputSchema": {
           "type": "object",
-          "required": ["cron_expression"],
+          "required": ["monitor_id", "cron_expression"],
           "additionalProperties": false,
           "properties": {
+            "monitor_id": {"type": "string"},
             "cron_expression": {"type": "string"}
           }
         }
@@ -169,11 +254,14 @@
       {
         "id": "website_health.delete_schedule",
         "name": "Remove schedule",
-        "description": "Delete all scheduled run checks for this instance.",
+        "description": "Delete the schedule for a monitor.",
         "inputSchema": {
           "type": "object",
+          "required": ["monitor_id"],
           "additionalProperties": false,
-          "properties": {}
+          "properties": {
+            "monitor_id": {"type": "string"}
+          }
         }
       }
     ],
@@ -181,7 +269,7 @@
       {
         "id": "website_health.get_status",
         "name": "Get status",
-        "description": "Returns current health status for all monitored pages.",
+        "description": "Returns current health status for all monitors and their pages.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,

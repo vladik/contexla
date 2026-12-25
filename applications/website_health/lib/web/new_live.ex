@@ -17,6 +17,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.NewLive do
   end
 
   @impl true
+  def handle_event("clear-flash", %{"key" => key}, socket) do
+    {:noreply, clear_flash(socket, key)}
+  end
+
   def handle_event("validate", %{"instance" => params}, socket),
     do: {:noreply, assign(socket, :form, to_form(params, as: :instance))}
 

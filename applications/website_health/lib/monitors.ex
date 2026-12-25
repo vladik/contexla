@@ -1,0 +1,96 @@
+defmodule Contexla.Applications.WebsiteHealth.Monitors do
+  import Ecto.Query
+
+  alias Contexla.Applications.Sdk.Runtime
+  alias Contexla.Applications.WebsiteHealth.{Monitor, CheckResult, Page}
+
+  def list(instance_id) do
+    from(m in Monitor,
+      where: m.instance_id == ^instance_id,
+      order_by: [asc: m.inserted_at]
+    )
+    |> Runtime.repo!().all()
+  end
+
+  def get(monitor_id, instance_id) do
+    case Runtime.repo!().get_by(Monitor, id: monitor_id, instance_id: instance_id) do
+      nil -> {:error, :not_found}
+      monitor -> {:ok, monitor}
+    end
+  end
+
+  def get!(monitor_id) do
+    Runtime.repo!().get!(Monitor, monitor_id)
+  end
+
+  def create(instance_id, attrs) do
+    %Monitor{}
+    |> Monitor.changeset(Map.put(attrs, "instance_id", instance_id))
+    |> Runtime.repo!().insert()
+  end
+
+  def update(monitor, attrs) do
+    monitor
+    |> Monitor.changeset(attrs)
+    |> Runtime.repo!().update()
+  end
+
+  def delete(monitor_id, instance_id) do
+    case Runtime.repo!().get_by(Monitor, id: monitor_id, instance_id: instance_id) do
+      nil -> {:error, :not_found}
+      monitor -> Runtime.repo!().delete(monitor)
+    end
+  end
+
+  def page_counts(instance_id) do
+    monitor_ids =
+      from(m in Monitor, where: m.instance_id == ^instance_id, select: m.id)
+      |> Runtime.repo!().all()
+
+    from(p in Page,
+      where: p.monitor_id in ^monitor_ids,
+      group_by: p.monitor_id,
+      select: {p.monitor_id, count(p.id)}
+    )
+    |> Runtime.repo!().all()
+    |> Map.new()
+  end
+
+  def latest_status_per_monitor(instance_id) do
+    monitor_ids =
+      from(m in Monitor, where: m.instance_id == ^instance_id, select: m.id)
+      |> Runtime.repo!().all()
+
+    page_ids =
+      from(p in Page, where: p.monitor_id in ^monitor_ids, select: {p.id, p.monitor_id})
+      |> Runtime.repo!().all()
+
+    page_to_monitor = Map.new(page_ids)
+    all_page_ids = Map.keys(page_to_monitor)
+
+    latest =
+      from(cr in CheckResult,
+        where: cr.page_id in ^all_page_ids,
+        order_by: [desc: cr.checked_at],
+        distinct: cr.page_id,
+        select: {cr.page_id, cr.status}
+      )
+      |> Runtime.repo!().all()
+
+    Enum.reduce(latest, %{}, fn {page_id, status}, acc ->
+      monitor_id = Map.get(page_to_monitor, page_id)
+
+      current =
+        Map.get(acc, monitor_id, %{healthy: 0, failing: 0, unknown: 0})
+
+      updated =
+        case status do
+          "healthy" -> Map.update!(current, :healthy, &(&1 + 1))
+          "failing" -> Map.update!(current, :failing, &(&1 + 1))
+          _ -> Map.update!(current, :unknown, &(&1 + 1))
+        end
+
+      Map.put(acc, monitor_id, updated)
+    end)
+  end
+end

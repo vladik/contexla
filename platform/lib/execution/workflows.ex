@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Background.Workflows do
+defmodule Contexla.Platform.Execution.Workflows do
   @moduledoc """
   Tracks multi-step background workflow execution.
 
@@ -17,7 +17,7 @@ defmodule Contexla.Platform.Background.Workflows do
 
   import Ecto.Query
 
-  alias Contexla.Platform.Background.{Queue, WorkflowRun}
+  alias Contexla.Platform.Execution.{Queue, WorkflowRun}
   alias Contexla.Platform.Repo
 
   @spec start_run(String.t(), keyword()) :: {:ok, WorkflowRun.t()} | {:error, Ecto.Changeset.t()}
@@ -86,7 +86,6 @@ defmodule Contexla.Platform.Background.Workflows do
                 {:ok, completed_run, :done}
 
               {0, _} ->
-                # Concurrent worker already transitioned status to :done
                 run = Repo.get(WorkflowRun, run_id) || run
                 {:ok, run, :done}
             end

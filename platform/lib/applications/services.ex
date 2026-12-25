@@ -15,7 +15,7 @@ defmodule Contexla.Platform.Applications.Services do
     Repo
   }
 
-  alias Contexla.Platform.Background.Queue
+  alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Scheduling
 
@@ -42,22 +42,22 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   def workflow_start(type, opts) do
-    alias Contexla.Platform.Background.Workflows
+    alias Contexla.Platform.Execution.Workflows
     Workflows.start_run(type, opts)
   end
 
   def workflow_fan_out(run_id, jobs) do
-    alias Contexla.Platform.Background.Workflows
+    alias Contexla.Platform.Execution.Workflows
     Workflows.fan_out(run_id, jobs)
   end
 
   def workflow_step_done(run_id) do
-    alias Contexla.Platform.Background.Workflows
+    alias Contexla.Platform.Execution.Workflows
     Workflows.step_completed(run_id)
   end
 
   def workflow_step_failed(run_id, reason) do
-    alias Contexla.Platform.Background.Workflows
+    alias Contexla.Platform.Execution.Workflows
     Workflows.step_failed(run_id, reason)
   end
 

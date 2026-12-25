@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Background.Worker do
+defmodule Contexla.Platform.Execution.Worker do
   @moduledoc "Single import point for Oban.Worker across the platform."
 
   defmacro __using__(opts) do

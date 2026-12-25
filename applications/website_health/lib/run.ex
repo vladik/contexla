@@ -8,6 +8,7 @@ defmodule Contexla.Applications.WebsiteHealth.Run do
 
   schema "runs" do
     field :instance_id, :binary_id
+    field :monitor_id, :binary_id
     field :actor_id, :string
     field :status, Ecto.Enum, values: [:queued, :running, :succeeded, :failed], default: :queued
     field :steps, :map, default: %{}
@@ -21,7 +22,7 @@ defmodule Contexla.Applications.WebsiteHealth.Run do
 
   def changeset(run, attrs) do
     run
-    |> cast(attrs, [:instance_id, :actor_id, :status, :steps, :jobs_total, :jobs_completed, :summary, :started_at, :completed_at])
+    |> cast(attrs, [:instance_id, :monitor_id, :actor_id, :status, :steps, :jobs_total, :jobs_completed, :summary, :started_at, :completed_at])
     |> validate_required([:instance_id, :actor_id])
   end
 

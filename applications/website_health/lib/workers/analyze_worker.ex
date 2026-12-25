@@ -4,16 +4,25 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.AnalyzeWorker do
   use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
 
   alias Contexla.Applications.Sdk.{Runtime, Worker}
-  alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
+  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.NotifyWorker
 
   @impl true
   def perform(%Job{
-        args: %{"run_id" => run_id, "instance_id" => instance_id, "actor_id" => actor_id}
+        args: %{"run_id" => run_id, "instance_id" => instance_id, "actor_id" => actor_id} = args
       }) do
     results = Pages.checks_for_run(run_id)
-    instance_config = load_config(actor_id, instance_id)
-    rules = Map.get(instance_config, "rules") || []
+    monitor_id = Map.get(args, "monitor_id")
+
+    rules =
+      if monitor_id do
+        case Monitors.get(monitor_id, instance_id) do
+          {:ok, monitor} -> monitor.global_rules || []
+          _ -> []
+        end
+      else
+        []
+      end
 
     threshold_violations = evaluate_threshold_rules(results, rules)
     assertion_violations = collect_assertion_violations(results)
@@ -43,7 +52,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.AnalyzeWorker do
       Ecto.Multi.new()
       |> Queue.in_multi(
         :notify,
-        NotifyWorker.new(%{"run_id" => run_id, "instance_id" => instance_id, "actor_id" => actor_id})
+        NotifyWorker.new(%{
+          "run_id" => run_id,
+          "instance_id" => instance_id,
+          "actor_id" => actor_id,
+          "monitor_id" => monitor_id
+        })
       )
       |> Runtime.repo!().transaction()
       |> Worker.normalize_transaction()
@@ -117,10 +131,4 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.AnalyzeWorker do
 
   defp check_rule(_result, _rule), do: []
 
-  defp load_config(actor_id, instance_id) do
-    case Runtime.get_instance(actor_id, instance_id) do
-      {:ok, instance} -> instance.config || %{}
-      _ -> %{}
-    end
-  end
 end

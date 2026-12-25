@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Background.WorkflowRun do
+defmodule Contexla.Platform.Execution.WorkflowRun do
   use Ecto.Schema
   import Ecto.Changeset
 
@@ -32,5 +32,4 @@ defmodule Contexla.Platform.Background.WorkflowRun do
     |> validate_required([:type, :started_at])
     |> put_change(:status, :running)
   end
-
 end

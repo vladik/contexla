@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   the registry at runtime — no compile-time dependency on any tool package.
   """
 
-  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
+  use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 3
 
   alias Contexla.Platform.BundleRegistry
   alias Contexla.Platform.Tools

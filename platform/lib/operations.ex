@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Operations do
   require Logger
 
   alias Contexla.Platform.Identity.UserContext
-  alias Contexla.Platform.Background.Queue
+  alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Operations.{Runs, RerunWorker}
   alias Contexla.Applications.Sdk.Error
   alias Contexla.Applications.Sdk.Instance, as: SDKInstance

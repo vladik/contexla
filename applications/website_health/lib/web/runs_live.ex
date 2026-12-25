@@ -61,9 +61,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.RunsLive do
     >
       <:navigation>
         <.tabs id="website-health-navigation">
-          <:tab label="Health dashboard" icon="hero-globe-alt" navigate={"/applications/#{@instance.id}"} />
+          <:tab label="Monitors" icon="hero-squares-2x2" navigate={"/applications/#{@instance.id}"} />
           <:tab label="Runs" icon="hero-queue-list" navigate={"/applications/#{@instance.id}/runs"} selected />
-          <:tab label="Configuration" icon="hero-cog-6-tooth" navigate={"/applications/#{@instance.id}/configuration"} />
         </.tabs>
       </:navigation>
 

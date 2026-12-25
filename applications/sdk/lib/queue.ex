@@ -24,9 +24,9 @@ defmodule Contexla.Applications.Sdk.Queue do
       Queue.enqueue(NotifyWorker.new(%{"record_id" => id}))
   """
 
-  @compile {:no_warn_undefined, [Contexla.Platform.Background.Queue]}
+  @compile {:no_warn_undefined, [Contexla.Platform.Execution.Queue]}
 
-  defdelegate in_multi(multi, name, job), to: Contexla.Platform.Background.Queue
-  defdelegate enqueue_all_in_multi(multi, name, jobs), to: Contexla.Platform.Background.Queue
-  defdelegate enqueue(job), to: Contexla.Platform.Background.Queue
+  defdelegate in_multi(multi, name, job), to: Contexla.Platform.Execution.Queue
+  defdelegate enqueue_all_in_multi(multi, name, jobs), to: Contexla.Platform.Execution.Queue
+  defdelegate enqueue(job), to: Contexla.Platform.Execution.Queue
 end

@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.Notifications.DeliveryWorker do
-  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
+  use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 3
 
   require Logger
 

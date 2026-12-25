@@ -9,6 +9,11 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     |> Runtime.repo!().all()
   end
 
+  def list_for_monitor(monitor_id) do
+    from(p in Page, where: p.monitor_id == ^monitor_id, order_by: [asc: p.inserted_at])
+    |> Runtime.repo!().all()
+  end
+
   def get!(page_id, instance_id) do
     Runtime.repo!().get_by!(Page, id: page_id, instance_id: instance_id)
   end
@@ -20,9 +25,9 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     end
   end
 
-  def add(instance_id, attrs) do
+  def add(monitor_id, instance_id, attrs) do
     %Page{}
-    |> Page.changeset(Map.put(attrs, "instance_id", instance_id))
+    |> Page.changeset(Map.merge(attrs, %{"monitor_id" => monitor_id, "instance_id" => instance_id}))
     |> Runtime.repo!().insert()
   end
 
@@ -62,6 +67,7 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
         error: error,
         checked_at: DateTime.utc_now(:second)
       }
+      |> maybe_put(:monitor_id, Keyword.get(opts, :monitor_id))
       |> maybe_put(:run_id, Keyword.get(opts, :run_id))
       |> maybe_put(:profile_name, Keyword.get(opts, :profile_name))
       |> maybe_put(:url, Keyword.get(opts, :url))
@@ -87,6 +93,20 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     |> Map.new(&{&1.page_id, &1})
   end
 
+  def latest_results_for_monitor(monitor_id) do
+    page_ids =
+      from(p in Page, where: p.monitor_id == ^monitor_id, select: p.id)
+      |> Runtime.repo!().all()
+
+    from(r in CheckResult,
+      where: r.page_id in ^page_ids,
+      order_by: [desc: r.checked_at],
+      distinct: r.page_id
+    )
+    |> Runtime.repo!().all()
+    |> Map.new(&{&1.page_id, &1})
+  end
+
   def recent_checks(instance_id, limit \\ 20) do
     from(r in CheckResult,
       where: r.instance_id == ^instance_id,
@@ -96,9 +116,42 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     |> Runtime.repo!().all()
   end
 
+  def recent_checks_for_monitor(monitor_id, limit \\ 20) do
+    page_ids =
+      from(p in Page, where: p.monitor_id == ^monitor_id, select: p.id)
+      |> Runtime.repo!().all()
+
+    from(r in CheckResult,
+      where: r.page_id in ^page_ids,
+      order_by: [desc: r.checked_at],
+      limit: ^limit
+    )
+    |> Runtime.repo!().all()
+  end
+
   def checks_for_run(run_id) do
     from(r in CheckResult, where: r.run_id == ^run_id)
     |> Runtime.repo!().all()
+  end
+
+  def history_per_page(monitor_id, opts \\ []) do
+    hours = Keyword.get(opts, :hours, 24)
+    since = DateTime.add(DateTime.utc_now(), -hours * 3600, :second)
+
+    page_ids =
+      from(p in Page, where: p.monitor_id == ^monitor_id, select: p.id)
+      |> Runtime.repo!().all()
+
+    from(r in CheckResult,
+      where: r.page_id in ^page_ids and r.checked_at >= ^since,
+      order_by: [asc: r.checked_at],
+      select: {r.page_id, r.status, r.checked_at}
+    )
+    |> Runtime.repo!().all()
+    |> Enum.group_by(
+      fn {page_id, _status, _at} -> page_id end,
+      fn {_page_id, status, at} -> %{status: status, checked_at: at} end
+    )
   end
 
   defp maybe_put(map, _key, nil), do: map

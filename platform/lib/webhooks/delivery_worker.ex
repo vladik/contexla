@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.Webhooks.DeliveryWorker do
-  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 5
+  use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 5
 
   alias Contexla.Platform.Webhooks.{Deliveries, Endpoints}
 

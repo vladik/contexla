@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.Notifications do
-  alias Contexla.Platform.Background.Queue
+  alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Notifications.{DeliveryWorker, Group, Groups, Recipients}
 
   @doc "Returns all notification groups."

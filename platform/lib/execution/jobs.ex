@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Background.Jobs do
+defmodule Contexla.Platform.Execution.Jobs do
   @moduledoc """
   Reacts to job lifecycle events.
 
@@ -13,7 +13,7 @@ defmodule Contexla.Platform.Background.Jobs do
 
   alias Oban.Job
   alias Contexla.Platform.AuditLog
-  alias Contexla.Platform.Background.Workflows
+  alias Contexla.Platform.Execution.Workflows
 
   @handler_id "contexla-job-discard"
 
@@ -50,7 +50,7 @@ defmodule Contexla.Platform.Background.Jobs do
              }
            }) do
         {:ok, _} -> :ok
-        {:error, reason} -> Logger.warning("Background.Jobs: failed to record discard — #{inspect(reason)}")
+        {:error, reason} -> Logger.warning("Execution.Jobs: failed to record discard — #{inspect(reason)}")
       end
     end
 

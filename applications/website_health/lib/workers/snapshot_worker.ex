@@ -31,21 +31,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     } = args
 
     wf_run_id = Map.get(args, "workflow_run_id")
+    step_key = "#{page_id}:#{profile_name}"
 
-    case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
-      {:ok, %{status: :succeeded, output: output}} ->
-        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:ok, output}, wf_run_id)
-
-      {:ok, %{status: status}} when status in [:failed, :timed_out, :cancelled] ->
-        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, to_string(status)}, wf_run_id)
-
-      {:ok, _} ->
-        Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
-        :ok
-
-      {:error, reason} ->
-        Logger.warning("SnapshotWorker: get_tool_invocation failed: #{inspect(reason)}")
-        save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, inspect(reason)}, wf_run_id)
+    if Runs.step_status(run_id, step_key) in ["done", "failed"] do
+      :ok
+    else
+      poll_invocation(inv_id, run_id, instance_id, actor_id, page_id, profile_name, wf_run_id, args)
     end
   end
 
@@ -59,6 +50,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     } = args
 
     wf_run_id = Map.get(args, "workflow_run_id")
+    monitor_id = Map.get(args, "monitor_id")
+    base_url = Map.get(args, "base_url") || ""
+    default_headers = Map.get(args, "default_headers") || %{}
+    global_rules = Map.get(args, "global_rules") || []
+    collect = Map.get(args, "collect") || ["screenshot", "inspect_links", "console_errors"]
+    view_profile_configs = Map.get(args, "view_profile_configs") || %{}
 
     Runs.update_step(run_id, "#{page_id}:#{profile_name}", :running)
 
@@ -67,17 +64,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         {:discard, :page_not_found}
 
       {:ok, page} ->
-        instance_config = load_config(actor_id, instance_id)
-
-        collect =
-          Map.get(instance_config, "collect") ||
-            ["screenshot", "accessibility", "inspect_links", "console_errors"]
-
-        url = page.url || page.path
+        url = page.url || build_url(base_url, page.path)
+        all_rules = global_rules ++ (page.rules || [])
         captures = Enum.map(collect, fn op -> %{"name" => op, "operation" => op} end)
-
-        profile_config =
-          get_in(instance_config, ["view_profile_configs", profile_name]) || %{}
+        profile_config = Map.get(view_profile_configs, profile_name) || %{}
 
         input =
           %{
@@ -87,9 +77,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             "captures" => captures,
             "on_partial_failure" => "continue"
           }
-          |> maybe_put_assertions(page.rules)
+          |> maybe_put_assertions(all_rules)
           |> maybe_put_location(page.location)
           |> maybe_put_profile_config(profile_config)
+          |> maybe_put_headers(default_headers)
 
         case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
           {:ok, invocation} ->
@@ -99,10 +90,33 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
           {:error, reason} ->
             Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
-            save_result(run_id, instance_id, actor_id, page_id, profile_name, {:error, inspect(reason)}, wf_run_id)
+            save_result(run_id, instance_id, actor_id, page_id, monitor_id, profile_name, {:error, inspect(reason)}, args, wf_run_id)
         end
     end
   end
+
+  defp poll_invocation(inv_id, run_id, instance_id, actor_id, page_id, profile_name, wf_run_id, args) do
+    monitor_id = Map.get(args, "monitor_id")
+
+    case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
+      {:ok, %{status: :succeeded, output: output}} ->
+        save_result(run_id, instance_id, actor_id, page_id, monitor_id, profile_name, {:ok, output}, args, wf_run_id)
+
+      {:ok, %{status: status}} when status in [:failed, :timed_out, :cancelled] ->
+        save_result(run_id, instance_id, actor_id, page_id, monitor_id, profile_name, {:error, to_string(status)}, args, wf_run_id)
+
+      {:ok, _} ->
+        Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("SnapshotWorker: get_tool_invocation failed: #{inspect(reason)}")
+        save_result(run_id, instance_id, actor_id, page_id, monitor_id, profile_name, {:error, inspect(reason)}, args, wf_run_id)
+    end
+  end
+
+  defp build_url("", path), do: path
+  defp build_url(base, path), do: String.trim_trailing(base, "/") <> "/" <> String.trim_leading(path, "/")
 
   defp maybe_put_assertions(input, rules) when is_list(rules) and rules != [] do
     Map.put(input, "assertions", rules)
@@ -113,6 +127,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp maybe_put_location(input, nil), do: input
   defp maybe_put_location(input, ""), do: input
   defp maybe_put_location(input, location), do: Map.put(input, "location", location)
+
+  defp maybe_put_headers(input, headers) when map_size(headers) == 0, do: input
+  defp maybe_put_headers(input, headers), do: Map.put(input, "headers", headers)
 
   defp maybe_put_profile_config(input, config) when map_size(config) == 0, do: input
 
@@ -126,7 +143,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end)
     |> then(fn i ->
       case Map.get(config, "headers") do
-        v when is_map(v) and map_size(v) > 0 -> Map.put(i, "headers", v)
+        v when is_map(v) and map_size(v) > 0 ->
+          existing = Map.get(i, "headers") || %{}
+          Map.put(i, "headers", Map.merge(existing, v))
         _ -> i
       end
     end)
@@ -138,7 +157,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end)
   end
 
-  defp save_result(run_id, instance_id, actor_id, page_id, profile_name, result, wf_run_id) do
+  defp save_result(run_id, instance_id, actor_id, page_id, monitor_id, profile_name, result, args, wf_run_id) do
     {status, response_time_ms, error, extra_opts, screenshot_base64} =
       case result do
         {:ok, output} -> extract_metrics(output)
@@ -154,21 +173,21 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         action: "website_health.page.failing",
         resource_type: "page",
         resource_id: page_id,
-        metadata: %{"profile" => profile_name}
+        metadata: %{"profile" => profile_name, "monitor_id" => monitor_id}
       })
     end
 
-    opts = [run_id: run_id, profile_name: profile_name] ++ extra_opts
+    record_opts = [
+      run_id: run_id,
+      monitor_id: monitor_id,
+      profile_name: profile_name
+    ] ++ extra_opts
 
-    case Pages.record_check(page_id, instance_id, status, response_time_ms, error, opts) do
+    case Pages.record_check(page_id, instance_id, status, response_time_ms, error, record_opts) do
       {:ok, check_result} ->
-        maybe_enqueue_screenshot_upload(
-          check_result.id,
-          screenshot_base64,
-          status,
-          instance_id,
-          actor_id
-        )
+        storage_conn = Map.get(args, "screenshot_storage_connection_id")
+        storage_when = Map.get(args, "screenshot_storage_when") || "always"
+        maybe_enqueue_screenshot_upload(check_result.id, screenshot_base64, status, instance_id, actor_id, storage_conn, storage_when)
 
       {:error, reason} ->
         Logger.error("SnapshotWorker: failed to record check: #{inspect(reason)}")
@@ -183,13 +202,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     result
   end
 
-  defp maybe_enqueue_screenshot_upload(_, nil, _, _, _), do: :ok
+  defp maybe_enqueue_screenshot_upload(_, nil, _, _, _, _, _), do: :ok
 
-  defp maybe_enqueue_screenshot_upload(check_result_id, base64, status, instance_id, actor_id) do
-    instance_config = load_config(actor_id, instance_id)
-    storage_conn = Map.get(instance_config, "screenshot_storage_connection_id")
-    storage_when = Map.get(instance_config, "screenshot_storage_when") || "always"
-
+  defp maybe_enqueue_screenshot_upload(check_result_id, base64, status, instance_id, actor_id, storage_conn, storage_when) do
     should_upload =
       storage_conn != nil and storage_conn != "" and
         case storage_when do
@@ -233,7 +248,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
           AggregateWorker.new(%{
             "run_id" => run_id,
             "instance_id" => instance_id,
-            "actor_id" => actor_id
+            "actor_id" => actor_id,
+            "monitor_id" => run.monitor_id
           })
         )
       else
@@ -279,11 +295,4 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   end
 
   defp extract_metrics(_), do: {:failing, nil, "unexpected output format", [], nil}
-
-  defp load_config(actor_id, instance_id) do
-    case Runtime.get_instance(actor_id, instance_id) do
-      {:ok, instance} -> instance.config || %{}
-      _ -> %{}
-    end
-  end
 end

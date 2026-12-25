@@ -16,7 +16,7 @@ defmodule Contexla.Platform.Application do
     end
 
     Contexla.Platform.Connections.Events.EventHandler.attach()
-    Contexla.Platform.Background.Jobs.attach()
+    Contexla.Platform.Execution.Jobs.attach()
 
     children = [
       Contexla.Platform.Telemetry,

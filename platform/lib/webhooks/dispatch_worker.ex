@@ -8,9 +8,9 @@ defmodule Contexla.Platform.Webhooks.DispatchWorker do
   — happens here inside the worker.
   """
 
-  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 3
+  use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 3
 
-  alias Contexla.Platform.Background.Queue
+  alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Webhooks.{Deliveries, DeliveryWorker, Endpoints}
 
   @impl true

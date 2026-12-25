@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Connections.CheckWorker do
   exercises real credentials and transport rather than a raw HTTP ping.
   """
 
-  use Contexla.Platform.Background.Worker, queue: :default, max_attempts: 1
+  use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 1
 
   alias Contexla.Platform.Connections.{Connection, Gateway}
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents

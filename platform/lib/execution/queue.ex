@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Background.Queue do
+defmodule Contexla.Platform.Execution.Queue do
   @moduledoc "Enqueue Oban jobs without importing Oban directly."
 
   defdelegate enqueue(changeset), to: Oban, as: :insert

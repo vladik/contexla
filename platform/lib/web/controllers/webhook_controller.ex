@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Web.WebhookController do
   use Contexla.Platform.Web, :controller
 
-  alias Contexla.Platform.Background.Queue
+  alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Connections
   alias Contexla.Platform.Connections.Gateway
   alias Contexla.Platform.Connections.WebhookSubscriptions

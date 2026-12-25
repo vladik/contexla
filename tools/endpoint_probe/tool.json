@@ -1,0 +1,187 @@
+{
+  "manifestVersion": 1,
+  "toolId": "com.contexla.tool.endpoint-probe",
+  "name": "Endpoint Probe",
+  "icon": "hero-signal",
+  "version": "0.1.0",
+  "otpApplication": "endpoint_probe",
+  "entryModule": "Contexla.Tools.EndpointProbe.Package",
+  "sdkRequirement": "~> 0.1",
+  "description": "Protocol-agnostic endpoint probing. Performs HTTP checks (status, headers, redirects, body), TLS certificate inspection, DNS resolution, and domain expiry lookups via RDAP. Each protocol is isolated under protocols/ and can be extended independently.",
+  "skills": "Use http_check to verify HTTP/HTTPS endpoint availability, response status, headers, and body content — it handles redirects with origin-aware auth stripping. Use inspect_certificate to retrieve TLS certificate details (expiry, issuer, SANs, chain) for any hostname:port. Use resolve_dns to query A, AAAA, MX, NS, CNAME, TXT, or SOA records. Use check_domain_expiry to retrieve domain registration expiry, registrar, and availability via RDAP. Never use http_check for DNS or certificate tasks — they are separate operations with dedicated outputs.",
+  "queue": {
+    "name": "endpoint_probe",
+    "concurrency": 20
+  },
+  "maxAttempts": 3,
+  "timeoutSeconds": 30,
+  "operations": ["http_check", "inspect_certificate", "resolve_dns", "check_domain_expiry"],
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": ["http_check", "inspect_certificate", "resolve_dns", "check_domain_expiry"],
+        "description": "The probe operation to execute."
+      },
+      "url": {
+        "type": "string",
+        "description": "Target URL. Required for http_check."
+      },
+      "hostname": {
+        "type": "string",
+        "description": "Target hostname. Required for inspect_certificate and resolve_dns."
+      },
+      "domain": {
+        "type": "string",
+        "description": "Domain name to look up. Required for check_domain_expiry."
+      },
+      "port": {
+        "type": "integer",
+        "description": "Target port for TLS connection. Used by inspect_certificate. Default: 443."
+      },
+      "record_type": {
+        "type": "string",
+        "enum": ["A", "AAAA", "MX", "NS", "CNAME", "TXT", "SOA"],
+        "description": "DNS record type. Required for resolve_dns."
+      },
+      "method": {
+        "type": "string",
+        "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        "description": "HTTP method. Used by http_check. Default: GET."
+      },
+      "headers": {
+        "type": "object",
+        "description": "Request headers. Used by http_check.",
+        "additionalProperties": {"type": "string"}
+      },
+      "body": {
+        "type": "string",
+        "description": "Request body. Used by http_check with POST/PUT/PATCH."
+      },
+      "timeout_ms": {
+        "type": "integer",
+        "description": "Operation timeout in milliseconds. Default: 15000."
+      },
+      "follow_redirects": {
+        "type": "boolean",
+        "description": "Follow HTTP redirects. Used by http_check. Default: true."
+      },
+      "max_redirects": {
+        "type": "integer",
+        "description": "Maximum redirect hops. Used by http_check. Default: 10."
+      },
+      "response_capture": {
+        "type": "string",
+        "enum": ["none", "excerpt", "full_body"],
+        "description": "How much of the response body to capture. Used by http_check. Default: none."
+      },
+      "authorized_origins": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "Origins (scheme://host:port) that may receive auth headers on redirect. Used by http_check. Default: []."
+      }
+    },
+    "required": ["operation"],
+    "additionalProperties": false
+  },
+  "operationSchemas": {
+    "http_check": {
+      "description": "Performs an HTTP/HTTPS request and returns structured observations: status code, response time, redirect chain, headers, and optional body. Auth headers are stripped on cross-origin redirects unless the target is in authorized_origins.",
+      "inputSchema": {
+        "required": ["operation", "url"],
+        "properties": {
+          "url": {"type": "string"},
+          "method": {"type": "string"},
+          "headers": {"type": "object"},
+          "body": {"type": "string"},
+          "timeout_ms": {"type": "integer"},
+          "follow_redirects": {"type": "boolean"},
+          "max_redirects": {"type": "integer"},
+          "response_capture": {"type": "string"},
+          "authorized_origins": {"type": "array"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status_code": {"type": "integer"},
+          "response_time_ms": {"type": "integer"},
+          "final_url": {"type": "string"},
+          "redirect_count": {"type": "integer"},
+          "redirect_chain": {"type": "array"},
+          "response_headers": {"type": "object"},
+          "body": {"type": ["string", "null"]},
+          "response_size_bytes": {"type": "integer"},
+          "content_type": {"type": ["string", "null"]},
+          "truncated": {"type": "boolean"}
+        }
+      }
+    },
+    "inspect_certificate": {
+      "description": "Opens a TLS connection and returns certificate details: expiry, issuer, subject, SANs, serial number, and chain length.",
+      "inputSchema": {
+        "required": ["operation", "hostname"],
+        "properties": {
+          "hostname": {"type": "string"},
+          "port": {"type": "integer"},
+          "timeout_ms": {"type": "integer"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "subject": {"type": "string"},
+          "issuer": {"type": "string"},
+          "not_before": {"type": "string"},
+          "not_after": {"type": "string"},
+          "days_until_expiry": {"type": "integer"},
+          "serial": {"type": "string"},
+          "sans": {"type": "array", "items": {"type": "string"}},
+          "chain_length": {"type": "integer"}
+        }
+      }
+    },
+    "resolve_dns": {
+      "description": "Resolves DNS records for a hostname. Supports A, AAAA, MX, NS, CNAME, TXT, and SOA record types.",
+      "inputSchema": {
+        "required": ["operation", "hostname", "record_type"],
+        "properties": {
+          "hostname": {"type": "string"},
+          "record_type": {"type": "string"},
+          "timeout_ms": {"type": "integer"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "hostname": {"type": "string"},
+          "record_type": {"type": "string"},
+          "records": {"type": "array"},
+          "count": {"type": "integer"},
+          "ttl_seconds": {"type": ["integer", "null"]}
+        }
+      }
+    },
+    "check_domain_expiry": {
+      "description": "Looks up domain registration expiry, registrar, and availability via RDAP (the structured successor to WHOIS). Returns available: true for unregistered domains, available: false with expiry details for registered ones, available: null when the query is inconclusive.",
+      "inputSchema": {
+        "required": ["operation", "domain"],
+        "properties": {
+          "domain": {"type": "string"},
+          "timeout_ms": {"type": "integer"}
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "domain": {"type": "string"},
+          "available": {"type": ["boolean", "null"]},
+          "expiry_date": {"type": ["string", "null"]},
+          "days_until_expiry": {"type": ["integer", "null"]},
+          "registrar": {"type": ["string", "null"]}
+        }
+      }
+    }
+  }
+}

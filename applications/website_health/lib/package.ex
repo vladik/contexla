@@ -4,8 +4,8 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   use Contexla.Applications.Sdk.Manifest
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.WebsiteHealth.Pages
-  alias Contexla.Applications.WebsiteHealth.Workers.RunWorker
+  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages}
+  alias Contexla.Applications.WebsiteHealth.Workers.{InstanceRunWorker, RunWorker}
 
   @impl true
   def validate_instance_config(config) when is_map(config), do: {:ok, config}
@@ -35,14 +35,86 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
       {:error, :migration_failed}
   end
 
+  # --- Monitor operations ---
+
   @impl true
+  def execute_operation("website_health.create_monitor", %Instance{} = instance, params) do
+    attrs =
+      params
+      |> Map.take(["name", "base_url", "connection_id", "view_profiles", "collect", "global_rules",
+                   "screenshot_storage_connection_id", "screenshot_storage_when",
+                   "location", "notification_group_id", "view_profile_configs"])
+
+    case Monitors.create(instance.id, attrs) do
+      {:ok, monitor} -> {:ok, %{"monitor_id" => monitor.id, "name" => monitor.name}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  def execute_operation("website_health.update_monitor", %Instance{} = instance, %{"monitor_id" => monitor_id} = params) do
+    with {:ok, monitor} <- Monitors.get(monitor_id, instance.id) do
+      attrs =
+        params
+        |> Map.take(["name", "base_url", "connection_id", "view_profiles", "collect", "global_rules",
+                     "screenshot_storage_connection_id", "screenshot_storage_when",
+                     "location", "notification_group_id", "view_profile_configs"])
+
+      case Monitors.update(monitor, attrs) do
+        {:ok, _} -> {:ok, %{"updated" => true}}
+        {:error, reason} -> {:error, reason}
+      end
+    end
+  end
+
+  def execute_operation("website_health.delete_monitor", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+    schedules = Runtime.list_schedules(monitor_id, instance.id)
+    Enum.each(schedules, fn s -> Runtime.delete_schedule(instance.actor_id, instance.id, s.id) end)
+
+    case Monitors.delete(monitor_id, instance.id) do
+      {:ok, _} -> {:ok, %{"deleted" => true}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  def execute_operation("website_health.run_monitor", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+    Runtime.enqueue(RunWorker, %{
+      "instance_id" => instance.id,
+      "actor_id" => instance.actor_id,
+      "monitor_id" => monitor_id
+    })
+
+    {:ok, %{"queued" => true}}
+  end
+
+  def execute_operation("website_health.run_all_monitors", %Instance{} = instance, _input) do
+    Runtime.enqueue(InstanceRunWorker, %{
+      "instance_id" => instance.id,
+      "actor_id" => instance.actor_id
+    })
+
+    {:ok, %{"queued" => true}}
+  end
+
+  def execute_operation("website_health.import_sitemap", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+    alias Contexla.Applications.WebsiteHealth.Workers.SitemapWorker
+
+    Runtime.enqueue(SitemapWorker, %{
+      "monitor_id" => monitor_id,
+      "instance_id" => instance.id,
+      "actor_id" => instance.actor_id
+    })
+
+    {:ok, %{"queued" => true}}
+  end
+
+  # --- Page operations ---
+
   def execute_operation("website_health.add_page", %Instance{} = instance, params) do
-    %{"name" => name, "connection_id" => connection_id, "path" => path} = params
+    %{"monitor_id" => monitor_id, "name" => name, "path" => path} = params
     url = Map.get(params, "url")
+    attrs = %{"name" => name, "path" => path, "url" => url}
 
-    attrs = %{"name" => name, "connection_id" => connection_id, "path" => path, "url" => url}
-
-    case Pages.add(instance.id, attrs) do
+    case Pages.add(monitor_id, instance.id, attrs) do
       {:ok, page} -> {:ok, %{"page_id" => page.id, "name" => page.name}}
       {:error, reason} -> {:error, reason}
     end
@@ -91,28 +163,13 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  def execute_operation("website_health.run_checks", %Instance{} = instance, _input) do
-    Runtime.enqueue(RunWorker, %{
-      "instance_id" => instance.id,
-      "actor_id" => instance.actor_id
-    })
-
-    {:ok, %{"queued" => true}}
-  end
-
-  def execute_operation("website_health.update_config", %Instance{} = instance, attrs) do
-    merged = Map.merge(instance.config || %{}, attrs)
-
-    case Runtime.update_instance_config(instance.actor_id, instance.id, merged) do
-      {:ok, _} -> {:ok, %{"updated" => true}}
-      {:error, reason} -> {:error, reason}
-    end
-  end
+  # --- Schedule operations ---
 
   def execute_operation("website_health.update_schedule", %Instance{} = instance, %{
+        "monitor_id" => monitor_id,
         "cron_expression" => cron
       }) do
-    schedules = Runtime.list_schedules(instance.id, instance.id)
+    schedules = Runtime.list_schedules(monitor_id, instance.id)
 
     result =
       case schedules do
@@ -123,9 +180,10 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
 
         [] ->
           Runtime.create_schedule(instance.actor_id, instance.id, %{
-            operation_id: "website_health.run_checks",
+            operation_id: "website_health.run_monitor",
             cron_expression: cron,
-            resource_id: instance.id
+            resource_id: monitor_id,
+            args: %{"monitor_id" => monitor_id}
           })
       end
 
@@ -135,35 +193,44 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  def execute_operation("website_health.delete_schedule", %Instance{} = instance, _input) do
-    schedules = Runtime.list_schedules(instance.id, instance.id)
-
-    Enum.each(schedules, fn s ->
-      Runtime.delete_schedule(instance.actor_id, instance.id, s.id)
-    end)
-
+  def execute_operation("website_health.delete_schedule", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+    schedules = Runtime.list_schedules(monitor_id, instance.id)
+    Enum.each(schedules, fn s -> Runtime.delete_schedule(instance.actor_id, instance.id, s.id) end)
     {:ok, %{"deleted" => true}}
   end
 
+  # --- Query operations ---
+
   def execute_operation("website_health.get_status", %Instance{} = instance, _input) do
-    pages = Pages.list(instance.id)
-    latest = Pages.latest_results(instance.id)
+    monitors = Monitors.list(instance.id)
 
     statuses =
-      Enum.map(pages, fn page ->
-        result = Map.get(latest, page.id)
+      Enum.map(monitors, fn monitor ->
+        pages = Pages.list_for_monitor(monitor.id)
+        latest = Pages.latest_results_for_monitor(monitor.id)
+
+        page_statuses =
+          Enum.map(pages, fn page ->
+            result = Map.get(latest, page.id)
+
+            %{
+              "page_id" => page.id,
+              "name" => page.name,
+              "path" => page.path,
+              "status" => if(result, do: to_string(result.status), else: "unknown"),
+              "response_time_ms" => result && result.response_time_ms,
+              "last_checked_at" => result && result.checked_at
+            }
+          end)
 
         %{
-          "page_id" => page.id,
-          "name" => page.name,
-          "path" => page.path,
-          "status" => if(result, do: to_string(result.status), else: "unknown"),
-          "response_time_ms" => result && result.response_time_ms,
-          "last_checked_at" => result && result.checked_at
+          "monitor_id" => monitor.id,
+          "name" => monitor.name,
+          "pages" => page_statuses
         }
       end)
 
-    {:ok, %{"pages" => statuses}}
+    {:ok, %{"monitors" => statuses}}
   end
 
   def execute_operation(_op, _instance, _input), do: {:error, :unsupported_operation}
