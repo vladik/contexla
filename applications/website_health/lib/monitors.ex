@@ -56,6 +56,23 @@ defmodule Contexla.Applications.WebsiteHealth.Monitors do
     |> Map.new()
   end
 
+  def update_health_state(monitor_id, new_state) do
+    now = DateTime.utc_now(:second)
+
+    sets =
+      [health_state: new_state] ++
+        case new_state do
+          :healthy -> [last_healthy_at: now]
+          s when s in [:degraded, :failed] -> [last_failed_at: now]
+          _ -> []
+        end
+
+    from(m in Monitor, where: m.id == ^monitor_id)
+    |> Runtime.repo!().update_all(set: sets)
+
+    :ok
+  end
+
   def latest_status_per_monitor(instance_id) do
     monitor_ids =
       from(m in Monitor, where: m.instance_id == ^instance_id, select: m.id)

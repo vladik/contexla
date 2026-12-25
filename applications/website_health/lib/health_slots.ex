@@ -1,0 +1,254 @@
+defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
+  import Ecto.Query
+
+  alias Contexla.Applications.Sdk.Runtime
+  alias Contexla.Applications.WebsiteHealth.HealthSlot
+
+  # Default stale window. Slots not checked within this window transition to :unknown
+  # during the next monitor run. Configurable per-schedule in Phase 2.
+  @default_stale_seconds 7_200
+
+  # Nullable dimension fields — used to build exact-match queries with IS NULL support
+  @nullable_dims [
+    :page_id, :browser_profile_id, :session_profile_id,
+    :scenario_id, :identity_id, :location_id, :backend_identity
+  ]
+
+  # --- Slot lifecycle ---
+
+  @doc """
+  Finds the slot for the given dimensions or creates it with health_state: :unknown.
+
+  If two processes race to create the same slot, one succeeds and the other
+  falls back to a find. The unique index on the 9 dimensions (NULLS NOT DISTINCT)
+  guarantees exactly one slot per execution dimension combination.
+  """
+  def get_or_create(dims) do
+    repo = Runtime.repo!()
+
+    case find_by_dimensions(dims, repo) do
+      slot when not is_nil(slot) ->
+        {:ok, slot}
+
+      nil ->
+        defaults = Enum.into(@nullable_dims, %{}, fn k -> {k, nil} end)
+        attrs = Map.merge(defaults, dims)
+
+        case %HealthSlot{} |> HealthSlot.changeset(attrs) |> repo.insert(on_conflict: :nothing) do
+          {:ok, %HealthSlot{id: nil}} ->
+            # Race: another process inserted first. Fetch the existing slot.
+            {:ok, find_by_dimensions(dims, repo)}
+
+          {:ok, slot} ->
+            {:ok, slot}
+
+          {:error, _} = err ->
+            err
+        end
+    end
+  end
+
+  @doc """
+  Updates slot state from a check result, applying the health state machine.
+
+  Returns `{:ok, slot, :state_updated | :no_change}`.
+
+  `:no_change` means the same execution_cycle_id was already processed (idempotent).
+  For deactivated slots, returns `:no_change` without modifying state.
+  """
+  def update_from_check(%HealthSlot{active: false} = slot, _check_result) do
+    {:ok, slot, :no_change}
+  end
+
+  def update_from_check(slot, check_result) do
+    if slot.execution_cycle_id && slot.execution_cycle_id == check_result.execution_cycle_id do
+      {:ok, slot, :no_change}
+    else
+      apply_verdict(slot, check_result)
+    end
+  end
+
+  @doc "Recomputes the aggregate health_state for a page from its active slots."
+  def compute_page_health_state(page_id) do
+    from(s in HealthSlot,
+      where: s.page_id == ^page_id and s.active == true,
+      select: s.health_state
+    )
+    |> Runtime.repo!().all()
+    |> aggregate_states()
+  end
+
+  @doc "Recomputes the aggregate health_state for a monitor from all its active slots."
+  def compute_monitor_health_state(monitor_id) do
+    from(s in HealthSlot,
+      where: s.monitor_id == ^monitor_id and s.active == true,
+      select: s.health_state
+    )
+    |> Runtime.repo!().all()
+    |> aggregate_states()
+  end
+
+  @doc "Deactivates a slot and records the reason (e.g. 'configuration_removed')."
+  def deactivate(slot_id, reason) do
+    repo = Runtime.repo!()
+
+    case repo.get(HealthSlot, slot_id) do
+      nil ->
+        {:error, :not_found}
+
+      slot ->
+        slot
+        |> HealthSlot.deactivate_changeset(reason)
+        |> repo.update()
+    end
+  end
+
+  @doc "Marks all active slots past their stale_after timestamp as :unknown."
+  def mark_stale_as_unknown do
+    now = DateTime.utc_now(:second)
+
+    from(s in HealthSlot,
+      where:
+        s.active == true and not is_nil(s.stale_after) and s.stale_after < ^now and
+          s.health_state != :unknown
+    )
+    |> Runtime.repo!().update_all(set: [health_state: :unknown])
+  end
+
+  @doc "Returns all active slots for a monitor."
+  def active_for_monitor(monitor_id) do
+    from(s in HealthSlot,
+      where: s.monitor_id == ^monitor_id and s.active == true,
+      order_by: [asc: s.operation, asc: s.inserted_at]
+    )
+    |> Runtime.repo!().all()
+  end
+
+  @doc "Returns all active slots for a page."
+  def active_for_page(page_id) do
+    from(s in HealthSlot,
+      where: s.page_id == ^page_id and s.active == true,
+      order_by: [asc: s.operation, asc: s.inserted_at]
+    )
+    |> Runtime.repo!().all()
+  end
+
+  @doc """
+  Marks all active slots for a monitor that are past `stale_after` as :unknown.
+
+  Returns `{count, affected_page_ids}` so the caller can recompute aggregate states.
+  Called from `HealthProcessorWorker` on every check to piggyback staleness detection
+  onto the existing processing pipeline.
+  """
+  def mark_stale_for_monitor(monitor_id) do
+    now = DateTime.utc_now(:second)
+    repo = Runtime.repo!()
+
+    stale_pairs =
+      from(s in HealthSlot,
+        where:
+          s.monitor_id == ^monitor_id and s.active == true and
+            not is_nil(s.stale_after) and s.stale_after < ^now and
+            s.health_state != :unknown,
+        select: {s.id, s.page_id}
+      )
+      |> repo.all()
+
+    if stale_pairs == [] do
+      {0, []}
+    else
+      ids = Enum.map(stale_pairs, fn {id, _} -> id end)
+      page_ids = stale_pairs |> Enum.map(fn {_, pid} -> pid end) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+
+      {count, _} =
+        from(s in HealthSlot, where: s.id in ^ids)
+        |> repo.update_all(set: [health_state: :unknown])
+
+      {count, page_ids}
+    end
+  end
+
+  # --- Internal ---
+
+  defp apply_verdict(slot, %{health_verdict: :unknown} = cr) do
+    now = DateTime.utc_now(:second)
+
+    changes = %{
+      health_state: :unknown,
+      last_check_result_id: cr.id,
+      execution_cycle_id: cr.execution_cycle_id,
+      last_checked_at: now,
+      stale_after: DateTime.add(now, @default_stale_seconds)
+      # consecutive counters preserved — unknown is not a signal
+      # last_confirmed_verdict preserved
+    }
+
+    case Ecto.Changeset.change(slot, changes) |> Runtime.repo!().update() do
+      {:ok, updated} -> {:ok, updated, :state_updated}
+      err -> err
+    end
+  end
+
+  defp apply_verdict(slot, %{health_verdict: verdict} = cr)
+       when verdict in [:healthy, :degraded, :failed] do
+    now = DateTime.utc_now(:second)
+
+    {new_successes, new_failures} =
+      case verdict do
+        :healthy -> {slot.consecutive_successes + 1, 0}
+        _ -> {0, slot.consecutive_failures + 1}
+      end
+
+    changes = %{
+      health_state: verdict,
+      last_confirmed_verdict: verdict,
+      consecutive_successes: new_successes,
+      consecutive_failures: new_failures,
+      last_check_result_id: cr.id,
+      execution_cycle_id: cr.execution_cycle_id,
+      last_checked_at: now,
+      stale_after: DateTime.add(now, @default_stale_seconds)
+    }
+
+    changes =
+      case verdict do
+        :healthy -> Map.put(changes, :last_healthy_at, now)
+        _ -> Map.put(changes, :last_failed_at, now)
+      end
+
+    case Ecto.Changeset.change(slot, changes) |> Runtime.repo!().update() do
+      {:ok, updated} -> {:ok, updated, :state_updated}
+      err -> err
+    end
+  end
+
+  defp find_by_dimensions(dims, repo) do
+    @nullable_dims
+    |> Enum.reduce(
+      from(s in HealthSlot,
+        where: s.monitor_id == ^dims.monitor_id and s.operation == ^dims.operation
+      ),
+      fn dim, q -> nullable_eq(q, dim, Map.get(dims, dim)) end
+    )
+    |> repo.one()
+  end
+
+  defp nullable_eq(q, field, nil) do
+    from(s in q, where: is_nil(field(s, ^field)))
+  end
+
+  defp nullable_eq(q, field, value) do
+    from(s in q, where: field(s, ^field) == ^value)
+  end
+
+  defp aggregate_states([]), do: :unknown
+
+  defp aggregate_states(states) do
+    cond do
+      :failed in states -> :failed
+      :unknown in states -> :unknown
+      :degraded in states -> :degraded
+      true -> :healthy
+    end
+  end
+end

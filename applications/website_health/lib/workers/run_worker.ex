@@ -7,7 +7,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
 
   alias Contexla.Applications.Sdk.{Runtime, Workflow}
   alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Runs}
-  alias Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker
+  alias Contexla.Applications.WebsiteHealth.Workers.{EndpointCheckWorker, SnapshotWorker}
 
   @impl true
   def perform(%Job{args: %{"instance_id" => instance_id, "actor_id" => actor_id, "monitor_id" => monitor_id}}) do
@@ -22,6 +22,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
       fan_out(instance_id, actor_id, monitor, pages, profiles)
     end
   end
+
+  defp build_url("", path), do: path
+  defp build_url(base, path), do: String.trim_trailing(base, "/") <> "/" <> String.trim_leading(path, "/")
 
   defp fan_out(instance_id, actor_id, monitor, pages, profiles) do
     base_url = monitor.base_url || ""
@@ -71,10 +74,109 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
               end)
 
             with {:ok, _} <- Workflow.fan_out(wf_run.id, jobs) do
+              enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, run, base_url)
               :ok
             end
         end
     end
+  end
+
+  defp enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, run, base_url) do
+    # Resolve all page URLs up front so we can derive hostnames once
+    urls = Enum.map(pages, fn page -> {page, page.url || build_url(base_url, page.path)} end)
+
+    # All unique hostnames (any scheme) — used for DNS
+    all_hostnames =
+      urls
+      |> Enum.map(fn {_, url} ->
+        case URI.parse(url) do
+          %URI{host: h} when is_binary(h) and h != "" -> h
+          _ -> nil
+        end
+      end)
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+
+    # HTTPS hostnames only — used for cert checks
+    https_hostnames =
+      urls
+      |> Enum.map(fn {_, url} ->
+        case URI.parse(url) do
+          %URI{scheme: "https", host: h} when is_binary(h) and h != "" -> h
+          _ -> nil
+        end
+      end)
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+
+    http_jobs =
+      Enum.map(urls, fn {page, url} ->
+        EndpointCheckWorker.new(%{
+          "instance_id" => instance_id,
+          "actor_id" => actor_id,
+          "monitor_id" => monitor.id,
+          "page_id" => page.id,
+          "operation" => "http_check",
+          "url" => url,
+          "execution_cycle_id" => "#{run.id}:#{page.id}:http_check"
+        })
+      end)
+
+    cert_jobs =
+      Enum.map(https_hostnames, fn hostname ->
+        EndpointCheckWorker.new(%{
+          "instance_id" => instance_id,
+          "actor_id" => actor_id,
+          "monitor_id" => monitor.id,
+          "page_id" => nil,
+          "operation" => "inspect_certificate",
+          "hostname" => hostname,
+          "port" => 443,
+          "backend_identity" => "#{hostname}:443",
+          "execution_cycle_id" => "#{run.id}:#{hostname}:cert"
+        })
+      end)
+
+    dns_jobs =
+      Enum.map(all_hostnames, fn hostname ->
+        EndpointCheckWorker.new(%{
+          "instance_id" => instance_id,
+          "actor_id" => actor_id,
+          "monitor_id" => monitor.id,
+          "page_id" => nil,
+          "operation" => "resolve_dns",
+          "hostname" => hostname,
+          "record_type" => "A",
+          "backend_identity" => "#{hostname}:dns",
+          "execution_cycle_id" => "#{run.id}:#{hostname}:dns"
+        })
+      end)
+
+    domain_jobs =
+      all_hostnames
+      |> Enum.map(&apex_domain/1)
+      |> Enum.uniq()
+      |> Enum.map(fn domain ->
+        EndpointCheckWorker.new(%{
+          "instance_id" => instance_id,
+          "actor_id" => actor_id,
+          "monitor_id" => monitor.id,
+          "page_id" => nil,
+          "operation" => "check_domain_expiry",
+          "domain" => domain,
+          "backend_identity" => "#{domain}:rdap",
+          "execution_cycle_id" => "#{run.id}:#{domain}:rdap"
+        })
+      end)
+
+    Enum.each(http_jobs ++ cert_jobs ++ dns_jobs ++ domain_jobs, &Queue.enqueue/1)
+  end
+
+  # Strips subdomains: "app.example.com" → "example.com".
+  # Handles the common case; full PSL support is Phase 2.
+  defp apex_domain(hostname) do
+    parts = String.split(hostname, ".")
+    if length(parts) >= 2, do: parts |> Enum.take(-2) |> Enum.join("."), else: hostname
   end
 
 end

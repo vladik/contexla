@@ -46,6 +46,9 @@ defmodule Contexla.Applications.WebsiteHealth.CheckResult do
     field :execution_cycle_id, :string
     field :invocation_id, :binary_id
 
+    # Populated for inspect_certificate results
+    field :ssl_expiry_date, :utc_datetime
+
     # Timing breakdown
     field :scheduled_at, :utc_datetime
     field :started_at, :utc_datetime
@@ -69,8 +72,9 @@ defmodule Contexla.Applications.WebsiteHealth.CheckResult do
       :browser_profile_id, :session_profile_id, :scenario_id,
       :location_id, :worker_id, :backend_identity, :identity_id,
       :attempt_number, :execution_cycle_id, :invocation_id,
-      :scheduled_at, :started_at, :completed_at, :effective_config
+      :scheduled_at, :started_at, :completed_at, :effective_config,
+      :ssl_expiry_date
     ])
-    |> validate_required([:page_id, :instance_id, :checked_at])
+    |> validate_required([:instance_id, :checked_at])
   end
 end

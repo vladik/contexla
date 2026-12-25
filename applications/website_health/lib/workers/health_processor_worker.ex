@@ -1,0 +1,253 @@
+defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
+  @moduledoc """
+  Processes a completed check result through the health state machine.
+
+  Steps:
+  1. Upsert the HealthSlot for the check's execution dimensions.
+  2. Apply the state machine transition based on health_verdict.
+  3. Recompute page and monitor health_state from all active slots.
+  4. Open, update, or recover HealthIssues based on the verdict.
+  5. Send notifications on issue open or recovery.
+  """
+
+  use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
+
+  require Logger
+
+  alias Contexla.Applications.Sdk.Runtime
+  alias Contexla.Applications.WebsiteHealth.{CheckResult, Monitors, Pages, HealthSlots, HealthIssues}
+
+  @impl true
+  def perform(%Job{
+        args: %{
+          "check_result_id" => cr_id,
+          "instance_id" => instance_id,
+          "actor_id" => actor_id,
+          "monitor_id" => monitor_id
+        } = args
+      }) do
+    page_id = args["page_id"]
+    operation = args["operation"]
+    repo = Runtime.repo!()
+
+    check_result = repo.get!(CheckResult, cr_id)
+
+    dims = %{
+      monitor_id: monitor_id,
+      page_id: page_id,
+      instance_id: instance_id,
+      operation: operation,
+      browser_profile_id: check_result.browser_profile_id,
+      session_profile_id: check_result.session_profile_id,
+      scenario_id: check_result.scenario_id,
+      identity_id: check_result.identity_id,
+      location_id: check_result.location_id,
+      backend_identity: check_result.backend_identity
+    }
+
+    with {:ok, slot} <- HealthSlots.get_or_create(dims),
+         {:ok, updated_slot, change} <- HealthSlots.update_from_check(slot, check_result) do
+      if change == :state_updated do
+        recompute_aggregates(monitor_id, page_id)
+      end
+
+      if updated_slot.active do
+        process_issues(check_result, slot.id, monitor_id, instance_id, page_id, operation, actor_id)
+      end
+
+      run_stale_detection(monitor_id)
+    end
+  end
+
+  defp run_stale_detection(monitor_id) do
+    case HealthSlots.mark_stale_for_monitor(monitor_id) do
+      {0, _} ->
+        :ok
+
+      {_count, stale_page_ids} ->
+        Enum.each(stale_page_ids, fn pid ->
+          new_state = HealthSlots.compute_page_health_state(pid)
+          Pages.update_health_state(pid, new_state)
+        end)
+
+        new_monitor_state = HealthSlots.compute_monitor_health_state(monitor_id)
+        Monitors.update_health_state(monitor_id, new_monitor_state)
+    end
+  end
+
+  # --- Aggregate health state ---
+
+  defp recompute_aggregates(monitor_id, nil) do
+    new_monitor_state = HealthSlots.compute_monitor_health_state(monitor_id)
+    Monitors.update_health_state(monitor_id, new_monitor_state)
+  end
+
+  defp recompute_aggregates(monitor_id, page_id) do
+    new_page_state = HealthSlots.compute_page_health_state(page_id)
+    Pages.update_health_state(page_id, new_page_state)
+
+    new_monitor_state = HealthSlots.compute_monitor_health_state(monitor_id)
+    Monitors.update_health_state(monitor_id, new_monitor_state)
+  end
+
+  # --- Issue lifecycle ---
+
+  defp process_issues(check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id) do
+    case check_result.health_verdict do
+      :unknown ->
+        open_infrastructure_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id)
+
+      verdict when verdict in [:failed, :degraded] ->
+        open_operation_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, verdict, actor_id)
+
+      :healthy ->
+        recover_issues(monitor_id, page_id, operation, slot_id, actor_id)
+    end
+
+    :ok
+  end
+
+  defp open_infrastructure_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id) do
+    fingerprint = HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "infrastructure", nil)
+    now = check_result.checked_at || DateTime.utc_now(:second)
+
+    attrs = %{
+      monitor_id: monitor_id,
+      instance_id: instance_id,
+      health_slot_id: slot_id,
+      fingerprint: fingerprint,
+      category: :worker,
+      severity: :critical,
+      first_observed_at: now,
+      last_failed_at: now,
+      context: %{
+        "schema_version" => 1,
+        "contributing_slot_ids" => [slot_id],
+        "failure_reason" => check_result.error || "infrastructure_failure",
+        "sample_check_result_id" => check_result.id
+      }
+    }
+
+    case HealthIssues.open_or_update(attrs) do
+      {:ok, issue, :opened} ->
+        notify_opened(issue, monitor_id, actor_id)
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp open_operation_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, verdict, actor_id) do
+    # For endpoint checks without explicit assertion_results, treat the probe verdict
+    # as a single assertion keyed by operation name.
+    fingerprint = HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "#{operation}_result", operation)
+    now = check_result.checked_at || DateTime.utc_now(:second)
+
+    category =
+      cond do
+        operation == "inspect_certificate" -> :ssl
+        operation == "resolve_dns" -> :dns
+        verdict == :degraded -> :performance
+        true -> :assertion
+      end
+
+    attrs = %{
+      monitor_id: monitor_id,
+      instance_id: instance_id,
+      health_slot_id: slot_id,
+      fingerprint: fingerprint,
+      category: category,
+      severity: if(verdict == :failed, do: :critical, else: :warning),
+      first_observed_at: now,
+      last_failed_at: now,
+      context: %{
+        "schema_version" => 1,
+        "contributing_slot_ids" => [slot_id],
+        "failure_reason" => check_result.error,
+        "sample_check_result_id" => check_result.id
+      }
+    }
+
+    case HealthIssues.open_or_update(attrs) do
+      {:ok, issue, :opened} ->
+        notify_opened(issue, monitor_id, actor_id)
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp recover_issues(monitor_id, page_id, operation, slot_id, actor_id) do
+    # Attempt recovery of both the operation issue and the infrastructure issue
+    op_fingerprint =
+      HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "#{operation}_result", operation)
+
+    infra_fingerprint =
+      HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "infrastructure", nil)
+
+    for fp <- [op_fingerprint, infra_fingerprint] do
+      case HealthIssues.maybe_recover(monitor_id, fp, slot_id) do
+        {:ok, :recovered, issue} -> notify_recovered(issue, monitor_id, actor_id)
+        _ -> :ok
+      end
+    end
+
+    # Also recover any remaining open issues that list this slot as contributing
+    HealthIssues.recover_all_for_slot(monitor_id, slot_id)
+    |> Enum.each(fn {:ok, :recovered, issue} -> notify_recovered(issue, monitor_id, actor_id) end)
+  end
+
+  # --- Notifications ---
+
+  defp notify_opened(issue, monitor_id, _actor_id) do
+    monitor = Monitors.get!(monitor_id)
+    group_id = monitor.notification_group_id
+
+    subject = "New #{severity_label(issue.severity)} issue: #{category_label(issue.category)}"
+
+    body =
+      "A #{issue.severity} monitoring issue has been opened.\n" <>
+        "Category: #{issue.category}\n" <>
+        "First observed: #{issue.first_observed_at}"
+
+    Runtime.notify(group_id, subject, body, %{
+      "issue_id" => issue.id,
+      "monitor_id" => monitor_id
+    })
+  end
+
+  defp notify_recovered(issue, monitor_id, _actor_id) do
+    monitor = Monitors.get!(monitor_id)
+    group_id = monitor.notification_group_id
+
+    subject = "Recovered: #{category_label(issue.category)}"
+
+    body =
+      "Monitoring issue has recovered.\n" <>
+        "Category: #{issue.category}\n" <>
+        "Duration: #{format_duration(issue)}"
+
+    Runtime.notify(group_id, subject, body, %{
+      "issue_id" => issue.id,
+      "monitor_id" => monitor_id
+    })
+  end
+
+  defp severity_label(:critical), do: "critical"
+  defp severity_label(:warning), do: "warning"
+
+  defp category_label(:assertion), do: "Assertion failure"
+  defp category_label(:ssl), do: "SSL certificate expiry"
+  defp category_label(:network), do: "Network error"
+  defp category_label(:dns), do: "DNS failure"
+  defp category_label(:timeout), do: "Timeout"
+  defp category_label(:worker), do: "Infrastructure failure"
+  defp category_label(:performance), do: "Performance degradation"
+
+  defp format_duration(%{first_observed_at: start, recovered_at: nil}), do: "ongoing"
+
+  defp format_duration(%{first_observed_at: start, recovered_at: finish}) do
+    diff = DateTime.diff(finish, start, :second)
+    if diff < 60, do: "#{diff}s", else: "#{div(diff, 60)}m"
+  end
+end

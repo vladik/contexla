@@ -4,7 +4,7 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   use Contexla.Applications.Sdk.Manifest
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages}
+  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, ScheduledOperations, HealthSlots, HealthIssues}
   alias Contexla.Applications.WebsiteHealth.Workers.{InstanceRunWorker, RunWorker}
 
   @impl true
@@ -67,6 +67,10 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   end
 
   def execute_operation("website_health.delete_monitor", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+    deactivate_monitor_slots(monitor_id)
+
+    ScheduledOperations.delete_for_monitor(monitor_id)
+
     schedules = Runtime.list_schedules(monitor_id, instance.id)
     Enum.each(schedules, fn s -> Runtime.delete_schedule(instance.actor_id, instance.id, s.id) end)
 
@@ -123,6 +127,8 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   def execute_operation("website_health.remove_page", %Instance{} = instance, %{
         "page_id" => page_id
       }) do
+    deactivate_page_slots(page_id)
+
     case Pages.remove(page_id, instance.id) do
       {:ok, _} -> {:ok, %{"removed" => true}}
       {:error, reason} -> {:error, reason}
@@ -233,5 +239,75 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     {:ok, %{"monitors" => statuses}}
   end
 
+  # --- Scheduled operation management ---
+
+  def execute_operation("website_health.set_operation_schedule", %Instance{} = instance, params) do
+    %{"monitor_id" => monitor_id, "operation_type" => op_type, "cron_expression" => cron} = params
+
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      ScheduledOperations.upsert(monitor_id, instance.id, op_type, %{
+        cron_expression: cron,
+        enabled: true,
+        paused: false
+      })
+      |> case do
+        {:ok, _} -> {:ok, %{"scheduled" => true}}
+        {:error, reason} -> {:error, reason}
+      end
+    end
+  end
+
+  def execute_operation("website_health.pause_monitor_operations", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      ScheduledOperations.pause(monitor_id)
+      {:ok, %{"paused" => true}}
+    end
+  end
+
+  def execute_operation("website_health.resume_monitor_operations", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      ScheduledOperations.resume(monitor_id)
+      {:ok, %{"resumed" => true}}
+    end
+  end
+
+  def execute_operation("website_health.get_health_issues", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      issues =
+        HealthIssues.list_open_for_monitor(monitor_id)
+        |> Enum.map(fn issue ->
+          %{
+            "id" => issue.id,
+            "fingerprint" => issue.fingerprint,
+            "category" => to_string(issue.category),
+            "severity" => to_string(issue.severity),
+            "status" => to_string(issue.status),
+            "first_observed_at" => issue.first_observed_at,
+            "last_failed_at" => issue.last_failed_at
+          }
+        end)
+
+      {:ok, %{"issues" => issues}}
+    end
+  end
+
   def execute_operation(_op, _instance, _input), do: {:error, :unsupported_operation}
+
+  # --- Slot deactivation helpers ---
+
+  defp deactivate_page_slots(page_id) do
+    HealthSlots.active_for_page(page_id)
+    |> Enum.each(fn slot ->
+      HealthIssues.close_for_slot(slot.id, "page_removed")
+      HealthSlots.deactivate(slot.id, "configuration_removed")
+    end)
+  end
+
+  defp deactivate_monitor_slots(monitor_id) do
+    HealthSlots.active_for_monitor(monitor_id)
+    |> Enum.each(fn slot ->
+      HealthIssues.close_for_slot(slot.id, "monitor_deleted")
+      HealthSlots.deactivate(slot.id, "monitor_deleted")
+    end)
+  end
 end

@@ -38,6 +38,13 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     end
   end
 
+  def update_health_state(page_id, new_state) do
+    from(p in Page, where: p.id == ^page_id)
+    |> Runtime.repo!().update_all(set: [health_state: new_state])
+
+    :ok
+  end
+
   def update_check(page_id, instance_id, attrs) do
     case Runtime.repo!().get_by(Page, id: page_id, instance_id: instance_id) do
       nil ->
