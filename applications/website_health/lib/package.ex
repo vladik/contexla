@@ -57,7 +57,7 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
       attrs =
         params
         |> Map.take(["name", "base_url", "connection_id",
-                     "browser_profile_ids", "identity_id", "routing_profile_id",
+                     "browser_profile_ids", "identity_id", "session_profile_id", "routing_profile_id",
                      "global_checks", "health_policy", "execution_config",
                      "notification_policy", "location_policy", "retry_policy"])
 
@@ -162,6 +162,21 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
       |> then(fn a ->
         if Map.has_key?(params, "location_id"),
           do: Map.put(a, "location_id", params["location_id"]),
+          else: a
+      end)
+      |> then(fn a ->
+        if Map.has_key?(params, "identity_id"),
+          do: Map.put(a, "identity_id", params["identity_id"]),
+          else: a
+      end)
+      |> then(fn a ->
+        if Map.has_key?(params, "session_profile_id"),
+          do: Map.put(a, "session_profile_id", params["session_profile_id"]),
+          else: a
+      end)
+      |> then(fn a ->
+        if Map.has_key?(params, "crawl_config"),
+          do: Map.put(a, "crawl_config", params["crawl_config"]),
           else: a
       end)
 

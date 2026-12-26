@@ -68,7 +68,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
                     "browser_profile_id" => profile_id,
                     "base_url" => base_url,
                     "execution_config" => monitor.execution_config || %{},
-                    "global_checks" => monitor.global_checks || []
+                    "global_checks" => monitor.global_checks || [],
+                    "monitor_identity_id" => monitor.identity_id,
+                    "monitor_session_profile_id" => monitor.session_profile_id
                   })
                 end)
 

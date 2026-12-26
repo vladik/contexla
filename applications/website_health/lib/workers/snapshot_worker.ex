@@ -54,6 +54,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     monitor_id = Map.get(args, "monitor_id")
     base_url = Map.get(args, "base_url") || ""
     global_checks = Map.get(args, "global_checks") || []
+    monitor_identity_id = Map.get(args, "monitor_identity_id")
+    monitor_session_profile_id = Map.get(args, "monitor_session_profile_id")
 
     step_key = "#{page_id}:#{browser_profile_id || "default"}"
     Runs.update_step(run_id, step_key, :running)
@@ -66,6 +68,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         url = page.url || build_url(base_url, page.path)
         all_checks = global_checks ++ (page.checks || [])
 
+        session_profile_id = page.session_profile_id || monitor_session_profile_id
+        {identity_config, scenario_steps, session_config} =
+          load_session(session_profile_id, page.identity_id || monitor_identity_id, instance_id)
+
         input =
           %{
             "operation" => "snapshot",
@@ -73,6 +79,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             "on_partial_failure" => "continue"
           }
           |> maybe_put_assertions(all_checks)
+          |> maybe_put_identity(identity_config)
+          |> maybe_put_session_config(session_config)
+          |> maybe_put_scenario(scenario_steps)
 
         case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
           {:ok, invocation} ->
@@ -116,8 +125,107 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
   defp maybe_put_assertions(input, _), do: input
 
-  defp maybe_put_headers(input, headers) when map_size(headers) == 0, do: input
-  defp maybe_put_headers(input, headers), do: Map.put(input, "headers", headers)
+  # Loads identity config and optional session scenario from a Session Profile
+  # (which composes an Identity + a BrowserScenario) or falls back to a bare Identity.
+  # Returns {identity_config, scenario_steps, session_config}.
+  defp load_session(nil, identity_id, instance_id) do
+    {load_identity_config(identity_id, instance_id), [], %{}}
+  end
+
+  defp load_session(session_profile_id, fallback_identity_id, instance_id) do
+    case Runtime.get_session_profile(instance_id, session_profile_id) do
+      {:ok, session} ->
+        identity_id = session.identity_id || fallback_identity_id
+        identity_config = load_identity_config(identity_id, instance_id)
+        scenario_steps = load_scenario_steps(session.browser_scenario_id, instance_id)
+        session_config = session.config || %{}
+        {identity_config, scenario_steps, session_config}
+
+      _ ->
+        {load_identity_config(fallback_identity_id, instance_id), [], %{}}
+    end
+  end
+
+  defp load_identity_config(nil, _instance_id), do: %{}
+
+  defp load_identity_config(identity_id, instance_id) do
+    case Runtime.get_identity_profile(instance_id, identity_id) do
+      {:ok, profile} -> profile.config || %{}
+      _ -> %{}
+    end
+  end
+
+  defp load_scenario_steps(nil, _instance_id), do: []
+
+  defp load_scenario_steps(scenario_id, instance_id) do
+    case Runtime.get_browser_scenario(instance_id, scenario_id) do
+      {:ok, scenario} -> scenario.steps || []
+      _ -> []
+    end
+  end
+
+  defp maybe_put_identity(input, config) when map_size(config) == 0, do: input
+  defp maybe_put_identity(input, config) do
+    input
+    |> then(fn i ->
+      case Map.get(config, "headers") do
+        h when is_map(h) and map_size(h) > 0 -> Map.put(i, "headers", h)
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "auth_cookies") do
+        c when is_list(c) and length(c) > 0 -> Map.put(i, "cookies", c)
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case {Map.get(config, "basic_auth"), Map.get(config, "bearer_token_ref")} do
+        {%{"username" => u, "password_ref" => pr}, _} ->
+          Map.put(i, "auth", %{"type" => "basic", "username" => u, "password_ref" => pr})
+        {_, ref} when is_binary(ref) ->
+          Map.put(i, "auth", %{"type" => "bearer", "token_ref" => ref})
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "authorized_origins") do
+        origins when is_list(origins) and length(origins) > 0 ->
+          Map.put(i, "authorized_origins", origins)
+        _ -> i
+      end
+    end)
+  end
+
+  defp maybe_put_session_config(input, config) when map_size(config) == 0, do: input
+  defp maybe_put_session_config(input, config) do
+    input
+    |> then(fn i ->
+      case Map.get(config, "consent_cookies") do
+        c when is_list(c) and length(c) > 0 ->
+          existing = Map.get(i, "cookies") || []
+          Map.put(i, "cookies", existing ++ c)
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "local_storage") do
+        s when is_map(s) and map_size(s) > 0 -> Map.put(i, "local_storage", s)
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "session_storage") do
+        s when is_map(s) and map_size(s) > 0 -> Map.put(i, "session_storage", s)
+        _ -> i
+      end
+    end)
+  end
+
+  defp maybe_put_scenario(input, []), do: input
+  defp maybe_put_scenario(input, steps) do
+    Map.put(input, "scenario", %{"steps" => steps})
+  end
 
   defp save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, result, _args, wf_run_id) do
     {health_verdict, response_time_ms, evidence} = extract_metrics(result)
@@ -173,18 +281,28 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp extract_metrics({:ok, output}) do
     assertion_results = Map.get(output, "assertion_results") || []
     captures = Map.get(output, "captures") || %{}
-    has_failures = Enum.any?(assertion_results, fn r -> Map.get(r, "passed") == false end)
-    health_verdict = if has_failures, do: :failed, else: :healthy
+    step_results = Map.get(output, "step_results") || []
+    has_assertion_failures = Enum.any?(assertion_results, fn r -> Map.get(r, "passed") == false end)
+    has_step_failures = Enum.any?(step_results, fn r -> Map.get(r, "passed") == false end)
+    health_verdict = if has_assertion_failures or has_step_failures, do: :failed, else: :healthy
 
     performance = Map.get(output, "performance") || get_in(captures, ["performance"]) || %{}
     response_time_ms = get_in(performance, ["page_load_ms"]) || get_in(performance, ["ttfb_ms"])
 
+    # discovered_links: hrefs extracted from the DOM (not status-verified)
+    # failed_network_requests: requests that actually failed during page execution
+    # These are distinct signals — do not derive one from the other.
+    discovered_links = get_in(captures, ["inspect_links", "links"]) || []
+    failed_network_requests = Map.get(output, "failed_network_requests") || []
+
     evidence = %{
       "schema_version" => 1,
       "assertion_results" => assertion_results,
+      "step_results" => step_results,
       "truncated" => Map.get(output, "partial", false),
       "js_exceptions" => get_in(captures, ["console_errors", "errors"]) || [],
-      "failed_network_requests" => filter_broken_links(get_in(captures, ["inspect_links", "links"]) || []),
+      "discovered_links" => discovered_links,
+      "failed_network_requests" => failed_network_requests,
       "performance" => performance
     }
 
@@ -194,8 +312,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp extract_metrics({:error, reason}) do
     {:unknown, nil, %{"schema_version" => 1, "failure_reason" => to_string(reason)}}
   end
-
-  defp filter_broken_links(links), do: Enum.filter(links, fn l -> Map.get(l, "broken") == true end)
 
   defp complete_job(run_id, instance_id, actor_id) do
     repo = Runtime.repo!()

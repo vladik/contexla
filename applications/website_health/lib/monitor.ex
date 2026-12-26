@@ -18,6 +18,7 @@ defmodule Contexla.Applications.WebsiteHealth.Monitor do
 
     field :browser_profile_ids, {:array, :binary_id}, default: []
     field :identity_id, :binary_id
+    field :session_profile_id, :binary_id
     field :routing_profile_id, :binary_id
 
     field :global_checks, {:array, :map}, default: []
@@ -40,7 +41,7 @@ defmodule Contexla.Applications.WebsiteHealth.Monitor do
     |> cast(attrs, [
       :instance_id, :name, :base_url, :connection_id,
       :health_state, :operational_state,
-      :browser_profile_ids, :identity_id, :routing_profile_id,
+      :browser_profile_ids, :identity_id, :session_profile_id, :routing_profile_id,
       :global_checks,
       :health_policy, :execution_config, :notification_policy,
       :location_policy, :retry_policy,

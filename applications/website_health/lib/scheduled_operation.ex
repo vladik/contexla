@@ -6,7 +6,7 @@ defmodule Contexla.Applications.WebsiteHealth.ScheduledOperation do
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  @valid_operations ["http_check", "inspect_certificate", "resolve_dns", "check_domain_expiry"]
+  @valid_operations ["http_check", "inspect_certificate", "resolve_dns", "check_domain_expiry", "crawl"]
   @valid_overlap_policies ["skip", "queue", "allow"]
 
   schema "scheduled_operations" do

@@ -64,4 +64,11 @@ defmodule Contexla.Applications.WebsiteHealth.ScheduledOperations do
     from(s in ScheduledOperation, where: s.monitor_id == ^monitor_id)
     |> Runtime.repo!().delete_all()
   end
+
+  def delete_by_operation(monitor_id, operation_type) do
+    from(s in ScheduledOperation,
+      where: s.monitor_id == ^monitor_id and s.operation_type == ^operation_type
+    )
+    |> Runtime.repo!().delete_all()
+  end
 end

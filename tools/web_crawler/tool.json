@@ -1,0 +1,136 @@
+{
+  "manifestVersion": 1,
+  "toolId": "com.contexla.tool.web-crawler",
+  "name": "Web Crawler",
+  "icon": "hero-magnifying-glass",
+  "version": "0.1.0",
+  "otpApplication": "web_crawler",
+  "entryModule": "Contexla.Tools.WebCrawler.Package",
+  "sdkRequirement": "~> 0.1",
+  "description": "Bounded website crawling with concurrent fetching. Discovers pages by following internal links from a seed URL, returning structured observations per page: status code, content type, redirect chain, response time, discovered links, and failed sub-resources. Applications interpret business significance (broken links, inventory, accessibility discovery, etc.). Does not modify any state.",
+  "skills": "Use crawl to discover and inspect all reachable pages starting from a seed URL. The tool follows internal links up to max_depth levels and max_urls pages. For each page it records status_code, content_type, redirect_chain, response_time_ms, and two distinct signals: discovered_links (all hrefs found in the page) and failed_resources (sub-resources that returned a non-2xx status during the crawl). Do not use this tool for real-time monitoring of known pages — use the web-browser tool for that. Use this tool for site-wide discovery, inventory, broken-link audits, and accessibility scans.",
+  "queue": {
+    "name": "web_crawler",
+    "concurrency": 5
+  },
+  "maxAttempts": 2,
+  "timeoutSeconds": 300,
+  "operations": ["crawl"],
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "operation": {
+        "type": "string",
+        "enum": ["crawl"],
+        "description": "Must be 'crawl'."
+      },
+      "seed_url": {
+        "type": "string",
+        "description": "Starting URL. The crawl stays within the same origin unless follow_external is true."
+      },
+      "max_depth": {
+        "type": "integer",
+        "description": "Maximum link-follow depth from the seed URL. Default: 3."
+      },
+      "max_urls": {
+        "type": "integer",
+        "description": "Maximum number of unique URLs to fetch. Default: 500."
+      },
+      "concurrency": {
+        "type": "integer",
+        "description": "Maximum simultaneous HTTP requests. Default: 5."
+      },
+      "request_timeout_ms": {
+        "type": "integer",
+        "description": "Per-request timeout in milliseconds. Default: 10000."
+      },
+      "follow_external": {
+        "type": "boolean",
+        "description": "Whether to follow links to external origins. Default: false."
+      },
+      "exclude_patterns": {
+        "type": "array",
+        "items": {"type": "string"},
+        "description": "URL path patterns to skip (glob-style, e.g. '/admin/*'). Default: []."
+      },
+      "headers": {
+        "type": "object",
+        "description": "HTTP headers to include in every request.",
+        "additionalProperties": {"type": "string"}
+      },
+      "include_resource_check": {
+        "type": "boolean",
+        "description": "Whether to verify sub-resource URLs (images, scripts, stylesheets) found on each page. Default: false."
+      }
+    },
+    "required": ["operation", "seed_url"],
+    "additionalProperties": false
+  },
+  "operationSchemas": {
+    "crawl": {
+      "description": "Crawls a website starting from seed_url and returns structured observations for each fetched page.",
+      "inputSchema": {
+        "required": ["operation", "seed_url"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {"type": "string"},
+                "final_url": {"type": "string"},
+                "status_code": {"type": "integer"},
+                "content_type": {"type": ["string", "null"]},
+                "response_time_ms": {"type": "integer"},
+                "depth": {"type": "integer"},
+                "redirect_chain": {"type": "array", "items": {"type": "string"}},
+                "discovered_links": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "url": {"type": "string"},
+                      "text": {"type": "string"},
+                      "type": {"type": "string", "enum": ["internal", "external"]},
+                      "rel": {"type": "string"}
+                    }
+                  }
+                },
+                "failed_resources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "url": {"type": "string"},
+                      "resource_type": {"type": "string"},
+                      "status_code": {"type": ["integer", "null"]},
+                      "error": {"type": ["string", "null"]}
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "summary": {
+            "type": "object",
+            "properties": {
+              "total_pages": {"type": "integer"},
+              "pages_ok": {"type": "integer"},
+              "pages_error": {"type": "integer"},
+              "pages_redirect": {"type": "integer"},
+              "broken_link_count": {"type": "integer"},
+              "failed_resource_count": {"type": "integer"},
+              "pdf_count": {"type": "integer"},
+              "external_link_count": {"type": "integer"},
+              "crawl_time_ms": {"type": "integer"},
+              "truncated": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

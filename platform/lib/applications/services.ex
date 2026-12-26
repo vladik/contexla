@@ -232,6 +232,54 @@ defmodule Contexla.Platform.Applications.Services do
     Contexla.Platform.Topology.current()
   end
 
+  def list_identity_profiles(instance_id) do
+    alias Contexla.Platform.Execution.Profiles.Identities
+    Identities.list(instance_id)
+    |> Enum.map(&%{id: &1.id, name: &1.name, mode: &1.mode, config: &1.config})
+  end
+
+  def get_identity_profile(_instance_id, identity_id) do
+    alias Contexla.Platform.Execution.Profiles.Identities
+    case Identities.get(identity_id) do
+      {:ok, p} -> {:ok, %{id: p.id, name: p.name, mode: p.mode, config: p.config}}
+      {:error, :not_found} = err -> err
+    end
+  end
+
+  def list_session_profiles(instance_id) do
+    alias Contexla.Platform.Execution.Profiles.Sessions
+    Sessions.list(instance_id)
+    |> Enum.map(&%{id: &1.id, name: &1.name, identity_id: &1.identity_id,
+                   browser_scenario_id: &1.browser_scenario_id, config: &1.config})
+  end
+
+  def get_session_profile(_instance_id, session_id) do
+    alias Contexla.Platform.Execution.Profiles.Sessions
+    case Sessions.get(session_id) do
+      {:ok, s} ->
+        {:ok, %{id: s.id, name: s.name, identity_id: s.identity_id,
+                browser_scenario_id: s.browser_scenario_id, config: s.config}}
+      {:error, :not_found} = err -> err
+    end
+  end
+
+  def list_browser_scenarios(instance_id) do
+    alias Contexla.Platform.Execution.Scenarios.Browsers
+    Browsers.list(instance_id)
+    |> Enum.map(&%{id: &1.id, name: &1.name, description: &1.description,
+                   steps: &1.steps, variables: &1.variables, version: &1.version})
+  end
+
+  def get_browser_scenario(instance_id, scenario_id) do
+    alias Contexla.Platform.Execution.Scenarios.Browsers
+    case Browsers.get(instance_id, scenario_id) do
+      {:ok, s} ->
+        {:ok, %{id: s.id, name: s.name, description: s.description,
+                steps: s.steps, variables: s.variables, version: s.version}}
+      {:error, :not_found} = err -> err
+    end
+  end
+
   defp build_gateway_endpoint(connection, path_template, entity_ref) do
     [
       String.trim_trailing(connection.settings["endpoint"] || "", "/"),

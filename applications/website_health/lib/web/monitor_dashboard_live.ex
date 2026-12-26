@@ -2,7 +2,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Reports, Runs, HealthIssues}
+  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Reports, Runs, HealthIssues, ScheduledOperations}
 
   @poll_interval 2_000
 
@@ -61,6 +61,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     monitor_id = get_in(session, ["surface_params", "monitor_id"])
     initial_tab = get_in(session, ["surface_params", "tab"]) || "overview"
     connections = Runtime.list_connections()
+    identity_profiles = Runtime.list_identity_profiles(instance.id)
+    session_profiles = Runtime.list_session_profiles(instance.id)
+    browser_scenarios = Runtime.list_browser_scenarios(instance.id)
 
     socket =
       socket
@@ -68,7 +71,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       |> assign(:monitor, nil)
       |> assign(:tab, initial_tab)
       |> assign(:interval, "off")
+      |> assign(:crawl_interval, "off")
       |> assign(:connections, connections)
+      |> assign(:identity_profiles, identity_profiles)
+      |> assign(:session_profiles, session_profiles)
+      |> assign(:browser_scenarios, browser_scenarios)
       |> assign(:pages, [])
       |> assign(:latest, %{})
       |> assign(:history, %{})
@@ -98,10 +105,14 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
           schedules = Runtime.list_schedules(monitor_id, instance.id)
           cron = schedule_cron(schedules)
           interval = Map.get(@cron_to_interval, String.trim(cron), "off")
+          crawl_sched = ScheduledOperations.get_by_operation(monitor_id, "crawl")
+          crawl_cron = (crawl_sched && crawl_sched.cron_expression) || ""
+          crawl_interval = Map.get(@cron_to_interval, String.trim(crawl_cron), "off")
 
           socket
           |> assign(:monitor, monitor)
           |> assign(:interval, interval)
+          |> assign(:crawl_interval, crawl_interval)
           |> assign(:breadcrumbs, [
             %{label: "Applications", href: "/applications"},
             %{label: instance.name, href: "/applications/#{instance.id}"},
@@ -333,6 +344,51 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     end
   end
 
+  def handle_event("save_page_identity", %{"page_id" => page_id, "identity_id" => identity_id}, socket) do
+    instance = socket.assigns.instance
+    id = if identity_id == "", do: nil, else: identity_id
+    case invoke_update_check(instance, page_id, %{"identity_id" => id}) do
+      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Access profile saved.")}
+      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+    end
+  end
+
+  def handle_event("save_page_session", %{"page_id" => page_id, "session_profile_id" => sid}, socket) do
+    instance = socket.assigns.instance
+    id = if sid == "", do: nil, else: sid
+    case invoke_update_check(instance, page_id, %{"session_profile_id" => id}) do
+      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Session profile saved.")}
+      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+    end
+  end
+
+  def handle_event("save_crawl_config", %{"page_id" => page_id} = params, socket) do
+    instance = socket.assigns.instance
+    enabled = params["enabled"] == "true"
+    max_depth = String.to_integer(params["max_depth"] || "2")
+    max_urls = String.to_integer(params["max_urls"] || "100")
+    exclude_patterns =
+      (params["exclude_patterns"] || "")
+      |> String.split("\n")
+      |> Enum.map(&String.trim/1)
+      |> Enum.reject(&(&1 == ""))
+
+    crawl_config = %{
+      "enabled" => enabled,
+      "max_depth" => max_depth,
+      "max_urls" => max_urls,
+      "exclude_patterns" => exclude_patterns
+    }
+
+    case invoke_update_check(instance, page_id, %{"crawl_config" => crawl_config}) do
+      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Crawl config saved.")}
+      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+    end
+  end
+
   # Schedule tab
   def handle_event("save_schedule", %{"interval" => interval}, socket) do
     instance = socket.assigns.instance
@@ -355,16 +411,41 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     end
   end
 
+  def handle_event("save_crawl_schedule", %{"crawl_interval" => interval}, socket) do
+    instance = socket.assigns.instance
+    monitor = socket.assigns.monitor
+    cron = Map.get(@interval_to_cron, interval, "")
+
+    if cron == "" do
+      ScheduledOperations.delete_by_operation(monitor.id, "crawl")
+      {:noreply, socket |> assign(:crawl_interval, interval) |> put_flash(:info, "Crawl schedule disabled.")}
+    else
+      case ScheduledOperations.upsert(monitor.id, instance.id, "crawl", %{
+        cron_expression: cron,
+        enabled: true
+      }) do
+        {:ok, _} ->
+          {:noreply, socket |> assign(:crawl_interval, interval) |> put_flash(:info, "Crawl schedule saved.")}
+        {:error, reason} ->
+          {:noreply, put_flash(socket, :error, "Failed: #{inspect(reason)}")}
+      end
+    end
+  end
+
   # Settings tab
   def handle_event("save_monitor_settings", params, socket) do
     instance = socket.assigns.instance
     monitor = socket.assigns.monitor
     connection_id = Map.get(params, "connection_id", "")
     notification_group_id = Map.get(params, "notification_group_id", "") |> String.trim()
+    identity_id = Map.get(params, "identity_id", "")
+    session_profile_id = Map.get(params, "session_profile_id", "")
 
     attrs = %{
       "base_url" => Map.get(params, "base_url", monitor.base_url || ""),
       "connection_id" => if(connection_id == "", do: nil, else: connection_id),
+      "identity_id" => if(identity_id == "", do: nil, else: identity_id),
+      "session_profile_id" => if(session_profile_id == "", do: nil, else: session_profile_id),
       "notification_policy" => Map.merge(monitor.notification_policy || %{}, %{
         "group_id" => if(notification_group_id == "", do: nil, else: notification_group_id)
       })
@@ -456,11 +537,13 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
         <%!-- ═══ OVERVIEW ═══ --%>
         <div :if={@tab == "overview"} class="space-y-5">
-          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <.stat label="Availability" value={if @availability_pct, do: "#{@availability_pct}%", else: "—"} hint={if(@availability_pct, do: "last 24 h", else: "no data yet")} />
             <.stat label="Outage" value={format_duration(@outage_secs)} hint="last 24 h" />
             <.stat label="Failing" value={to_string(failing_count(@pages))} hint={if failing_count(@pages) == 0 and @pages != [], do: "all healthy", else: nil} />
             <.stat label="Avg response" value={avg_response(@latest)} hint="last check per page" />
+            <.stat label="Network errors" value={to_string(total_network_errors(@latest))} hint="failed requests last check" />
+            <.stat label="JS errors" value={to_string(total_js_errors(@latest))} hint="last check per page" />
           </div>
 
           <div :if={run_active?(@latest_run)} class="rounded-lg border border-border bg-surface p-4">
@@ -711,6 +794,59 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                     <.button type="submit" variant="soft" size="sm">Save</.button>
                   </form>
                 </.form_section>
+
+                <.form_section :if={@identity_profiles != []} title="Access profile" description="Inject static credentials (headers, cookies, auth) for this page. Overrides monitor default.">
+                  <form phx-submit="save_page_identity" class="flex items-end gap-2">
+                    <input type="hidden" name="page_id" value={sel.id} />
+                    <select name="identity_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
+                      <option value="">None</option>
+                      <option :for={p <- @identity_profiles} value={p.id} selected={p.id == sel.identity_id}>{p.name}</option>
+                    </select>
+                    <.button type="submit" variant="soft" size="sm">Save</.button>
+                  </form>
+                </.form_section>
+
+                <.form_section :if={@session_profiles != []} title="Session profile" description="Establish browser session state (login flow, consent cookies, local storage) before checks. Overrides monitor default.">
+                  <form phx-submit="save_page_session" class="flex items-end gap-2">
+                    <input type="hidden" name="page_id" value={sel.id} />
+                    <select name="session_profile_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
+                      <option value="">None</option>
+                      <option :for={p <- @session_profiles} value={p.id} selected={p.id == sel.session_profile_id}>{p.name}</option>
+                    </select>
+                    <.button type="submit" variant="soft" size="sm">Save</.button>
+                  </form>
+                </.form_section>
+
+                <.form_section title="Crawl config" description="Discover linked pages starting from this URL.">
+                  <form phx-submit="save_crawl_config" class="space-y-3">
+                    <input type="hidden" name="page_id" value={sel.id} />
+                    <label class="flex cursor-pointer items-center gap-2 text-sm text-text">
+                      <input type="checkbox" name="enabled" value="true" checked={get_in(sel.crawl_config || %{}, ["enabled"]) == true}
+                        class="rounded border-border text-primary" />
+                      Enable crawling from this page
+                    </label>
+                    <div class="grid grid-cols-2 gap-3">
+                      <div>
+                        <label class="mb-1 block text-xs font-medium text-text-muted">Max depth</label>
+                        <input type="number" name="max_depth" value={get_in(sel.crawl_config || %{}, ["max_depth"]) || 2} min="1" max="10"
+                          class="w-full rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary" />
+                      </div>
+                      <div>
+                        <label class="mb-1 block text-xs font-medium text-text-muted">Max URLs</label>
+                        <input type="number" name="max_urls" value={get_in(sel.crawl_config || %{}, ["max_urls"]) || 100} min="1" max="10000"
+                          class="w-full rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary" />
+                      </div>
+                    </div>
+                    <div>
+                      <label class="mb-1 block text-xs font-medium text-text-muted">Exclude patterns <span class="font-normal">(one per line)</span></label>
+                      <textarea name="exclude_patterns" rows="2" placeholder="/admin/*&#10;/api/*"
+                        class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary">{(get_in(sel.crawl_config || %{}, ["exclude_patterns"]) || []) |> Enum.join("\n")}</textarea>
+                    </div>
+                    <div class="flex justify-end">
+                      <.button type="submit" variant="soft" size="sm">Save</.button>
+                    </div>
+                  </form>
+                </.form_section>
               </div>
             </:detail>
           </.list_detail>
@@ -743,7 +879,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         </div>
 
         <%!-- ═══ SCHEDULE ═══ --%>
-        <div :if={@tab == "schedule"} class="max-w-2xl">
+        <div :if={@tab == "schedule"} class="max-w-2xl space-y-5">
           <.panel title="Check frequency" description="How often to run this monitor automatically. Click to change — saves immediately.">
             <div class="flex flex-wrap gap-2">
               <button :for={{label, val} <- @intervals}
@@ -757,6 +893,22 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
             </div>
             <p :if={@interval != "off"} class="mt-3 text-xs text-text-muted">
               Runs <strong>{Enum.find_value(@intervals, fn {l, v} -> if v == @interval, do: String.downcase(l) end)}</strong>. Click <strong>Off</strong> to disable.
+            </p>
+          </.panel>
+
+          <.panel title="Crawl schedule" description="How often to crawl pages that have crawl config enabled. Runs independently of checks.">
+            <div class="flex flex-wrap gap-2">
+              <button :for={{label, val} <- @intervals}
+                phx-click="save_crawl_schedule" phx-value-crawl_interval={val}
+                class={["rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
+                  if(val == @crawl_interval,
+                    do: "border-primary bg-primary text-white",
+                    else: "border-border text-text-muted hover:border-primary/50 hover:text-text")]}>
+                {label}
+              </button>
+            </div>
+            <p :if={@crawl_interval != "off"} class="mt-3 text-xs text-text-muted">
+              Crawls <strong>{Enum.find_value(@intervals, fn {l, v} -> if v == @crawl_interval, do: String.downcase(l) end)}</strong>. Click <strong>Off</strong> to disable.
             </p>
           </.panel>
         </div>
@@ -809,6 +961,20 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                     </select>
                   </div>
                 </div>
+              </.form_section>
+
+              <.form_section :if={@identity_profiles != []} title="Access profile" description="Default static credentials (headers, cookies, auth) applied to all pages.">
+                <select name="identity_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
+                  <option value="">None</option>
+                  <option :for={p <- @identity_profiles} value={p.id} selected={p.id == @monitor.identity_id}>{p.name}</option>
+                </select>
+              </.form_section>
+
+              <.form_section :if={@session_profiles != []} title="Session profile" description="Default session profile applied to all pages (login flow, consent, local storage).">
+                <select name="session_profile_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
+                  <option value="">None</option>
+                  <option :for={p <- @session_profiles} value={p.id} selected={p.id == @monitor.session_profile_id}>{p.name}</option>
+                </select>
               </.form_section>
 
               <.form_section title="Notifications" description="Notification group that receives alerts when issues open or recover.">
@@ -1059,6 +1225,30 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp avg_response(latest) do
     times = latest |> Map.values() |> Enum.map(& &1.response_time_ms) |> Enum.reject(&is_nil/1)
     if times == [], do: "—", else: "#{round(Enum.sum(times) / length(times))} ms"
+  end
+
+  defp total_network_errors(latest) do
+    latest
+    |> Map.values()
+    |> Enum.map(fn cr ->
+      case cr.evidence do
+        %{"failed_network_requests" => reqs} when is_list(reqs) -> length(reqs)
+        _ -> 0
+      end
+    end)
+    |> Enum.sum()
+  end
+
+  defp total_js_errors(latest) do
+    latest
+    |> Map.values()
+    |> Enum.map(fn cr ->
+      case cr.evidence do
+        %{"js_exceptions" => errs} when is_list(errs) -> length(errs)
+        _ -> 0
+      end
+    end)
+    |> Enum.sum()
   end
 
   defp overall_dot(monitor) do
