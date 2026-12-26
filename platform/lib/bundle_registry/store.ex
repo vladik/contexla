@@ -442,12 +442,14 @@ defmodule Contexla.Platform.BundleRegistry.Store do
     end)
   end
 
-  # Starts the base queue and one suffixed variant per location.
+  # Starts the base queue and one suffixed variant per location, restricted to
+  # this node only. Without local_only: true, Oban's global mode would let any
+  # connected node pick up jobs from these queues, defeating location routing.
   defp start_queue_with_locations(queue_name, concurrency, locations) do
-    Oban.start_queue(queue: queue_name, limit: concurrency)
+    Oban.start_queue(queue: queue_name, limit: concurrency, local_only: true)
 
     Enum.each(locations, fn loc ->
-      Oban.start_queue(queue: :"#{queue_name}_#{loc}", limit: concurrency)
+      Oban.start_queue(queue: :"#{queue_name}_#{loc}", limit: concurrency, local_only: true)
     end)
   end
 

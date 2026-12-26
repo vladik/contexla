@@ -26,11 +26,15 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   def perform(%Job{
         args: %{"invocation_id" => inv_id, "tool_id" => tool_id},
         attempt: attempt,
-        max_attempts: max_attempts
+        max_attempts: max_attempts,
+        queue: job_queue
       }) do
     with {:ok, inv} <- Tools.fetch_by_id(inv_id),
          {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
-         {:ok, inv} <- Tools.mark_running(inv),
+         {:ok, inv} <- Tools.mark_running(inv,
+           worker_node: to_string(node()),
+           location_tag: extract_location_tag(job_queue, definition.queue_name)
+         ),
          {:ok, execution_input} <- resolve_all_refs(inv.input, inv.application_instance_id) do
       result =
         try do
@@ -62,6 +66,11 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
       {:error, :not_found} ->
         {:error, :invocation_not_found}
 
+      {:error, :not_pending} ->
+        # Invocation was already completed or expired by QueueTimeoutSweeper before
+        # this worker could start it. Discard so Oban does not retry.
+        {:discard, :invocation_not_pending}
+
       {:error, {:credential_error, ref, reason}} ->
         Logger.warning(
           "DispatchWorker: credential resolution failed for #{inspect(ref)}: #{reason}"
@@ -79,6 +88,16 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
       error ->
         error
+    end
+  end
+
+  # Strips the base queue prefix from the job queue name to recover the location tag.
+  # e.g. job_queue="endpoint_probe_toronto", base_queue=:endpoint_probe → "toronto"
+  # Returns nil when the job ran on the base (unrestricted) queue.
+  defp extract_location_tag(job_queue, base_queue_name) do
+    prefix = to_string(base_queue_name) <> "_"
+    if String.starts_with?(job_queue, prefix) do
+      String.replace_leading(job_queue, prefix, "")
     end
   end
 

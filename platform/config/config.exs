@@ -37,6 +37,7 @@ config :contexla, Oban,
     {Oban.Plugins.Cron,
      crontab: [
        {"* * * * *", Contexla.Platform.Scheduling.DispatcherWorker},
+       {"* * * * *", Contexla.Platform.Tools.QueueTimeoutSweeper},
        {"0 2 * * *", Contexla.Platform.Retention},
        {"*/5 * * * *", Contexla.Platform.Connections.CheckWorker}
      ]}

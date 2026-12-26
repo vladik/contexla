@@ -209,7 +209,28 @@ defmodule Contexla.Platform.BundleRegistry.Runtime do
     |> Enum.sort()
   end
 
+  # Aggregates running queue names from every connected BEAM node. Without this,
+  # available_locations() would only see queues on the current node — a web node
+  # would always report no locations even in a distributed cluster.
   defp running_queue_names do
+    remote =
+      Node.list()
+      |> Enum.flat_map(fn node ->
+        try do
+          case :erpc.call(node, Oban, :check_all_queues, [], 5_000) do
+            queues when is_list(queues) -> Enum.map(queues, fn q -> to_string(q.queue) end)
+            _ -> []
+          end
+        catch
+          _, _ -> []
+        end
+      end)
+      |> MapSet.new()
+
+    MapSet.union(local_running_queue_names(), remote)
+  end
+
+  defp local_running_queue_names do
     case Oban.check_all_queues() do
       queues when is_list(queues) -> MapSet.new(queues, fn q -> to_string(q.queue) end)
       _ -> MapSet.new()

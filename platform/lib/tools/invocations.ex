@@ -1,6 +1,8 @@
 defmodule Contexla.Platform.Tools.Invocations do
   @moduledoc "Persistence layer for Tool invocation records."
 
+  import Ecto.Query
+
   alias Contexla.Platform.Tools.Invocation
   alias Contexla.Platform.Repo
 
@@ -21,5 +23,62 @@ defmodule Contexla.Platform.Tools.Invocations do
     inv
     |> Invocation.status_changeset(status, extra)
     |> Repo.update()
+  end
+
+  @doc """
+  Atomically transitions a pending invocation to running, recording the worker
+  node and location tag. Returns `{:error, :not_pending}` if the row was already
+  claimed or expired by the QueueTimeoutSweeper — the caller should discard the
+  Oban job in that case.
+  """
+  def mark_running_if_pending(inv, opts \\ []) do
+    now = DateTime.utc_now(:second)
+
+    {count, _} =
+      from(i in Invocation, where: i.id == ^inv.id and i.status == :pending)
+      |> Repo.update_all(
+        set: [
+          status: :running,
+          started_at: now,
+          worker_node: opts[:worker_node],
+          location_tag: opts[:location_tag]
+        ]
+      )
+
+    if count == 1 do
+      {:ok, %{inv | status: :running, started_at: now,
+                    worker_node: opts[:worker_node], location_tag: opts[:location_tag]}}
+    else
+      {:error, :not_pending}
+    end
+  end
+
+  @doc """
+  Marks all pending invocations past their `queue_timeout_seconds` as failed
+  with execution_status `:queue_timeout`. Safe to run concurrently on multiple
+  nodes — the conditional WHERE ensures each row is updated at most once.
+
+  Returns the number of invocations expired.
+  """
+  def expire_timed_out do
+    now = DateTime.utc_now(:second)
+
+    {count, _} =
+      from(i in Invocation,
+        where:
+          i.status == :pending and
+          not is_nil(i.queue_timeout_seconds) and
+          i.inserted_at < fragment("? - ? * INTERVAL '1 second'", ^now, i.queue_timeout_seconds)
+      )
+      |> Repo.update_all(
+        set: [
+          status: :failed,
+          execution_status: :queue_timeout,
+          completed_at: now,
+          error: %{"reason" => "queue_timeout"}
+        ]
+      )
+
+    count
   end
 end
