@@ -180,6 +180,8 @@ defmodule Contexla.Platform.Browsing do
         true -> {nil, nil}
       end
 
+    config = normalize_cred_keys(config)
+
     existing_bearer = Map.get(existing_config, "bearer_token_ref")
     existing_password = get_in(existing_config, ["basic_auth", "password_ref"])
 
@@ -308,5 +310,34 @@ defmodule Contexla.Platform.Browsing do
 
   defp put_nested_cred_ref(config, parent, field, ref) do
     Map.update(config, parent, %{field => ref}, fn ba -> Map.put(ba || %{}, field, ref) end)
+  end
+
+  # Normalizes atom-keyed credential fields to string keys so that callers
+  # using atom maps (e.g. %{config: %{bearer_token_ref: "value"}}) are handled
+  # identically to the string-keyed form used by HTML forms and DB reads.
+  defp normalize_cred_keys(nil), do: nil
+
+  defp normalize_cred_keys(config) when is_map(config) do
+    config
+    |> move_to_string_key(:bearer_token_ref, "bearer_token_ref")
+    |> move_to_string_key(:basic_auth, "basic_auth")
+    |> then(fn c ->
+      case Map.get(c, "basic_auth") do
+        ba when is_map(ba) ->
+          Map.put(c, "basic_auth",
+            ba
+            |> move_to_string_key(:password_ref, "password_ref")
+            |> move_to_string_key(:username, "username"))
+        _ -> c
+      end
+    end)
+  end
+
+  # Moves an atom key to its string equivalent; string key takes precedence when both exist.
+  defp move_to_string_key(map, atom_key, string_key) do
+    case Map.pop(map, atom_key) do
+      {nil, _} -> map
+      {value, rest} -> Map.put_new(rest, string_key, value)
+    end
   end
 end

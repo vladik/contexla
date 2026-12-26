@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Repo.Migrations.CreateApiTokens do
+defmodule Contexla.Platform.Repo.Migrations.RecreateApiTokens do
   use Ecto.Migration
 
   def up do
