@@ -8,13 +8,18 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
   # checks are infrastructure signals, not availability signals, so they are excluded.
   @availability_operations ["browser_check", "http_check"]
 
+  # Execution statuses that indicate the check tool itself failed to run, not that
+  # the website was unavailable. These are excluded from availability calculations
+  # so infrastructure flaps do not inflate downtime reporting.
+  @infra_execution_statuses ["worker_unavailable", "queue_timeout"]
+
   @doc """
   Percentage of healthy check results for availability-only operations over a time window.
   Returns an integer 0–100, or nil when there are no results yet.
 
-  Only "browser_check" and "http_check" operations are counted. SSL/cert, DNS, and
-  domain-expiry results are excluded because they are infrastructure signals that do not
-  directly reflect whether pages are reachable.
+  Only "browser_check" and "http_check" operations are counted. Results with execution
+  status `worker_unavailable` or `queue_timeout` are excluded from both numerator and
+  denominator — these reflect infrastructure failures, not website availability.
   """
   def availability_pct(monitor_id, opts \\ []) do
     hours = Keyword.get(opts, :hours, 24)
@@ -25,7 +30,8 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
              where:
                r.monitor_id == ^monitor_id and
                  r.checked_at >= ^since and
-                 r.operation in @availability_operations,
+                 r.operation in @availability_operations and
+                 (is_nil(r.execution_status) or r.execution_status not in @infra_execution_statuses),
              select: %{
                total: count(r.id),
                healthy: filter(count(r.id), r.health_verdict == :healthy)
@@ -56,7 +62,8 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
         from(i in HealthIssue,
           where:
             i.monitor_id == ^monitor_id and
-              (i.first_observed_at >= ^since or is_nil(i.recovered_at)),
+              (i.first_observed_at >= ^since or is_nil(i.recovered_at)) and
+              i.category != :worker,
           select: %{first_observed_at: i.first_observed_at, recovered_at: i.recovered_at}
         )
       )
