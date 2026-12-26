@@ -15,7 +15,7 @@ defmodule Contexla.Platform.Browsing.Scenarios.Browser do
   # version is incremented on each update. Execution records the version
   # number used in each Run for auditability.
 
-  schema "scenario_browsers" do
+  schema "browsing_scenarios_browser" do
     field :instance_id, :binary_id
     field :name, :string
     field :description, :string

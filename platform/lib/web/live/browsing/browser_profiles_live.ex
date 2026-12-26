@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
+defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
@@ -44,7 +44,7 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
             %{label: "Applications", href: "/applications"},
             %{label: instance.name, href: "/applications/#{instance.id}"},
             %{label: "Settings", href: "/applications/#{instance.id}/settings"},
-            %{label: "Browser Profiles", href: "/applications/#{instance.id}/execution/browser-profiles"},
+            %{label: "Browser Profiles", href: "/applications/#{instance.id}/browsing/browser-profiles"},
             %{label: "New", href: nil}
           ])
           |> assign(:editing, %Browser{instance_id: instance.id})
@@ -59,14 +59,14 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
                 %{label: "Applications", href: "/applications"},
                 %{label: instance.name, href: "/applications/#{instance.id}"},
                 %{label: "Settings", href: "/applications/#{instance.id}/settings"},
-                %{label: "Browser Profiles", href: "/applications/#{instance.id}/execution/browser-profiles"},
+                %{label: "Browser Profiles", href: "/applications/#{instance.id}/browsing/browser-profiles"},
                 %{label: profile.name, href: nil}
               ])
               |> assign(:editing, profile)
               |> assign(:form, to_form(Browser.changeset(profile, %{})))
 
             {:error, _} ->
-              push_navigate(socket, to: "/applications/#{instance.id}/execution/browser-profiles")
+              push_navigate(socket, to: "/applications/#{instance.id}/browsing/browser-profiles")
           end
       end
 
@@ -94,7 +94,7 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
         {:noreply,
          socket
          |> put_flash(:success, "Browser profile saved.")
-         |> push_navigate(to: "/applications/#{instance.id}/execution/browser-profiles")}
+         |> push_navigate(to: "/applications/#{instance.id}/browsing/browser-profiles")}
 
       {:error, cs} ->
         {:noreply, assign(socket, :form, to_form(cs))}
@@ -126,10 +126,10 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
             Browser Profiles
             <:subtitle>Device and viewport configurations for monitoring executions</:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate={"/applications/#{@instance.id}/execution/browser-profiles/new"}>
+              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate={"/applications/#{@instance.id}/browsing/browser-profiles/new"}>
                 <.icon name="hero-plus" class="size-4" /> New profile
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/execution/browser-profiles"}>
+              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/browsing/browser-profiles"}>
                 <.icon name="hero-arrow-left" class="size-4" /> All profiles
               </UIButton.button>
             </:actions>
@@ -154,7 +154,7 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button variant="ghost" size="xs" navigate={"/applications/#{@instance.id}/execution/browser-profiles/#{profile.id}/edit"}>
+                <UIButton.button variant="ghost" size="xs" navigate={"/applications/#{@instance.id}/browsing/browser-profiles/#{profile.id}/edit"}>
                   Edit
                 </UIButton.button>
                 <UIButton.button :if={profile.instance_id} variant="ghost" size="xs" phx-click="delete" phx-value-id={profile.id} data-confirm="Delete this browser profile?">
@@ -213,7 +213,7 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
             </fieldset>
             <div class="flex gap-2">
               <UIButton.button type="submit" variant="primary" size="sm">Save profile</UIButton.button>
-              <UIButton.button type="button" variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/execution/browser-profiles"}>Cancel</UIButton.button>
+              <UIButton.button type="button" variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/browsing/browser-profiles"}>Cancel</UIButton.button>
             </div>
           </.form>
         </div>

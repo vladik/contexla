@@ -15,7 +15,7 @@ defmodule Contexla.Platform.Browsing.Profiles.Session do
   #   session_lifetime_seconds: integer,
   #   isolation: "shared" | "per_run"
 
-  schema "profile_sessions" do
+  schema "browsing_profiles_session" do
     field :instance_id, :binary_id, null: false
     field :name, :string
     field :identity_id, :binary_id

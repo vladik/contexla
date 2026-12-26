@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
+defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
@@ -26,12 +26,12 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
       case socket.assigns.live_action do
         :index ->
           socket
-          |> assign(:page_title, "Execution Identities")
+          |> assign(:page_title, "Identities")
           |> assign(:breadcrumbs, [
             %{label: "Applications", href: "/applications"},
             %{label: instance.name, href: "/applications/#{instance.id}"},
             %{label: "Settings", href: "/applications/#{instance.id}/settings"},
-            %{label: "Execution Identities", href: nil}
+            %{label: "Identities", href: nil}
           ])
           |> assign(:editing, nil)
           |> assign(:form, nil)
@@ -39,12 +39,12 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
 
         :new ->
           socket
-          |> assign(:page_title, "New Execution Identity")
+          |> assign(:page_title, "New Identity")
           |> assign(:breadcrumbs, [
             %{label: "Applications", href: "/applications"},
             %{label: instance.name, href: "/applications/#{instance.id}"},
             %{label: "Settings", href: "/applications/#{instance.id}/settings"},
-            %{label: "Execution Identities", href: "/applications/#{instance.id}/execution/identities"},
+            %{label: "Identities", href: "/applications/#{instance.id}/browsing/identities"},
             %{label: "New", href: nil}
           ])
           |> assign(:editing, %Identity{instance_id: instance.id})
@@ -59,14 +59,14 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
                 %{label: "Applications", href: "/applications"},
                 %{label: instance.name, href: "/applications/#{instance.id}"},
                 %{label: "Settings", href: "/applications/#{instance.id}/settings"},
-                %{label: "Execution Identities", href: "/applications/#{instance.id}/execution/identities"},
+                %{label: "Identities", href: "/applications/#{instance.id}/browsing/identities"},
                 %{label: identity.name, href: nil}
               ])
               |> assign(:editing, identity)
               |> assign(:form, to_form(Identity.changeset(identity, %{})))
 
             {:error, _} ->
-              push_navigate(socket, to: "/applications/#{instance.id}/execution/identities")
+              push_navigate(socket, to: "/applications/#{instance.id}/browsing/identities")
           end
       end
 
@@ -93,8 +93,8 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
       {:ok, _} ->
         {:noreply,
          socket
-         |> put_flash(:success, "Execution identity saved.")
-         |> push_navigate(to: "/applications/#{instance.id}/execution/identities")}
+         |> put_flash(:success, "Identity saved.")
+         |> push_navigate(to: "/applications/#{instance.id}/browsing/identities")}
 
       {:error, cs} ->
         {:noreply, assign(socket, :form, to_form(cs))}
@@ -108,7 +108,7 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
 
         {:noreply,
          socket
-         |> put_flash(:success, "Execution identity deleted.")
+         |> put_flash(:success, "Identity deleted.")
          |> load_identities()}
 
       {:error, _} ->
@@ -123,13 +123,13 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="identities-header" icon="hero-identification">
-            Execution Identities
-            <:subtitle>Authentication credentials for accessing monitored websites</:subtitle>
+            Identities
+            <:subtitle>Authentication credentials for browser-based executions</:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate={"/applications/#{@instance.id}/execution/identities/new"}>
+              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate={"/applications/#{@instance.id}/browsing/identities/new"}>
                 <.icon name="hero-plus" class="size-4" /> New identity
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/execution/identities"}>
+              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/browsing/identities"}>
                 <.icon name="hero-arrow-left" class="size-4" /> All identities
               </UIButton.button>
             </:actions>
@@ -138,7 +138,7 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
 
         <div :if={@live_action == :index}>
           <div :if={@identities == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
-            No execution identities yet. Create one to authenticate monitored website requests.
+            No identities yet. Create one to authenticate browser-based executions.
           </div>
 
           <div :if={@identities != []} class="divide-y divide-border rounded-lg border border-border">
@@ -158,10 +158,10 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button variant="ghost" size="xs" navigate={"/applications/#{@instance.id}/execution/identities/#{identity.id}/edit"}>
+                <UIButton.button variant="ghost" size="xs" navigate={"/applications/#{@instance.id}/browsing/identities/#{identity.id}/edit"}>
                   Edit
                 </UIButton.button>
-                <UIButton.button variant="ghost" size="xs" phx-click="delete" phx-value-id={identity.id} data-confirm="Delete this execution identity?">
+                <UIButton.button variant="ghost" size="xs" phx-click="delete" phx-value-id={identity.id} data-confirm="Delete this identity?">
                   Delete
                 </UIButton.button>
               </div>
@@ -223,7 +223,7 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
             </fieldset>
             <div class="flex gap-2">
               <UIButton.button type="submit" variant="primary" size="sm">Save identity</UIButton.button>
-              <UIButton.button type="button" variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/execution/identities"}>Cancel</UIButton.button>
+              <UIButton.button type="button" variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/browsing/identities"}>Cancel</UIButton.button>
             </div>
           </.form>
         </div>

@@ -466,7 +466,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
           icon="hero-cpu-chip"
         >
           <div class="flex flex-col gap-2">
-            <.link navigate={"/applications/#{@instance.id}/execution/browser-profiles"}
+            <.link navigate={"/applications/#{@instance.id}/browsing/browser-profiles"}
               class="flex items-center justify-between rounded-lg border border-border px-4 py-3 hover:bg-surface-raised">
               <div>
                 <p class="text-sm font-medium text-text">Browser Profiles</p>
@@ -474,11 +474,11 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
               </div>
               <.icon name="hero-chevron-right" class="size-4 text-text-muted" />
             </.link>
-            <.link navigate={"/applications/#{@instance.id}/execution/identities"}
+            <.link navigate={"/applications/#{@instance.id}/browsing/identities"}
               class="flex items-center justify-between rounded-lg border border-border px-4 py-3 hover:bg-surface-raised">
               <div>
-                <p class="text-sm font-medium text-text">Execution Identities</p>
-                <p class="text-xs text-text-muted">Authentication credentials for target websites</p>
+                <p class="text-sm font-medium text-text">Identities</p>
+                <p class="text-xs text-text-muted">Authentication credentials for browser-based executions</p>
               </div>
               <.icon name="hero-chevron-right" class="size-4 text-text-muted" />
             </.link>

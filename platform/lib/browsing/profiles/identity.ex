@@ -18,7 +18,7 @@ defmodule Contexla.Platform.Browsing.Profiles.Identity do
   #
   # Credential values are opaque references resolved at execution time — never stored inline.
 
-  schema "profile_identities" do
+  schema "browsing_profiles_identity" do
     field :instance_id, :binary_id, null: false
     field :name, :string
     field :mode, Ecto.Enum, values: [:visitor, :trusted], default: :visitor

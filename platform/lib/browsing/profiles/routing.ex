@@ -13,7 +13,7 @@ defmodule Contexla.Platform.Browsing.Profiles.Routing do
   #   affinity:   %{strategy: "cookie", cookie_name: "ARRAffinity"}
   #   discovery:  %{max_attempts: 30, stop_after_no_new: 10}
 
-  schema "profile_routings" do
+  schema "browsing_profiles_routing" do
     field :instance_id, :binary_id, null: false
     field :name, :string
     field :config, :map, default: %{}

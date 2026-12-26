@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Browsing.Profiles.Browser do
   #   viewport_width, viewport_height, device_pixel_ratio,
   #   touch, user_agent, locale, timezone, device_emulation
 
-  schema "profile_browsers" do
+  schema "browsing_profiles_browser" do
     field :instance_id, :binary_id
     field :name, :string
     field :preset, :string
