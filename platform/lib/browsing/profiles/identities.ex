@@ -1,13 +1,13 @@
-defmodule Contexla.Platform.Execution.Profiles.Identities do
+defmodule Contexla.Platform.Browsing.Profiles.Identities do
   import Ecto.Query
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Execution.Profiles.Identity
+  alias Contexla.Platform.Browsing.Profiles.Identity
 
   def list(instance_id) do
     Identity
     |> where([p], p.instance_id == ^instance_id)
-    |> order_by([p], [asc: p.name])
+    |> order_by([p], asc: p.name)
     |> Repo.all()
   end
 

@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
-  alias Contexla.Platform.Execution.Profiles.{Browser, Browsers}
+  alias Contexla.Platform.Browsing.Profiles.{Browser, Browsers}
 
   @impl true
   def mount(%{"instance_id" => instance_id}, _session, socket) do

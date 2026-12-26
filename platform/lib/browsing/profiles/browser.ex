@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Execution.Profiles.Browser do
+defmodule Contexla.Platform.Browsing.Profiles.Browser do
   use Ecto.Schema
   import Ecto.Changeset
 

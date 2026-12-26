@@ -1,8 +1,8 @@
-defmodule Contexla.Platform.Execution.Scenarios.Browsers do
+defmodule Contexla.Platform.Browsing.Scenarios.Browsers do
   import Ecto.Query
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Execution.Scenarios.Browser
+  alias Contexla.Platform.Browsing.Scenarios.Browser
 
   def list(instance_id) do
     Browser

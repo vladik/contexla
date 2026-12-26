@@ -1,8 +1,8 @@
-defmodule Contexla.Platform.Execution.Profiles.Sessions do
+defmodule Contexla.Platform.Browsing.Profiles.Sessions do
   import Ecto.Query
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Execution.Profiles.Session
+  alias Contexla.Platform.Browsing.Profiles.Session
 
   def list(instance_id) do
     Session

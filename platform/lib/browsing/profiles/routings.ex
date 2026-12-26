@@ -1,13 +1,13 @@
-defmodule Contexla.Platform.Execution.Profiles.Routings do
+defmodule Contexla.Platform.Browsing.Profiles.Routings do
   import Ecto.Query
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Execution.Profiles.Routing
+  alias Contexla.Platform.Browsing.Profiles.Routing
 
   def list(instance_id) do
     Routing
     |> where([p], p.instance_id == ^instance_id)
-    |> order_by([p], [asc: p.name])
+    |> order_by([p], asc: p.name)
     |> Repo.all()
   end
 

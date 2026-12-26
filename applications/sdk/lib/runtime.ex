@@ -182,27 +182,6 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @spec list_connections() :: [map()]
   def list_connections(), do: platform().list_connections()
 
-  @spec list_identity_profiles(binary()) :: [map()]
-  def list_identity_profiles(instance_id), do: platform().list_identity_profiles(instance_id)
-
-  @spec get_identity_profile(binary(), binary()) :: {:ok, map()} | {:error, :not_found}
-  def get_identity_profile(instance_id, identity_id),
-    do: platform().get_identity_profile(instance_id, identity_id)
-
-  @spec list_session_profiles(binary()) :: [map()]
-  def list_session_profiles(instance_id), do: platform().list_session_profiles(instance_id)
-
-  @spec get_session_profile(binary(), binary()) :: {:ok, map()} | {:error, :not_found}
-  def get_session_profile(instance_id, session_id),
-    do: platform().get_session_profile(instance_id, session_id)
-
-  @spec list_browser_scenarios(binary()) :: [map()]
-  def list_browser_scenarios(instance_id), do: platform().list_browser_scenarios(instance_id)
-
-  @spec get_browser_scenario(binary(), binary()) :: {:ok, map()} | {:error, :not_found}
-  def get_browser_scenario(instance_id, scenario_id),
-    do: platform().get_browser_scenario(instance_id, scenario_id)
-
   @typedoc """
   Params for `connection_write/3`.
 

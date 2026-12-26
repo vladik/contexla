@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Execution.Scenarios.Browser do
+defmodule Contexla.Platform.Browsing.Scenarios.Browser do
   use Ecto.Schema
   import Ecto.Changeset
 
@@ -13,7 +13,7 @@ defmodule Contexla.Platform.Execution.Scenarios.Browser do
   #             execute_js, listen_network, wait_for_network
   #
   # version is incremented on each update. Execution records the version
-  # number (or a full snapshot) used in each Run for auditability.
+  # number used in each Run for auditability.
 
   schema "scenario_browsers" do
     field :instance_id, :binary_id

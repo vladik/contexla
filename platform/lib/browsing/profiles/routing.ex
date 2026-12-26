@@ -1,11 +1,11 @@
-defmodule Contexla.Platform.Execution.Profiles.Routing do
+defmodule Contexla.Platform.Browsing.Profiles.Routing do
   use Ecto.Schema
   import Ecto.Changeset
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  # Data model only in Phase 0. Wired to execution in Phase 3 (backend discovery).
+  # Data model only. Wired to execution in a future phase (backend discovery).
   #
   # config keys (schema_version 1):
   #   identity:   %{strategy: "response_header", header: "X-Backend-ID"}

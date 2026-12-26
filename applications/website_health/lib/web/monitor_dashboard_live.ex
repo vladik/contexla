@@ -1,7 +1,7 @@
 defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   use Contexla.UI.Layout, :live_view
 
-  alias Contexla.Applications.Sdk.{Instance, Runtime}
+  alias Contexla.Applications.Sdk.{Instance, Runtime, Browsing}
   alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Reports, Runs, HealthIssues, ScheduledOperations}
 
   @poll_interval 2_000
@@ -61,9 +61,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     monitor_id = get_in(session, ["surface_params", "monitor_id"])
     initial_tab = get_in(session, ["surface_params", "tab"]) || "overview"
     connections = Runtime.list_connections()
-    identity_profiles = Runtime.list_identity_profiles(instance.id)
-    session_profiles = Runtime.list_session_profiles(instance.id)
-    browser_scenarios = Runtime.list_browser_scenarios(instance.id)
+    identity_profiles = Browsing.list_identity_profiles(instance.id)
+    session_profiles = Browsing.list_session_profiles(instance.id)
+    browser_scenarios = Browsing.list_browser_scenarios(instance.id)
 
     socket =
       socket

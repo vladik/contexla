@@ -13,7 +13,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
   require Logger
 
-  alias Contexla.Applications.Sdk.{Runtime, Worker, Workflow}
+  alias Contexla.Applications.Sdk.{Runtime, Worker, Workflow, Browsing}
   alias Contexla.Applications.WebsiteHealth.{Pages, Runs}
   alias Contexla.Applications.WebsiteHealth.Workers.{AggregateWorker, HealthProcessorWorker}
 
@@ -133,7 +133,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   end
 
   defp load_session(session_profile_id, fallback_identity_id, instance_id) do
-    case Runtime.get_session_profile(instance_id, session_profile_id) do
+    case Browsing.get_session_profile(instance_id, session_profile_id) do
       {:ok, session} ->
         identity_id = session.identity_id || fallback_identity_id
         identity_config = load_identity_config(identity_id, instance_id)
@@ -149,7 +149,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp load_identity_config(nil, _instance_id), do: %{}
 
   defp load_identity_config(identity_id, instance_id) do
-    case Runtime.get_identity_profile(instance_id, identity_id) do
+    case Browsing.get_identity_profile(instance_id, identity_id) do
       {:ok, profile} -> profile.config || %{}
       _ -> %{}
     end
@@ -158,7 +158,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp load_scenario_steps(nil, _instance_id), do: []
 
   defp load_scenario_steps(scenario_id, instance_id) do
-    case Runtime.get_browser_scenario(instance_id, scenario_id) do
+    case Browsing.get_browser_scenario(instance_id, scenario_id) do
       {:ok, scenario} -> scenario.steps || []
       _ -> []
     end

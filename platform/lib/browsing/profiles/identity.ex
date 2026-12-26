@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Execution.Profiles.Identity do
+defmodule Contexla.Platform.Browsing.Profiles.Identity do
   use Ecto.Schema
   import Ecto.Changeset
 
@@ -6,20 +6,17 @@ defmodule Contexla.Platform.Execution.Profiles.Identity do
   @foreign_key_type :binary_id
 
   # How the executing agent identifies itself to the target.
-  # Parallel to Identity.User (platform user) — this is the execution-side identity.
   #
   # config keys (schema_version 1):
   #   headers: %{},
   #   auth_cookies: [],
   #   basic_auth: %{username: _, password_ref: _},
   #   bearer_token_ref,
-  #   login_scenario_id,
   #   client_cert_ref,
   #   oauth_config: %{},
   #   authorized_origins: []  -- scheme + hostname + port, e.g. "https://api.example.com:443"
   #
-  # Credential values are opaque references (password_ref, bearer_token_ref, etc.)
-  # resolved at execution time — never stored inline.
+  # Credential values are opaque references resolved at execution time — never stored inline.
 
   schema "profile_identities" do
     field :instance_id, :binary_id, null: false

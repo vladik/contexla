@@ -79,13 +79,7 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
                       workflow_fan_out: 2,
                       workflow_step_done: 1,
                       workflow_step_failed: 2,
-                      topology: 0,
-                      list_identity_profiles: 1,
-                      get_identity_profile: 2,
-                      list_session_profiles: 1,
-                      get_session_profile: 2,
-                      list_browser_scenarios: 1,
-                      get_browser_scenario: 2
+                      topology: 0
 
   @callback workflow_start(type :: String.t(), opts :: keyword()) ::
               {:ok, struct()} | {:error, term()}
@@ -98,18 +92,6 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
 
   @callback workflow_step_failed(run_id :: binary(), reason :: term()) ::
               {:ok, struct()} | {:error, term()}
-
-  @callback list_identity_profiles(instance_id :: binary()) :: [map()]
-  @callback get_identity_profile(instance_id :: binary(), identity_id :: binary()) ::
-              {:ok, map()} | {:error, :not_found}
-
-  @callback list_session_profiles(instance_id :: binary()) :: [map()]
-  @callback get_session_profile(instance_id :: binary(), session_id :: binary()) ::
-              {:ok, map()} | {:error, :not_found}
-
-  @callback list_browser_scenarios(instance_id :: binary()) :: [map()]
-  @callback get_browser_scenario(instance_id :: binary(), scenario_id :: binary()) ::
-              {:ok, map()} | {:error, :not_found}
 
   @callback record_audit_event(
               actor_id :: binary(),

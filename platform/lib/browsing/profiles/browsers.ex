@@ -1,13 +1,13 @@
-defmodule Contexla.Platform.Execution.Profiles.Browsers do
+defmodule Contexla.Platform.Browsing.Profiles.Browsers do
   import Ecto.Query
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Execution.Profiles.Browser
+  alias Contexla.Platform.Browsing.Profiles.Browser
 
   def list(instance_id) do
     Browser
     |> where([p], p.instance_id == ^instance_id or is_nil(p.instance_id))
-    |> order_by([p], [asc: p.name])
+    |> order_by([p], asc: p.name)
     |> Repo.all()
   end
 

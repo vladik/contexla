@@ -50,7 +50,11 @@ config :contexla, Oban,
   ]
 
 config :contexla_application_sdk,
-  services: %{repo: Contexla.Platform.Repo, platform: Contexla.Platform.Applications.Services}
+  services: %{
+    repo: Contexla.Platform.Repo,
+    platform: Contexla.Platform.Applications.Services,
+    browsing: Contexla.Platform.Browsing.Services
+  }
 
 config :contexla_tool_sdk,
   services: %{platform: Contexla.Platform.Tools.Services}
