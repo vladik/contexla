@@ -20,22 +20,33 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
   require Logger
 
-  alias Contexla.Platform.{BundleRegistry, Credentials, Tools}
+  alias Contexla.Platform.{AuditLog, BundleRegistry, Credentials, Tools}
 
   @impl true
   def perform(%Job{
-        args: %{"invocation_id" => inv_id, "tool_id" => tool_id},
+        args: %{"invocation_id" => inv_id, "tool_id" => tool_id} = args,
         attempt: attempt,
         max_attempts: max_attempts,
         queue: job_queue
       }) do
+    instance_id = Map.get(args, "instance_id")
     with {:ok, inv} <- Tools.fetch_by_id(inv_id),
          {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
          {:ok, inv} <- Tools.mark_running(inv,
            worker_node: to_string(node()),
            location_tag: extract_location_tag(job_queue, definition.queue_name)
          ),
-         {:ok, execution_input} <- resolve_all_refs(inv.input, inv.application_instance_id) do
+         {:ok, execution_input, resolved_refs} <- resolve_all_refs(inv.input, inv.application_instance_id) do
+      Enum.each(resolved_refs, fn ref ->
+        AuditLog.record_system(%{
+          action: "credential.access.resolved",
+          resource_type: "credential",
+          resource_id: ref,
+          metadata: %{"tool_id" => tool_id, "invocation_id" => inv_id},
+          application_instance_id: instance_id
+        })
+      end)
+
       result =
         try do
           case definition.entry_module.execute(execution_input, []) do
@@ -76,6 +87,18 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
           "DispatchWorker: credential resolution failed for #{inspect(ref)}: #{reason}"
         )
 
+        AuditLog.record_system(%{
+          action: "credential.access.unauthorized",
+          resource_type: "credential",
+          resource_id: ref,
+          metadata: %{
+            "tool_id" => tool_id,
+            "invocation_id" => inv_id,
+            "reason" => to_string(reason)
+          },
+          application_instance_id: instance_id
+        })
+
         Tools.complete(inv_id, {:error, %{
           "reason" => "credential_resolution_failed",
           "ref" => ref,
@@ -102,13 +125,19 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   end
 
   # Recursively walks the input replacing "$secret:<uuid>" strings with their
-  # actual values. Returns {:ok, resolved_input} or {:error, {:credential_error, ref, reason}}.
-  # Uses throw to propagate failures through nested map/list traversal.
+  # actual values. Returns {:ok, resolved_input, [resolved_refs]} or
+  # {:error, {:credential_error, ref, reason}}.
+  # Uses throw to propagate failures and Process to collect successful resolves.
   defp resolve_all_refs(input, instance_id) do
+    Process.put({__MODULE__, :resolved_refs}, [])
     try do
-      {:ok, do_resolve(input, instance_id)}
+      resolved = do_resolve(input, instance_id)
+      refs = Process.get({__MODULE__, :resolved_refs}, [])
+      {:ok, resolved, refs}
     catch
       :throw, {:credential_error, _ref, _reason} = err -> {:error, err}
+    after
+      Process.delete({__MODULE__, :resolved_refs})
     end
   end
 
@@ -123,8 +152,12 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   defp do_resolve(value, instance_id) when is_binary(value) do
     if Credentials.ref?(value) do
       case Credentials.resolve(value, instance_id) do
-        {:ok, actual} -> actual
-        {:error, reason} -> throw({:credential_error, value, reason})
+        {:ok, actual} ->
+          refs = Process.get({__MODULE__, :resolved_refs}, [])
+          Process.put({__MODULE__, :resolved_refs}, [value | refs])
+          actual
+        {:error, reason} ->
+          throw({:credential_error, value, reason})
       end
     else
       value

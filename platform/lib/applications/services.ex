@@ -129,7 +129,7 @@ defmodule Contexla.Platform.Applications.Services do
       queue = location_queue(definition.queue_name, location)
 
       DispatchWorker.new(
-        %{"invocation_id" => inv.id, "tool_id" => tool_id},
+        %{"invocation_id" => inv.id, "tool_id" => tool_id, "instance_id" => instance_id},
         queue: queue,
         max_attempts: definition.max_attempts || 3
       )
