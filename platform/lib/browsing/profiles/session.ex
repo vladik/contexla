@@ -16,10 +16,11 @@ defmodule Contexla.Platform.Browsing.Profiles.Session do
   #   isolation: "shared" | "per_run"
 
   schema "browsing_profiles_session" do
-    field :instance_id, :binary_id, null: false
     field :name, :string
     field :identity_id, :binary_id
     field :browser_scenario_id, :binary_id
+    field :access_mode, Ecto.Enum, values: [:shared, :restricted], default: :restricted
+    field :authorized_instance_ids, {:array, :binary_id}, default: []
     field :config, :map, default: %{}
 
     timestamps(type: :utc_datetime)
@@ -27,9 +28,10 @@ defmodule Contexla.Platform.Browsing.Profiles.Session do
 
   def changeset(session, attrs) do
     session
-    |> cast(attrs, [:instance_id, :name, :identity_id, :browser_scenario_id, :config])
-    |> validate_required([:instance_id, :name])
+    |> cast(attrs, [:name, :identity_id, :browser_scenario_id, :access_mode,
+                    :authorized_instance_ids, :config])
+    |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
-    |> unique_constraint([:instance_id, :name])
+    |> unique_constraint(:name)
   end
 end

@@ -4,9 +4,8 @@ defmodule Contexla.Platform.Browsing.Profiles.Sessions do
   alias Contexla.Platform.Repo
   alias Contexla.Platform.Browsing.Profiles.Session
 
-  def list(instance_id) do
+  def list do
     Session
-    |> where([s], s.instance_id == ^instance_id)
     |> order_by([s], asc: s.name)
     |> Repo.all()
   end

@@ -16,30 +16,33 @@ defmodule Contexla.Platform.Browsing.Scenarios.Browser do
   # number used in each Run for auditability.
 
   schema "browsing_scenarios_browser" do
-    field :instance_id, :binary_id
     field :name, :string
     field :description, :string
     field :steps, {:array, :map}, default: []
     field :variables, :map, default: %{}
     field :version, :integer, default: 1
+    field :access_mode, Ecto.Enum, values: [:shared, :restricted], default: :shared
+    field :authorized_instance_ids, {:array, :binary_id}, default: []
 
     timestamps(type: :utc_datetime)
   end
 
   def changeset(scenario, attrs) do
     scenario
-    |> cast(attrs, [:instance_id, :name, :description, :steps, :variables])
-    |> validate_required([:instance_id, :name])
+    |> cast(attrs, [:name, :description, :steps, :variables, :access_mode,
+                    :authorized_instance_ids])
+    |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
-    |> unique_constraint([:instance_id, :name])
+    |> unique_constraint(:name)
   end
 
   def update_changeset(scenario, attrs) do
     scenario
-    |> cast(attrs, [:name, :description, :steps, :variables])
+    |> cast(attrs, [:name, :description, :steps, :variables, :access_mode,
+                    :authorized_instance_ids])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
-    |> unique_constraint([:instance_id, :name])
+    |> unique_constraint(:name)
     |> increment_version()
   end
 

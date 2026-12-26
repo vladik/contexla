@@ -1,18 +1,13 @@
 defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.Applications
   alias Contexla.Platform.Browsing
   alias Contexla.Platform.Browsing.Profiles.Browser
 
   @impl true
-  def mount(%{"instance_id" => instance_id}, _session, socket) do
-    ctx = socket.assigns.current_user_context
-    instance = Applications.get_instance!(ctx, instance_id)
-
+  def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(:instance, instance)
      |> assign(:editing, nil)
      |> assign(:form, nil)
      |> load_profiles()}
@@ -20,17 +15,13 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    instance = socket.assigns.instance
-
     socket =
       case socket.assigns.live_action do
         :index ->
           socket
           |> assign(:page_title, "Browser Profiles")
           |> assign(:breadcrumbs, [
-            %{label: "Applications", href: "/applications"},
-            %{label: instance.name, href: "/applications/#{instance.id}"},
-            %{label: "Settings", href: "/applications/#{instance.id}/settings"},
+            %{label: "Browsing", href: "/browsing/browser-profiles"},
             %{label: "Browser Profiles", href: nil}
           ])
           |> assign(:editing, nil)
@@ -41,13 +32,11 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
           socket
           |> assign(:page_title, "New Browser Profile")
           |> assign(:breadcrumbs, [
-            %{label: "Applications", href: "/applications"},
-            %{label: instance.name, href: "/applications/#{instance.id}"},
-            %{label: "Settings", href: "/applications/#{instance.id}/settings"},
-            %{label: "Browser Profiles", href: "/applications/#{instance.id}/browsing/browser-profiles"},
+            %{label: "Browsing", href: "/browsing/browser-profiles"},
+            %{label: "Browser Profiles", href: "/browsing/browser-profiles"},
             %{label: "New", href: nil}
           ])
-          |> assign(:editing, %Browser{instance_id: instance.id})
+          |> assign(:editing, %Browser{})
           |> assign(:form, to_form(Browser.changeset(%Browser{}, %{})))
 
         :edit ->
@@ -56,17 +45,15 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
               socket
               |> assign(:page_title, profile.name)
               |> assign(:breadcrumbs, [
-                %{label: "Applications", href: "/applications"},
-                %{label: instance.name, href: "/applications/#{instance.id}"},
-                %{label: "Settings", href: "/applications/#{instance.id}/settings"},
-                %{label: "Browser Profiles", href: "/applications/#{instance.id}/browsing/browser-profiles"},
+                %{label: "Browsing", href: "/browsing/browser-profiles"},
+                %{label: "Browser Profiles", href: "/browsing/browser-profiles"},
                 %{label: profile.name, href: nil}
               ])
               |> assign(:editing, profile)
               |> assign(:form, to_form(Browser.changeset(profile, %{})))
 
             {:error, _} ->
-              push_navigate(socket, to: "/applications/#{instance.id}/browsing/browser-profiles")
+              push_navigate(socket, to: "/browsing/browser-profiles")
           end
       end
 
@@ -80,9 +67,6 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
   end
 
   def handle_event("save", %{"browser" => attrs}, socket) do
-    instance = socket.assigns.instance
-    attrs = Map.put(attrs, "instance_id", instance.id)
-
     result =
       case socket.assigns.editing do
         %Browser{id: nil} -> Browsing.create_browser_profile(attrs)
@@ -94,7 +78,7 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
         {:noreply,
          socket
          |> put_flash(:success, "Browser profile saved.")
-         |> push_navigate(to: "/applications/#{instance.id}/browsing/browser-profiles")}
+         |> push_navigate(to: "/browsing/browser-profiles")}
 
       {:error, cs} ->
         {:noreply, assign(socket, :form, to_form(cs))}
@@ -124,12 +108,12 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
         <:header>
           <.header id="browser-profiles-header" icon="hero-device-phone-mobile">
             Browser Profiles
-            <:subtitle>Device and viewport configurations for monitoring executions</:subtitle>
+            <:subtitle>Device and viewport configurations for browser-based execution</:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate={"/applications/#{@instance.id}/browsing/browser-profiles/new"}>
+              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate="/browsing/browser-profiles/new">
                 <.icon name="hero-plus" class="size-4" /> New profile
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/browsing/browser-profiles"}>
+              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate="/browsing/browser-profiles">
                 <.icon name="hero-arrow-left" class="size-4" /> All profiles
               </UIButton.button>
             </:actions>
@@ -138,7 +122,7 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
 
         <div :if={@live_action == :index}>
           <div :if={@profiles == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
-            No browser profiles yet. Create one to define device/viewport settings for monitoring.
+            No browser profiles yet. Create one to define device and viewport settings.
           </div>
 
           <div :if={@profiles != []} class="divide-y divide-border rounded-lg border border-border">
@@ -147,17 +131,16 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
                 <div class="flex items-center gap-2">
                   <span class="font-medium text-text">{profile.name}</span>
                   <span :if={profile.preset} class="rounded bg-surface-raised px-1.5 py-0.5 text-xs text-text-muted">{profile.preset}</span>
-                  <span :if={is_nil(profile.instance_id)} class="rounded bg-primary/10 px-1.5 py-0.5 text-xs text-primary">workspace preset</span>
                 </div>
                 <div class="mt-0.5 text-xs text-text-muted">
                   {viewport_summary(profile)}
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button variant="ghost" size="xs" navigate={"/applications/#{@instance.id}/browsing/browser-profiles/#{profile.id}/edit"}>
+                <UIButton.button variant="ghost" size="xs" navigate={"/browsing/browser-profiles/#{profile.id}/edit"}>
                   Edit
                 </UIButton.button>
-                <UIButton.button :if={profile.instance_id} variant="ghost" size="xs" phx-click="delete" phx-value-id={profile.id} data-confirm="Delete this browser profile?">
+                <UIButton.button variant="ghost" size="xs" phx-click="delete" phx-value-id={profile.id} data-confirm="Delete this browser profile?">
                   Delete
                 </UIButton.button>
               </div>
@@ -213,7 +196,7 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
             </fieldset>
             <div class="flex gap-2">
               <UIButton.button type="submit" variant="primary" size="sm">Save profile</UIButton.button>
-              <UIButton.button type="button" variant="ghost" size="sm" navigate={"/applications/#{@instance.id}/browsing/browser-profiles"}>Cancel</UIButton.button>
+              <UIButton.button type="button" variant="ghost" size="sm" navigate="/browsing/browser-profiles">Cancel</UIButton.button>
             </div>
           </.form>
         </div>
@@ -223,7 +206,7 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
   end
 
   defp load_profiles(socket) do
-    assign(socket, :profiles, Browsing.list_browser_profiles(socket.assigns.instance.id))
+    assign(socket, :profiles, Browsing.list_browser_profiles())
   end
 
   defp viewport_summary(%{config: config}) when is_map(config) do

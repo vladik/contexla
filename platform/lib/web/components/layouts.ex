@@ -177,6 +177,18 @@ defmodule Contexla.Platform.Web.Layouts do
           </a>
 
           <a
+            href="/browsing/browser-profiles"
+            data-sidebar-row
+            data-tooltip="Browsing"
+            data-tooltip-position="side"
+            aria-current={if String.starts_with?(@current_path, "/browsing"), do: "page"}
+            class={nav_item_class(String.starts_with?(@current_path, "/browsing"))}
+          >
+            <.icon name="hero-globe-alt" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Browsing</span>
+          </a>
+
+          <a
             href="/notifications"
             data-sidebar-row
             data-tooltip="Notifications"

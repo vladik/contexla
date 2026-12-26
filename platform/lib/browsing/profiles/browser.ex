@@ -10,7 +10,6 @@ defmodule Contexla.Platform.Browsing.Profiles.Browser do
   #   touch, user_agent, locale, timezone, device_emulation
 
   schema "browsing_profiles_browser" do
-    field :instance_id, :binary_id
     field :name, :string
     field :preset, :string
     field :config, :map, default: %{}
@@ -20,10 +19,11 @@ defmodule Contexla.Platform.Browsing.Profiles.Browser do
 
   def changeset(profile, attrs) do
     profile
-    |> cast(attrs, [:instance_id, :name, :preset, :config])
+    |> cast(attrs, [:name, :preset, :config])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
-    |> validate_inclusion(:preset, ["desktop", "mobile", "tablet"], message: "must be desktop, mobile, tablet, or nil")
-    |> unique_constraint([:instance_id, :name])
+    |> validate_inclusion(:preset, ["desktop", "mobile", "tablet"],
+      message: "must be desktop, mobile, tablet, or nil")
+    |> unique_constraint(:name)
   end
 end

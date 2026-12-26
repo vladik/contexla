@@ -67,31 +67,34 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       {:ok, page} ->
         url = page.url || build_url(base_url, page.path)
         all_checks = global_checks ++ (page.checks || [])
-
         session_profile_id = page.session_profile_id || monitor_session_profile_id
-        {identity_config, scenario_steps, session_config} =
-          load_session(session_profile_id, page.identity_id || monitor_identity_id, instance_id)
 
-        input =
-          %{
-            "operation" => "snapshot",
-            "url" => url,
-            "on_partial_failure" => "continue"
-          }
-          |> maybe_put_assertions(all_checks)
-          |> maybe_put_identity(identity_config)
-          |> maybe_put_session_config(session_config)
-          |> maybe_put_scenario(scenario_steps)
+        case load_session(session_profile_id, page.identity_id || monitor_identity_id, instance_id) do
+          {:error, :unauthorized} ->
+            {:error, {:unauthorized_browsing_profile, session_profile_id || "identity"}}
 
-        case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
-          {:ok, invocation} ->
-            new_args = Map.put(args, "invocation_id", invocation.id)
-            Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
-            :ok
+          {:ok, {identity_config, scenario_steps, session_config}} ->
+            input =
+              %{
+                "operation" => "snapshot",
+                "url" => url,
+                "on_partial_failure" => "continue"
+              }
+              |> maybe_put_assertions(all_checks)
+              |> maybe_put_identity(identity_config)
+              |> maybe_put_session_config(session_config)
+              |> maybe_put_scenario(scenario_steps)
 
-          {:error, reason} ->
-            Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
-            save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, {:error, inspect(reason)}, args, wf_run_id)
+            case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
+              {:ok, invocation} ->
+                new_args = Map.put(args, "invocation_id", invocation.id)
+                Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
+                :ok
+
+              {:error, reason} ->
+                Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
+                save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, {:error, inspect(reason)}, args, wf_run_id)
+            end
         end
     end
   end
@@ -127,40 +130,45 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
   # Loads identity config and optional session scenario from a Session Profile
   # (which composes an Identity + a BrowserScenario) or falls back to a bare Identity.
-  # Returns {identity_config, scenario_steps, session_config}.
+  # Returns {:ok, {identity_config, scenario_steps, session_config}} or {:error, :unauthorized}.
+  # Unauthorized access fails explicitly — never silently falls back to anonymous browsing.
   defp load_session(nil, identity_id, instance_id) do
-    {load_identity_config(identity_id, instance_id), [], %{}}
+    with {:ok, identity_config} <- load_identity_config(identity_id, instance_id) do
+      {:ok, {identity_config, [], %{}}}
+    end
   end
 
   defp load_session(session_profile_id, fallback_identity_id, instance_id) do
     case Browsing.get_session_profile(instance_id, session_profile_id) do
       {:ok, session} ->
         identity_id = session.identity_id || fallback_identity_id
-        identity_config = load_identity_config(identity_id, instance_id)
-        scenario_steps = load_scenario_steps(session.browser_scenario_id, instance_id)
-        session_config = session.config || %{}
-        {identity_config, scenario_steps, session_config}
+        with {:ok, identity_config} <- load_identity_config(identity_id, instance_id),
+             {:ok, scenario_steps} <- load_scenario_steps(session.browser_scenario_id, instance_id) do
+          {:ok, {identity_config, scenario_steps, session.config || %{}}}
+        end
 
-      _ ->
-        {load_identity_config(fallback_identity_id, instance_id), [], %{}}
+      {:error, :unauthorized} = err -> err
+      {:error, :not_found} -> load_session(nil, fallback_identity_id, instance_id)
     end
   end
 
-  defp load_identity_config(nil, _instance_id), do: %{}
+  defp load_identity_config(nil, _instance_id), do: {:ok, %{}}
 
   defp load_identity_config(identity_id, instance_id) do
     case Browsing.get_identity_profile(instance_id, identity_id) do
-      {:ok, profile} -> profile.config || %{}
-      _ -> %{}
+      {:ok, profile} -> {:ok, profile.config || %{}}
+      {:error, :unauthorized} = err -> err
+      {:error, :not_found} -> {:ok, %{}}
     end
   end
 
-  defp load_scenario_steps(nil, _instance_id), do: []
+  defp load_scenario_steps(nil, _instance_id), do: {:ok, []}
 
   defp load_scenario_steps(scenario_id, instance_id) do
     case Browsing.get_browser_scenario(instance_id, scenario_id) do
-      {:ok, scenario} -> scenario.steps || []
-      _ -> []
+      {:ok, scenario} -> {:ok, scenario.steps || []}
+      {:error, :unauthorized} = err -> err
+      {:error, :not_found} -> {:ok, []}
     end
   end
 

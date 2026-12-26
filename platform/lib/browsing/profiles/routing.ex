@@ -14,8 +14,9 @@ defmodule Contexla.Platform.Browsing.Profiles.Routing do
   #   discovery:  %{max_attempts: 30, stop_after_no_new: 10}
 
   schema "browsing_profiles_routing" do
-    field :instance_id, :binary_id, null: false
     field :name, :string
+    field :access_mode, Ecto.Enum, values: [:shared, :restricted], default: :shared
+    field :authorized_instance_ids, {:array, :binary_id}, default: []
     field :config, :map, default: %{}
 
     timestamps(type: :utc_datetime)
@@ -23,9 +24,9 @@ defmodule Contexla.Platform.Browsing.Profiles.Routing do
 
   def changeset(profile, attrs) do
     profile
-    |> cast(attrs, [:instance_id, :name, :config])
-    |> validate_required([:instance_id, :name])
+    |> cast(attrs, [:name, :access_mode, :authorized_instance_ids, :config])
+    |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
-    |> unique_constraint([:instance_id, :name])
+    |> unique_constraint(:name)
   end
 end

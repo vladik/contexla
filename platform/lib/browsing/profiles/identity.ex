@@ -19,9 +19,10 @@ defmodule Contexla.Platform.Browsing.Profiles.Identity do
   # Credential values are opaque references resolved at execution time — never stored inline.
 
   schema "browsing_profiles_identity" do
-    field :instance_id, :binary_id, null: false
     field :name, :string
     field :mode, Ecto.Enum, values: [:visitor, :trusted], default: :visitor
+    field :access_mode, Ecto.Enum, values: [:shared, :restricted], default: :restricted
+    field :authorized_instance_ids, {:array, :binary_id}, default: []
     field :config, :map, default: %{}
 
     timestamps(type: :utc_datetime)
@@ -29,9 +30,9 @@ defmodule Contexla.Platform.Browsing.Profiles.Identity do
 
   def changeset(identity, attrs) do
     identity
-    |> cast(attrs, [:instance_id, :name, :mode, :config])
-    |> validate_required([:instance_id, :name, :mode])
+    |> cast(attrs, [:name, :mode, :access_mode, :authorized_instance_ids, :config])
+    |> validate_required([:name, :mode])
     |> validate_length(:name, min: 1, max: 200)
-    |> unique_constraint([:instance_id, :name])
+    |> unique_constraint(:name)
   end
 end

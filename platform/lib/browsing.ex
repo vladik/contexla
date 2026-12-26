@@ -9,22 +9,31 @@ defmodule Contexla.Platform.Browsing do
   ## Profiles
 
   - **Browser** — device and viewport configuration (width, height, user agent,
-    locale, touch). Shared across Applications; nil instance_id denotes a
-    workspace-level preset.
+    locale, touch). Platform-wide; always shared.
   - **Identity** — how the browser identifies itself to target systems: HTTP
     headers, auth cookies, basic auth, bearer tokens, authorized origins.
     Credentials are stored as opaque references resolved at execution time.
+    Default access: restricted.
   - **Session** — composes an Identity and a BrowserScenario into a reusable
     visitor state context. Captures consent cookies, localStorage, session
-    lifecycle, and isolation policy.
+    lifecycle, and isolation policy. Default access: restricted.
   - **Routing** — backend discovery and affinity configuration for load-balanced
     targets. Data model only; wired to execution in a future phase.
+    Default access: shared.
 
   ## Scenarios
 
   - **Browser** — versioned, reusable sequences of browser actions (navigate,
     fill, click, assert, execute_js, etc.). Version is incremented on each
     update; execution records the version used for auditability.
+    Default access: shared.
+
+  ## Authorization
+
+  All entities are platform-level (no instance ownership). Access is controlled
+  by `access_mode` (`:shared` | `:restricted`) and `authorized_instance_ids`.
+  This facade returns raw structs without filtering — authorization is enforced
+  by `Browsing.Services` at the SDK boundary.
   """
 
   alias Contexla.Platform.Browsing.Profiles.{Browsers, Identities, Sessions, Routings}
@@ -32,7 +41,7 @@ defmodule Contexla.Platform.Browsing do
 
   # ── Browser profiles ────────────────────────────────────────────────────────
 
-  def list_browser_profiles(instance_id), do: Browsers.list(instance_id)
+  def list_browser_profiles, do: Browsers.list()
 
   def get_browser_profile(id), do: Browsers.get(id)
 
@@ -44,7 +53,7 @@ defmodule Contexla.Platform.Browsing do
 
   # ── Identity profiles ────────────────────────────────────────────────────────
 
-  def list_identity_profiles(instance_id), do: Identities.list(instance_id)
+  def list_identity_profiles, do: Identities.list()
 
   def get_identity_profile(id), do: Identities.get(id)
 
@@ -56,7 +65,7 @@ defmodule Contexla.Platform.Browsing do
 
   # ── Session profiles ─────────────────────────────────────────────────────────
 
-  def list_session_profiles(instance_id), do: Sessions.list(instance_id)
+  def list_session_profiles, do: Sessions.list()
 
   def get_session_profile(id), do: Sessions.get(id)
 
@@ -68,7 +77,7 @@ defmodule Contexla.Platform.Browsing do
 
   # ── Routing profiles ─────────────────────────────────────────────────────────
 
-  def list_routing_profiles(instance_id), do: Routings.list(instance_id)
+  def list_routing_profiles, do: Routings.list()
 
   def get_routing_profile(id), do: Routings.get(id)
 
@@ -80,11 +89,11 @@ defmodule Contexla.Platform.Browsing do
 
   # ── Browser scenarios ────────────────────────────────────────────────────────
 
-  def list_browser_scenarios(instance_id), do: BrowserScenarios.list(instance_id)
+  def list_browser_scenarios, do: BrowserScenarios.list()
 
-  def get_browser_scenario(instance_id, id), do: BrowserScenarios.get(instance_id, id)
+  def get_browser_scenario(id), do: BrowserScenarios.get(id)
 
-  def create_browser_scenario(instance_id, attrs), do: BrowserScenarios.create(instance_id, attrs)
+  def create_browser_scenario(attrs), do: BrowserScenarios.create(attrs)
 
   def update_browser_scenario(scenario, attrs), do: BrowserScenarios.update(scenario, attrs)
 

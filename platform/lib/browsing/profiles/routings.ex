@@ -4,9 +4,8 @@ defmodule Contexla.Platform.Browsing.Profiles.Routings do
   alias Contexla.Platform.Repo
   alias Contexla.Platform.Browsing.Profiles.Routing
 
-  def list(instance_id) do
+  def list do
     Routing
-    |> where([p], p.instance_id == ^instance_id)
     |> order_by([p], asc: p.name)
     |> Repo.all()
   end
