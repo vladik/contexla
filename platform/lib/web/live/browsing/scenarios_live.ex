@@ -1,8 +1,9 @@
 defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.Browsing
+  alias Contexla.Platform.{Applications, Browsing}
   alias Contexla.Platform.Browsing.Scenarios.Browser, as: BrowserScenario
+  alias Contexla.Platform.Web.Browsing.BrowsingComponents
 
   @impl true
   def mount(_params, _session, socket) do
@@ -10,6 +11,7 @@ defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
      socket
      |> assign(:editing, nil)
      |> assign(:form, nil)
+     |> assign(:instances, Applications.list_instances_unscoped())
      |> load_scenarios()}
   end
 
@@ -66,7 +68,8 @@ defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
     {:noreply, assign(socket, :form, to_form(%{cs | action: :validate}))}
   end
 
-  def handle_event("save", %{"browser" => attrs}, socket) do
+  def handle_event("save", %{"browser" => attrs} = params, socket) do
+    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
     result =
       case socket.assigns.editing do
         %BrowserScenario{id: nil} -> Browsing.create_browser_scenario(attrs)
@@ -120,6 +123,8 @@ defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
           </.header>
         </:header>
 
+        <BrowsingComponents.browsing_nav current_path={@current_path} />
+
         <div :if={@live_action == :index}>
           <div :if={@scenarios == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
             No browser scenarios yet. Create one to define reusable browser action sequences.
@@ -165,11 +170,7 @@ defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
               <label class="mb-1 block text-xs font-medium text-text-muted">Description</label>
               <.input field={@form[:description]} placeholder="Briefly describe what this scenario does" />
             </div>
-            <div>
-              <label class="mb-1 block text-xs font-medium text-text-muted">Access</label>
-              <.input type="select" field={@form[:access_mode]}
-                options={[{"Shared (available to all applications)", "shared"}, {"Restricted (explicit authorization required)", "restricted"}]} />
-            </div>
+            <BrowsingComponents.access_control form={@form} instances={@instances} />
             <div class="flex gap-2">
               <UIButton.button type="submit" variant="primary" size="sm">Save scenario</UIButton.button>
               <UIButton.button type="button" variant="ghost" size="sm" navigate="/browsing/scenarios">Cancel</UIButton.button>

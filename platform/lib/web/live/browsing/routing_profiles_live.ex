@@ -1,8 +1,9 @@
 defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.Browsing
+  alias Contexla.Platform.{Applications, Browsing}
   alias Contexla.Platform.Browsing.Profiles.Routing
+  alias Contexla.Platform.Web.Browsing.BrowsingComponents
 
   @impl true
   def mount(_params, _session, socket) do
@@ -10,6 +11,7 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
      socket
      |> assign(:editing, nil)
      |> assign(:form, nil)
+     |> assign(:instances, Applications.list_instances_unscoped())
      |> load_profiles()}
   end
 
@@ -66,7 +68,8 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
     {:noreply, assign(socket, :form, to_form(%{cs | action: :validate}))}
   end
 
-  def handle_event("save", %{"routing" => attrs}, socket) do
+  def handle_event("save", %{"routing" => attrs} = params, socket) do
+    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
     result =
       case socket.assigns.editing do
         %Routing{id: nil} -> Browsing.create_routing_profile(attrs)
@@ -120,6 +123,8 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
           </.header>
         </:header>
 
+        <BrowsingComponents.browsing_nav current_path={@current_path} />
+
         <div :if={@live_action == :index}>
           <div :if={@profiles == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
             No routing profiles yet. Create one to configure backend discovery and affinity strategies.
@@ -156,11 +161,7 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
               <label class="mb-1 block text-xs font-medium text-text-muted">Name</label>
               <.input field={@form[:name]} placeholder="e.g. Production load balancer" />
             </div>
-            <div>
-              <label class="mb-1 block text-xs font-medium text-text-muted">Access</label>
-              <.input type="select" field={@form[:access_mode]}
-                options={[{"Shared (available to all applications)", "shared"}, {"Restricted (explicit authorization required)", "restricted"}]} />
-            </div>
+            <BrowsingComponents.access_control form={@form} instances={@instances} />
             <div class="flex gap-2">
               <UIButton.button type="submit" variant="primary" size="sm">Save routing profile</UIButton.button>
               <UIButton.button type="button" variant="ghost" size="sm" navigate="/browsing/routing-profiles">Cancel</UIButton.button>

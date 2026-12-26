@@ -3,6 +3,7 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
 
   alias Contexla.Platform.Browsing
   alias Contexla.Platform.Browsing.Profiles.Browser
+  alias Contexla.Platform.Web.Browsing.BrowsingComponents
 
   @impl true
   def mount(_params, _session, socket) do
@@ -119,6 +120,8 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
             </:actions>
           </.header>
         </:header>
+
+        <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
           <div :if={@profiles == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">

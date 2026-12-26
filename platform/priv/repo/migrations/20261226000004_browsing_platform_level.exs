@@ -45,19 +45,54 @@ defmodule Contexla.Platform.Repo.Migrations.BrowsingPlatformLevel do
       add :authorized_instance_ids, {:array, :binary_id}, null: false, default: []
     end
 
-    # Preserve existing access: copy instance_id into authorized_instance_ids
-    # for restricted-by-default entities before dropping instance_id.
+    # Preserve existing access: copy instance_id into authorized_instance_ids and set
+    # access_mode to restricted for all entity types that had a per-instance owner.
+    # This ensures no existing record silently gains broader access than it had before.
     execute """
     UPDATE browsing_profiles_identity
-    SET authorized_instance_ids = ARRAY[instance_id::uuid]
+    SET authorized_instance_ids = ARRAY[instance_id::uuid],
+        access_mode = 'restricted'
     WHERE instance_id IS NOT NULL
     """
 
     execute """
     UPDATE browsing_profiles_session
-    SET authorized_instance_ids = ARRAY[instance_id::uuid]
+    SET authorized_instance_ids = ARRAY[instance_id::uuid],
+        access_mode = 'restricted'
     WHERE instance_id IS NOT NULL
     """
+
+    execute """
+    UPDATE browsing_profiles_routing
+    SET authorized_instance_ids = ARRAY[instance_id::uuid],
+        access_mode = 'restricted'
+    WHERE instance_id IS NOT NULL
+    """
+
+    execute """
+    UPDATE browsing_scenarios_browser
+    SET authorized_instance_ids = ARRAY[instance_id::uuid],
+        access_mode = 'restricted'
+    WHERE instance_id IS NOT NULL
+    """
+
+    # Deduplicate names before adding global unique constraints.
+    # Two Instances could previously have profiles with the same name.
+    # Rename duplicates by appending a short ID suffix, keeping the
+    # oldest record (by inserted_at) under its original name.
+    for table <- ~w(browsing_profiles_browser browsing_profiles_identity
+                    browsing_profiles_routing browsing_profiles_session
+                    browsing_scenarios_browser) do
+      execute """
+      UPDATE #{table} t
+      SET name = t.name || '_' || substring(t.id::text, 1, 8)
+      WHERE t.id NOT IN (
+        SELECT DISTINCT ON (name) id
+        FROM #{table}
+        ORDER BY name, inserted_at ASC
+      )
+      """
+    end
 
     # Drop instance_id from all browsing tables — these are now platform-level resources
     alter table(:browsing_profiles_browser) do

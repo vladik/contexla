@@ -43,7 +43,11 @@ defmodule Contexla.Platform.Browsing.Services do
   @impl true
   def list_session_profiles(instance_id) do
     Browsing.list_session_profiles()
-    |> Enum.filter(&authorized?(&1, instance_id))
+    |> Enum.filter(fn s ->
+      authorized?(s, instance_id) and
+        identity_accessible?(s.identity_id, instance_id) and
+        scenario_accessible?(s.browser_scenario_id, instance_id)
+    end)
     |> Enum.map(&session_map/1)
   end
 
@@ -116,6 +120,23 @@ defmodule Contexla.Platform.Browsing.Services do
     case Browsing.get_browser_scenario(scenario_id) do
       {:ok, scenario} -> require_authorized(scenario, instance_id)
       {:error, :not_found} = err -> err
+    end
+  end
+
+  # Boolean versions for list filtering (missing referenced resources exclude the session)
+  defp identity_accessible?(nil, _instance_id), do: true
+  defp identity_accessible?(identity_id, instance_id) do
+    case Browsing.get_identity_profile(identity_id) do
+      {:ok, identity} -> authorized?(identity, instance_id)
+      {:error, :not_found} -> false
+    end
+  end
+
+  defp scenario_accessible?(nil, _instance_id), do: true
+  defp scenario_accessible?(scenario_id, instance_id) do
+    case Browsing.get_browser_scenario(scenario_id) do
+      {:ok, scenario} -> authorized?(scenario, instance_id)
+      {:error, :not_found} -> false
     end
   end
 

@@ -134,21 +134,6 @@ defmodule Contexla.Platform.Web.Router do
       live "/applications", Applications.IndexLive, :index
       live "/applications/new", Applications.NewLive, :new
       live "/applications/:instance_id/settings", Applications.SettingsLive, :edit
-      live "/browsing/browser-profiles", Browsing.BrowserProfilesLive, :index
-      live "/browsing/browser-profiles/new", Browsing.BrowserProfilesLive, :new
-      live "/browsing/browser-profiles/:id/edit", Browsing.BrowserProfilesLive, :edit
-      live "/browsing/identities", Browsing.IdentitiesLive, :index
-      live "/browsing/identities/new", Browsing.IdentitiesLive, :new
-      live "/browsing/identities/:id/edit", Browsing.IdentitiesLive, :edit
-      live "/browsing/session-profiles", Browsing.SessionProfilesLive, :index
-      live "/browsing/session-profiles/new", Browsing.SessionProfilesLive, :new
-      live "/browsing/session-profiles/:id/edit", Browsing.SessionProfilesLive, :edit
-      live "/browsing/routing-profiles", Browsing.RoutingProfilesLive, :index
-      live "/browsing/routing-profiles/new", Browsing.RoutingProfilesLive, :new
-      live "/browsing/routing-profiles/:id/edit", Browsing.RoutingProfilesLive, :edit
-      live "/browsing/scenarios", Browsing.ScenariosLive, :index
-      live "/browsing/scenarios/new", Browsing.ScenariosLive, :new
-      live "/browsing/scenarios/:id/edit", Browsing.ScenariosLive, :edit
       live "/agent", Intelligence.AgentLive, :index
       live "/agent/:session_id", Intelligence.AgentLive, :show
       live "/approvals", Intelligence.ApprovalsLive, :index
@@ -185,6 +170,21 @@ defmodule Contexla.Platform.Web.Router do
       live "/admin/users", Admin.UsersLive, :index
       live "/admin/users/new", Admin.UsersLive, :new
       live "/admin/users/:id/edit", Admin.UsersLive, :edit
+      live "/browsing/browser-profiles", Browsing.BrowserProfilesLive, :index
+      live "/browsing/browser-profiles/new", Browsing.BrowserProfilesLive, :new
+      live "/browsing/browser-profiles/:id/edit", Browsing.BrowserProfilesLive, :edit
+      live "/browsing/identities", Browsing.IdentitiesLive, :index
+      live "/browsing/identities/new", Browsing.IdentitiesLive, :new
+      live "/browsing/identities/:id/edit", Browsing.IdentitiesLive, :edit
+      live "/browsing/session-profiles", Browsing.SessionProfilesLive, :index
+      live "/browsing/session-profiles/new", Browsing.SessionProfilesLive, :new
+      live "/browsing/session-profiles/:id/edit", Browsing.SessionProfilesLive, :edit
+      live "/browsing/routing-profiles", Browsing.RoutingProfilesLive, :index
+      live "/browsing/routing-profiles/new", Browsing.RoutingProfilesLive, :new
+      live "/browsing/routing-profiles/:id/edit", Browsing.RoutingProfilesLive, :edit
+      live "/browsing/scenarios", Browsing.ScenariosLive, :index
+      live "/browsing/scenarios/new", Browsing.ScenariosLive, :new
+      live "/browsing/scenarios/:id/edit", Browsing.ScenariosLive, :edit
     end
 
     get "/operations/support-bundle", SupportBundleController, :download

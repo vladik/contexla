@@ -70,8 +70,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         session_profile_id = page.session_profile_id || monitor_session_profile_id
 
         case load_session(session_profile_id, page.identity_id || monitor_identity_id, instance_id) do
-          {:error, :unauthorized} ->
-            {:error, {:unauthorized_browsing_profile, session_profile_id || "identity"}}
+          {:error, reason} when reason in [:unauthorized, :not_found] ->
+            Runs.update_step(run_id, step_key, :failed)
+            save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
+              {:error, "browsing_config_error:#{reason}"}, args, wf_run_id)
+            :ok
 
           {:ok, {identity_config, scenario_steps, session_config}} ->
             input =
@@ -147,8 +150,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
           {:ok, {identity_config, scenario_steps, session.config || %{}}}
         end
 
-      {:error, :unauthorized} = err -> err
-      {:error, :not_found} -> load_session(nil, fallback_identity_id, instance_id)
+      {:error, _} = err -> err
     end
   end
 
@@ -157,8 +159,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp load_identity_config(identity_id, instance_id) do
     case Browsing.get_identity_profile(instance_id, identity_id) do
       {:ok, profile} -> {:ok, profile.config || %{}}
-      {:error, :unauthorized} = err -> err
-      {:error, :not_found} -> {:ok, %{}}
+      {:error, _} = err -> err
     end
   end
 
@@ -167,8 +168,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp load_scenario_steps(scenario_id, instance_id) do
     case Browsing.get_browser_scenario(instance_id, scenario_id) do
       {:ok, scenario} -> {:ok, scenario.steps || []}
-      {:error, :unauthorized} = err -> err
-      {:error, :not_found} -> {:ok, []}
+      {:error, _} = err -> err
     end
   end
 

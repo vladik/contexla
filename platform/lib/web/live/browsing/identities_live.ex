@@ -1,8 +1,9 @@
 defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.Browsing
+  alias Contexla.Platform.{Applications, Browsing}
   alias Contexla.Platform.Browsing.Profiles.Identity
+  alias Contexla.Platform.Web.Browsing.BrowsingComponents
 
   @impl true
   def mount(_params, _session, socket) do
@@ -10,6 +11,7 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
      socket
      |> assign(:editing, nil)
      |> assign(:form, nil)
+     |> assign(:instances, Applications.list_instances_unscoped())
      |> load_identities()}
   end
 
@@ -66,7 +68,9 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
     {:noreply, assign(socket, :form, to_form(%{cs | action: :validate}))}
   end
 
-  def handle_event("save", %{"identity" => attrs}, socket) do
+  def handle_event("save", %{"identity" => attrs} = params, socket) do
+    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+
     result =
       case socket.assigns.editing do
         %Identity{id: nil} -> Browsing.create_identity_profile(attrs)
@@ -120,6 +124,8 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
           </.header>
         </:header>
 
+        <BrowsingComponents.browsing_nav current_path={@current_path} />
+
         <div :if={@live_action == :index}>
           <div :if={@identities == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
             No identities yet. Create one to authenticate browser-based executions.
@@ -170,12 +176,7 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
               <.input type="select" field={@form[:mode]}
                 options={[{"Visitor (normal public experience)", "visitor"}, {"Trusted (authenticated channel)", "trusted"}]} />
             </div>
-            <div>
-              <label class="mb-1 block text-xs font-medium text-text-muted">Access</label>
-              <.input type="select" field={@form[:access_mode]}
-                options={[{"Restricted (explicit authorization required)", "restricted"}, {"Shared (available to all applications)", "shared"}]} />
-              <p class="mt-1 text-xs text-text-muted">Restricted identities are only available to applications explicitly listed in authorized_instance_ids.</p>
-            </div>
+            <BrowsingComponents.access_control form={@form} instances={@instances} />
             <fieldset class="rounded-lg border border-border p-4">
               <legend class="px-1 text-xs font-medium text-text-muted">Credentials</legend>
               <p class="mb-3 text-xs text-text-muted">
