@@ -317,6 +317,17 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
+  def execute_operation("website_health.accept_content_change", %Instance{} = instance,
+        %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash} = params) do
+    selector = Map.get(params, "selector")
+    baseline = %{type: check_type, baseline_hash: new_hash, selector: selector}
+
+    case Pages.set_content_baselines(page_id, instance.id, [baseline]) do
+      {:ok, _} -> {:ok, %{"updated" => true}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   def execute_operation(_op, _instance, _input), do: {:error, :unsupported_operation}
 
   # --- Slot deactivation helpers ---

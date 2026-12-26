@@ -145,6 +145,39 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     |> Runtime.repo!().all()
   end
 
+  @doc """
+  Updates baseline_hash on each matching check in page.checks.
+  `baselines` is a list of maps with :type, :baseline_hash, and optionally :selector.
+  For content_region checks, :selector is used to match the specific check instance.
+  Checks not matched by any baseline entry are left unchanged.
+  """
+  def set_content_baselines(page_id, instance_id, baselines) do
+    case get(page_id, instance_id) do
+      {:error, :not_found} = err -> err
+      {:ok, page} ->
+        updated_checks =
+          Enum.map(page.checks || [], fn check ->
+            type = check["type"]
+            selector = check["selector"]
+
+            match = Enum.find(baselines, fn b ->
+              to_string(b[:type] || b["type"]) == type and
+                (type != "content_region" or
+                   to_string(b[:selector] || b["selector"] || "") == (selector || ""))
+            end)
+
+            case match do
+              %{baseline_hash: hash} -> Map.put(check, "baseline_hash", hash)
+              nil -> check
+            end
+          end)
+
+        page
+        |> Page.changeset(%{checks: updated_checks})
+        |> Runtime.repo!().update()
+    end
+  end
+
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 end

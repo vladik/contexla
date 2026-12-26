@@ -17,6 +17,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     network_response response_time_component
     http_status response_time_ms page_load_time
     noindex_absent canonical_url robots_txt_allows content_freshness
+    link_set_changed content_hash content_region
     custom_js
   ]
 
@@ -332,6 +333,21 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         {:noreply, socket |> assign(:monitor, fresh) |> put_flash(:info, "Preset applied.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
       {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+    end
+  end
+
+  def handle_event("accept_content_change", %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash} = params, socket) do
+    instance = socket.assigns.instance
+    selector = Map.get(params, "selector", "")
+    selector = if selector == "", do: nil, else: selector
+
+    input = %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash}
+    input = if selector, do: Map.put(input, "selector", selector), else: input
+
+    case Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.accept_content_change", input, approved: true) do
+      {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Baseline updated.")}
+      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+      {:error, r} -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
@@ -655,6 +671,30 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                   {probe_verdict_label(result.operation, result)}
                 </span>
                 <span class="text-right text-xs text-text-muted">{format_dt(result.checked_at)}</span>
+              </div>
+            </div>
+          </div>
+
+          <% content_changes = content_change_issues(@pages, @latest) %>
+          <div :if={content_changes != []}>
+            <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">Content changes</h3>
+            <div class="divide-y divide-border rounded-xl border border-amber-300 dark:border-amber-700">
+              <div :for={change <- content_changes}
+                class="grid grid-cols-[1.5rem_1fr_auto] items-center gap-3 px-3 py-2.5">
+                <span class="h-2 w-2 rounded-full bg-amber-400" />
+                <div class="min-w-0">
+                  <div class="text-sm font-medium text-text">{change.page_name}</div>
+                  <div class="text-xs text-text-muted">{content_check_label(change.check_type, change.selector)}</div>
+                </div>
+                <button
+                  phx-click="accept_content_change"
+                  phx-value-page_id={change.page_id}
+                  phx-value-check_type={change.check_type}
+                  phx-value-new_hash={change.current_hash}
+                  phx-value-selector={change.selector || ""}
+                  class="rounded border border-amber-300 dark:border-amber-700 px-2 py-1 text-xs text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/20">
+                  Accept change
+                </button>
               </div>
             </div>
           </div>
@@ -1237,6 +1277,14 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     """
   end
 
+  defp check_value_input(%{type: "content_region"} = assigns) do
+    ~H|<input type="text" name="selector" placeholder=".main-content" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
+  end
+
+  defp check_value_input(%{type: t} = assigns) when t in ["link_set_changed", "content_hash"] do
+    ~H|<span class="text-xs text-text-muted">Baseline captured automatically on first run</span>|
+  end
+
   defp check_value_input(%{type: "custom_js"} = assigns) do
     ~H|<input type="text" name="script" placeholder="document.title.includes('Home')" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
   end
@@ -1384,6 +1432,38 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp probe_verdict_label("check_domain_expiry", %{health_verdict: :failed}), do: "Expired / unregistered"
   defp probe_verdict_label("check_domain_expiry", _), do: "—"
   defp probe_verdict_label(_, _), do: "—"
+
+  defp content_change_issues(pages, latest) do
+    pages
+    |> Enum.flat_map(fn page ->
+      case Map.get(latest, page.id) do
+        %{evidence: %{"assertion_results" => results}} when is_list(results) ->
+          results
+          |> Enum.filter(fn r ->
+            r["type"] in ["link_set_changed", "content_hash", "content_region"] and
+              r["passed"] == false
+          end)
+          |> Enum.map(fn r ->
+            %{
+              page_id: page.id,
+              page_name: page.name,
+              check_type: r["type"],
+              current_hash: r["current_hash"],
+              selector: r["selector"]
+            }
+          end)
+
+        _ ->
+          []
+      end
+    end)
+  end
+
+  defp content_check_label("link_set_changed", _), do: "Link set changed"
+  defp content_check_label("content_hash", _), do: "Page content changed"
+  defp content_check_label("content_region", selector) when is_binary(selector) and selector != "", do: "Region changed: #{selector}"
+  defp content_check_label("content_region", _), do: "DOM region changed"
+  defp content_check_label(type, _), do: type
 
   defp expiry_rows(endpoint_results) do
     now = DateTime.utc_now(:second)
@@ -1626,6 +1706,13 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     end
   end
 
+  defp build_rule(%{"type" => "link_set_changed"}), do: %{"type" => "link_set_changed"}
+
+  defp build_rule(%{"type" => "content_hash"}), do: %{"type" => "content_hash"}
+
+  defp build_rule(%{"type" => "content_region", "selector" => s}) when s != "",
+    do: %{"type" => "content_region", "selector" => s}
+
   defp build_rule(%{"type" => "custom_js", "script" => s}) when s != "",
     do: %{"type" => "custom_js", "script" => s}
 
@@ -1658,6 +1745,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_type_label("canonical_url"), do: "Canonical URL"
   defp check_type_label("robots_txt_allows"), do: "Robots.txt allows"
   defp check_type_label("content_freshness"), do: "Content freshness"
+  defp check_type_label("link_set_changed"), do: "Link set changed"
+  defp check_type_label("content_hash"), do: "Content hash"
+  defp check_type_label("content_region"), do: "Content region"
   defp check_type_label("custom_js"), do: "Custom JS"
   defp check_type_label(t), do: t
 
@@ -1681,6 +1771,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_value_label(%{"type" => "robots_txt_allows", "path" => path}), do: path
   defp check_value_label(%{"type" => "robots_txt_allows"}), do: "current path"
   defp check_value_label(%{"type" => "content_freshness", "max_age_hours" => h}), do: "< #{h}h old"
+  defp check_value_label(%{"type" => "link_set_changed", "baseline_hash" => _}), do: "baseline set"
+  defp check_value_label(%{"type" => "link_set_changed"}), do: "no baseline (auto-capture)"
+  defp check_value_label(%{"type" => "content_hash", "baseline_hash" => _}), do: "baseline set"
+  defp check_value_label(%{"type" => "content_hash"}), do: "no baseline (auto-capture)"
+  defp check_value_label(%{"type" => "content_region", "selector" => s, "baseline_hash" => _}), do: "#{s} · baseline set"
+  defp check_value_label(%{"type" => "content_region", "selector" => s}), do: s
   defp check_value_label(%{"type" => "custom_js", "script" => s}), do: if(String.length(s) > 40, do: String.slice(s, 0, 40) <> "…", else: s)
   defp check_value_label(_), do: "—"
 
@@ -1711,6 +1807,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp rule_type_label("canonical_url"), do: "Canonical URL"
   defp rule_type_label("robots_txt_allows"), do: "Robots.txt allows"
   defp rule_type_label("content_freshness"), do: "Content freshness"
+  defp rule_type_label("link_set_changed"), do: "Link set changed"
+  defp rule_type_label("content_hash"), do: "Content hash"
+  defp rule_type_label("content_region"), do: "Content region (selector)"
   defp rule_type_label("custom_js"), do: "Custom JS"
   defp rule_type_label(t), do: t
 

@@ -100,12 +100,20 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
             case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input, tool_opts) do
               {:ok, invocation} ->
+                content_checks =
+                  Enum.filter(all_checks, fn c ->
+                    c["type"] in ["link_set_changed", "content_hash", "content_region"]
+                  end)
+
                 new_args =
                   args
                   |> Map.put("invocation_id", invocation.id)
                   |> Map.put("r_session_profile_id", session_profile_id)
                   |> Map.put("r_identity_id", effective_identity_id)
                   |> Map.put("r_scenario_id", scenario_id)
+                  |> then(fn a ->
+                    if content_checks == [], do: a, else: Map.put(a, "content_change_checks", content_checks)
+                  end)
                 Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
                 :ok
 
@@ -124,9 +132,16 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
   defp poll_invocation(inv_id, run_id, instance_id, actor_id, page_id, browser_profile_id, requested_location, wf_run_id, args) do
     monitor_id = Map.get(args, "monitor_id")
+    content_checks = Map.get(args, "content_change_checks", [])
 
     case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
       {:ok, %{status: :succeeded, output: output} = inv} ->
+        {output, baselines_to_set} = apply_content_checks(output, content_checks)
+
+        unless baselines_to_set == [] do
+          Pages.set_content_baselines(page_id, instance_id, baselines_to_set)
+        end
+
         save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
           {:ok, output}, args, wf_run_id, requested_location, Map.get(inv, :location_tag))
 
@@ -410,6 +425,66 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
     if wf_run_id, do: Workflow.step_done(wf_run_id)
     :ok
+  end
+
+  # Applies platform-side content change checks to browser tool output.
+  # Returns {enriched_output, baselines_to_set} where baselines_to_set is a list
+  # of %{type: _, baseline_hash: _} maps for first-run auto-capture.
+  defp apply_content_checks(output, []), do: {output, []}
+
+  defp apply_content_checks(output, content_checks) do
+    links = get_in(output, ["captures", "inspect_links", "links"]) || []
+    link_hash = compute_link_hash(links)
+
+    {synthetic, baselines} =
+      Enum.reduce(content_checks, {[], []}, fn check, {results, baselines} ->
+        case check["type"] do
+          "link_set_changed" ->
+            baseline = check["baseline_hash"]
+
+            if is_nil(baseline) do
+              # First run: auto-capture baseline silently; page stays healthy.
+              {results, [%{type: "link_set_changed", baseline_hash: link_hash} | baselines]}
+            else
+              passed = link_hash == baseline
+              result =
+                %{"type" => "link_set_changed", "passed" => passed, "current_hash" => link_hash}
+                |> then(fn r ->
+                  if passed, do: r, else: Map.merge(r, %{"baseline_hash" => baseline, "links" => links})
+                end)
+
+              {[result | results], baselines}
+            end
+
+          _ ->
+            {results, baselines}
+        end
+      end)
+
+    enriched =
+      if synthetic == [] do
+        output
+      else
+        existing = Map.get(output, "assertion_results") || []
+        Map.put(output, "assertion_results", existing ++ Enum.reverse(synthetic))
+      end
+
+    {enriched, Enum.reverse(baselines)}
+  end
+
+  defp compute_link_hash([]) do
+    "sha256:" <> Base.encode16(:crypto.hash(:sha256, ""), case: :lower)
+  end
+
+  defp compute_link_hash(links) do
+    links
+    |> Enum.map(fn l -> l |> to_string() |> String.trim() |> String.downcase() end)
+    |> Enum.sort()
+    |> Enum.uniq()
+    |> Enum.join("\n")
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
+    |> then(&"sha256:#{&1}")
   end
 
   defp extract_metrics({:ok, output}) do
