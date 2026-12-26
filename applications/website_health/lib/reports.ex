@@ -98,6 +98,83 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
     |> Enum.reduce(base, fn {verdict, n}, acc -> Map.put(acc, verdict, n) end)
   end
 
+  @doc """
+  Latest SSL certificate expiry status per hostname for a monitor.
+  Returns rows sorted by days_remaining ascending (most urgent first), with
+  days_remaining nil when no ssl_expiry_date was recorded.
+  Useful for notification workers scanning for certs expiring within a threshold.
+  """
+  def cert_expirations(monitor_id) do
+    latest_at =
+      from(r in CheckResult,
+        where: r.monitor_id == ^monitor_id and r.operation == "inspect_certificate",
+        group_by: r.backend_identity,
+        select: %{backend_identity: r.backend_identity, max_checked_at: max(r.checked_at)}
+      )
+
+    now = DateTime.utc_now(:second)
+
+    Runtime.repo!().all(
+      from(r in CheckResult,
+        join: l in subquery(latest_at),
+        on: r.backend_identity == l.backend_identity and r.checked_at == l.max_checked_at,
+        where: r.monitor_id == ^monitor_id and r.operation == "inspect_certificate",
+        order_by: [asc_nulls_last: r.ssl_expiry_date],
+        select: %{
+          hostname: r.backend_identity,
+          ssl_expiry_date: r.ssl_expiry_date,
+          health_verdict: r.health_verdict,
+          checked_at: r.checked_at
+        }
+      )
+    )
+    |> Enum.map(fn row ->
+      days = if row.ssl_expiry_date, do: DateTime.diff(row.ssl_expiry_date, now, :day)
+      Map.put(row, :days_remaining, days)
+    end)
+  end
+
+  @doc """
+  Latest domain registration expiry status per domain for a monitor.
+  days_remaining is derived from evidence["domain_expiry_date"] (ISO 8601 date string
+  from WHOIS) and is nil when that field is absent or unparseable.
+  """
+  def expiring_domains(monitor_id) do
+    latest_at =
+      from(r in CheckResult,
+        where: r.monitor_id == ^monitor_id and r.operation == "check_domain_expiry",
+        group_by: r.backend_identity,
+        select: %{backend_identity: r.backend_identity, max_checked_at: max(r.checked_at)}
+      )
+
+    today = Date.utc_today()
+
+    Runtime.repo!().all(
+      from(r in CheckResult,
+        join: l in subquery(latest_at),
+        on: r.backend_identity == l.backend_identity and r.checked_at == l.max_checked_at,
+        where: r.monitor_id == ^monitor_id and r.operation == "check_domain_expiry",
+        order_by: [asc: r.health_verdict],
+        select: %{
+          domain: r.backend_identity,
+          evidence: r.evidence,
+          health_verdict: r.health_verdict,
+          checked_at: r.checked_at
+        }
+      )
+    )
+    |> Enum.map(fn row ->
+      days =
+        case get_in(row.evidence, ["domain_expiry_date"]) do
+          str when is_binary(str) ->
+            with {:ok, d} <- Date.from_iso8601(str), do: Date.diff(d, today)
+          _ -> nil
+        end
+
+      row |> Map.put(:days_remaining, days) |> Map.delete(:evidence)
+    end)
+  end
+
   defp later_dt(a, b), do: if(DateTime.compare(a, b) == :lt, do: b, else: a)
 
   # Merges a list of {start, finish} DateTime tuples so overlapping intervals are combined.

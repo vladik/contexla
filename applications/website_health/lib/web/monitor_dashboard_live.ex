@@ -658,6 +658,25 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
               </div>
             </div>
           </div>
+
+          <% expiry_rows = expiry_rows(@endpoint_results) %>
+          <div :if={expiry_rows != []}>
+            <h3 class="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">Certificates & Domains</h3>
+            <div class="divide-y divide-border rounded-xl border border-border">
+              <div :for={row <- expiry_rows}
+                class="grid grid-cols-[1.5rem_1fr_8rem_7rem] items-center gap-3 px-3 py-2.5">
+                <span class={["h-2 w-2 rounded-full", verdict_dot(row.health_verdict)]} />
+                <div class="min-w-0">
+                  <div class="text-sm font-medium text-text">{row.type_label}</div>
+                  <div class="font-mono text-xs text-text-muted truncate">{row.backend_identity}</div>
+                </div>
+                <span class={["text-xs font-medium", verdict_text_cls(row.health_verdict)]}>
+                  {row.expiry_label}
+                </span>
+                <span class="text-right text-xs text-text-muted">{format_dt(row.checked_at)}</span>
+              </div>
+            </div>
+          </div>
         </div>
 
         <%!-- ═══ PAGES ═══ --%>
@@ -1365,6 +1384,66 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp probe_verdict_label("check_domain_expiry", %{health_verdict: :failed}), do: "Expired / unregistered"
   defp probe_verdict_label("check_domain_expiry", _), do: "—"
   defp probe_verdict_label(_, _), do: "—"
+
+  defp expiry_rows(endpoint_results) do
+    now = DateTime.utc_now(:second)
+    today = DateTime.to_date(now)
+
+    endpoint_results
+    |> Enum.filter(&(&1.operation in ["inspect_certificate", "check_domain_expiry"]))
+    |> Enum.map(fn cr ->
+      {type_label, expiry_label} =
+        case cr.operation do
+          "inspect_certificate" ->
+            days = if cr.ssl_expiry_date, do: DateTime.diff(cr.ssl_expiry_date, now, :day)
+
+            label =
+              cond do
+                is_nil(days) -> "—"
+                cr.health_verdict == :failed -> "#{days}d · critical"
+                cr.health_verdict == :degraded -> "#{days}d · warning"
+                true -> "#{days}d remaining"
+              end
+
+            {"SSL certificate", label}
+
+          "check_domain_expiry" ->
+            days =
+              case get_in(cr.evidence, ["domain_expiry_date"]) do
+                str when is_binary(str) ->
+                  with {:ok, d} <- Date.from_iso8601(str), do: Date.diff(d, today)
+                _ -> nil
+              end
+
+            label =
+              cond do
+                cr.health_verdict == :failed -> "Expired / unregistered"
+                cr.health_verdict == :degraded and is_integer(days) -> "#{days}d · expiring"
+                cr.health_verdict == :degraded -> "Expiring soon"
+                is_integer(days) -> "#{days}d remaining"
+                true -> "Registered"
+              end
+
+            {"Domain", label}
+        end
+
+      %{
+        operation: cr.operation,
+        backend_identity: cr.backend_identity,
+        health_verdict: cr.health_verdict,
+        checked_at: cr.checked_at,
+        type_label: type_label,
+        expiry_label: expiry_label
+      }
+    end)
+    |> Enum.sort_by(fn row ->
+      case row.health_verdict do
+        :failed -> 0
+        :degraded -> 1
+        _ -> 2
+      end
+    end)
+  end
 
   defp issue_dot(:critical), do: "bg-red-500"
   defp issue_dot(:warning), do: "bg-amber-400"
