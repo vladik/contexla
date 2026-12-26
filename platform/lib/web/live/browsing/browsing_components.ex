@@ -1,5 +1,5 @@
 defmodule Contexla.Platform.Web.Browsing.BrowsingComponents do
-  use Phoenix.Component
+  use Contexla.Platform.Web, :html
 
   @sections [
     %{label: "Browser Profiles", path: "/browsing/browser-profiles"},

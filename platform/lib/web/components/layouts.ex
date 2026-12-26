@@ -177,6 +177,7 @@ defmodule Contexla.Platform.Web.Layouts do
           </a>
 
           <a
+            :if={@current_user_context.role == :admin}
             href="/browsing/browser-profiles"
             data-sidebar-row
             data-tooltip="Browsing"

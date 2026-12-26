@@ -65,7 +65,8 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
   end
 
   @impl true
-  def handle_event("validate", %{"session" => attrs}, socket) do
+  def handle_event("validate", %{"session" => attrs} = params, socket) do
+    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
     cs = Session.changeset(socket.assigns.editing, attrs)
     {:noreply, assign(socket, :form, to_form(%{cs | action: :validate}))}
   end
