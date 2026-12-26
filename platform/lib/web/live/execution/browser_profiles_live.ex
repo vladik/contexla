@@ -2,7 +2,8 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
-  alias Contexla.Platform.Browsing.Profiles.{Browser, Browsers}
+  alias Contexla.Platform.Browsing
+  alias Contexla.Platform.Browsing.Profiles.Browser
 
   @impl true
   def mount(%{"instance_id" => instance_id}, _session, socket) do
@@ -50,7 +51,7 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
           |> assign(:form, to_form(Browser.changeset(%Browser{}, %{})))
 
         :edit ->
-          case Browsers.get(params["id"]) do
+          case Browsing.get_browser_profile(params["id"]) do
             {:ok, profile} ->
               socket
               |> assign(:page_title, profile.name)
@@ -84,8 +85,8 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
 
     result =
       case socket.assigns.editing do
-        %Browser{id: nil} -> Browsers.create(attrs)
-        profile -> Browsers.update(profile, attrs)
+        %Browser{id: nil} -> Browsing.create_browser_profile(attrs)
+        profile -> Browsing.update_browser_profile(profile, attrs)
       end
 
     case result do
@@ -101,9 +102,9 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
   end
 
   def handle_event("delete", %{"id" => id}, socket) do
-    case Browsers.get(id) do
+    case Browsing.get_browser_profile(id) do
       {:ok, profile} ->
-        Browsers.delete(profile)
+        Browsing.delete_browser_profile(profile)
 
         {:noreply,
          socket
@@ -222,7 +223,7 @@ defmodule Contexla.Platform.Web.Execution.BrowserProfilesLive do
   end
 
   defp load_profiles(socket) do
-    assign(socket, :profiles, Browsers.list(socket.assigns.instance.id))
+    assign(socket, :profiles, Browsing.list_browser_profiles(socket.assigns.instance.id))
   end
 
   defp viewport_summary(%{config: config}) when is_map(config) do

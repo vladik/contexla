@@ -2,7 +2,8 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
-  alias Contexla.Platform.Browsing.Profiles.{Identity, Identities}
+  alias Contexla.Platform.Browsing
+  alias Contexla.Platform.Browsing.Profiles.Identity
 
   @impl true
   def mount(%{"instance_id" => instance_id}, _session, socket) do
@@ -50,7 +51,7 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
           |> assign(:form, to_form(Identity.changeset(%Identity{}, %{})))
 
         :edit ->
-          case Identities.get(params["id"]) do
+          case Browsing.get_identity_profile(params["id"]) do
             {:ok, identity} ->
               socket
               |> assign(:page_title, identity.name)
@@ -84,8 +85,8 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
 
     result =
       case socket.assigns.editing do
-        %Identity{id: nil} -> Identities.create(attrs)
-        identity -> Identities.update(identity, attrs)
+        %Identity{id: nil} -> Browsing.create_identity_profile(attrs)
+        identity -> Browsing.update_identity_profile(identity, attrs)
       end
 
     case result do
@@ -101,9 +102,9 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
   end
 
   def handle_event("delete", %{"id" => id}, socket) do
-    case Identities.get(id) do
+    case Browsing.get_identity_profile(id) do
       {:ok, identity} ->
-        Identities.delete(identity)
+        Browsing.delete_identity_profile(identity)
 
         {:noreply,
          socket
@@ -232,7 +233,7 @@ defmodule Contexla.Platform.Web.Execution.IdentitiesLive do
   end
 
   defp load_identities(socket) do
-    assign(socket, :identities, Identities.list(socket.assigns.instance.id))
+    assign(socket, :identities, Browsing.list_identity_profiles(socket.assigns.instance.id))
   end
 
   defp identity_method_summary(%{"bearer_token_ref" => ref}) when is_binary(ref) and ref != "",
