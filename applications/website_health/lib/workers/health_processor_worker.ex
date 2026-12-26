@@ -55,7 +55,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
       end
 
       if updated_slot.active do
-        process_issues(check_result, slot.id, monitor_id, instance_id, page_id, operation, actor_id)
+        process_issues(updated_slot.health_state, check_result, slot.id, monitor_id, instance_id, page_id, operation, actor_id)
       end
 
       run_stale_detection(monitor_id)
@@ -95,13 +95,13 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
   # --- Issue lifecycle ---
 
-  defp process_issues(check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id) do
-    case check_result.health_verdict do
+  defp process_issues(slot_state, check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id) do
+    case slot_state do
       :unknown ->
         open_infrastructure_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id)
 
-      verdict when verdict in [:failed, :degraded] ->
-        open_operation_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, verdict, actor_id)
+      state when state in [:failed, :degraded] ->
+        open_operation_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, state, actor_id)
 
       :healthy ->
         recover_issues(monitor_id, page_id, operation, slot_id, actor_id)

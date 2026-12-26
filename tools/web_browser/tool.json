@@ -142,7 +142,11 @@
       },
       "ca_bundle": {
         "type": "string",
-        "description": "PEM-encoded CA certificate bundle. When provided, certificate errors for the navigated origin are ignored. Used by: snapshot. Note: does not install a custom CA into the system trust store; use for self-signed or internal CAs where ignoring TLS errors is acceptable."
+        "description": "PEM-encoded CA certificate bundle. Reserved for future use — Chromium does not support runtime CA injection, so this field is stored but has no effect on TLS validation. To bypass TLS errors, use ignore_tls_errors instead."
+      },
+      "ignore_tls_errors": {
+        "type": "boolean",
+        "description": "Disable TLS certificate validation for all requests in the browser context (accepts self-signed, expired, and hostname-mismatched certificates). Use only for internal or self-signed CAs. Used by: snapshot."
       },
       "network_layer": {
         "type": "string",
@@ -600,6 +604,7 @@
           "auth": { "type": "object" },
           "proxy": { "type": "object" },
           "ca_bundle": { "type": "string" },
+          "ignore_tls_errors": { "type": "boolean" },
           "network_layer": { "type": "string", "enum": ["ipv4", "ipv6"] },
           "on_partial_failure": { "type": "string", "enum": ["continue", "fail"] },
           "wait_until": { "type": "string" },

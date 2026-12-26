@@ -43,7 +43,8 @@ defmodule Contexla.Tools.WebBrowser.PlaywrightServer do
 
   @impl true
   def init(_opts) do
-    {:ok, %{port: nil, pending: %{}, next_id: 0, error: nil, buffer: ""}, {:continue, :start_node}}
+    {:ok, %{port: nil, pending: %{}, next_id: 0, error: nil, buffer: ""},
+     {:continue, :start_node}}
   end
 
   @impl true
@@ -104,14 +105,24 @@ defmodule Contexla.Tools.WebBrowser.PlaywrightServer do
     Logger.warning("WebBrowser: Node.js process exited (status #{code}), restarting in 5s")
     fail_all_pending(state.pending, {:error, :node_process_exited})
     Process.send_after(self(), :restart_node, 5_000)
-    {:noreply, %{state | port: nil, pending: %{}, buffer: "", error: "node process exited with status #{code}"}}
+
+    {:noreply,
+     %{
+       state
+       | port: nil,
+         pending: %{},
+         buffer: "",
+         error: "node process exited with status #{code}"
+     }}
   end
 
   def handle_info({port, :closed}, %{port: port} = state) do
     Logger.warning("WebBrowser: Node.js process closed, restarting in 5s")
     fail_all_pending(state.pending, {:error, :node_process_closed})
     Process.send_after(self(), :restart_node, 5_000)
-    {:noreply, %{state | port: nil, pending: %{}, buffer: "", error: "node process closed unexpectedly"}}
+
+    {:noreply,
+     %{state | port: nil, pending: %{}, buffer: "", error: "node process closed unexpectedly"}}
   end
 
   def handle_info(:restart_node, state) do
@@ -164,7 +175,9 @@ defmodule Contexla.Tools.WebBrowser.PlaywrightServer do
       else: {:error, {:script_not_found, script}}
   end
 
-  defp format_start_error({:not_found, name}), do: "#{name} executable not found — install Node.js"
+  defp format_start_error({:not_found, name}),
+    do: "#{name} executable not found — install Node.js"
+
   defp format_start_error({:script_not_found, p}), do: "playwright_server.js not found at #{p}"
 
   defp send_command(port, id, operation, params) do

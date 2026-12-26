@@ -78,6 +78,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             :ok
 
           {:ok, {identity_config, scenario_steps, session_config, scenario_id}} ->
+            browser_profile_config = load_browser_profile_config(browser_profile_id, instance_id)
+
             input =
               %{
                 "operation" => "snapshot",
@@ -89,6 +91,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
               |> maybe_put_session_config(session_config)
               |> maybe_put_scenario(scenario_steps)
               |> maybe_put_execution_config(args)
+              |> maybe_put_browser_profile(browser_profile_config)
 
             case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
               {:ok, invocation} ->
@@ -197,9 +200,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     |> then(fn i ->
       case {Map.get(config, "basic_auth"), Map.get(config, "bearer_token_ref")} do
         {%{"username" => u, "password_ref" => pr}, _} ->
-          Map.put(i, "auth", %{"type" => "basic", "username" => u, "password_ref" => pr})
+          Map.put(i, "auth", %{"type" => "basic", "username" => u, "password" => pr})
         {_, ref} when is_binary(ref) ->
-          Map.put(i, "auth", %{"type" => "bearer", "token_ref" => ref})
+          Map.put(i, "auth", %{"type" => "bearer", "token" => ref})
         _ -> i
       end
     end)
@@ -260,6 +263,60 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     |> then(fn i ->
       case Map.get(config, "network_layer") do
         nl when nl in ["ipv4", "ipv6"] -> Map.put(i, "network_layer", nl)
+        _ -> i
+      end
+    end)
+  end
+
+  defp load_browser_profile_config(nil, _), do: %{}
+
+  defp load_browser_profile_config(profile_id, instance_id) do
+    case Browsing.get_browser_profile(instance_id, profile_id) do
+      {:ok, profile} -> profile.config || %{}
+      _ -> %{}
+    end
+  end
+
+  defp maybe_put_browser_profile(input, config) when map_size(config) == 0, do: input
+
+  defp maybe_put_browser_profile(input, config) do
+    input
+    |> then(fn i ->
+      w = Map.get(config, "viewport_width")
+      h = Map.get(config, "viewport_height")
+      dpr = Map.get(config, "device_pixel_ratio")
+
+      case {w, h} do
+        {w, h} when is_integer(w) and is_integer(h) ->
+          vp = %{"width" => w, "height" => h}
+          vp = if is_number(dpr), do: Map.put(vp, "device_scale_factor", dpr), else: vp
+          Map.put(i, "viewport", vp)
+
+        _ ->
+          i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "user_agent") do
+        ua when is_binary(ua) and ua != "" -> Map.put(i, "user_agent", ua)
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "locale") do
+        loc when is_binary(loc) and loc != "" -> Map.put(i, "locale", loc)
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "timezone") do
+        tz when is_binary(tz) and tz != "" -> Map.put(i, "timezone", tz)
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "device_emulation") do
+        dev when is_binary(dev) and dev != "" -> Map.put(i, "device", dev)
         _ -> i
       end
     end)
@@ -329,8 +386,15 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     captures = Map.get(output, "captures") || %{}
     step_results = Map.get(output, "step_results") || []
     has_assertion_failures = Enum.any?(assertion_results, fn r -> Map.get(r, "passed") == false end)
+    has_null_assertions = Enum.any?(assertion_results, fn r -> is_nil(Map.get(r, "passed")) end)
     has_step_failures = Enum.any?(step_results, fn r -> Map.get(r, "passed") == false end)
-    health_verdict = if has_assertion_failures or has_step_failures, do: :failed, else: :healthy
+
+    health_verdict =
+      cond do
+        has_assertion_failures or has_step_failures -> :failed
+        has_null_assertions -> :unknown
+        true -> :healthy
+      end
 
     performance = Map.get(output, "performance") || get_in(captures, ["performance"]) || %{}
     response_time_ms = get_in(performance, ["page_load_ms"]) || get_in(performance, ["ttfb_ms"])

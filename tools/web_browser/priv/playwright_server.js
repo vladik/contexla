@@ -177,9 +177,10 @@ function buildContextOptions(params) {
     if (params.proxy.password) opts.proxy.password = params.proxy.password;
   }
 
-  // ca_bundle: PEM content is provided but Playwright doesn't support custom CA injection;
-  // ignore TLS errors for the target origin instead (documented limitation in tool.json).
-  if (params.ca_bundle) opts.ignoreHTTPSErrors = true;
+  // ignore_tls_errors: explicitly opt into bypassing certificate validation.
+  // ca_bundle is NOT wired to ignoreHTTPSErrors — a PEM bundle cannot be injected into
+  // Chromium's trust store at runtime; callers who need TLS bypass must set this flag explicitly.
+  if (params.ignore_tls_errors) opts.ignoreHTTPSErrors = true;
 
   return opts;
 }
@@ -655,8 +656,17 @@ async function runSnapshot(params) {
         failure: req.failure()?.errorText || null
       });
     });
-    page.on('response', resp => {
-      networkResponses.push({ url: resp.url(), status: resp.status(), timing: resp.timing() });
+    // Use requestfinished (not response) so req.timing() has responseEnd populated.
+    // Response fires when headers arrive; at that point responseEnd is 0.
+    page.on('requestfinished', async req => {
+      try {
+        const resp = await req.response();
+        networkResponses.push({
+          url: req.url(),
+          status: resp?.status() ?? null,
+          timing: req.timing()
+        });
+      } catch (_) {}
     });
 
     // authorized_origins: block requests to undeclared origins; blocked requests land in failedRequests.

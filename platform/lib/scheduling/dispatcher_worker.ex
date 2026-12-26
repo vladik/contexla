@@ -19,7 +19,7 @@ defmodule Contexla.Platform.Scheduling.DispatcherWorker do
       args = %{
         "instance_id" => sched.application_instance_id,
         "operation_id" => sched.operation_id,
-        "input" => %{},
+        "input" => sched.args || %{},
         "notification_group_id" => sched.notification_group_id,
         "max_concurrent" => sched.max_concurrent,
         "triggers_operation_id" => sched.triggers_operation_id,

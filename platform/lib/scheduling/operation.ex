@@ -18,6 +18,7 @@ defmodule Contexla.Platform.Scheduling.Operation do
     field :resource_id, :string
     field :triggers_operation_id, :string
     field :triggers_input_mapping, :map
+    field :args, :map
 
     timestamps(type: :utc_datetime)
   end
@@ -34,7 +35,8 @@ defmodule Contexla.Platform.Scheduling.Operation do
       :max_concurrent,
       :resource_id,
       :triggers_operation_id,
-      :triggers_input_mapping
+      :triggers_input_mapping,
+      :args
     ])
     |> validate_required([:application_instance_id, :operation_id, :cron_expression])
     |> validate_cron_expression()
