@@ -9,6 +9,11 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   Before calling execute, the worker resolves all "$secret:<uuid>" credential
   references found anywhere in the invocation input. Resolved values exist only
   in memory for the duration of the execute call and are never persisted.
+
+  Authorization is enforced: the credential's authorized_instance_ids is checked
+  against the invocation's application_instance_id. If any reference cannot be
+  resolved (not found, expired, or unauthorized), the invocation is marked failed
+  immediately — execution never proceeds with an unresolved ref.
   """
 
   use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 3
@@ -25,9 +30,8 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
       }) do
     with {:ok, inv} <- Tools.fetch_by_id(inv_id),
          {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
-         {:ok, inv} <- Tools.mark_running(inv) do
-      execution_input = resolve_credential_refs(inv.input)
-
+         {:ok, inv} <- Tools.mark_running(inv),
+         {:ok, execution_input} <- resolve_all_refs(inv.input, inv.application_instance_id) do
       result =
         try do
           case definition.entry_module.execute(execution_input, []) do
@@ -55,37 +59,56 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
           error
       end
     else
-      {:error, :not_found} -> {:error, :invocation_not_found}
-      error -> error
+      {:error, :not_found} ->
+        {:error, :invocation_not_found}
+
+      {:error, {:credential_error, ref, reason}} ->
+        Logger.warning(
+          "DispatchWorker: credential resolution failed for #{inspect(ref)}: #{reason}"
+        )
+
+        Tools.complete(inv_id, {:error, %{
+          "reason" => "credential_resolution_failed",
+          "ref" => ref,
+          "detail" => to_string(reason)
+        }})
+
+        {:error, :credential_resolution_failed}
+
+      error ->
+        error
     end
   end
 
-  # Recursively walks the input and resolves any "$secret:<uuid>" string to its
-  # actual value. Works for maps, lists, and scalar strings. Unresolvable refs
-  # are left as-is so the tool receives the ref string and fails explicitly —
-  # the error surfaces in the invocation result rather than silently continuing.
-  defp resolve_credential_refs(value) when is_map(value) do
-    Map.new(value, fn {k, v} -> {k, resolve_credential_refs(v)} end)
+  # Recursively walks the input replacing "$secret:<uuid>" strings with their
+  # actual values. Returns {:ok, resolved_input} or {:error, {:credential_error, ref, reason}}.
+  # Uses throw to propagate failures through nested map/list traversal.
+  defp resolve_all_refs(input, instance_id) do
+    try do
+      {:ok, do_resolve(input, instance_id)}
+    catch
+      :throw, {:credential_error, _ref, _reason} = err -> {:error, err}
+    end
   end
 
-  defp resolve_credential_refs(value) when is_list(value) do
-    Enum.map(value, &resolve_credential_refs/1)
+  defp do_resolve(value, instance_id) when is_map(value) do
+    Map.new(value, fn {k, v} -> {k, do_resolve(v, instance_id)} end)
   end
 
-  defp resolve_credential_refs(value) when is_binary(value) do
+  defp do_resolve(value, instance_id) when is_list(value) do
+    Enum.map(value, &do_resolve(&1, instance_id))
+  end
+
+  defp do_resolve(value, instance_id) when is_binary(value) do
     if Credentials.ref?(value) do
-      case Credentials.resolve(value) do
-        {:ok, actual} ->
-          actual
-
-        {:error, reason} ->
-          Logger.warning("DispatchWorker: unresolvable credential ref #{inspect(value)}: #{reason}")
-          value
+      case Credentials.resolve(value, instance_id) do
+        {:ok, actual} -> actual
+        {:error, reason} -> throw({:credential_error, value, reason})
       end
     else
       value
     end
   end
 
-  defp resolve_credential_refs(value), do: value
+  defp do_resolve(value, _instance_id), do: value
 end

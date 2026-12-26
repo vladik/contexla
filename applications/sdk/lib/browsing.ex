@@ -48,25 +48,6 @@ defmodule Contexla.Applications.Sdk.Browsing do
   def get_routing_profile(instance_id, routing_id),
     do: browsing().get_routing_profile(instance_id, routing_id)
 
-  @doc """
-  Resolves an opaque credential reference to its actual value.
-
-  Falls back to `{:ok, ref}` (identity transform) when the browsing service
-  does not implement `resolve_credential_ref/2`, preserving backward
-  compatibility with existing service implementations.
-  """
-  @spec resolve_credential_ref(binary(), String.t()) ::
-          {:ok, String.t()} | {:error, :unresolvable}
-  def resolve_credential_ref(instance_id, ref) do
-    b = browsing()
-
-    if function_exported?(b, :resolve_credential_ref, 2) do
-      b.resolve_credential_ref(instance_id, ref)
-    else
-      {:ok, ref}
-    end
-  end
-
   defp browsing do
     @otp_app
     |> Application.fetch_env!(:services)

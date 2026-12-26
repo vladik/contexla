@@ -95,24 +95,6 @@ defmodule Contexla.Platform.Browsing.Services do
     end
   end
 
-  @impl true
-  def resolve_credential_ref(_instance_id, ref) when is_binary(ref) and ref != "" do
-    alias Contexla.Platform.Credentials
-
-    if Credentials.ref?(ref) do
-      case Credentials.resolve(ref) do
-        {:ok, _} = ok -> ok
-        {:error, _} -> {:error, :unresolvable}
-      end
-    else
-      # Ref is a literal value (identity profiles created before the credentials
-      # store was introduced). Return as-is — a future migration can backfill these.
-      {:ok, ref}
-    end
-  end
-
-  def resolve_credential_ref(_instance_id, _ref), do: {:error, :unresolvable}
-
   # ── Authorization helpers ────────────────────────────────────────────────────
 
   # Browser profiles have no access_mode — always shared.
