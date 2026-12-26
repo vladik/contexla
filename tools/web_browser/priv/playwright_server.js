@@ -165,6 +165,11 @@ function buildContextOptions(params) {
 
   if (params.dark_mode) opts.colorScheme = 'dark';
 
+  if (params.locale) opts.locale = params.locale;
+  // Playwright uses timezoneId, tool input uses timezone (IANA name)
+  if (params.timezone) opts.timezoneId = params.timezone;
+  if (params.touch) opts.hasTouch = true;
+
   // Extra HTTP headers applied to every request in the context.
   if (params.headers && Object.keys(params.headers).length > 0) {
     opts.extraHTTPHeaders = params.headers;

@@ -30,4 +30,20 @@ defmodule Contexla.Applications.Sdk.BrowsingServices do
   @callback list_routing_profiles(instance_id :: binary()) :: [map()]
   @callback get_routing_profile(instance_id :: binary(), routing_id :: binary()) ::
               {:ok, map()} | {:error, :not_found | :unauthorized}
+
+  @doc """
+  Resolves an opaque credential reference to its actual value.
+
+  `ref` is an opaque string stored in an IdentityProfile config field (e.g.
+  `bearer_token_ref`, `basic_auth.password_ref`). The platform resolves it
+  against its credential store (initially an identity transform; future
+  implementations may resolve against a vault).
+
+  Returns `{:ok, value}` on success or `{:error, :unresolvable}` if the
+  reference cannot be resolved.
+  """
+  @callback resolve_credential_ref(instance_id :: binary(), ref :: String.t()) ::
+              {:ok, String.t()} | {:error, :unresolvable}
+
+  @optional_callbacks resolve_credential_ref: 2
 end

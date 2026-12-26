@@ -52,10 +52,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
          {:ok, updated_slot, change} <- HealthSlots.update_from_check(slot, check_result, policy) do
       if change == :state_updated do
         recompute_aggregates(monitor_id, page_id)
-      end
 
-      if updated_slot.active do
-        process_issues(updated_slot.health_state, check_result, slot.id, monitor_id, instance_id, page_id, operation, actor_id)
+        if updated_slot.active do
+          process_issues(updated_slot.health_state, check_result, slot.id, monitor_id, instance_id, page_id, operation, actor_id)
+        end
       end
 
       run_stale_detection(monitor_id)
@@ -95,15 +95,26 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
   # --- Issue lifecycle ---
 
+  # `slot_state` is the threshold-confirmed aggregate state of the slot.
+  # `check_result.health_verdict` is the raw per-check result.
+  #
+  # Distinguish two cases where slot_state is :unknown:
+  #   - Actual execution failure: check verdict was :unknown (tool couldn't run) → open infra issue
+  #   - Pending threshold: slot is new or below failure_threshold → no issue yet
   defp process_issues(slot_state, check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id) do
-    case slot_state do
-      :unknown ->
+    case {slot_state, check_result.health_verdict} do
+      {:unknown, :unknown} ->
         open_infrastructure_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id)
 
-      state when state in [:failed, :degraded] ->
+      {:unknown, _} ->
+        # Slot state is :unknown but verdict was not an execution failure —
+        # threshold not yet crossed, don't open an issue.
+        :ok
+
+      {state, _} when state in [:failed, :degraded] ->
         open_operation_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, state, actor_id)
 
-      :healthy ->
+      {:healthy, _} ->
         recover_issues(monitor_id, page_id, operation, slot_id, actor_id)
     end
 

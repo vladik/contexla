@@ -14,16 +14,20 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
   @impl true
   def perform(%Job{
-        args: %{"invocation_id" => inv_id, "tool_id" => tool_id},
+        args: %{"invocation_id" => inv_id, "tool_id" => tool_id} = args,
         attempt: attempt,
         max_attempts: max_attempts
       }) do
+    runtime_credentials = Map.get(args, "runtime_credentials") || %{}
+
     with {:ok, inv} <- Tools.fetch_by_id(inv_id),
          {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
          {:ok, inv} <- Tools.mark_running(inv) do
+      execution_input = deep_merge(inv.input, runtime_credentials)
+
       result =
         try do
-          case definition.entry_module.execute(inv.input, []) do
+          case definition.entry_module.execute(execution_input, []) do
             {:ok, output} when is_map(output) -> {:ok, output}
             {:ok, _} -> {:error, :invalid_tool_result}
             {:error, _} = error -> error
@@ -52,4 +56,12 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
       error -> error
     end
   end
+
+  defp deep_merge(base, overlay) when is_map(base) and is_map(overlay) do
+    Map.merge(base, overlay, fn _k, v1, v2 ->
+      if is_map(v1) and is_map(v2), do: deep_merge(v1, v2), else: v2
+    end)
+  end
+
+  defp deep_merge(_base, overlay), do: overlay
 end

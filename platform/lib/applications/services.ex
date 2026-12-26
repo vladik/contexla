@@ -109,9 +109,11 @@ defmodule Contexla.Platform.Applications.Services do
 
   def request_tool(actor_id, instance_id, tool_id, tool_version, input, opts \\ []) do
     alias Contexla.Platform.Tools
-    alias Contexla.Platform.Tools.DispatchWorker
+    alias Contexla.Platform.Tools.{DispatchWorker, Invocation}
 
     location = Keyword.get(opts, :location)
+
+    {stored_input, runtime_credentials} = Invocation.extract_credentials(input)
 
     with {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
          :ok <- check_tool_version(definition, tool_version),
@@ -122,15 +124,19 @@ defmodule Contexla.Platform.Applications.Services do
              tool_version: tool_version,
              actor_user_id: actor_id,
              application_instance_id: instance_id,
-             input: input
+             input: stored_input
            }) do
       queue = location_queue(definition.queue_name, location)
 
-      DispatchWorker.new(
-        %{"invocation_id" => inv.id, "tool_id" => tool_id},
-        queue: queue,
-        max_attempts: definition.max_attempts || 3
-      )
+      job_args =
+        %{"invocation_id" => inv.id, "tool_id" => tool_id}
+        |> then(fn a ->
+          if map_size(runtime_credentials) > 0,
+            do: Map.put(a, "runtime_credentials", runtime_credentials),
+            else: a
+        end)
+
+      DispatchWorker.new(job_args, queue: queue, max_attempts: definition.max_attempts || 3)
       |> Queue.enqueue()
 
       {:ok, inv}

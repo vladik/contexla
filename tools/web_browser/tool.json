@@ -178,6 +178,18 @@
         "type": "boolean",
         "description": "Render with prefers-color-scheme: dark."
       },
+      "locale": {
+        "type": "string",
+        "description": "BCP 47 locale tag for the browser context (e.g. 'en-US', 'fr-FR'). Affects navigator.language and Accept-Language header."
+      },
+      "timezone": {
+        "type": "string",
+        "description": "IANA timezone identifier for the browser context (e.g. 'America/New_York', 'Europe/Berlin')."
+      },
+      "touch": {
+        "type": "boolean",
+        "description": "Enable touch events in the browser context. Useful for testing mobile interaction paths."
+      },
       "wait_until": {
         "type": "string",
         "enum": ["load", "domcontentloaded", "networkidle", "commit"],
@@ -612,7 +624,10 @@
           "viewport": { "type": "object" },
           "device": { "type": "string" },
           "user_agent": { "type": "string" },
-          "dark_mode": { "type": "boolean" }
+          "dark_mode": { "type": "boolean" },
+          "locale": { "type": "string" },
+          "timezone": { "type": "string" },
+          "touch": { "type": "boolean" }
         }
       },
       "outputSchema": {

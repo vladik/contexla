@@ -95,6 +95,15 @@ defmodule Contexla.Platform.Browsing.Services do
     end
   end
 
+  @impl true
+  def resolve_credential_ref(_instance_id, ref) when is_binary(ref) and ref != "" do
+    # Identity transform — the ref string is the credential value.
+    # Future: resolve against a platform secret store (vault, env, etc.).
+    {:ok, ref}
+  end
+
+  def resolve_credential_ref(_instance_id, _ref), do: {:error, :unresolvable}
+
   # ── Authorization helpers ────────────────────────────────────────────────────
 
   # Browser profiles have no access_mode — always shared.
