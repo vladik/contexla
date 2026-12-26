@@ -31,13 +31,14 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     } = args
 
     browser_profile_id = Map.get(args, "browser_profile_id")
+    requested_location = Map.get(args, "requested_location")
     wf_run_id = Map.get(args, "workflow_run_id")
-    step_key = "#{page_id}:#{browser_profile_id || "default"}"
+    step_key = "#{page_id}:#{browser_profile_id || "default"}:#{requested_location || "any"}"
 
     if Runs.step_status(run_id, step_key) in ["done", "failed"] do
       :ok
     else
-      poll_invocation(inv_id, run_id, instance_id, actor_id, page_id, browser_profile_id, wf_run_id, args)
+      poll_invocation(inv_id, run_id, instance_id, actor_id, page_id, browser_profile_id, requested_location, wf_run_id, args)
     end
   end
 
@@ -50,6 +51,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     } = args
 
     browser_profile_id = Map.get(args, "browser_profile_id")
+    requested_location = Map.get(args, "requested_location")
     wf_run_id = Map.get(args, "workflow_run_id")
     monitor_id = Map.get(args, "monitor_id")
     base_url = Map.get(args, "base_url") || ""
@@ -57,7 +59,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     monitor_identity_id = Map.get(args, "monitor_identity_id")
     monitor_session_profile_id = Map.get(args, "monitor_session_profile_id")
 
-    step_key = "#{page_id}:#{browser_profile_id || "default"}"
+    step_key = "#{page_id}:#{browser_profile_id || "default"}:#{requested_location || "any"}"
     Runs.update_step(run_id, step_key, :running)
 
     case Pages.get(page_id, instance_id) do
@@ -74,7 +76,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
           {:error, reason} when reason in [:unauthorized, :not_found] ->
             Runs.update_step(run_id, step_key, :failed)
             save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
-              {:error, "browsing_config_error:#{reason}"}, args, wf_run_id)
+              {:error, "browsing_config_error:#{reason}"}, args, wf_run_id, requested_location, nil)
             :ok
 
           {:ok, {identity_config, scenario_steps, session_config, scenario_id}} ->
@@ -93,7 +95,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
               |> maybe_put_execution_config(args)
               |> maybe_put_browser_profile(browser_profile_config)
 
-            case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
+            tool_opts =
+              if requested_location, do: [location: requested_location], else: []
+
+            case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input, tool_opts) do
               {:ok, invocation} ->
                 new_args =
                   args
@@ -104,23 +109,30 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
                 Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
                 :ok
 
+              {:error, :location_unavailable} ->
+                save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
+                  {:error, :worker_unavailable}, args, wf_run_id, requested_location, nil)
+
               {:error, reason} ->
                 Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
-                save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, {:error, inspect(reason)}, args, wf_run_id)
+                save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
+                  {:error, inspect(reason)}, args, wf_run_id, requested_location, nil)
             end
         end
     end
   end
 
-  defp poll_invocation(inv_id, run_id, instance_id, actor_id, page_id, browser_profile_id, wf_run_id, args) do
+  defp poll_invocation(inv_id, run_id, instance_id, actor_id, page_id, browser_profile_id, requested_location, wf_run_id, args) do
     monitor_id = Map.get(args, "monitor_id")
 
     case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
-      {:ok, %{status: :succeeded, output: output}} ->
-        save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, {:ok, output}, args, wf_run_id)
+      {:ok, %{status: :succeeded, output: output} = inv} ->
+        save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
+          {:ok, output}, args, wf_run_id, requested_location, Map.get(inv, :location_tag))
 
-      {:ok, %{status: status}} when status in [:failed, :timed_out, :cancelled] ->
-        save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, {:error, to_string(status)}, args, wf_run_id)
+      {:ok, %{status: status} = inv} when status in [:failed, :timed_out, :cancelled] ->
+        save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
+          {:error, to_string(status)}, args, wf_run_id, requested_location, Map.get(inv, :location_tag))
 
       {:ok, _} ->
         Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
@@ -128,7 +140,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
       {:error, reason} ->
         Logger.warning("SnapshotWorker: get_tool_invocation failed: #{inspect(reason)}")
-        save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, {:error, inspect(reason)}, args, wf_run_id)
+        save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
+          {:error, inspect(reason)}, args, wf_run_id, requested_location, nil)
     end
   end
 
@@ -337,9 +350,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   end
   defp coerce_integer(_), do: nil
 
-  defp save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, result, args, wf_run_id) do
+  defp save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, result, args, wf_run_id, requested_location, actual_location) do
     {health_verdict, response_time_ms, evidence} = extract_metrics(result)
-    step_key = "#{page_id}:#{browser_profile_id || "default"}"
+    step_key = "#{page_id}:#{browser_profile_id || "default"}:#{requested_location || "any"}"
     step_status = if health_verdict == :healthy, do: :done, else: :failed
     Runs.update_step(run_id, step_key, step_status)
 
@@ -348,11 +361,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     scenario_id = Map.get(args, "r_scenario_id")
 
     execution_cycle_id =
-      "#{run_id}:#{page_id}:#{browser_profile_id || "default"}:#{session_profile_id || "none"}:browser"
+      "#{run_id}:#{page_id}:#{browser_profile_id || "default"}:#{session_profile_id || "none"}:#{requested_location || "any"}:browser"
 
     execution_status =
       case result do
         {:ok, _} -> "completed"
+        {:error, :worker_unavailable} -> "worker_unavailable"
         {:error, _} -> "worker_crashed"
       end
 
@@ -365,6 +379,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       session_profile_id: session_profile_id,
       scenario_id: scenario_id,
       identity_id: identity_id,
+      location_id: requested_location,
+      actual_location: actual_location,
       health_verdict: health_verdict,
       check_mode: "browser",
       operation: "browser_check",

@@ -25,7 +25,8 @@ defmodule Contexla.Applications.WebsiteHealth.CheckResult do
     field :browser_profile_id, :binary_id
     field :session_profile_id, :binary_id
     field :scenario_id, :binary_id
-    field :location_id, :binary_id
+    field :location_id, :string
+    field :actual_location, :string
     field :worker_id, :string
     field :backend_identity, :string
     field :identity_id, :binary_id
@@ -50,7 +51,7 @@ defmodule Contexla.Applications.WebsiteHealth.CheckResult do
       :health_verdict, :check_mode, :operation, :execution_status,
       :checked_at, :response_time_ms, :ssl_expiry_date,
       :browser_profile_id, :session_profile_id, :scenario_id,
-      :location_id, :worker_id, :backend_identity, :identity_id,
+      :location_id, :actual_location, :worker_id, :backend_identity, :identity_id,
       :attempt_number, :invocation_id, :execution_cycle_id,
       :scheduled_at, :started_at, :completed_at,
       :effective_config, :evidence

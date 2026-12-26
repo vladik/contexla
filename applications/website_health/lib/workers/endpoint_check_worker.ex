@@ -33,11 +33,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
     base = extract_base(args)
 
     case Runtime.get_tool_invocation(base.actor_id, base.instance_id, inv_id) do
-      {:ok, %{status: :succeeded, output: output}} ->
-        save_and_process(base, {:ok, output}, args)
+      {:ok, %{status: :succeeded, output: output} = inv} ->
+        save_and_process(base, {:ok, output}, args, Map.get(inv, :location_tag))
 
-      {:ok, %{status: status}} when status in [:failed, :timed_out, :cancelled] ->
-        save_and_process(base, {:error, status}, args)
+      {:ok, %{status: status} = inv} when status in [:failed, :timed_out, :cancelled] ->
+        save_and_process(base, {:error, status}, args, Map.get(inv, :location_tag))
 
       {:ok, _} ->
         Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
@@ -45,7 +45,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
 
       {:error, reason} ->
         Logger.warning("EndpointCheckWorker: get_tool_invocation failed: #{inspect(reason)}")
-        save_and_process(base, {:error, :invocation_lookup_failed}, args)
+        save_and_process(base, {:error, :invocation_lookup_failed}, args, nil)
     end
   end
 
@@ -54,16 +54,20 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
   def perform(%Job{args: args}) do
     base = extract_base(args)
     input = build_tool_input(base)
+    tool_opts = if base[:requested_location], do: [location: base[:requested_location]], else: []
 
-    case Runtime.request_tool(base.actor_id, base.instance_id, @tool_id, @tool_version, input) do
+    case Runtime.request_tool(base.actor_id, base.instance_id, @tool_id, @tool_version, input, tool_opts) do
       {:ok, invocation} ->
         new_args = Map.put(args, "invocation_id", invocation.id)
         Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
         :ok
 
+      {:error, :location_unavailable} ->
+        save_and_process(base, {:error, :worker_unavailable}, args, nil)
+
       {:error, reason} ->
         Logger.warning("EndpointCheckWorker: request_tool failed: #{inspect(reason)}")
-        save_and_process(base, {:error, :request_failed}, args)
+        save_and_process(base, {:error, :request_failed}, args, nil)
     end
   end
 
@@ -150,10 +154,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
 
   # --- Save check result + enqueue health processor ---
 
-  defp save_and_process(base, result, args) do
+  defp save_and_process(base, result, args, actual_location) do
     execution_cycle_id =
       args["execution_cycle_id"] ||
-        "#{base.monitor_id}:#{base[:page_id] || "monitor"}:#{base.operation}:#{System.system_time(:second)}"
+        "#{base.monitor_id}:#{base[:page_id] || "monitor"}:#{base[:requested_location] || "any"}:#{base.operation}:#{System.system_time(:second)}"
 
     {health_verdict, response_time_ms, _error_msg} = interpret_result(base.operation, result)
 
@@ -170,7 +174,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
       execution_cycle_id: execution_cycle_id,
       invocation_id: args["invocation_id"],
       identity_id: base[:identity_id],
-      location_id: base[:location_id],
+      location_id: base[:requested_location],
+      actual_location: actual_location,
       backend_identity: base[:backend_identity],
       effective_config: build_effective_config(base),
       evidence: build_evidence(base.operation, result),
@@ -236,7 +241,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
       record_type: args["record_type"],
       timeout_ms: args["timeout_ms"],
       identity_id: args["identity_id"],
-      location_id: args["location_id"],
+      requested_location: args["requested_location"],
       backend_identity: args["backend_identity"]
     }
   end
@@ -244,6 +249,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
   defp map_execution_status({:ok, _}), do: "completed"
   defp map_execution_status({:error, :timed_out}), do: "target_timeout"
   defp map_execution_status({:error, :cancelled}), do: "cancelled"
+  defp map_execution_status({:error, :worker_unavailable}), do: "worker_unavailable"
   defp map_execution_status({:error, :request_failed}), do: "worker_unavailable"
   defp map_execution_status({:error, :invocation_lookup_failed}), do: "worker_crashed"
   defp map_execution_status({:error, _}), do: "worker_crashed"

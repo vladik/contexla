@@ -26,17 +26,45 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   defp build_url("", path), do: path
   defp build_url(base, path), do: String.trim_trailing(base, "/") <> "/" <> String.trim_leading(path, "/")
 
+  # Returns the list of requested locations for a page × monitor combination:
+  #   - Page-level location_id overrides everything (single-element list).
+  #   - Monitor location_policy "specific" mode expands into one entry per location.
+  #   - Nil (unrestricted) is represented as [nil] so the fan-out still produces one job.
+  defp locations_for_page(page, monitor) do
+    cond do
+      is_binary(page.location_id) and page.location_id != "" ->
+        [page.location_id]
+
+      is_map(monitor.location_policy) and
+          monitor.location_policy["mode"] == "specific" and
+          is_list(monitor.location_policy["locations"]) and
+          monitor.location_policy["locations"] != [] ->
+        monitor.location_policy["locations"]
+
+      true ->
+        [nil]
+    end
+  end
+
   defp fan_out(instance_id, actor_id, monitor, pages, browser_profile_ids) do
     base_url = monitor.base_url || ""
-    pairs = for page <- pages, profile_id <- browser_profile_ids, do: {page, profile_id}
-    jobs_total = length(pairs)
+    # triples: {page, browser_profile_id, requested_location | nil}
+    triples =
+      for page <- pages,
+          profile_id <- browser_profile_ids,
+          location <- locations_for_page(page, monitor),
+          do: {page, profile_id, location}
 
-    if pairs == [] do
+    jobs_total = length(triples)
+
+    if triples == [] do
       enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, nil, base_url)
       :ok
     else
       initial_steps =
-        for {page, profile_id} <- pairs, into: %{}, do: {"#{page.id}:#{profile_id}", "pending"}
+        for {page, profile_id, location} <- triples,
+            into: %{},
+            do: {"#{page.id}:#{profile_id}:#{location || "any"}", "pending"}
 
       case Runs.create(instance_id, actor_id, jobs_total, initial_steps, monitor_id: monitor.id) do
         {:error, reason} ->
@@ -57,7 +85,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
               })
 
               jobs =
-                Enum.map(pairs, fn {page, profile_id} ->
+                Enum.map(triples, fn {page, profile_id, location} ->
                   SnapshotWorker.new(%{
                     "run_id" => run.id,
                     "workflow_run_id" => wf_run.id,
@@ -66,6 +94,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
                     "monitor_id" => monitor.id,
                     "page_id" => page.id,
                     "browser_profile_id" => profile_id,
+                    "requested_location" => location,
                     "base_url" => base_url,
                     "execution_config" => monitor.execution_config || %{},
                     "global_checks" => monitor.global_checks || [],
@@ -115,8 +144,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
       |> Enum.reject(&is_nil/1)
       |> Enum.uniq()
 
+    # http_check fans out per (page × location) so each location gets an independent probe
     http_jobs =
-      Enum.map(urls, fn {page, url} ->
+      for {page, url} <- urls,
+          location <- locations_for_page(page, monitor) do
         EndpointCheckWorker.new(%{
           "instance_id" => instance_id,
           "actor_id" => actor_id,
@@ -124,9 +155,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
           "page_id" => page.id,
           "operation" => "http_check",
           "url" => url,
-          "execution_cycle_id" => "#{run_ref}:#{page.id}:http_check"
+          "requested_location" => location,
+          "execution_cycle_id" => "#{run_ref}:#{page.id}:#{location || "any"}:http_check"
         })
-      end)
+      end
 
     cert_jobs =
       Enum.map(https_hostnames, fn hostname ->

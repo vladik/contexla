@@ -20,7 +20,7 @@ defmodule Contexla.Applications.WebsiteHealth.Page do
     field :checks, {:array, :map}, default: []
     field :crawl_config, :map, default: %{}
 
-    field :location_id, :binary_id
+    field :location_id, :string
     field :session_profile_id, :binary_id
     field :identity_id, :binary_id
     field :browser_profile_ids, {:array, :binary_id}

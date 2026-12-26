@@ -27,7 +27,7 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlot do
     field :session_profile_id, :binary_id
     field :scenario_id, :binary_id
     field :identity_id, :binary_id
-    field :location_id, :binary_id
+    field :location_id, :string
     field :backend_identity, :string
 
     field :health_state, Ecto.Enum,

@@ -112,17 +112,19 @@ defmodule Contexla.Platform.Applications.Services do
     alias Contexla.Platform.Tools.DispatchWorker
 
     location = Keyword.get(opts, :location)
+    queue_timeout_seconds = Keyword.get(opts, :queue_timeout_seconds)
 
     with {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
          :ok <- check_tool_version(definition, tool_version),
-         :ok <- check_location(location, definition.queue_name),
+         :ok <- check_location(location, tool_id),
          {:ok, inv} <-
            Tools.create(%{
              tool_id: tool_id,
              tool_version: tool_version,
              actor_user_id: actor_id,
              application_instance_id: instance_id,
-             input: input
+             input: input,
+             queue_timeout_seconds: queue_timeout_seconds
            }) do
       queue = location_queue(definition.queue_name, location)
 
@@ -250,18 +252,11 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  defp check_location(nil, _base_queue), do: :ok
+  defp check_location(nil, _tool_id), do: :ok
 
-  defp check_location(location, base_queue) do
-    target = to_string(:"#{base_queue}_#{location}")
-
-    active =
-      case Oban.check_all_queues() do
-        queues when is_list(queues) -> Enum.any?(queues, fn q -> to_string(q.queue) == target end)
-        _ -> false
-      end
-
-    if active, do: :ok, else: {:error, :location_unavailable}
+  defp check_location(location, tool_id) do
+    available = BundleRegistry.available_locations_for_tool(tool_id)
+    if location in available, do: :ok, else: {:error, :location_unavailable}
   end
 
   defp location_queue(base, nil), do: base
