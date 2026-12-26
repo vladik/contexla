@@ -6,7 +6,28 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   @poll_interval 2_000
 
-  @rule_types ~w[selector_exists text_contains element_count wait_for_selector no_js_errors http_status response_time_ms]
+  @rule_types ~w[
+    selector_exists selector_not_exists
+    element_visible element_hidden element_enabled
+    element_attribute element_text element_count
+    text_contains text_excludes
+    wait_for_selector
+    no_js_errors no_error_page horizontal_overflow
+    no_mixed_content broken_images broken_pdfs
+    network_response response_time_component
+    http_status response_time_ms page_load_time
+    noindex_absent canonical_url robots_txt_allows content_freshness
+    custom_js
+  ]
+
+  @check_presets [
+    {"Basic", "basic"},
+    {"SEO", "seo"},
+    {"Performance", "performance"},
+    {"Content integrity", "content"},
+    {"E-commerce", "ecommerce"}
+  ]
+
   @locations [{"Any (default)", ""}, {"US East", "us-east-1"}, {"EU West", "eu-west-1"}, {"AP Southeast", "ap-southeast-1"}]
 
   @intervals [
@@ -62,6 +83,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       |> assign(:new_rule_type, "selector_exists")
       |> assign(:new_global_rule_type, "selector_exists")
       |> assign(:rule_types, @rule_types)
+      |> assign(:check_presets, @check_presets)
       |> assign(:locations, @locations)
       |> assign(:intervals, @intervals)
       |> assign(:breadcrumbs, [
@@ -271,6 +293,32 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       {:ok, _, _} ->
         {:ok, fresh} = Monitors.get(monitor.id, instance.id)
         {:noreply, socket |> assign(:monitor, fresh) |> put_flash(:info, "Check removed.")}
+      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+    end
+  end
+
+  def handle_event("apply_preset", %{"page_id" => page_id, "preset" => preset}, socket) do
+    instance = socket.assigns.instance
+    page = Enum.find(socket.assigns.pages, &(&1.id == page_id))
+    rules = preset_rules(preset)
+    new_checks = (page.checks || []) ++ rules
+    case invoke_update_check(instance, page_id, %{"checks" => new_checks}) do
+      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Preset applied.")}
+      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+    end
+  end
+
+  def handle_event("apply_global_preset", %{"preset" => preset}, socket) do
+    instance = socket.assigns.instance
+    monitor = socket.assigns.monitor
+    rules = preset_rules(preset)
+    new_checks = (monitor.global_checks || []) ++ rules
+    case invoke_update_monitor(instance, monitor.id, %{"global_checks" => new_checks}) do
+      {:ok, _, _} ->
+        {:ok, fresh} = Monitors.get(monitor.id, instance.id)
+        {:noreply, socket |> assign(:monitor, fresh) |> put_flash(:info, "Preset applied.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
       {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
@@ -630,7 +678,18 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
                 <div>
                   <h4 class="mb-1 text-sm font-semibold text-text">Page-specific checks</h4>
-                  <p class="mb-3 text-xs text-text-muted">Only run on this page.</p>
+                  <p class="mb-2 text-xs text-text-muted">Only run on this page.</p>
+                  <div class="mb-2 flex flex-wrap items-center gap-1">
+                    <span class="text-xs text-text-muted">Quick presets:</span>
+                    <button :for={{label, preset} <- @check_presets}
+                      type="button"
+                      phx-click="apply_preset"
+                      phx-value-preset={preset}
+                      phx-value-page_id={sel.id}
+                      class="rounded border border-border px-2 py-0.5 text-xs text-text-muted hover:border-primary/50 hover:text-text">
+                      {label}
+                    </button>
+                  </div>
                   <.check_table
                     rules={sel.checks || []}
                     remove_event="remove_rule"
@@ -660,6 +719,16 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         <%!-- ═══ CHECKS ═══ --%>
         <div :if={@tab == "checks"}>
           <.panel title="Global checks" description="Applied to every page on each run. For page-specific checks, go to the Pages tab and select a page.">
+            <div class="mb-2 flex flex-wrap items-center gap-1">
+              <span class="text-xs text-text-muted">Quick presets:</span>
+              <button :for={{label, preset} <- @check_presets}
+                type="button"
+                phx-click="apply_global_preset"
+                phx-value-preset={preset}
+                class="rounded border border-border px-2 py-0.5 text-xs text-text-muted hover:border-primary/50 hover:text-text">
+                {label}
+              </button>
+            </div>
             <.check_table
               rules={@monitor.global_checks || []}
               remove_event="remove_global_rule"
@@ -809,12 +878,47 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   end
 
   # Value input — context-aware single cell
-  defp check_value_input(%{type: t} = assigns) when t in ~w[no_js_errors console_errors broken_links accessibility_violations] do
+  defp check_value_input(%{type: t} = assigns)
+       when t in ~w[no_js_errors console_errors broken_links accessibility_violations
+                    no_mixed_content broken_images broken_pdfs no_error_page horizontal_overflow
+                    noindex_absent] do
     ~H|<span class="py-1.5 text-sm italic text-text-muted">no value needed</span>|
   end
 
   defp check_value_input(%{type: "selector_exists"} = assigns) do
     ~H|<input type="text" name="selector" placeholder="#nav, .hero" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
+  end
+
+  defp check_value_input(%{type: "selector_not_exists"} = assigns) do
+    ~H|<input type="text" name="selector" placeholder="#ad-banner, .cookie-popup" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
+  end
+
+  defp check_value_input(%{type: t} = assigns) when t in ~w[element_visible element_hidden element_enabled] do
+    ~H|<input type="text" name="selector" placeholder="#main-content" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
+  end
+
+  defp check_value_input(%{type: "element_attribute"} = assigns) do
+    ~H"""
+    <div class="flex gap-1">
+      <input type="text" name="selector" placeholder="selector" class="w-1/4 rounded border border-border bg-surface px-2 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none" />
+      <input type="text" name="attribute" placeholder="attr" class="w-1/4 rounded border border-border bg-surface px-2 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none" />
+      <input type="text" name="value" placeholder="expected" class="flex-1 rounded border border-border bg-surface px-2 py-1.5 text-xs text-text placeholder:text-text-muted focus:outline-none" />
+    </div>
+    """
+  end
+
+  defp check_value_input(%{type: "element_text"} = assigns) do
+    ~H"""
+    <div class="flex gap-1">
+      <input type="text" name="selector" placeholder="selector" class="w-1/4 rounded border border-border bg-surface px-2 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none" />
+      <select name="operator" class="rounded border border-border bg-surface px-2 py-1.5 text-xs text-text focus:outline-none">
+        <option value="contains">contains</option>
+        <option value="equals">equals</option>
+        <option value="starts_with">starts with</option>
+      </select>
+      <input type="text" name="text" placeholder="expected text" class="flex-1 rounded border border-border bg-surface px-2 py-1.5 text-xs text-text placeholder:text-text-muted focus:outline-none" />
+    </div>
+    """
   end
 
   defp check_value_input(%{type: "wait_for_selector"} = assigns) do
@@ -830,6 +934,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     """
   end
 
+  defp check_value_input(%{type: "text_excludes"} = assigns) do
+    ~H|<input type="text" name="text" placeholder="text that must not appear" class="w-full rounded border border-border bg-surface px-2 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
+  end
+
   defp check_value_input(%{type: "element_count"} = assigns) do
     ~H"""
     <div class="flex gap-1">
@@ -838,6 +946,26 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         <option value=">=">≥</option><option value="==">==</option><option value="<=">≤</option>
       </select>
       <input type="number" name="count" value="1" min="0" class="w-16 rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none" />
+    </div>
+    """
+  end
+
+  defp check_value_input(%{type: "network_response"} = assigns) do
+    ~H"""
+    <div class="flex gap-1">
+      <input type="text" name="url_pattern" placeholder="/api/health" class="flex-1 rounded border border-border bg-surface px-2 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none" />
+      <input type="number" name="expected_status" value="200" class="w-16 rounded border border-border bg-surface px-2 py-1.5 text-xs text-text focus:outline-none" />
+    </div>
+    """
+  end
+
+  defp check_value_input(%{type: "response_time_component"} = assigns) do
+    ~H"""
+    <div class="flex items-center gap-1">
+      <input type="text" name="url_pattern" placeholder="/api/data" class="flex-1 rounded border border-border bg-surface px-2 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none" />
+      <span class="text-xs text-text-muted">&lt;</span>
+      <input type="number" name="threshold" value="1000" min="100" class="w-20 rounded border border-border bg-surface px-2 py-1.5 text-xs text-text focus:outline-none" />
+      <span class="text-xs text-text-muted">ms</span>
     </div>
     """
   end
@@ -854,6 +982,38 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       <span class="text-sm text-text-muted">ms</span>
     </div>
     """
+  end
+
+  defp check_value_input(%{type: "page_load_time"} = assigns) do
+    ~H"""
+    <div class="flex items-center gap-1.5">
+      <span class="text-sm text-text-muted">under</span>
+      <input type="number" name="threshold" value="3000" min="100" class="w-24 rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary" />
+      <span class="text-sm text-text-muted">ms</span>
+    </div>
+    """
+  end
+
+  defp check_value_input(%{type: "canonical_url"} = assigns) do
+    ~H|<input type="text" name="expected" placeholder="https://… (optional — blank checks tag exists)" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
+  end
+
+  defp check_value_input(%{type: "robots_txt_allows"} = assigns) do
+    ~H|<input type="text" name="path" placeholder="/page-path (optional — blank uses page path)" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
+  end
+
+  defp check_value_input(%{type: "content_freshness"} = assigns) do
+    ~H"""
+    <div class="flex items-center gap-1.5">
+      <span class="text-sm text-text-muted">modified within</span>
+      <input type="number" name="max_age_hours" value="24" min="1" class="w-20 rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary" />
+      <span class="text-sm text-text-muted">hours</span>
+    </div>
+    """
+  end
+
+  defp check_value_input(%{type: "custom_js"} = assigns) do
+    ~H|<input type="text" name="script" placeholder="document.title.includes('Home')" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
   end
 
   defp check_value_input(assigns) do
@@ -1041,56 +1201,214 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     if current == tab, do: base <> "border-primary text-primary", else: base <> "border-transparent text-text-muted hover:text-text"
   end
 
-  defp build_rule(%{"type" => "selector_exists", "selector" => s}) when s != "", do: %{"type" => "selector_exists", "selector" => s}
-  defp build_rule(%{"type" => "text_contains", "selector" => s, "text" => t}) when s != "" and t != "", do: %{"type" => "text_contains", "selector" => s, "text" => t}
+  defp build_rule(%{"type" => "selector_exists", "selector" => s}) when s != "",
+    do: %{"type" => "selector_exists", "selector" => s}
+
+  defp build_rule(%{"type" => "selector_not_exists", "selector" => s}) when s != "",
+    do: %{"type" => "selector_not_exists", "selector" => s}
+
+  defp build_rule(%{"type" => t, "selector" => s})
+       when t in ~w[element_visible element_hidden element_enabled] and s != "",
+    do: %{"type" => t, "selector" => s}
+
+  defp build_rule(%{"type" => "element_attribute", "selector" => s, "attribute" => attr, "value" => val})
+       when s != "" and attr != "",
+    do: %{"type" => "element_attribute", "selector" => s, "attribute" => attr, "value" => val}
+
+  defp build_rule(%{"type" => "element_text", "selector" => s, "operator" => op, "text" => t})
+       when s != "" and t != "",
+    do: %{"type" => "element_text", "selector" => s, "operator" => op, "text" => t}
+
   defp build_rule(%{"type" => "element_count", "selector" => s, "operator" => op, "count" => c}) when s != "" do
     case Integer.parse(c) do
       {n, ""} -> %{"type" => "element_count", "selector" => s, "operator" => op, "value" => n}
       _ -> nil
     end
   end
-  defp build_rule(%{"type" => "wait_for_selector", "selector" => s}) when s != "", do: %{"type" => "wait_for_selector", "selector" => s}
-  defp build_rule(%{"type" => "no_js_errors"}), do: %{"type" => "no_js_errors"}
+
+  defp build_rule(%{"type" => "text_contains", "selector" => s, "text" => t}) when s != "" and t != "",
+    do: %{"type" => "text_contains", "selector" => s, "text" => t}
+
+  defp build_rule(%{"type" => "text_excludes", "text" => t}) when t != "",
+    do: %{"type" => "text_excludes", "text" => t}
+
+  defp build_rule(%{"type" => "wait_for_selector", "selector" => s}) when s != "",
+    do: %{"type" => "wait_for_selector", "selector" => s}
+
+  defp build_rule(%{"type" => t})
+       when t in ~w[no_js_errors no_error_page horizontal_overflow
+                    no_mixed_content broken_images broken_pdfs noindex_absent],
+    do: %{"type" => t}
+
+  defp build_rule(%{"type" => "network_response", "url_pattern" => pat, "expected_status" => code})
+       when pat != "" do
+    case Integer.parse(code) do
+      {n, ""} -> %{"type" => "network_response", "url_pattern" => pat, "expected_status" => n}
+      _ -> nil
+    end
+  end
+
   defp build_rule(%{"type" => "http_status", "status_code" => c}) do
     case Integer.parse(c) do
       {n, ""} -> %{"type" => "http_status", "expected" => n}
       _ -> nil
     end
   end
+
   defp build_rule(%{"type" => "response_time_ms", "threshold" => t}) do
     case Integer.parse(t) do
       {n, ""} -> %{"type" => "response_time_ms", "threshold" => n}
       _ -> nil
     end
   end
+
+  defp build_rule(%{"type" => "page_load_time", "threshold" => t}) do
+    case Integer.parse(t) do
+      {n, ""} -> %{"type" => "page_load_time", "threshold" => n}
+      _ -> nil
+    end
+  end
+
+  defp build_rule(%{"type" => "response_time_component", "url_pattern" => pat, "threshold" => t})
+       when pat != "" do
+    case Integer.parse(t) do
+      {n, ""} -> %{"type" => "response_time_component", "url_pattern" => pat, "threshold" => n}
+      _ -> nil
+    end
+  end
+
+  defp build_rule(%{"type" => "canonical_url"} = params) do
+    case Map.get(params, "expected", "") do
+      "" -> %{"type" => "canonical_url"}
+      url -> %{"type" => "canonical_url", "expected" => url}
+    end
+  end
+
+  defp build_rule(%{"type" => "robots_txt_allows"} = params) do
+    case Map.get(params, "path", "") do
+      "" -> %{"type" => "robots_txt_allows"}
+      path -> %{"type" => "robots_txt_allows", "path" => path}
+    end
+  end
+
+  defp build_rule(%{"type" => "content_freshness", "max_age_hours" => h}) do
+    case Integer.parse(h) do
+      {n, ""} when n > 0 -> %{"type" => "content_freshness", "max_age_hours" => n}
+      _ -> nil
+    end
+  end
+
+  defp build_rule(%{"type" => "custom_js", "script" => s}) when s != "",
+    do: %{"type" => "custom_js", "script" => s}
+
   defp build_rule(_), do: nil
 
   defp check_type_label("selector_exists"), do: "Selector exists"
-  defp check_type_label("text_contains"), do: "Text contains"
+  defp check_type_label("selector_not_exists"), do: "Selector absent"
+  defp check_type_label("element_visible"), do: "Element visible"
+  defp check_type_label("element_hidden"), do: "Element hidden"
+  defp check_type_label("element_enabled"), do: "Element enabled"
+  defp check_type_label("element_attribute"), do: "Element attribute"
+  defp check_type_label("element_text"), do: "Element text"
   defp check_type_label("element_count"), do: "Element count"
+  defp check_type_label("text_contains"), do: "Text contains"
+  defp check_type_label("text_excludes"), do: "Text excludes"
   defp check_type_label("wait_for_selector"), do: "Wait for selector"
   defp check_type_label("no_js_errors"), do: "No JS errors"
+  defp check_type_label("no_error_page"), do: "No error page"
+  defp check_type_label("horizontal_overflow"), do: "No horiz. overflow"
+  defp check_type_label("no_mixed_content"), do: "No mixed content"
+  defp check_type_label("broken_images"), do: "No broken images"
+  defp check_type_label("broken_pdfs"), do: "No broken PDFs"
+  defp check_type_label("network_response"), do: "Network response"
+  defp check_type_label("response_time_component"), do: "Component response"
   defp check_type_label("http_status"), do: "HTTP status"
   defp check_type_label("response_time_ms"), do: "Response time"
+  defp check_type_label("page_load_time"), do: "Page load time"
+  defp check_type_label("noindex_absent"), do: "No noindex"
+  defp check_type_label("canonical_url"), do: "Canonical URL"
+  defp check_type_label("robots_txt_allows"), do: "Robots.txt allows"
+  defp check_type_label("content_freshness"), do: "Content freshness"
+  defp check_type_label("custom_js"), do: "Custom JS"
   defp check_type_label(t), do: t
 
   defp check_value_label(%{"type" => "selector_exists", "selector" => s}), do: s
-  defp check_value_label(%{"type" => "text_contains", "selector" => s, "text" => t}), do: "#{s} → \"#{t}\""
+  defp check_value_label(%{"type" => "selector_not_exists", "selector" => s}), do: s
+  defp check_value_label(%{"type" => t, "selector" => s}) when t in ~w[element_visible element_hidden element_enabled], do: s
+  defp check_value_label(%{"type" => "element_attribute", "selector" => s, "attribute" => attr, "value" => v}), do: "#{s}[#{attr}=#{v}]"
+  defp check_value_label(%{"type" => "element_text", "selector" => s, "operator" => op, "text" => t}), do: "#{s} #{op} \"#{t}\""
   defp check_value_label(%{"type" => "element_count", "selector" => s, "operator" => op, "value" => v}), do: "#{s} #{op} #{v}"
+  defp check_value_label(%{"type" => "text_contains", "selector" => s, "text" => t}), do: "#{s} → \"#{t}\""
+  defp check_value_label(%{"type" => "text_excludes", "text" => t}), do: "\"#{t}\""
   defp check_value_label(%{"type" => "wait_for_selector", "selector" => s}), do: s
-  defp check_value_label(%{"type" => "no_js_errors"}), do: "—"
+  defp check_value_label(%{"type" => t}) when t in ~w[no_js_errors no_error_page horizontal_overflow no_mixed_content broken_images broken_pdfs noindex_absent], do: "—"
+  defp check_value_label(%{"type" => "network_response", "url_pattern" => p, "expected_status" => c}), do: "#{p} → #{c}"
+  defp check_value_label(%{"type" => "response_time_component", "url_pattern" => p, "threshold" => t}), do: "#{p} < #{t} ms"
   defp check_value_label(%{"type" => "http_status", "expected" => c}), do: to_string(c)
   defp check_value_label(%{"type" => "response_time_ms", "threshold" => t}), do: "< #{t} ms"
+  defp check_value_label(%{"type" => "page_load_time", "threshold" => t}), do: "< #{t} ms"
+  defp check_value_label(%{"type" => "canonical_url", "expected" => url}), do: url
+  defp check_value_label(%{"type" => "canonical_url"}), do: "any"
+  defp check_value_label(%{"type" => "robots_txt_allows", "path" => path}), do: path
+  defp check_value_label(%{"type" => "robots_txt_allows"}), do: "current path"
+  defp check_value_label(%{"type" => "content_freshness", "max_age_hours" => h}), do: "< #{h}h old"
+  defp check_value_label(%{"type" => "custom_js", "script" => s}), do: if(String.length(s) > 40, do: String.slice(s, 0, 40) <> "…", else: s)
   defp check_value_label(_), do: "—"
 
   defp rule_type_label("selector_exists"), do: "Selector exists"
-  defp rule_type_label("text_contains"), do: "Text contains"
+  defp rule_type_label("selector_not_exists"), do: "Selector absent"
+  defp rule_type_label("element_visible"), do: "Element visible"
+  defp rule_type_label("element_hidden"), do: "Element hidden"
+  defp rule_type_label("element_enabled"), do: "Element enabled"
+  defp rule_type_label("element_attribute"), do: "Element attribute"
+  defp rule_type_label("element_text"), do: "Element text"
   defp rule_type_label("element_count"), do: "Element count"
+  defp rule_type_label("text_contains"), do: "Text contains"
+  defp rule_type_label("text_excludes"), do: "Text excludes"
   defp rule_type_label("wait_for_selector"), do: "Wait for selector"
   defp rule_type_label("no_js_errors"), do: "No JS errors"
+  defp rule_type_label("no_error_page"), do: "No error page"
+  defp rule_type_label("horizontal_overflow"), do: "No horiz. overflow"
+  defp rule_type_label("no_mixed_content"), do: "No mixed content"
+  defp rule_type_label("broken_images"), do: "No broken images"
+  defp rule_type_label("broken_pdfs"), do: "No broken PDFs"
+  defp rule_type_label("network_response"), do: "Network response"
+  defp rule_type_label("response_time_component"), do: "Component response"
   defp rule_type_label("http_status"), do: "HTTP status"
   defp rule_type_label("response_time_ms"), do: "Response time (ms)"
+  defp rule_type_label("page_load_time"), do: "Page load time (ms)"
+  defp rule_type_label("noindex_absent"), do: "No noindex meta"
+  defp rule_type_label("canonical_url"), do: "Canonical URL"
+  defp rule_type_label("robots_txt_allows"), do: "Robots.txt allows"
+  defp rule_type_label("content_freshness"), do: "Content freshness"
+  defp rule_type_label("custom_js"), do: "Custom JS"
   defp rule_type_label(t), do: t
+
+  defp preset_rules("basic"), do: [
+    %{"type" => "http_status", "expected" => 200},
+    %{"type" => "no_js_errors"},
+    %{"type" => "no_error_page"}
+  ]
+  defp preset_rules("seo"), do: [
+    %{"type" => "noindex_absent"},
+    %{"type" => "canonical_url"},
+    %{"type" => "robots_txt_allows"}
+  ]
+  defp preset_rules("performance"), do: [
+    %{"type" => "page_load_time", "threshold" => 3000},
+    %{"type" => "response_time_ms", "threshold" => 2000}
+  ]
+  defp preset_rules("content"), do: [
+    %{"type" => "no_mixed_content"},
+    %{"type" => "broken_images"},
+    %{"type" => "no_js_errors"}
+  ]
+  defp preset_rules("ecommerce"), do: [
+    %{"type" => "selector_exists", "selector" => ".price, [data-price]"},
+    %{"type" => "no_error_page"},
+    %{"type" => "broken_images"}
+  ]
+  defp preset_rules(_), do: []
 
   defp run_dot(:succeeded), do: "bg-emerald-500"
   defp run_dot(:failed), do: "bg-red-500"

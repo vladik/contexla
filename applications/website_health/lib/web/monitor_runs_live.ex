@@ -171,12 +171,16 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
         <div :if={@checks != []}>
           <div class="mb-1 grid grid-cols-[1.5rem_1fr_5rem_5rem_5rem_1fr] gap-3 px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-text-muted">
             <span /><span>Page</span><span>Profile</span>
-            <span class="text-right">Response</span><span class="text-right">Assertions</span><span>Error</span>
+            <span class="text-right">Load time</span><span class="text-right">Assertions</span><span>Error</span>
           </div>
           <div class="divide-y divide-border rounded-lg border border-border">
             <div :for={check <- @checks} class="grid grid-cols-[1.5rem_1fr_5rem_5rem_5rem_1fr] items-start gap-3 px-3 py-2.5 text-sm">
               <span class={["mt-0.5 h-2 w-2 shrink-0 rounded-full", if(check.health_verdict == :healthy, do: "bg-emerald-500", else: "bg-red-500")]} />
-              <span class="font-medium text-text truncate">{Map.get(@page_index, check.page_id, "Unknown")}</span>
+              <div class="min-w-0">
+                <span class="font-medium text-text truncate block">{Map.get(@page_index, check.page_id, "Unknown")}</span>
+                <% perf = get_in(check.evidence || %{}, ["performance"]) || %{} %>
+                <span :if={map_size(perf) > 0} class="text-xs text-text-muted">{perf_summary(perf)}</span>
+              </div>
               <span class="font-mono text-xs text-text-muted">{check.browser_profile_id || "default"}</span>
               <span class="text-right text-xs text-text-muted">{if check.response_time_ms, do: "#{check.response_time_ms} ms", else: "—"}</span>
               <span class="text-right text-xs text-text-muted">{assertion_summary(get_in(check.evidence || %{}, ["assertion_results"]))}</span>
@@ -261,6 +265,18 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
     total = length(results)
     passed = Enum.count(results, fn r -> Map.get(r, "passed") == true end)
     if passed == total, do: "#{total}/#{total}", else: "#{passed}/#{total}"
+  end
+
+  defp perf_summary(perf) when map_size(perf) == 0, do: ""
+  defp perf_summary(perf) do
+    parts =
+      [
+        perf["ttfb_ms"] && "TTFB #{perf["ttfb_ms"]}ms",
+        perf["lcp_ms"] && "LCP #{perf["lcp_ms"]}ms",
+        perf["cls"] && "CLS #{perf["cls"]}"
+      ]
+      |> Enum.reject(&is_nil/1)
+    Enum.join(parts, " · ")
   end
 
   defp format_dt(nil), do: ""

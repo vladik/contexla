@@ -176,15 +176,19 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     has_failures = Enum.any?(assertion_results, fn r -> Map.get(r, "passed") == false end)
     health_verdict = if has_failures, do: :failed, else: :healthy
 
+    performance = Map.get(output, "performance") || get_in(captures, ["performance"]) || %{}
+    response_time_ms = get_in(performance, ["page_load_ms"]) || get_in(performance, ["ttfb_ms"])
+
     evidence = %{
       "schema_version" => 1,
       "assertion_results" => assertion_results,
       "truncated" => Map.get(output, "partial", false),
       "js_exceptions" => get_in(captures, ["console_errors", "errors"]) || [],
-      "failed_network_requests" => filter_broken_links(get_in(captures, ["inspect_links", "links"]) || [])
+      "failed_network_requests" => filter_broken_links(get_in(captures, ["inspect_links", "links"]) || []),
+      "performance" => performance
     }
 
-    {health_verdict, nil, evidence}
+    {health_verdict, response_time_ms, evidence}
   end
 
   defp extract_metrics({:error, reason}) do
