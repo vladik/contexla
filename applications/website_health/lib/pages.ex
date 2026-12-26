@@ -57,36 +57,9 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     end
   end
 
-  def update_check_screenshot_key(check_result_id, key) do
-    from(r in CheckResult, where: r.id == ^check_result_id)
-    |> Runtime.repo!().update_all(set: [screenshot_s3_key: key])
-
-    :ok
-  end
-
-  def record_check(page_id, instance_id, status, response_time_ms, error, opts \\ []) do
-    attrs =
-      %{
-        page_id: page_id,
-        instance_id: instance_id,
-        status: status,
-        response_time_ms: response_time_ms,
-        error: error,
-        checked_at: DateTime.utc_now(:second)
-      }
-      |> maybe_put(:monitor_id, Keyword.get(opts, :monitor_id))
-      |> maybe_put(:run_id, Keyword.get(opts, :run_id))
-      |> maybe_put(:profile_name, Keyword.get(opts, :profile_name))
-      |> maybe_put(:url, Keyword.get(opts, :url))
-      |> maybe_put(:accessibility_violations_count, Keyword.get(opts, :accessibility_violations_count))
-      |> maybe_put(:broken_links_count, Keyword.get(opts, :broken_links_count))
-      |> maybe_put(:console_errors_present, Keyword.get(opts, :console_errors_present))
-      |> maybe_put(:screenshot_s3_key, Keyword.get(opts, :screenshot_s3_key))
-      |> maybe_put(:assertion_results, Keyword.get(opts, :assertion_results))
-      |> Map.put(:partial, Keyword.get(opts, :partial, false))
-
+  def record_result(attrs) do
     %CheckResult{}
-    |> CheckResult.changeset(attrs)
+    |> CheckResult.changeset(Map.put_new(attrs, :checked_at, DateTime.utc_now(:second)))
     |> Runtime.repo!().insert()
   end
 

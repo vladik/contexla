@@ -49,4 +49,11 @@ defmodule Contexla.Platform.BundleRegistry do
   end
 
   defdelegate available_locations(), to: Runtime
+  defdelegate available_locations_for_tool(tool_id), to: Runtime
+  defdelegate available_locations_for_app(app_id), to: Runtime
+  defdelegate available_locations_for_connector(connector_key), to: Runtime
+  defdelegate this_node_roles(), to: Runtime
+  defdelegate this_node_locations(), to: Runtime
+  defdelegate for_resource(id), to: Runtime
+  defdelegate snapshot(), to: Runtime
 end

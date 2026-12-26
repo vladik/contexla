@@ -13,7 +13,7 @@ defmodule Contexla.Platform.Execution.Profiles.Routing do
   #   affinity:   %{strategy: "cookie", cookie_name: "ARRAffinity"}
   #   discovery:  %{max_attempts: 30, stop_after_no_new: 10}
 
-  schema "routing_profiles" do
+  schema "profile_routings" do
     field :instance_id, :binary_id, null: false
     field :name, :string
     field :config, :map, default: %{}

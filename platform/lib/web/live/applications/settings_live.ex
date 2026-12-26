@@ -461,6 +461,31 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
         </.panel>
 
         <.panel
+          title="Execution Profiles"
+          description="Browser profiles and execution identities used when running monitoring and automation."
+          icon="hero-cpu-chip"
+        >
+          <div class="flex flex-col gap-2">
+            <.link navigate={"/applications/#{@instance.id}/execution/browser-profiles"}
+              class="flex items-center justify-between rounded-lg border border-border px-4 py-3 hover:bg-surface-raised">
+              <div>
+                <p class="text-sm font-medium text-text">Browser Profiles</p>
+                <p class="text-xs text-text-muted">Device and viewport configurations</p>
+              </div>
+              <.icon name="hero-chevron-right" class="size-4 text-text-muted" />
+            </.link>
+            <.link navigate={"/applications/#{@instance.id}/execution/identities"}
+              class="flex items-center justify-between rounded-lg border border-border px-4 py-3 hover:bg-surface-raised">
+              <div>
+                <p class="text-sm font-medium text-text">Execution Identities</p>
+                <p class="text-xs text-text-muted">Authentication credentials for target websites</p>
+              </div>
+              <.icon name="hero-chevron-right" class="size-4 text-text-muted" />
+            </.link>
+          </div>
+        </.panel>
+
+        <.panel
           title="General"
           description="Control how this Instance appears in platform navigation."
           icon="hero-identification"

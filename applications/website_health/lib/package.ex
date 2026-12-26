@@ -41,9 +41,10 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   def execute_operation("website_health.create_monitor", %Instance{} = instance, params) do
     attrs =
       params
-      |> Map.take(["name", "base_url", "connection_id", "view_profiles", "collect", "global_rules",
-                   "screenshot_storage_connection_id", "screenshot_storage_when",
-                   "location", "notification_group_id", "view_profile_configs"])
+      |> Map.take(["name", "base_url", "connection_id",
+                   "browser_profile_ids", "identity_id", "routing_profile_id",
+                   "global_checks", "health_policy", "execution_config",
+                   "notification_policy", "location_policy", "retry_policy"])
 
     case Monitors.create(instance.id, attrs) do
       {:ok, monitor} -> {:ok, %{"monitor_id" => monitor.id, "name" => monitor.name}}
@@ -55,9 +56,10 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     with {:ok, monitor} <- Monitors.get(monitor_id, instance.id) do
       attrs =
         params
-        |> Map.take(["name", "base_url", "connection_id", "view_profiles", "collect", "global_rules",
-                     "screenshot_storage_connection_id", "screenshot_storage_when",
-                     "location", "notification_group_id", "view_profile_configs"])
+        |> Map.take(["name", "base_url", "connection_id",
+                     "browser_profile_ids", "identity_id", "routing_profile_id",
+                     "global_checks", "health_policy", "execution_config",
+                     "notification_policy", "location_policy", "retry_policy"])
 
       case Monitors.update(monitor, attrs) do
         {:ok, _} -> {:ok, %{"updated" => true}}
@@ -155,11 +157,11 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     attrs =
       %{}
       |> then(fn a ->
-        if Map.has_key?(params, "rules"), do: Map.put(a, "rules", params["rules"]), else: a
+        if Map.has_key?(params, "checks"), do: Map.put(a, "checks", params["checks"]), else: a
       end)
       |> then(fn a ->
-        if Map.has_key?(params, "location"),
-          do: Map.put(a, "location", params["location"]),
+        if Map.has_key?(params, "location_id"),
+          do: Map.put(a, "location_id", params["location_id"]),
           else: a
       end)
 
@@ -223,7 +225,7 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
               "page_id" => page.id,
               "name" => page.name,
               "path" => page.path,
-              "status" => if(result, do: to_string(result.status), else: "unknown"),
+              "health_verdict" => if(result, do: to_string(result.health_verdict), else: "unknown"),
               "response_time_ms" => result && result.response_time_ms,
               "last_checked_at" => result && result.checked_at
             }

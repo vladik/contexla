@@ -134,6 +134,12 @@ defmodule Contexla.Platform.Web.Router do
       live "/applications", Applications.IndexLive, :index
       live "/applications/new", Applications.NewLive, :new
       live "/applications/:instance_id/settings", Applications.SettingsLive, :edit
+      live "/applications/:instance_id/execution/browser-profiles", Execution.BrowserProfilesLive, :index
+      live "/applications/:instance_id/execution/browser-profiles/new", Execution.BrowserProfilesLive, :new
+      live "/applications/:instance_id/execution/browser-profiles/:id/edit", Execution.BrowserProfilesLive, :edit
+      live "/applications/:instance_id/execution/identities", Execution.IdentitiesLive, :index
+      live "/applications/:instance_id/execution/identities/new", Execution.IdentitiesLive, :new
+      live "/applications/:instance_id/execution/identities/:id/edit", Execution.IdentitiesLive, :edit
       live "/agent", Intelligence.AgentLive, :index
       live "/agent/:session_id", Intelligence.AgentLive, :show
       live "/approvals", Intelligence.ApprovalsLive, :index

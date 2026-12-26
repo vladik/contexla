@@ -124,14 +124,15 @@
             "name": {"type": "string"},
             "base_url": {"type": "string"},
             "connection_id": {"type": "string"},
-            "view_profiles": {"type": "array", "items": {"type": "string"}},
-            "collect": {"type": "array", "items": {"type": "string"}},
-            "global_rules": {"type": "array"},
-            "screenshot_storage_connection_id": {"type": "string"},
-            "screenshot_storage_when": {"type": "string", "enum": ["always", "on_failure", "never"]},
-            "location": {"type": "string"},
-            "notification_group_id": {"type": "string"},
-            "view_profile_configs": {"type": "object"}
+            "browser_profile_ids": {"type": "array", "items": {"type": "string"}},
+            "identity_id": {"type": "string"},
+            "routing_profile_id": {"type": "string"},
+            "global_checks": {"type": "array"},
+            "health_policy": {"type": "object"},
+            "execution_config": {"type": "object"},
+            "notification_policy": {"type": "object"},
+            "location_policy": {"type": "object"},
+            "retry_policy": {"type": "object"}
           }
         }
       },
@@ -148,14 +149,15 @@
             "name": {"type": "string"},
             "base_url": {"type": "string"},
             "connection_id": {"type": "string"},
-            "view_profiles": {"type": "array", "items": {"type": "string"}},
-            "collect": {"type": "array", "items": {"type": "string"}},
-            "global_rules": {"type": "array"},
-            "screenshot_storage_connection_id": {"type": "string"},
-            "screenshot_storage_when": {"type": "string", "enum": ["always", "on_failure", "never"]},
-            "location": {"type": "string"},
-            "notification_group_id": {"type": "string"},
-            "view_profile_configs": {"type": "object"}
+            "browser_profile_ids": {"type": "array", "items": {"type": "string"}},
+            "identity_id": {"type": "string"},
+            "routing_profile_id": {"type": "string"},
+            "global_checks": {"type": "array"},
+            "health_policy": {"type": "object"},
+            "execution_config": {"type": "object"},
+            "notification_policy": {"type": "object"},
+            "location_policy": {"type": "object"},
+            "retry_policy": {"type": "object"}
           }
         }
       },
@@ -224,7 +226,7 @@
           "additionalProperties": false,
           "properties": {
             "page_id": {"type": "string"},
-            "rules": {
+            "checks": {
               "type": "array",
               "items": {
                 "type": "object",
@@ -240,7 +242,7 @@
                 }
               }
             },
-            "location": {"type": "string"}
+            "location_id": {"type": "string"}
           }
         }
       },

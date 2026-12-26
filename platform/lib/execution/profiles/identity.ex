@@ -21,7 +21,7 @@ defmodule Contexla.Platform.Execution.Profiles.Identity do
   # Credential values are opaque references (password_ref, bearer_token_ref, etc.)
   # resolved at execution time — never stored inline.
 
-  schema "execution_identities" do
+  schema "profile_identities" do
     field :instance_id, :binary_id, null: false
     field :name, :string
     field :mode, Ecto.Enum, values: [:visitor, :trusted], default: :visitor

@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Repo.Migrations.CreateBrowserProfiles do
   use Ecto.Migration
 
   def change do
-    create table(:browser_profiles, primary_key: false) do
+    create table(:profile_browsers, primary_key: false) do
       add :id, :binary_id, primary_key: true, default: fragment("gen_random_uuid()")
       # nil = workspace-wide preset available to all instances
       add :instance_id, :binary_id
@@ -16,7 +16,7 @@ defmodule Contexla.Platform.Repo.Migrations.CreateBrowserProfiles do
       timestamps(type: :utc_datetime)
     end
 
-    create index(:browser_profiles, [:instance_id])
-    create unique_index(:browser_profiles, [:instance_id, :name])
+    create index(:profile_browsers, [:instance_id])
+    create unique_index(:profile_browsers, [:instance_id, :name])
   end
 end
