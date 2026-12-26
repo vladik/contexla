@@ -107,20 +107,20 @@ defmodule Contexla.Applications.WebsiteHealth.Monitors do
         where: cr.page_id in ^all_page_ids,
         order_by: [desc: cr.checked_at],
         distinct: cr.page_id,
-        select: {cr.page_id, cr.status}
+        select: {cr.page_id, cr.health_verdict}
       )
       |> Runtime.repo!().all()
 
-    Enum.reduce(latest, %{}, fn {page_id, status}, acc ->
+    Enum.reduce(latest, %{}, fn {page_id, verdict}, acc ->
       monitor_id = Map.get(page_to_monitor, page_id)
 
       current =
         Map.get(acc, monitor_id, %{healthy: 0, failing: 0, unknown: 0})
 
       updated =
-        case status do
-          "healthy" -> Map.update!(current, :healthy, &(&1 + 1))
-          "failing" -> Map.update!(current, :failing, &(&1 + 1))
+        case verdict do
+          :healthy -> Map.update!(current, :healthy, &(&1 + 1))
+          v when v in [:failed, :degraded] -> Map.update!(current, :failing, &(&1 + 1))
           _ -> Map.update!(current, :unknown, &(&1 + 1))
         end
 

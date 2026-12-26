@@ -2,12 +2,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Runs, HealthIssues}
+  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Reports, Runs, HealthIssues}
 
   @poll_interval 2_000
 
-  @view_profiles ~w[desktop desktop_hd desktop_retina desktop_dark mobile mobile_dark tablet]
-  @collect_options ~w[screenshot accessibility inspect_links console_errors]
   @rule_types ~w[selector_exists text_contains element_count wait_for_selector no_js_errors http_status response_time_ms]
   @locations [{"Any (default)", ""}, {"US East", "us-east-1"}, {"EU West", "eu-west-1"}, {"AP Southeast", "ap-southeast-1"}]
 
@@ -63,8 +61,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       |> assign(:endpoint_results, [])
       |> assign(:new_rule_type, "selector_exists")
       |> assign(:new_global_rule_type, "selector_exists")
-      |> assign(:view_profiles, @view_profiles)
-      |> assign(:collect_options, @collect_options)
       |> assign(:rule_types, @rule_types)
       |> assign(:locations, @locations)
       |> assign(:intervals, @intervals)
@@ -222,8 +218,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     page = Enum.find(socket.assigns.pages, &(&1.id == page_id))
     rule = build_rule(params)
     if rule do
-      new_rules = (page.rules || []) ++ [rule]
-      case invoke_update_check(instance, page_id, %{"rules" => new_rules}) do
+      new_rules = (page.checks || []) ++ [rule]
+      case invoke_update_check(instance, page_id, %{"checks" => new_rules}) do
         {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Check added.")}
         {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
         {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
@@ -236,8 +232,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   def handle_event("remove_rule", %{"page_id" => page_id, "index" => index_str}, socket) do
     instance = socket.assigns.instance
     page = Enum.find(socket.assigns.pages, &(&1.id == page_id))
-    new_rules = List.delete_at(page.rules || [], String.to_integer(index_str))
-    case invoke_update_check(instance, page_id, %{"rules" => new_rules}) do
+    new_rules = List.delete_at(page.checks || [], String.to_integer(index_str))
+    case invoke_update_check(instance, page_id, %{"checks" => new_rules}) do
       {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Check removed.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
       {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
@@ -254,8 +250,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     monitor = socket.assigns.monitor
     rule = build_rule(params)
     if rule do
-      new_rules = (monitor.global_rules || []) ++ [rule]
-      case invoke_update_monitor(instance, monitor.id, %{"global_rules" => new_rules}) do
+      new_rules = (monitor.global_checks || []) ++ [rule]
+      case invoke_update_monitor(instance, monitor.id, %{"global_checks" => new_rules}) do
         {:ok, _, _} ->
           {:ok, fresh} = Monitors.get(monitor.id, instance.id)
           {:noreply, socket |> assign(:monitor, fresh) |> put_flash(:info, "Check added.")}
@@ -270,8 +266,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   def handle_event("remove_global_rule", %{"index" => index_str}, socket) do
     instance = socket.assigns.instance
     monitor = socket.assigns.monitor
-    new_rules = List.delete_at(monitor.global_rules || [], String.to_integer(index_str))
-    case invoke_update_monitor(instance, monitor.id, %{"global_rules" => new_rules}) do
+    new_rules = List.delete_at(monitor.global_checks || [], String.to_integer(index_str))
+    case invoke_update_monitor(instance, monitor.id, %{"global_checks" => new_rules}) do
       {:ok, _, _} ->
         {:ok, fresh} = Monitors.get(monitor.id, instance.id)
         {:noreply, socket |> assign(:monitor, fresh) |> put_flash(:info, "Check removed.")}
@@ -280,9 +276,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     end
   end
 
-  def handle_event("save_location", %{"page_id" => page_id, "location" => location}, socket) do
+  def handle_event("save_location", %{"page_id" => page_id, "location_id" => location_id}, socket) do
     instance = socket.assigns.instance
-    case invoke_update_check(instance, page_id, %{"location" => location}) do
+    case invoke_update_check(instance, page_id, %{"location_id" => location_id}) do
       {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Location saved.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
       {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
@@ -315,23 +311,15 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   def handle_event("save_monitor_settings", params, socket) do
     instance = socket.assigns.instance
     monitor = socket.assigns.monitor
-    profiles = Map.get(params, "view_profiles") || []
-    collect = Map.get(params, "collect") || []
     connection_id = Map.get(params, "connection_id", "")
-
     notification_group_id = Map.get(params, "notification_group_id", "") |> String.trim()
-    raw_configs = Map.get(params, "view_profile_configs", %{})
-    view_profile_configs = parse_profile_configs(raw_configs)
 
     attrs = %{
       "base_url" => Map.get(params, "base_url", monitor.base_url || ""),
       "connection_id" => if(connection_id == "", do: nil, else: connection_id),
-      "view_profiles" => profiles,
-      "collect" => collect,
-      "screenshot_storage_connection_id" => Map.get(params, "screenshot_storage_connection_id"),
-      "screenshot_storage_when" => Map.get(params, "screenshot_storage_when") || "always",
-      "notification_group_id" => if(notification_group_id == "", do: nil, else: notification_group_id),
-      "view_profile_configs" => view_profile_configs
+      "notification_policy" => Map.merge(monitor.notification_policy || %{}, %{
+        "group_id" => if(notification_group_id == "", do: nil, else: notification_group_id)
+      })
     }
 
     case invoke_update_monitor(instance, monitor.id, attrs) do
@@ -371,10 +359,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   @impl true
   def render(assigns) do
-    assigns =
-      assigns
-      |> assign(:availability_pct, availability_pct(assigns.history))
-
     ~H"""
     <.application_frame
       id="monitor-dashboard"
@@ -426,7 +410,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         <div :if={@tab == "overview"} class="space-y-5">
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <.stat label="Availability" value={if @availability_pct, do: "#{@availability_pct}%", else: "—"} hint={if(@availability_pct, do: "last 24 h", else: "no data yet")} />
-            <.stat label="Pages" value={to_string(length(@pages))} />
+            <.stat label="Outage" value={format_duration(@outage_secs)} hint="last 24 h" />
             <.stat label="Failing" value={to_string(failing_count(@pages))} hint={if failing_count(@pages) == 0 and @pages != [], do: "all healthy", else: nil} />
             <.stat label="Avg response" value={avg_response(@latest)} hint="last check per page" />
           </div>
@@ -614,10 +598,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                       <div class="font-mono text-xs text-text-muted">{page.path}</div>
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
-                      <span :if={page.rules != []} class="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                        {length(page.rules)} check{if length(page.rules) == 1, do: "", else: "s"}
+                      <span :if={page.checks != []} class="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                        {length(page.checks)} check{if length(page.checks) == 1, do: "", else: "s"}
                       </span>
-                      <span :if={page.rules == []} class="text-xs text-text-muted">No checks</span>
+                      <span :if={page.checks == []} class="text-xs text-text-muted">No checks</span>
                       <button phx-click="remove_page" phx-value-id={page.id} class="invisible text-text-muted hover:text-red-500 group-hover:visible">×</button>
                     </div>
                   </div>
@@ -648,7 +632,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                   <h4 class="mb-1 text-sm font-semibold text-text">Page-specific checks</h4>
                   <p class="mb-3 text-xs text-text-muted">Only run on this page.</p>
                   <.check_table
-                    rules={sel.rules || []}
+                    rules={sel.checks || []}
                     remove_event="remove_rule"
                     remove_extra={%{"page_id" => sel.id}}
                     add_event="add_rule"
@@ -662,8 +646,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                 <.form_section title="Location" description="Run from a specific region (overrides monitor default).">
                   <form phx-submit="save_location" class="flex items-end gap-2">
                     <input type="hidden" name="page_id" value={sel.id} />
-                    <select name="location" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
-                      <option :for={{loc_label, val} <- @locations} value={val} selected={val == (sel.location || "")}>{loc_label}</option>
+                    <select name="location_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
+                      <option :for={{loc_label, val} <- @locations} value={val} selected={val == (sel.location_id || "")}>{loc_label}</option>
                     </select>
                     <.button type="submit" variant="soft" size="sm">Save</.button>
                   </form>
@@ -677,7 +661,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         <div :if={@tab == "checks"}>
           <.panel title="Global checks" description="Applied to every page on each run. For page-specific checks, go to the Pages tab and select a page.">
             <.check_table
-              rules={@monitor.global_rules || []}
+              rules={@monitor.global_checks || []}
               remove_event="remove_global_rule"
               remove_extra={%{}}
               add_event="add_global_rule"
@@ -758,91 +742,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                 </div>
               </.form_section>
 
-              <.form_section title="Browser profiles" description="Which viewports to simulate on each run.">
-                <div class="flex flex-wrap gap-3">
-                  <label :for={profile <- @view_profiles} class="flex cursor-pointer items-center gap-2 text-sm text-text">
-                    <input type="checkbox" name="view_profiles[]" value={profile} checked={profile in (@monitor.view_profiles || ["desktop"])} class="rounded border-border text-primary" />
-                    {profile}
-                  </label>
-                </div>
-              </.form_section>
-
-              <.form_section title="What to collect" description="Data gathered on each page during a run.">
-                <div class="flex flex-wrap gap-3">
-                  <label :for={opt <- @collect_options} class="flex cursor-pointer items-center gap-2 text-sm text-text">
-                    <input type="checkbox" name="collect[]" value={opt} checked={opt in (@monitor.collect || ["screenshot", "inspect_links", "console_errors"])} class="rounded border-border text-primary" />
-                    {collect_label(opt)}
-                  </label>
-                </div>
-              </.form_section>
-
-              <.form_section title="Per-profile config" description="Locale, cookies, and extra headers applied per viewport on each run.">
-                <div class="space-y-5">
-                  <div :for={profile <- @monitor.view_profiles || ["desktop"]} class="rounded-lg border border-border p-4">
-                    <h5 class="mb-3 text-xs font-semibold uppercase tracking-wide text-text-muted">{profile}</h5>
-                    <div class="space-y-3">
-                      <div>
-                        <label class="mb-1 block text-xs font-medium text-text-muted">Locale</label>
-                        <input
-                          type="text"
-                          name={"view_profile_configs[#{profile}][locale]"}
-                          value={get_in(@monitor.view_profile_configs, [profile, "locale"]) || ""}
-                          placeholder="e.g. en-US, fr-FR"
-                          class="w-full max-w-xs rounded border border-border bg-surface px-2.5 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
-                        />
-                      </div>
-                      <div>
-                        <label class="mb-1 block text-xs font-medium text-text-muted">
-                          Cookies <span class="font-normal">(JSON array: <code>[{"name":"x","value":"y"}]</code>)</span>
-                        </label>
-                        <textarea
-                          name={"view_profile_configs[#{profile}][cookies]"}
-                          rows="2"
-                          placeholder='[{"name": "session", "value": "abc"}]'
-                          class="w-full rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
-                        ><%= get_in(@monitor.view_profile_configs, [profile, "cookies"]) || "" %></textarea>
-                      </div>
-                      <div>
-                        <label class="mb-1 block text-xs font-medium text-text-muted">
-                          Extra headers <span class="font-normal">(JSON object: <code>{"X-Header": "value"}</code>)</span>
-                        </label>
-                        <textarea
-                          name={"view_profile_configs[#{profile}][headers]"}
-                          rows="2"
-                          placeholder='{"X-Custom-Header": "value"}'
-                          class="w-full rounded border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
-                        ><%= get_in(@monitor.view_profile_configs, [profile, "headers"]) || "" %></textarea>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </.form_section>
-
-              <.form_section title="Screenshot storage" description="Persist screenshots to an external connection.">
-                <div class="flex flex-wrap items-end gap-3">
-                  <div>
-                    <label class="mb-1 block text-xs font-medium text-text-muted">Connection</label>
-                    <select name="screenshot_storage_connection_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none">
-                      <option value="">None</option>
-                      <option :for={conn <- @connections} value={conn.id} selected={conn.id == @monitor.screenshot_storage_connection_id}>{conn.name}</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="mb-1 block text-xs font-medium text-text-muted">Save when</label>
-                    <select name="screenshot_storage_when" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none">
-                      <option value="always" selected={(@monitor.screenshot_storage_when || "always") == "always"}>Always</option>
-                      <option value="on_failure" selected={@monitor.screenshot_storage_when == "on_failure"}>On failure</option>
-                      <option value="never" selected={@monitor.screenshot_storage_when == "never"}>Never</option>
-                    </select>
-                  </div>
-                </div>
-              </.form_section>
-
               <.form_section title="Notifications" description="Notification group that receives alerts when issues open or recover.">
                 <input
                   type="text"
                   name="notification_group_id"
-                  value={@monitor.notification_group_id || ""}
+                  value={get_in(@monitor.notification_policy || %{}, ["group_id"]) || ""}
                   placeholder="Group ID"
                   class="block w-full max-w-md rounded border border-border bg-surface px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
                 />
@@ -967,6 +871,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     recent_runs = Runs.list_recent_for_monitor(monitor.id, 5)
     issues = HealthIssues.list_open_for_monitor(monitor.id)
     endpoint_results = Pages.latest_endpoint_results(monitor.id)
+    availability_pct = Reports.availability_pct(monitor.id, hours: 24)
+    outage_secs = Reports.outage_seconds(monitor.id, hours: 24)
 
     socket
     |> assign(:pages, pages)
@@ -976,6 +882,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     |> assign(:recent_runs, recent_runs)
     |> assign(:issues, issues)
     |> assign(:endpoint_results, endpoint_results)
+    |> assign(:availability_pct, availability_pct)
+    |> assign(:outage_secs, outage_secs)
   end
 
   defp invoke_update_check(instance, page_id, attrs) do
@@ -984,11 +892,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp invoke_update_monitor(instance, monitor_id, attrs) do
     Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.update_monitor", Map.put(attrs, "monitor_id", monitor_id), approved: true)
-  end
-
-  defp availability_pct(history) do
-    all = history |> Map.values() |> List.flatten()
-    if all == [], do: nil, else: round(Enum.count(all, &(&1.verdict == :healthy)) / length(all) * 100)
   end
 
   defp failing_pages(pages), do: Enum.filter(pages, fn p -> p.health_state in [:failed, :degraded] end)
@@ -1083,16 +986,28 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp issue_age(_), do: "—"
 
-  defp failure_detail(%{error: e}) when is_binary(e) and e != "" do
-    if String.length(e) > 60, do: String.slice(e, 0, 60) <> "…", else: e
-  end
-  defp failure_detail(%{assertion_results: results}) when is_list(results) do
-    case Enum.find(results, &(&1["passed"] == false)) do
-      %{"type" => t} -> "#{t} failed"
-      _ -> "Check failed"
+  defp failure_detail(%{evidence: ev}) when is_map(ev) do
+    cond do
+      is_binary(ev["failure_reason"]) and ev["failure_reason"] != "" ->
+        e = ev["failure_reason"]
+        if String.length(e) > 60, do: String.slice(e, 0, 60) <> "…", else: e
+
+      is_list(ev["assertion_results"]) ->
+        case Enum.find(ev["assertion_results"], &(&1["passed"] == false)) do
+          %{"type" => t} -> "#{t} failed"
+          _ -> "Check failed"
+        end
+
+      true -> "Check failed"
     end
   end
   defp failure_detail(_), do: "Check failed"
+
+  defp format_duration(0), do: "None"
+  defp format_duration(secs) when secs < 60, do: "< 1 min"
+  defp format_duration(secs) when secs < 3600, do: "#{div(secs, 60)}m"
+  defp format_duration(secs) when secs < 86400, do: "#{div(secs, 3600)}h #{div(rem(secs, 3600), 60)}m"
+  defp format_duration(secs), do: "#{div(secs, 86400)}d"
 
   defp run_active?(nil), do: false
   defp run_active?(%{status: status}), do: status in [:queued, :running]
@@ -1177,12 +1092,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp rule_type_label("response_time_ms"), do: "Response time (ms)"
   defp rule_type_label(t), do: t
 
-  defp collect_label("screenshot"), do: "Screenshots"
-  defp collect_label("accessibility"), do: "Accessibility"
-  defp collect_label("inspect_links"), do: "Link inspection"
-  defp collect_label("console_errors"), do: "Console errors"
-  defp collect_label(t), do: t
-
   defp run_dot(:succeeded), do: "bg-emerald-500"
   defp run_dot(:failed), do: "bg-red-500"
   defp run_dot(:running), do: "bg-blue-400 animate-pulse"
@@ -1197,31 +1106,4 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp format_dt(nil), do: ""
   defp format_dt(%DateTime{} = dt), do: Calendar.strftime(dt, "%b %d %H:%M")
 
-  defp parse_profile_configs(raw) when is_map(raw) do
-    Map.new(raw, fn {profile, fields} ->
-      locale = (fields["locale"] || "") |> String.trim()
-
-      cookies =
-        case Jason.decode(String.trim(fields["cookies"] || "")) do
-          {:ok, list} when is_list(list) -> list
-          _ -> nil
-        end
-
-      headers =
-        case Jason.decode(String.trim(fields["headers"] || "")) do
-          {:ok, map} when is_map(map) -> map
-          _ -> nil
-        end
-
-      config =
-        %{}
-        |> then(fn c -> if locale != "", do: Map.put(c, "locale", locale), else: c end)
-        |> then(fn c -> if cookies, do: Map.put(c, "cookies", cookies), else: c end)
-        |> then(fn c -> if headers, do: Map.put(c, "headers", headers), else: c end)
-
-      {profile, config}
-    end)
-  end
-
-  defp parse_profile_configs(_), do: %{}
 end

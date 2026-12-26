@@ -19,7 +19,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.NotifyWorker do
       group_id =
         case monitor_id && Monitors.get!(monitor_id) do
           nil -> nil
-          monitor -> monitor.notification_group_id
+          monitor -> get_in(monitor.notification_policy, ["group_id"])
         end
 
       count = length(violations)

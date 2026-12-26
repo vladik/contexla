@@ -13,71 +13,71 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   def perform(%Job{args: %{"instance_id" => instance_id, "actor_id" => actor_id, "monitor_id" => monitor_id}}) do
     monitor = Monitors.get!(monitor_id)
     pages = Pages.list_for_monitor(monitor_id)
-    profiles = monitor.view_profiles || ["desktop"]
+    browser_profile_ids = monitor.browser_profile_ids || []
 
-    if pages == [] or profiles == [] do
-      Logger.info("WebsiteHealth RunWorker: no pages or profiles for monitor #{monitor_id}, skipping")
+    if pages == [] do
+      Logger.info("WebsiteHealth RunWorker: no pages for monitor #{monitor_id}, skipping")
       :ok
     else
-      fan_out(instance_id, actor_id, monitor, pages, profiles)
+      fan_out(instance_id, actor_id, monitor, pages, browser_profile_ids)
     end
   end
 
   defp build_url("", path), do: path
   defp build_url(base, path), do: String.trim_trailing(base, "/") <> "/" <> String.trim_leading(path, "/")
 
-  defp fan_out(instance_id, actor_id, monitor, pages, profiles) do
+  defp fan_out(instance_id, actor_id, monitor, pages, browser_profile_ids) do
     base_url = monitor.base_url || ""
-    default_headers = %{}
-    pairs = for page <- pages, profile <- profiles, do: {page, profile}
+    pairs = for page <- pages, profile_id <- browser_profile_ids, do: {page, profile_id}
     jobs_total = length(pairs)
 
-    initial_steps =
-      for {page, profile} <- pairs, into: %{}, do: {"#{page.id}:#{profile}", "pending"}
+    if pairs == [] do
+      enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, nil, base_url)
+      :ok
+    else
+      initial_steps =
+        for {page, profile_id} <- pairs, into: %{}, do: {"#{page.id}:#{profile_id}", "pending"}
 
-    case Runs.create(instance_id, actor_id, jobs_total, initial_steps, monitor_id: monitor.id) do
-      {:error, reason} ->
-        {:error, reason}
+      case Runs.create(instance_id, actor_id, jobs_total, initial_steps, monitor_id: monitor.id) do
+        {:error, reason} ->
+          {:error, reason}
 
-      {:ok, run} ->
-        case Workflow.start("website_health.check", application_instance_id: instance_id) do
-          {:error, reason} ->
-            Runs.mark_failed(run.id, reason)
-            {:error, reason}
+        {:ok, run} ->
+          case Workflow.start("website_health.check", application_instance_id: instance_id) do
+            {:error, reason} ->
+              Runs.mark_failed(run.id, reason)
+              {:error, reason}
 
-          {:ok, wf_run} ->
-            Runtime.record_audit_event(actor_id, instance_id, %{
-              action: "website_health.run.started",
-              resource_type: "run",
-              resource_id: run.id,
-              metadata: %{"jobs_total" => jobs_total, "monitor_id" => monitor.id}
-            })
+            {:ok, wf_run} ->
+              Runtime.record_audit_event(actor_id, instance_id, %{
+                action: "website_health.run.started",
+                resource_type: "run",
+                resource_id: run.id,
+                metadata: %{"jobs_total" => jobs_total, "monitor_id" => monitor.id}
+              })
 
-            jobs =
-              Enum.map(pairs, fn {page, profile} ->
-                SnapshotWorker.new(%{
-                  "run_id" => run.id,
-                  "workflow_run_id" => wf_run.id,
-                  "instance_id" => instance_id,
-                  "actor_id" => actor_id,
-                  "monitor_id" => monitor.id,
-                  "page_id" => page.id,
-                  "profile_name" => profile,
-                  "base_url" => base_url,
-                  "default_headers" => default_headers,
-                  "global_rules" => monitor.global_rules || [],
-                  "collect" => monitor.collect || ["screenshot", "inspect_links", "console_errors"],
-                  "screenshot_storage_connection_id" => monitor.screenshot_storage_connection_id,
-                  "screenshot_storage_when" => monitor.screenshot_storage_when || "always",
-                  "view_profile_configs" => monitor.view_profile_configs || %{}
-                })
-              end)
+              jobs =
+                Enum.map(pairs, fn {page, profile_id} ->
+                  SnapshotWorker.new(%{
+                    "run_id" => run.id,
+                    "workflow_run_id" => wf_run.id,
+                    "instance_id" => instance_id,
+                    "actor_id" => actor_id,
+                    "monitor_id" => monitor.id,
+                    "page_id" => page.id,
+                    "browser_profile_id" => profile_id,
+                    "base_url" => base_url,
+                    "execution_config" => monitor.execution_config || %{},
+                    "global_checks" => monitor.global_checks || []
+                  })
+                end)
 
-            with {:ok, _} <- Workflow.fan_out(wf_run.id, jobs) do
-              enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, run, base_url)
-              :ok
-            end
-        end
+              with {:ok, _} <- Workflow.fan_out(wf_run.id, jobs) do
+                enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, run, base_url)
+                :ok
+              end
+          end
+      end
     end
   end
 

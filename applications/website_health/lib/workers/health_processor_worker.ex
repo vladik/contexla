@@ -123,7 +123,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
       context: %{
         "schema_version" => 1,
         "contributing_slot_ids" => [slot_id],
-        "failure_reason" => check_result.error || "infrastructure_failure",
+        "failure_reason" => get_in(check_result.evidence, ["failure_reason"]) || "infrastructure_failure",
         "sample_check_result_id" => check_result.id
       }
     }
@@ -163,7 +163,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
       context: %{
         "schema_version" => 1,
         "contributing_slot_ids" => [slot_id],
-        "failure_reason" => check_result.error,
+        "failure_reason" => get_in(check_result.evidence, ["failure_reason"]),
         "sample_check_result_id" => check_result.id
       }
     }
@@ -201,7 +201,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
   defp notify_opened(issue, monitor_id, _actor_id) do
     monitor = Monitors.get!(monitor_id)
-    group_id = monitor.notification_group_id
+    group_id = get_in(monitor.notification_policy, ["group_id"])
 
     subject = "New #{severity_label(issue.severity)} issue: #{category_label(issue.category)}"
 
@@ -218,7 +218,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
   defp notify_recovered(issue, monitor_id, _actor_id) do
     monitor = Monitors.get!(monitor_id)
-    group_id = monitor.notification_group_id
+    group_id = get_in(monitor.notification_policy, ["group_id"])
 
     subject = "Recovered: #{category_label(issue.category)}"
 

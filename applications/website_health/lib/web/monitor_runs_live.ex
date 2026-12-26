@@ -103,7 +103,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
             <span />
             <span>Run</span>
             <span class="text-right">Pages</span>
-            <span class="text-right">Violations</span>
+            <span class="text-right">Failed</span>
             <span class="text-right">Started</span>
           </div>
           <div class="divide-y divide-border rounded-lg border border-border">
@@ -118,10 +118,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
                 {get_in(run.summary, ["pages_checked"]) || run.jobs_total || "—"}
               </span>
               <span class="text-right text-text-muted">
-                {case get_in(run.summary, ["violations"]) do
-                  v when is_list(v) -> length(v)
-                  _ -> "—"
-                end}
+                {get_in(run.summary, ["failed"]) || "—"}
               </span>
               <span class="text-right text-xs text-text-muted">{format_dt(run.started_at)}</span>
             </.link>
@@ -147,10 +144,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
               <span class="font-medium text-text">{run_label(@current_run.status)}</span>
               <span :if={@current_run.summary} class="text-sm text-text-muted">
                 {get_in(@current_run.summary, ["pages_checked"]) || 0} pages checked,
-                {case get_in(@current_run.summary, ["violations"]) do
-                  v when is_list(v) -> length(v)
-                  _ -> 0
-                end} violation(s)
+                {get_in(@current_run.summary, ["failed"]) || 0} failed
               </span>
             </div>
             <div class="text-xs text-text-muted">
@@ -181,12 +175,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
           </div>
           <div class="divide-y divide-border rounded-lg border border-border">
             <div :for={check <- @checks} class="grid grid-cols-[1.5rem_1fr_5rem_5rem_5rem_1fr] items-start gap-3 px-3 py-2.5 text-sm">
-              <span class={["mt-0.5 h-2 w-2 shrink-0 rounded-full", if(check.status == :healthy, do: "bg-emerald-500", else: "bg-red-500")]} />
+              <span class={["mt-0.5 h-2 w-2 shrink-0 rounded-full", if(check.health_verdict == :healthy, do: "bg-emerald-500", else: "bg-red-500")]} />
               <span class="font-medium text-text truncate">{Map.get(@page_index, check.page_id, "Unknown")}</span>
-              <span class="font-mono text-xs text-text-muted">{check.profile_name || "default"}</span>
+              <span class="font-mono text-xs text-text-muted">{check.browser_profile_id || "default"}</span>
               <span class="text-right text-xs text-text-muted">{if check.response_time_ms, do: "#{check.response_time_ms} ms", else: "—"}</span>
-              <span class="text-right text-xs text-text-muted">{assertion_summary(check.assertion_results)}</span>
-              <span class="truncate text-xs text-red-500">{check.error || ""}</span>
+              <span class="text-right text-xs text-text-muted">{assertion_summary(get_in(check.evidence || %{}, ["assertion_results"]))}</span>
+              <span class="truncate text-xs text-red-500">{get_in(check.evidence || %{}, ["failure_reason"]) || ""}</span>
             </div>
           </div>
         </div>
@@ -237,7 +231,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
 
   defp sort_checks(checks) do
     Enum.sort_by(checks, fn c ->
-      {if(c.status == :failing, do: 0, else: 1), c.page_id, c.profile_name || ""}
+      {if(c.health_verdict in [:failed, :unknown], do: 0, else: 1), c.page_id, c.browser_profile_id || ""}
     end)
   end
 

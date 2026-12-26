@@ -155,16 +155,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
       args["execution_cycle_id"] ||
         "#{base.monitor_id}:#{base[:page_id] || "monitor"}:#{base.operation}:#{System.system_time(:second)}"
 
-    {health_verdict, response_time_ms, error_msg} = interpret_result(base.operation, result)
+    {health_verdict, response_time_ms, _error_msg} = interpret_result(base.operation, result)
 
-    execution_status =
-      case result do
-        {:ok, _} -> "succeeded"
-        {:error, _} -> "failed"
-      end
-
-    legacy_status = if health_verdict in [:healthy], do: :healthy, else: :failing
-
+    execution_status = map_execution_status(result)
     ssl_expiry_date = extract_ssl_expiry_date(base.operation, result)
 
     check_attrs = %{
@@ -180,9 +173,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
       location_id: base[:location_id],
       backend_identity: base[:backend_identity],
       effective_config: build_effective_config(base),
+      evidence: build_evidence(base.operation, result),
       response_time_ms: response_time_ms,
-      status: legacy_status,
-      error: error_msg,
       ssl_expiry_date: ssl_expiry_date,
       checked_at: DateTime.utc_now(:second)
     }
@@ -247,6 +239,28 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
       location_id: args["location_id"],
       backend_identity: args["backend_identity"]
     }
+  end
+
+  defp map_execution_status({:ok, _}), do: "completed"
+  defp map_execution_status({:error, :timed_out}), do: "target_timeout"
+  defp map_execution_status({:error, :cancelled}), do: "cancelled"
+  defp map_execution_status({:error, :request_failed}), do: "worker_unavailable"
+  defp map_execution_status({:error, :invocation_lookup_failed}), do: "worker_crashed"
+  defp map_execution_status({:error, _}), do: "worker_crashed"
+
+  defp build_evidence(_op, {:ok, output}) do
+    %{"schema_version" => 1}
+    |> maybe_put("status_code", output["status_code"])
+    |> maybe_put("response_time_ms", output["response_time_ms"])
+    |> maybe_put("final_url", output["final_url"])
+    |> maybe_put("redirect_count", output["redirect_count"])
+    |> maybe_put("ssl_expiry_days", output["days_until_expiry"])
+    |> maybe_put("dns_records", output["records"])
+    |> maybe_put("domain_expiry_date", output["expiry_date"])
+  end
+
+  defp build_evidence(_op, {:error, reason}) do
+    %{"schema_version" => 1, "failure_reason" => to_string(reason)}
   end
 
   defp maybe_put(map, _key, nil), do: map
