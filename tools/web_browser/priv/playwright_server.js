@@ -80,21 +80,66 @@ function replyError(id, message) {
   process.stdout.write(JSON.stringify({ id, error: message }) + '\n');
 }
 
+// String comparison for element_text, element_attribute assertions.
+function compareValues(actual, expected, operator) {
+  const a = String(actual ?? '');
+  const e = String(expected ?? '');
+  switch (operator) {
+    case 'equals': return a === e;
+    case 'contains': return a.includes(e);
+    case 'starts_with': return a.startsWith(e);
+    case 'ends_with': return a.endsWith(e);
+    default: return a === e;
+  }
+}
+
+// Numeric comparison for element_count, response_time_ms, page_load_time assertions.
+function compareNumbers(actual, expected, operator) {
+  const n = Number(actual);
+  const e = Number(expected);
+  switch (operator) {
+    case 'eq': case '==': return n === e;
+    case 'gte': case '>=': return n >= e;
+    case 'lte': case '<=': return n <= e;
+    case 'gt': case '>': return n > e;
+    case 'lt': case '<': return n < e;
+    default: return n === e;
+  }
+}
+
+// Minimal robots.txt parser — checks User-agent: * Disallow rules only.
+function parseRobotsDisallow(text, path) {
+  const lines = text.split('\n').map(l => l.split('#')[0].trim());
+  let inRelevantSection = false;
+  for (const line of lines) {
+    if (/^user-agent:/i.test(line)) {
+      inRelevantSection = line.slice('user-agent:'.length).trim() === '*';
+    } else if (inRelevantSection && /^disallow:/i.test(line)) {
+      const disallowed = line.slice('disallow:'.length).trim();
+      if (disallowed && path.startsWith(disallowed)) return true;
+    }
+  }
+  return false;
+}
+
+// Apply auth headers to a page. Uses flat auth format (token/username/password at top level).
 function applyAuth(page, auth) {
   if (!auth) return Promise.resolve();
-  if (auth.type === 'bearer') {
-    return page.setExtraHTTPHeaders({ authorization: `Bearer ${auth.credentials.token}` });
+  if (auth.type === 'bearer' && auth.token) {
+    return page.setExtraHTTPHeaders({ authorization: `Bearer ${auth.token}` });
   }
-  if (auth.type === 'basic') {
-    const encoded = Buffer.from(`${auth.credentials.username}:${auth.credentials.password}`).toString('base64');
+  if (auth.type === 'basic' && auth.username && auth.password) {
+    const encoded = Buffer.from(`${auth.username}:${auth.password}`).toString('base64');
     return page.setExtraHTTPHeaders({ authorization: `Basic ${encoded}` });
   }
-  if (auth.type === 'api_key_header') {
-    return page.setExtraHTTPHeaders({ [auth.credentials.header_name]: auth.credentials.token });
+  if (auth.type === 'api_key_header' && auth.header_name) {
+    return page.setExtraHTTPHeaders({ [auth.header_name]: auth.token });
   }
   return Promise.resolve();
 }
 
+// Build Playwright BrowserContext options from request params.
+// Handles: viewport, device, user_agent, dark_mode, proxy, ca_bundle, headers.
 function buildContextOptions(params) {
   const opts = {};
 
@@ -120,7 +165,321 @@ function buildContextOptions(params) {
 
   if (params.dark_mode) opts.colorScheme = 'dark';
 
+  // Extra HTTP headers applied to every request in the context.
+  if (params.headers && Object.keys(params.headers).length > 0) {
+    opts.extraHTTPHeaders = params.headers;
+  }
+
+  // Proxy — Playwright context-level proxy for all requests.
+  if (params.proxy) {
+    opts.proxy = { server: params.proxy.url };
+    if (params.proxy.username) opts.proxy.username = params.proxy.username;
+    if (params.proxy.password) opts.proxy.password = params.proxy.password;
+  }
+
+  // ca_bundle: PEM content is provided but Playwright doesn't support custom CA injection;
+  // ignore TLS errors for the target origin instead (documented limitation in tool.json).
+  if (params.ca_bundle) opts.ignoreHTTPSErrors = true;
+
   return opts;
+}
+
+// Collect Navigation Timing + FCP from the browser's Performance API.
+async function collectPerformance(page) {
+  try {
+    return await page.evaluate(() => {
+      const nav = performance.getEntriesByType('navigation')[0];
+      const paint = performance.getEntriesByType('paint').find(e => e.name === 'first-contentful-paint');
+      return {
+        ttfb_ms: nav && nav.responseStart > 0 ? Math.round(nav.responseStart) : null,
+        dom_loaded_ms: nav && nav.domContentLoadedEventEnd > 0 ? Math.round(nav.domContentLoadedEventEnd) : null,
+        page_load_ms: nav && nav.loadEventEnd > 0 ? Math.round(nav.loadEventEnd) : null,
+        fcp_ms: paint ? Math.round(paint.startTime) : null
+      };
+    });
+  } catch (_) {
+    return { ttfb_ms: null, dom_loaded_ms: null, page_load_ms: null, fcp_ms: null };
+  }
+}
+
+// Execute a single browser scenario step. Returns {type, passed, duration_ms, [error], [screenshot]}.
+async function executeStep(page, step) {
+  const timeout = step.timeout_ms || 10000;
+  const start = Date.now();
+  try {
+    switch (step.type) {
+      case 'navigate':
+        await page.goto(step.url, { timeout });
+        break;
+      case 'wait_for':
+        await page.waitForSelector(step.selector, { state: 'visible', timeout });
+        break;
+      case 'fill':
+        await page.fill(step.selector, step.value || '', { timeout });
+        break;
+      case 'click':
+        await page.click(step.selector, { timeout });
+        break;
+      case 'press': {
+        const target = step.selector || 'body';
+        await page.press(target, step.key || 'Enter', { timeout });
+        break;
+      }
+      case 'assert': {
+        const condition = step.condition || 'exists';
+        if (condition === 'visible') {
+          const visible = await page.isVisible(step.selector);
+          if (!visible) throw new Error(`element not visible: ${step.selector}`);
+        } else if (condition === 'hidden') {
+          const visible = await page.isVisible(step.selector);
+          if (visible) throw new Error(`element is visible (expected hidden): ${step.selector}`);
+        } else if (condition === 'exists') {
+          const el = await page.$(step.selector);
+          if (!el) throw new Error(`element not found: ${step.selector}`);
+        } else if (condition.startsWith('text=')) {
+          const text = condition.slice(5);
+          const content = await page.$eval(step.selector, el => el.textContent || '');
+          if (!content.includes(text)) throw new Error(`element text does not contain "${text}"`);
+        } else {
+          throw new Error(`unknown assert condition: ${condition}`);
+        }
+        break;
+      }
+      case 'execute_js':
+        await page.evaluate(step.script || 'undefined');
+        break;
+      case 'listen_network':
+        // Declarative marker — network responses are already captured by page.on('response').
+        // This step always passes; callers inspect assertion_results for specific URL matches.
+        break;
+      case 'wait_for_network':
+        await page.waitForResponse(resp => resp.url().includes(step.url_pattern || ''), { timeout });
+        break;
+      default:
+        throw new Error(`unknown step type: ${step.type}`);
+    }
+    return { type: step.type, passed: true, duration_ms: Date.now() - start };
+  } catch (e) {
+    const result = { type: step.type, passed: false, duration_ms: Date.now() - start, error: e.message };
+    if (step.screenshot_on_fail) {
+      try {
+        const buf = await page.screenshot({ type: 'png' });
+        result.screenshot = buf.toString('base64');
+      } catch (_) {}
+    }
+    return result;
+  }
+}
+
+// Evaluate a single health assertion against the loaded page.
+// state: { jsErrors, failedRequests, allRequests, networkResponses, navigationStatus, performance }
+async function evaluateAssertion(page, assertion, state) {
+  const base = { type: assertion.type };
+  if (assertion.selector !== undefined) base.selector = assertion.selector;
+  if (assertion.attribute !== undefined) base.attribute = assertion.attribute;
+  if (assertion.text !== undefined) base.text = assertion.text;
+  if (assertion.url_pattern !== undefined) base.url_pattern = assertion.url_pattern;
+
+  try {
+    switch (assertion.type) {
+      case 'selector_exists': {
+        const el = await page.$(assertion.selector);
+        return { ...base, passed: el !== null };
+      }
+      case 'selector_not_exists': {
+        const el = await page.$(assertion.selector);
+        return { ...base, passed: el === null };
+      }
+      case 'element_visible': {
+        const passed = await page.isVisible(assertion.selector);
+        return { ...base, passed };
+      }
+      case 'element_hidden': {
+        const visible = await page.isVisible(assertion.selector);
+        return { ...base, passed: !visible };
+      }
+      case 'element_enabled': {
+        const passed = await page.isEnabled(assertion.selector);
+        return { ...base, passed };
+      }
+      case 'element_attribute': {
+        const actual = await page.$eval(
+          assertion.selector,
+          (el, attr) => el.getAttribute(attr),
+          assertion.attribute
+        );
+        const passed = compareValues(actual, assertion.value, assertion.operator || 'equals');
+        return { ...base, expected: assertion.value, actual, operator: assertion.operator || 'equals', passed };
+      }
+      case 'element_text': {
+        const actual = await page.$eval(assertion.selector, el => el.textContent?.trim() || '');
+        const passed = compareValues(actual, assertion.text, assertion.operator || 'contains');
+        return { ...base, expected: assertion.text, actual, operator: assertion.operator || 'contains', passed };
+      }
+      case 'element_count': {
+        const count = (await page.$$(assertion.selector)).length;
+        const op = assertion.operator || 'gte';
+        const passed = compareNumbers(count, assertion.value ?? 1, op);
+        return { ...base, expected: assertion.value, actual: count, operator: op, passed };
+      }
+      case 'text_contains': {
+        const content = await page.textContent('body');
+        return { ...base, passed: Boolean(content?.includes(assertion.text)) };
+      }
+      case 'text_excludes': {
+        const content = await page.textContent('body');
+        return { ...base, passed: !content?.includes(assertion.text) };
+      }
+      case 'wait_for_selector': {
+        try {
+          await page.waitForSelector(assertion.selector, { timeout: assertion.timeout_ms || 5000 });
+          return { ...base, passed: true };
+        } catch (_) {
+          return { ...base, passed: false, error: `selector not found within timeout: ${assertion.selector}` };
+        }
+      }
+      case 'no_js_errors': {
+        return { ...base, passed: state.jsErrors.length === 0, errors: state.jsErrors };
+      }
+      case 'no_error_page': {
+        const bodyText = await page.textContent('body').catch(() => '');
+        const title = await page.title().catch(() => '');
+        const errorPatterns = [
+          /\b404\b.*\bnot found\b/i, /\b500\b.*\binternal server error\b/i,
+          /\b503\b.*\bservice unavailable\b/i, /\b502\b.*\bbad gateway\b/i,
+          /\baccess denied\b/i, /\b403\b.*\bforbidden\b/i,
+          /\ban error occurred\b/i, /\bsomething went wrong\b/i,
+          /\bpage not found\b/i, /\bsite is under maintenance\b/i
+        ];
+        const matched = errorPatterns.find(p => p.test(title) || p.test(bodyText));
+        return { ...base, passed: !matched, matched_pattern: matched ? matched.toString() : null };
+      }
+      case 'horizontal_overflow': {
+        const hasOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth
+        );
+        return { ...base, passed: !hasOverflow };
+      }
+      case 'no_mixed_content': {
+        const pageUrl = page.url();
+        if (!pageUrl.startsWith('https://')) return { ...base, passed: true, mixed_request_count: 0 };
+        const mixed = state.allRequests.filter(r => r.url.startsWith('http://'));
+        return { ...base, passed: mixed.length === 0, mixed_request_count: mixed.length };
+      }
+      case 'broken_images': {
+        const broken = await page.evaluate(() =>
+          Array.from(document.images)
+            .filter(img => !img.complete || img.naturalWidth === 0)
+            .map(img => img.src)
+        );
+        return { ...base, passed: broken.length === 0, broken_images: broken };
+      }
+      case 'broken_pdfs': {
+        const broken = state.failedRequests
+          .filter(r => /\.pdf(\?|$)/i.test(r.url))
+          .map(r => r.url);
+        return { ...base, passed: broken.length === 0, broken_pdfs: broken };
+      }
+      case 'no_failed_requests': {
+        const count = state.failedRequests.length;
+        return { ...base, passed: count === 0, failed_count: count };
+      }
+      case 'network_response': {
+        const pattern = assertion.url_pattern || '';
+        const match = state.networkResponses.find(r => r.url.includes(pattern));
+        if (!match) {
+          return { ...base, passed: false, error: `no request matched pattern: ${pattern}` };
+        }
+        const passed = match.status === (assertion.expected_status || 200);
+        return { ...base, passed, expected_status: assertion.expected_status || 200, actual_status: match.status };
+      }
+      case 'http_status': {
+        const expected = assertion.expected ?? 200;
+        return { ...base, passed: state.navigationStatus === expected, expected, actual: state.navigationStatus };
+      }
+      case 'response_time_ms': {
+        const actual = state.performance.ttfb_ms;
+        if (actual == null) return { ...base, passed: null, error: 'TTFB unavailable' };
+        return { ...base, passed: actual <= assertion.threshold, threshold: assertion.threshold, actual };
+      }
+      case 'page_load_time': {
+        const actual = state.performance.page_load_ms;
+        if (actual == null) return { ...base, passed: null, error: 'page load timing unavailable' };
+        return { ...base, passed: actual <= assertion.threshold, threshold: assertion.threshold, actual };
+      }
+      case 'response_time_component': {
+        const pattern = assertion.url_pattern || '';
+        const match = state.networkResponses.find(r => r.url.includes(pattern));
+        if (!match) return { ...base, passed: null, error: `no request matched pattern: ${pattern}` };
+        const t = match.timing;
+        const duration = t && t.responseEnd != null && t.requestStart != null
+          ? Math.round(t.responseEnd - t.requestStart) : null;
+        if (duration == null) return { ...base, passed: null, error: 'timing data unavailable' };
+        return { ...base, passed: duration <= assertion.threshold, threshold: assertion.threshold, actual: duration };
+      }
+      case 'noindex_absent': {
+        const noindex = await page.evaluate(() => {
+          const meta = document.querySelector('meta[name="robots"]');
+          return meta ? /noindex/i.test(meta.content) : false;
+        });
+        return { ...base, passed: !noindex };
+      }
+      case 'canonical_url': {
+        const canonical = await page.evaluate(() =>
+          document.querySelector('link[rel="canonical"]')?.href || null
+        );
+        if (assertion.expected) {
+          return { ...base, passed: canonical === assertion.expected, expected: assertion.expected, actual: canonical };
+        }
+        return { ...base, passed: canonical !== null, actual: canonical };
+      }
+      case 'robots_txt_allows': {
+        const pageUrl = new URL(page.url());
+        const robotsUrl = `${pageUrl.origin}/robots.txt`;
+        const checkPath = assertion.path || pageUrl.pathname;
+        try {
+          const robotsText = await page.evaluate(async (url) => {
+            try {
+              const r = await fetch(url);
+              return r.ok ? await r.text() : null;
+            } catch (_) { return null; }
+          }, robotsUrl);
+          if (robotsText == null) return { ...base, passed: true };
+          return { ...base, passed: !parseRobotsDisallow(robotsText, checkPath) };
+        } catch (_) {
+          return { ...base, passed: null, error: 'could not fetch robots.txt' };
+        }
+      }
+      case 'content_freshness': {
+        const maxAgeMs = (assertion.max_age_hours || 24) * 3600 * 1000;
+        const dateStr = await page.evaluate(() => {
+          const selectors = [
+            'meta[name="last-modified"]',
+            'meta[property="article:modified_time"]',
+            'meta[property="article:published_time"]',
+            'meta[name="date"]'
+          ];
+          for (const sel of selectors) {
+            const el = document.querySelector(sel);
+            if (el && el.content) return el.content;
+          }
+          const time = document.querySelector('time[datetime]');
+          return time ? time.getAttribute('datetime') : null;
+        });
+        if (!dateStr) return { ...base, passed: null, error: 'no freshness signal found on page' };
+        const age = Date.now() - new Date(dateStr).getTime();
+        return { ...base, passed: age <= maxAgeMs, actual: dateStr };
+      }
+      case 'custom_js': {
+        const result = await page.evaluate(assertion.script);
+        return { ...base, passed: Boolean(result) };
+      }
+      default:
+        return { ...base, passed: null, error: `unknown assertion type: ${assertion.type}` };
+    }
+  } catch (e) {
+    return { ...base, passed: false, error: e.message };
+  }
 }
 
 async function runCapture(page, capture) {
@@ -250,6 +609,156 @@ async function withPage(params, fn) {
   }
 }
 
+// snapshot: load a page once and run assertions + scenario + captures in one browser context.
+// All inputs and outputs are declared in tool.json. No caller should bypass this operation.
+async function runSnapshot(params) {
+  const onPartialFailure = params.on_partial_failure || 'continue';
+
+  const context = await browser.newContext(buildContextOptions(params));
+  const page = await context.newPage();
+
+  // Collected during page execution — passed to assertion evaluator.
+  const jsErrors = [];
+  const failedRequests = [];
+  const allRequests = [];
+  const networkResponses = [];
+  let navigationStatus = null;
+  let partial = false;
+
+  try {
+    // Apply auth before any navigation so the first request carries credentials.
+    await applyAuth(page, params.auth);
+
+    // Inject cookies into context BEFORE navigation so they're available on the first request.
+    if (params.cookies && params.cookies.length > 0) {
+      let targetOrigin;
+      try { targetOrigin = new URL(params.url).hostname; } catch (_) { targetOrigin = ''; }
+      const cookiesWithDomain = params.cookies.map(c => ({
+        ...c,
+        domain: c.domain || targetOrigin,
+        path: c.path || '/'
+      }));
+      await context.addCookies(cookiesWithDomain);
+    }
+
+    // Set up event listeners BEFORE navigation — events fired during goto would be missed otherwise.
+    page.on('console', msg => {
+      if (msg.type() === 'error') jsErrors.push(msg.text());
+    });
+    page.on('request', req => {
+      allRequests.push({ url: req.url(), resource_type: req.resourceType() });
+    });
+    page.on('requestfailed', req => {
+      failedRequests.push({
+        url: req.url(),
+        resource_type: req.resourceType(),
+        failure: req.failure()?.errorText || null
+      });
+    });
+    page.on('response', resp => {
+      networkResponses.push({ url: resp.url(), status: resp.status(), timing: resp.timing() });
+    });
+
+    // authorized_origins: block requests to undeclared origins; blocked requests land in failedRequests.
+    if (params.authorized_origins && params.authorized_origins.length > 0) {
+      let ownOrigin;
+      try { ownOrigin = new URL(params.url).origin; } catch (_) { ownOrigin = ''; }
+      await page.route('**/*', route => {
+        const reqUrl = route.request().url();
+        try {
+          const reqOrigin = new URL(reqUrl).origin;
+          const allowed = reqOrigin === ownOrigin || params.authorized_origins.some(o => {
+            try { return new URL(o).origin === reqOrigin; } catch (_) { return false; }
+          });
+          if (allowed) route.continue();
+          else route.abort('blockedbyclient');
+        } catch (_) {
+          route.continue();
+        }
+      });
+    }
+
+    // Navigate.
+    try {
+      const response = await page.goto(params.url, {
+        waitUntil: params.wait_until || 'load',
+        timeout: params.navigation_timeout_ms || 30000
+      });
+      navigationStatus = response?.status() ?? null;
+    } catch (e) {
+      if (e.name === 'TimeoutError') {
+        partial = true;
+      } else {
+        throw e;
+      }
+    }
+
+    // Inject localStorage and sessionStorage AFTER navigation (requires same-origin context).
+    if (params.local_storage && Object.keys(params.local_storage).length > 0) {
+      await page.evaluate(storage => {
+        for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v);
+      }, params.local_storage);
+    }
+    if (params.session_storage && Object.keys(params.session_storage).length > 0) {
+      await page.evaluate(storage => {
+        for (const [k, v] of Object.entries(storage)) sessionStorage.setItem(k, v);
+      }, params.session_storage);
+    }
+
+    // Execute scenario steps in order. A step failure stops the sequence only when on_partial_failure='fail'.
+    const stepResults = [];
+    if (params.scenario && Array.isArray(params.scenario.steps) && params.scenario.steps.length > 0) {
+      for (const step of params.scenario.steps) {
+        const stepResult = await executeStep(page, step);
+        stepResults.push(stepResult);
+        if (!stepResult.passed && onPartialFailure === 'fail') {
+          partial = true;
+          break;
+        }
+      }
+    }
+
+    // Collect performance metrics after scenario (final page state).
+    const performance = await collectPerformance(page);
+
+    // Evaluate all assertions. A null 'passed' means unevaluable — treat as unknown, not healthy.
+    const assertionResults = [];
+    const state = { jsErrors, failedRequests, allRequests, networkResponses, navigationStatus, performance };
+    for (const assertion of (params.assertions || [])) {
+      assertionResults.push(await evaluateAssertion(page, assertion, state));
+    }
+
+    // Run optional named captures (screenshots, link inspection, etc.).
+    const captureResults = {};
+    const captureErrors = {};
+    let hasCaptureErrors = false;
+    for (const capture of (params.captures || [])) {
+      try {
+        captureResults[capture.name] = await runCapture(page, capture);
+      } catch (e) {
+        if (onPartialFailure === 'fail') throw e;
+        captureErrors[capture.name] = e.message;
+        hasCaptureErrors = true;
+        partial = true;
+      }
+    }
+
+    const out = {
+      assertion_results: assertionResults,
+      performance,
+      failed_network_requests: failedRequests
+    };
+    if (stepResults.length > 0) out.step_results = stepResults;
+    if (Object.keys(captureResults).length > 0) out.captures = captureResults;
+    if (hasCaptureErrors) out.errors = captureErrors;
+    if (partial) out.partial = true;
+
+    return out;
+  } finally {
+    await context.close();
+  }
+}
+
 async function handleRequest({ id, operation, params }) {
   if (operation === 'ping') {
     reply(id, { pong: true });
@@ -345,7 +854,6 @@ async function handleRequest({ id, operation, params }) {
             violations,
             incomplete
           };
-
         });
         break;
       }
@@ -366,8 +874,7 @@ async function handleRequest({ id, operation, params }) {
           const bodyHtml = await page.$eval('body', el => el.innerHTML);
           const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
           td.remove(['script', 'style', 'noscript']);
-          const markdown = td.turndown(bodyHtml);
-          return { markdown };
+          return { markdown: td.turndown(bodyHtml) };
         });
         break;
       }
@@ -479,31 +986,8 @@ async function handleRequest({ id, operation, params }) {
       }
 
       case 'snapshot': {
-        if (!params.captures || !Array.isArray(params.captures) || params.captures.length === 0) {
-          replyError(id, 'missing captures array');
-          return;
-        }
-        const onPartialFailure = params.on_partial_failure || 'continue';
-        result = await withPage(params, async (page) => {
-          const captureResults = {};
-          const captureErrors = {};
-          let hasErrors = false;
-          for (const capture of params.captures) {
-            try {
-              captureResults[capture.name] = await runCapture(page, capture);
-            } catch (e) {
-              if (onPartialFailure === 'fail') throw e;
-              captureErrors[capture.name] = e.message;
-              hasErrors = true;
-            }
-          }
-          const out = { captures: captureResults };
-          if (hasErrors) {
-            out.partial = true;
-            out.errors = captureErrors;
-          }
-          return out;
-        });
+        if (!params.url) { replyError(id, 'snapshot requires url'); return; }
+        result = await runSnapshot(params);
         break;
       }
 

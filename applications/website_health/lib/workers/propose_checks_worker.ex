@@ -17,7 +17,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.ProposeChecksWorker do
   alias Contexla.Applications.WebsiteHealth.Pages
 
   @tool_id "com.contexla.tool.web-browser"
-  @tool_version "0.1.0"
+  @tool_version "0.2.0"
   @poll_delay_seconds 8
 
   @impl true

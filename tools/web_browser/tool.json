@@ -3,11 +3,11 @@
   "toolId": "com.contexla.tool.web-browser",
   "name": "Web Browser",
   "icon": "hero-globe-alt",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "otpApplication": "web_browser",
   "entryModule": "Contexla.Tools.WebBrowser.Package",
   "sdkRequirement": "~> 0.1",
-  "description": "Renders web pages in a headless Chromium browser and exposes multiple inspection and capture operations. Accepts a URL (browser navigates) or raw HTML string (rendered directly — no network request).",
+  "description": "Renders web pages in a headless Chromium browser and exposes multiple inspection, capture, and health-check operations. Accepts a URL (browser navigates) or raw HTML string (rendered directly — no network request).",
   "skills": "When presenting accessibility results, report every violation and incomplete check in full — never summarise or omit nodes. For each violation, list every affected node individually with: its CSS selector, the actual HTML element, the specific failure message, and any structured data (e.g. contrast ratio, foreground/background colors, font size, expected ratio). For color-contrast issues include fgColor, bgColor, contrastRatio, and expectedContrastRatio from the data field. For link-in-text-block issues include nodeColor, parentColor, and contrastRatio. Show related_nodes when present. Format the output as a structured list mirroring what browser DevTools accessibility panels show — one entry per node, not one entry per rule.",
   "viewProfiles": {
     "desktop": {
@@ -80,15 +80,74 @@
       },
       "html": {
         "type": "string",
-        "description": "Raw HTML to render directly (no network request). Mutually exclusive with 'url'. Not supported by: console_errors, network_requests."
+        "description": "Raw HTML to render directly (no network request). Mutually exclusive with 'url'. Not supported by: console_errors, network_requests, snapshot."
       },
       "auth": {
         "type": "object",
-        "description": "Optional HTTP authentication. Supports 'bearer', 'basic', or 'api_key_header'. For api_key_header, credentials must include 'header_name' and 'token'.",
+        "description": "HTTP authentication applied to the browser context. Credentials must be pre-resolved strings — secret refs are the caller's responsibility to resolve before submission.",
         "properties": {
           "type": { "type": "string", "enum": ["bearer", "basic", "api_key_header"] },
-          "credentials": { "type": "object" }
+          "username": { "type": "string", "description": "Used when type is 'basic'." },
+          "password": { "type": "string", "description": "Used when type is 'basic'." },
+          "token": { "type": "string", "description": "Used when type is 'bearer'." },
+          "header_name": { "type": "string", "description": "Used when type is 'api_key_header'." }
         }
+      },
+      "headers": {
+        "type": "object",
+        "description": "Extra HTTP request headers applied to every request in the browser context. Keys are header names, values are header strings.",
+        "additionalProperties": { "type": "string" }
+      },
+      "cookies": {
+        "type": "array",
+        "description": "Cookies to inject into the browser context before any navigation. Used for session state, consent, and identity.",
+        "items": {
+          "type": "object",
+          "required": ["name", "value"],
+          "properties": {
+            "name": { "type": "string" },
+            "value": { "type": "string" },
+            "domain": { "type": "string", "description": "Cookie domain. Defaults to the navigated page's domain." },
+            "path": { "type": "string", "default": "/" },
+            "httpOnly": { "type": "boolean" },
+            "secure": { "type": "boolean" },
+            "sameSite": { "type": "string", "enum": ["Strict", "Lax", "None"] }
+          }
+        }
+      },
+      "local_storage": {
+        "type": "object",
+        "description": "Key-value pairs to inject into localStorage after navigation. Used by: snapshot.",
+        "additionalProperties": { "type": "string" }
+      },
+      "session_storage": {
+        "type": "object",
+        "description": "Key-value pairs to inject into sessionStorage after navigation. Used by: snapshot.",
+        "additionalProperties": { "type": "string" }
+      },
+      "authorized_origins": {
+        "type": "array",
+        "description": "Allowed origins for browser subrequests (images, XHR, fetch). Requests to other origins are blocked and recorded as failed network requests. Used by: snapshot.",
+        "items": { "type": "string" }
+      },
+      "proxy": {
+        "type": "object",
+        "description": "HTTP/HTTPS proxy for all browser requests. Used by: snapshot.",
+        "properties": {
+          "url": { "type": "string", "description": "Proxy server URL, e.g. http://proxy.example.com:8080." },
+          "username": { "type": "string" },
+          "password": { "type": "string" }
+        },
+        "required": ["url"]
+      },
+      "ca_bundle": {
+        "type": "string",
+        "description": "PEM-encoded CA certificate bundle. When provided, certificate errors for the navigated origin are ignored. Used by: snapshot. Note: does not install a custom CA into the system trust store; use for self-signed or internal CAs where ignoring TLS errors is acceptable."
+      },
+      "network_layer": {
+        "type": "string",
+        "enum": ["ipv4", "ipv6"],
+        "description": "Force IP version for DNS resolution. Used by: snapshot. Note: requires system-level support; silently falls back to OS default if unsupported."
       },
       "user_agent": {
         "type": "string",
@@ -170,9 +229,76 @@
         "type": "string",
         "description": "JavaScript expression to evaluate in the page context. Used by: execute_script."
       },
+      "assertions": {
+        "type": "array",
+        "description": "Health-check assertions evaluated after navigation and scenario execution. Each assertion returns a result with 'type', 'passed' (true/false/null), and type-specific actual values. A null 'passed' means the assertion could not be evaluated. Used by: snapshot.",
+        "items": {
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "selector_exists", "selector_not_exists",
+                "element_visible", "element_hidden", "element_enabled",
+                "element_attribute", "element_text", "element_count",
+                "text_contains", "text_excludes",
+                "wait_for_selector",
+                "no_js_errors", "no_error_page", "horizontal_overflow",
+                "no_mixed_content", "broken_images", "broken_pdfs", "no_failed_requests",
+                "network_response", "http_status",
+                "response_time_ms", "page_load_time", "response_time_component",
+                "noindex_absent", "canonical_url",
+                "robots_txt_allows", "content_freshness",
+                "custom_js"
+              ]
+            },
+            "selector": { "type": "string", "description": "CSS selector. Required by: selector_exists, selector_not_exists, element_visible, element_hidden, element_enabled, element_attribute, element_text, element_count, text_contains, wait_for_selector." },
+            "attribute": { "type": "string", "description": "HTML attribute name. Required by: element_attribute." },
+            "value": { "description": "Expected value. String for element_attribute; integer for element_count." },
+            "operator": { "type": "string", "enum": ["contains", "equals", "starts_with", "ends_with", "eq", "gte", "lte", "gt", "lt"], "description": "Comparison operator. Used by: element_text (default: contains), element_count (default: gte)." },
+            "text": { "type": "string", "description": "Text to match. Used by: element_text, text_contains, text_excludes." },
+            "url_pattern": { "type": "string", "description": "Substring to match against request URLs. Used by: network_response, response_time_component." },
+            "expected_status": { "type": "integer", "description": "Expected HTTP status code. Used by: network_response." },
+            "expected": { "description": "Expected value. Integer for http_status; string for canonical_url (omit to check presence only)." },
+            "threshold": { "type": "integer", "description": "Millisecond threshold. Used by: response_time_ms, page_load_time, response_time_component." },
+            "max_age_hours": { "type": "integer", "description": "Maximum age in hours. Used by: content_freshness." },
+            "path": { "type": "string", "description": "Path to check. Used by: robots_txt_allows (omit to use the navigated page path)." },
+            "script": { "type": "string", "description": "JavaScript expression that must evaluate to truthy. Used by: custom_js." }
+          }
+        }
+      },
+      "scenario": {
+        "type": "object",
+        "description": "Browser action sequence executed after initial navigation. Steps run in order; a step failure stops the sequence unless on_partial_failure is 'continue'. Used by: snapshot.",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["navigate", "wait_for", "fill", "click", "press", "assert", "execute_js", "listen_network", "wait_for_network"]
+                },
+                "url": { "type": "string", "description": "Target URL. Used by: navigate." },
+                "selector": { "type": "string", "description": "CSS selector. Used by: wait_for, fill, click, press (optional), assert." },
+                "value": { "type": "string", "description": "Text to type. Used by: fill." },
+                "key": { "type": "string", "description": "Key name (e.g. 'Enter', 'Tab'). Used by: press." },
+                "condition": { "type": "string", "description": "Assertion condition: 'visible', 'hidden', 'exists', or 'text=<substring>'. Used by: assert." },
+                "script": { "type": "string", "description": "JavaScript expression to evaluate. Used by: execute_js." },
+                "url_pattern": { "type": "string", "description": "URL substring to match against network responses. Used by: listen_network, wait_for_network." },
+                "timeout_ms": { "type": "integer", "description": "Per-step timeout override in milliseconds. Default: 10000." },
+                "screenshot_on_fail": { "type": "boolean", "description": "Capture a screenshot when this step fails. The image is returned as base64 in the step result." }
+              }
+            }
+          }
+        }
+      },
       "captures": {
         "type": "array",
-        "description": "List of captures to perform on a single page load. Used by: snapshot.",
+        "description": "Optional named captures to perform on the loaded page after assertions. Used by: snapshot.",
         "items": {
           "type": "object",
           "required": ["name", "operation"],
@@ -195,7 +321,7 @@
       "on_partial_failure": {
         "type": "string",
         "enum": ["continue", "fail"],
-        "description": "What to do when a capture within a snapshot fails. 'continue' returns partial results with an errors map; 'fail' aborts the whole snapshot. Default: 'continue'. Used by: snapshot."
+        "description": "What to do when a scenario step or capture fails. 'continue' collects results and continues; 'fail' aborts immediately. Assertion failures are always collected regardless of this setting. Default: 'continue'. Used by: snapshot."
       }
     }
   },
@@ -260,7 +386,7 @@
       }
     },
     "html": {
-      "description": "Returns the full rendered HTML of the page after JavaScript execution. Equivalent to `document.documentElement.outerHTML`.",
+      "description": "Returns the full rendered HTML of the page after JavaScript execution.",
       "inputSchema": {
         "required": ["operation"],
         "properties": {
@@ -300,7 +426,6 @@
         "properties": {
           "elements": {
             "type": "array",
-            "description": "One entry per selector in the input.",
             "items": {
               "type": "object",
               "properties": {
@@ -327,7 +452,7 @@
       }
     },
     "markdown": {
-      "description": "Renders a page and converts the body HTML to Markdown using Turndown. Strips scripts, styles, and noscript elements. Uses ATX headings, fenced code blocks, and dash bullets.",
+      "description": "Renders a page and converts the body HTML to Markdown using Turndown.",
       "inputSchema": {
         "required": ["operation"],
         "properties": {
@@ -340,12 +465,12 @@
       "outputSchema": {
         "type": "object",
         "properties": {
-          "markdown": { "type": "string", "description": "Markdown representation of the page body." }
+          "markdown": { "type": "string" }
         }
       }
     },
     "inspect_links": {
-      "description": "Returns all anchor links on the page with their resolved href and trimmed text content (up to 200 characters).",
+      "description": "Returns all anchor links on the page with their resolved href and trimmed text content.",
       "inputSchema": {
         "required": ["operation"],
         "properties": {
@@ -395,7 +520,7 @@
       }
     },
     "console_errors": {
-      "description": "Navigates to a URL and captures all console error messages emitted during page load. Only works with 'url' (not 'html').",
+      "description": "Navigates to a URL and captures all console error messages emitted during page load.",
       "inputSchema": {
         "required": ["operation", "url"],
         "properties": {
@@ -409,14 +534,13 @@
         "properties": {
           "errors": {
             "type": "array",
-            "items": { "type": "string" },
-            "description": "List of console error message strings."
+            "items": { "type": "string" }
           }
         }
       }
     },
     "network_requests": {
-      "description": "Navigates to a URL and captures all network requests made during page load. Only works with 'url' (not 'html').",
+      "description": "Navigates to a URL and captures all network requests made during page load.",
       "inputSchema": {
         "required": ["operation", "url"],
         "properties": {
@@ -443,7 +567,7 @@
       }
     },
     "execute_script": {
-      "description": "Navigates to a page and evaluates a JavaScript expression in the page context. Returns the serialized result.",
+      "description": "Navigates to a page and evaluates a JavaScript expression in the page context.",
       "inputSchema": {
         "required": ["operation", "script"],
         "properties": {
@@ -460,30 +584,112 @@
       }
     },
     "snapshot": {
-      "description": "Loads a page once and runs multiple capture operations in a single browser context. Supported capture operations: screenshot, pdf, html, markdown, scrape, inspect_links, inspect_metadata, execute_script. Each capture is identified by a name and its result is returned under that key. Use on_partial_failure to control behavior when an individual capture fails.",
+      "description": "Loads a page once and runs assertions, a browser scenario, and optional captures in a single browser context. This is the primary operation for health monitoring. Assertions are always evaluated and always returned — a failed or unevaluated assertion never silently passes. Scenario steps execute in order after navigation.",
       "inputSchema": {
-        "required": ["operation", "captures"],
+        "required": ["operation", "url"],
         "properties": {
           "url": { "type": "string" },
-          "html": { "type": "string" },
-          "captures": { "type": "array" },
-          "on_partial_failure": { "type": "string", "enum": ["continue", "fail"] }
+          "assertions": { "type": "array", "description": "See top-level assertions schema." },
+          "scenario": { "type": "object", "description": "See top-level scenario schema." },
+          "captures": { "type": "array", "description": "See top-level captures schema." },
+          "headers": { "type": "object" },
+          "cookies": { "type": "array" },
+          "local_storage": { "type": "object" },
+          "session_storage": { "type": "object" },
+          "authorized_origins": { "type": "array", "items": { "type": "string" } },
+          "auth": { "type": "object" },
+          "proxy": { "type": "object" },
+          "ca_bundle": { "type": "string" },
+          "network_layer": { "type": "string", "enum": ["ipv4", "ipv6"] },
+          "on_partial_failure": { "type": "string", "enum": ["continue", "fail"] },
+          "wait_until": { "type": "string" },
+          "navigation_timeout_ms": { "type": "integer" },
+          "viewport": { "type": "object" },
+          "device": { "type": "string" },
+          "user_agent": { "type": "string" },
+          "dark_mode": { "type": "boolean" }
         }
       },
       "outputSchema": {
         "type": "object",
         "properties": {
+          "assertion_results": {
+            "type": "array",
+            "description": "One result per assertion in the input, in the same order. 'passed' is true, false, or null (null means the assertion could not be evaluated — treat as unknown, not healthy).",
+            "items": {
+              "type": "object",
+              "required": ["type", "passed"],
+              "properties": {
+                "type": { "type": "string" },
+                "passed": { "type": ["boolean", "null"] },
+                "error": { "type": "string", "description": "Present when passed is false or null due to an execution error." },
+                "selector": { "type": "string" },
+                "attribute": { "type": "string" },
+                "expected": {},
+                "actual": {},
+                "operator": { "type": "string" },
+                "text": { "type": "string" },
+                "url_pattern": { "type": "string" },
+                "expected_status": { "type": "integer" },
+                "actual_status": { "type": "integer" },
+                "threshold": { "type": "integer" },
+                "errors": { "type": "array", "description": "JS errors collected. Present for no_js_errors." },
+                "broken_images": { "type": "array", "description": "Broken image src URLs. Present for broken_images." },
+                "broken_pdfs": { "type": "array", "description": "Broken PDF URLs. Present for broken_pdfs." },
+                "failed_count": { "type": "integer", "description": "Number of failed requests. Present for no_failed_requests." },
+                "mixed_request_count": { "type": "integer", "description": "Mixed content request count. Present for no_mixed_content." },
+                "matched_pattern": { "type": ["string", "null"], "description": "Error page pattern that matched. Present for no_error_page." }
+              }
+            }
+          },
+          "step_results": {
+            "type": "array",
+            "description": "One result per scenario step, in order. Present only when a scenario was provided.",
+            "items": {
+              "type": "object",
+              "required": ["type", "passed"],
+              "properties": {
+                "type": { "type": "string" },
+                "passed": { "type": "boolean" },
+                "duration_ms": { "type": "integer" },
+                "error": { "type": "string" },
+                "screenshot": { "type": "string", "description": "Base64 PNG. Present when screenshot_on_fail was true and the step failed." }
+              }
+            }
+          },
+          "performance": {
+            "type": "object",
+            "description": "Navigation timing metrics in milliseconds, collected from the browser's Performance API.",
+            "properties": {
+              "ttfb_ms": { "type": ["integer", "null"], "description": "Time to First Byte." },
+              "dom_loaded_ms": { "type": ["integer", "null"], "description": "DOMContentLoaded event." },
+              "page_load_ms": { "type": ["integer", "null"], "description": "load event." },
+              "fcp_ms": { "type": ["integer", "null"], "description": "First Contentful Paint." }
+            }
+          },
+          "failed_network_requests": {
+            "type": "array",
+            "description": "Network requests that failed during page execution (connection errors, blocked by authorized_origins, etc.).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": { "type": "string" },
+                "resource_type": { "type": "string" },
+                "failure": { "type": ["string", "null"] }
+              }
+            }
+          },
           "captures": {
             "type": "object",
-            "description": "Map of capture name → operation result. Each value matches the outputSchema of the corresponding operation."
+            "description": "Map of capture name to operation result. Present only when captures were requested."
           },
           "partial": {
             "type": "boolean",
-            "description": "True when one or more captures failed and on_partial_failure was 'continue'."
+            "description": "True when navigation timed out or one or more captures failed with on_partial_failure='continue'."
           },
           "errors": {
             "type": "object",
-            "description": "Map of capture name → error message, present only when partial is true."
+            "description": "Map of capture name to error message. Present only when partial is true due to capture failures."
           }
         }
       }
