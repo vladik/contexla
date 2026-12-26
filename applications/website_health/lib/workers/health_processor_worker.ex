@@ -45,8 +45,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
       backend_identity: check_result.backend_identity
     }
 
+    monitor = Monitors.get!(monitor_id)
+    policy = monitor.health_policy || %{}
+
     with {:ok, slot} <- HealthSlots.get_or_create(dims),
-         {:ok, updated_slot, change} <- HealthSlots.update_from_check(slot, check_result) do
+         {:ok, updated_slot, change} <- HealthSlots.update_from_check(slot, check_result, policy) do
       if change == :state_updated do
         recompute_aggregates(monitor_id, page_id)
       end

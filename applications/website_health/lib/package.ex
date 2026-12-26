@@ -92,6 +92,14 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     {:ok, %{"queued" => true}}
   end
 
+  # Defensive fallback: schedule fires without monitor_id (e.g. created by an older code version).
+  # Return a clear error rather than silently falling through to :unsupported_operation.
+  def execute_operation("website_health.run_monitor", _instance, params) do
+    require Logger
+    Logger.error("website_health.run_monitor called without monitor_id — delete and recreate the schedule. Params: #{inspect(params)}")
+    {:error, {:missing_monitor_id, "schedule is missing monitor_id in args — recreate the schedule"}}
+  end
+
   def execute_operation("website_health.run_all_monitors", %Instance{} = instance, _input) do
     Runtime.enqueue(InstanceRunWorker, %{
       "instance_id" => instance.id,
@@ -198,7 +206,8 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
       case schedules do
         [%{id: schedule_id} | _] ->
           Runtime.update_schedule(instance.actor_id, instance.id, schedule_id, %{
-            cron_expression: cron
+            cron_expression: cron,
+            args: %{"monitor_id" => monitor_id}
           })
 
         [] ->

@@ -51,20 +51,26 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
   @doc """
   Updates slot state from a check result, applying the health state machine.
 
+  `policy` is the monitor's health_policy map. Recognised keys:
+    - `"failure_threshold"` (integer, default 1) — consecutive failures before the slot
+      transitions to failed/degraded. Prevents flapping on transient errors.
+    - `"recovery_threshold"` (integer, default 1) — consecutive successes required before
+      transitioning back to healthy after a failure.
+
   Returns `{:ok, slot, :state_updated | :no_change}`.
 
   `:no_change` means the same execution_cycle_id was already processed (idempotent).
   For deactivated slots, returns `:no_change` without modifying state.
   """
-  def update_from_check(%HealthSlot{active: false} = slot, _check_result) do
+  def update_from_check(%HealthSlot{active: false} = slot, _check_result, _policy) do
     {:ok, slot, :no_change}
   end
 
-  def update_from_check(slot, check_result) do
+  def update_from_check(slot, check_result, policy \\ %{}) do
     if slot.execution_cycle_id && slot.execution_cycle_id == check_result.execution_cycle_id do
       {:ok, slot, :no_change}
     else
-      apply_verdict(slot, check_result)
+      apply_verdict(slot, check_result, policy)
     end
   end
 
@@ -170,7 +176,7 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
 
   # --- Internal ---
 
-  defp apply_verdict(slot, %{health_verdict: :unknown} = cr) do
+  defp apply_verdict(slot, %{health_verdict: :unknown} = cr, _policy) do
     now = DateTime.utc_now(:second)
 
     changes = %{
@@ -189,9 +195,11 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
     end
   end
 
-  defp apply_verdict(slot, %{health_verdict: verdict} = cr)
+  defp apply_verdict(slot, %{health_verdict: verdict} = cr, policy)
        when verdict in [:healthy, :degraded, :failed] do
     now = DateTime.utc_now(:second)
+    failure_threshold = Map.get(policy, "failure_threshold", 1)
+    recovery_threshold = Map.get(policy, "recovery_threshold", 1)
 
     {new_successes, new_failures} =
       case verdict do
@@ -199,8 +207,19 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
         _ -> {0, slot.consecutive_failures + 1}
       end
 
+    # Apply thresholds before transitioning state.
+    # A slot stays in its current state until the threshold is crossed,
+    # preventing flapping on transient failures or brief recoveries.
+    new_state =
+      cond do
+        verdict == :healthy and new_successes >= recovery_threshold -> :healthy
+        verdict == :healthy -> slot.health_state
+        new_failures >= failure_threshold -> verdict
+        true -> slot.health_state
+      end
+
     changes = %{
-      health_state: verdict,
+      health_state: new_state,
       last_confirmed_verdict: verdict,
       consecutive_successes: new_successes,
       consecutive_failures: new_failures,

@@ -84,6 +84,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   end
 
   defp enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, run, base_url) do
+    # Stable reference for execution_cycle_id — when no browser Run exists (HTTP-only
+    # monitors), fall back to monitor + epoch so cycle IDs remain unique per fan-out.
+    run_ref = if run, do: run.id, else: "#{monitor.id}:#{System.system_time(:millisecond)}"
+
     # Resolve all page URLs up front so we can derive hostnames once
     urls = Enum.map(pages, fn page -> {page, page.url || build_url(base_url, page.path)} end)
 
@@ -120,7 +124,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
           "page_id" => page.id,
           "operation" => "http_check",
           "url" => url,
-          "execution_cycle_id" => "#{run.id}:#{page.id}:http_check"
+          "execution_cycle_id" => "#{run_ref}:#{page.id}:http_check"
         })
       end)
 
@@ -135,7 +139,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
           "hostname" => hostname,
           "port" => 443,
           "backend_identity" => "#{hostname}:443",
-          "execution_cycle_id" => "#{run.id}:#{hostname}:cert"
+          "execution_cycle_id" => "#{run_ref}:#{hostname}:cert"
         })
       end)
 
@@ -150,7 +154,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
           "hostname" => hostname,
           "record_type" => "A",
           "backend_identity" => "#{hostname}:dns",
-          "execution_cycle_id" => "#{run.id}:#{hostname}:dns"
+          "execution_cycle_id" => "#{run_ref}:#{hostname}:dns"
         })
       end)
 
@@ -167,7 +171,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
           "operation" => "check_domain_expiry",
           "domain" => domain,
           "backend_identity" => "#{domain}:rdap",
-          "execution_cycle_id" => "#{run.id}:#{domain}:rdap"
+          "execution_cycle_id" => "#{run_ref}:#{domain}:rdap"
         })
       end)
 
