@@ -21,7 +21,9 @@ defmodule Contexla.Platform.Credentials.Credential do
     field :resource_id, :binary_id
     field :key, :string
     field :value, EctoEncryptedMap
-    # Empty list means shared — accessible to any instance. Non-empty restricts to listed IDs.
+    # :shared — any instance may resolve. :restricted — only authorized_instance_ids.
+    # Restricted with an empty list means nobody has access (e.g. last instance removed).
+    field :access_mode, Ecto.Enum, values: [:shared, :restricted], default: :restricted
     field :authorized_instance_ids, {:array, :binary_id}, default: []
     field :expires_at, :utc_datetime
 
@@ -30,7 +32,7 @@ defmodule Contexla.Platform.Credentials.Credential do
 
   def changeset(cred, attrs) do
     cred
-    |> cast(attrs, [:resource_type, :resource_id, :key, :value, :expires_at, :authorized_instance_ids])
+    |> cast(attrs, [:resource_type, :resource_id, :key, :value, :expires_at, :access_mode, :authorized_instance_ids])
     |> validate_required([:resource_type, :key, :value])
     |> validate_length(:resource_type, min: 1, max: 100)
     |> validate_length(:key, min: 1, max: 100)

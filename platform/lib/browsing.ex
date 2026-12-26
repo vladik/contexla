@@ -34,8 +34,21 @@ defmodule Contexla.Platform.Browsing do
   by `access_mode` (`:shared` | `:restricted`) and `authorized_instance_ids`.
   This facade returns raw structs without filtering — authorization is enforced
   by `Browsing.Services` at the SDK boundary.
+
+  ## Identity credential lifecycle
+
+  Identity Profile credentials (bearer tokens, basic auth passwords) are stored
+  in `Contexla.Platform.Credentials` as encrypted, opaque references. The
+  `create_identity_profile/1`, `update_identity_profile/2`, and
+  `delete_identity_profile/1` functions manage credential persistence within a
+  database transaction so that profile creation and credential storage are always
+  atomic. Credential `access_mode` and `authorized_instance_ids` are always kept
+  in sync with the owning Identity Profile's access control settings.
   """
 
+  require Logger
+
+  alias Contexla.Platform.{Repo, Credentials}
   alias Contexla.Platform.Browsing.Profiles.{Browsers, Identities, Sessions, Routings}
   alias Contexla.Platform.Browsing.Scenarios.Browsers, as: BrowserScenarios
 
@@ -52,16 +65,63 @@ defmodule Contexla.Platform.Browsing do
   def delete_browser_profile(profile), do: Browsers.delete(profile)
 
   # ── Identity profiles ────────────────────────────────────────────────────────
+  #
+  # Credential values in `attrs["config"]["bearer_token_ref"]` and
+  # `attrs["config"]["basic_auth"]["password_ref"]` are intercepted here:
+  # - Non-empty non-ref string → store via Credentials.replace; config gets ref.
+  # - Existing "$secret:<uuid>" ref or blank → keep the existing ref unchanged.
+  # - Legacy plaintext in existing config → auto-migrated to credential store.
+  #
+  # All DB writes (profile insert/update + credential insert/delete) are wrapped
+  # in a single Repo.transaction so failures roll back atomically.
 
   def list_identity_profiles, do: Identities.list()
 
   def get_identity_profile(id), do: Identities.get(id)
 
-  def create_identity_profile(attrs), do: Identities.create(attrs)
+  def create_identity_profile(attrs) do
+    {attrs, cred_inputs} = extract_cred_inputs(attrs, %{})
 
-  def update_identity_profile(profile, attrs), do: Identities.update(profile, attrs)
+    Repo.transaction(fn ->
+      with {:ok, identity} <- Identities.create(attrs),
+           {:ok, identity} <- store_and_link_credentials(identity, cred_inputs) do
+        identity
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
 
-  def delete_identity_profile(profile), do: Identities.delete(profile)
+  def update_identity_profile(identity, attrs) do
+    {attrs, cred_inputs} = extract_cred_inputs(attrs, identity.config || %{})
+
+    Repo.transaction(fn ->
+      with {:ok, identity} <- Identities.update(identity, attrs),
+           _ <-
+             Credentials.update_authorization_for_resource(
+               "identity_profile",
+               identity.id,
+               identity.authorized_instance_ids || [],
+               identity.access_mode || :restricted
+             ),
+           {:ok, identity} <- store_and_link_credentials(identity, cred_inputs) do
+        identity
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
+
+  def delete_identity_profile(profile) do
+    Repo.transaction(fn ->
+      Credentials.delete_for_resource("identity_profile", profile.id)
+
+      case Identities.delete(profile) do
+        {:ok, _} -> profile
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
 
   # ── Session profiles ─────────────────────────────────────────────────────────
 
@@ -98,4 +158,135 @@ defmodule Contexla.Platform.Browsing do
   def update_browser_scenario(scenario, attrs), do: BrowserScenarios.update(scenario, attrs)
 
   def delete_browser_scenario(scenario), do: BrowserScenarios.delete(scenario)
+
+  # ── Credential helpers (private) ─────────────────────────────────────────────
+
+  # Separates raw credential values from the config attrs.
+  #
+  # Returns {cleaned_attrs, cred_inputs} where:
+  # - cleaned_attrs has credential config fields set to their existing refs (or nil)
+  # - cred_inputs has {:keep, ref}, {:new, plaintext}, or {:migrate, legacy_literal}
+  #   for bearer_token and basic_auth_password
+  defp extract_cred_inputs(attrs, existing_config) do
+    config = attrs["config"] || %{}
+
+    bearer_input = Map.get(config, "bearer_token_ref")
+    password_input = get_in(config, ["basic_auth", "password_ref"])
+
+    existing_bearer = Map.get(existing_config, "bearer_token_ref")
+    existing_password = get_in(existing_config, ["basic_auth", "password_ref"])
+
+    bearer_cred = classify_cred(bearer_input, existing_bearer)
+    password_cred = classify_cred(password_input, existing_password)
+
+    # Normalize config: set credential fields to their appropriate placeholder
+    # so the initial identity insert stores a clean config (refs restored after).
+    config =
+      config
+      |> set_config_cred("bearer_token_ref", bearer_cred, existing_bearer)
+      |> set_nested_config_cred(["basic_auth", "password_ref"], password_cred, existing_password)
+
+    cred_inputs = %{"bearer_token" => bearer_cred, "basic_auth_password" => password_cred}
+
+    {Map.put(attrs, "config", config), cred_inputs}
+  end
+
+  # :keep — no change needed; :new/:migrate — clear the field (ref assigned after insert)
+  defp set_config_cred(config, field, {:keep, nil}, _), do: Map.delete(config, field)
+  defp set_config_cred(config, field, {:keep, ref}, _), do: Map.put(config, field, ref)
+  defp set_config_cred(config, field, _, _), do: Map.put(config, field, nil)
+
+  defp set_nested_config_cred(config, [parent, field], {:keep, nil}, _) do
+    case Map.get(config, parent) do
+      nil -> config
+      ba -> Map.put(config, parent, Map.delete(ba, field))
+    end
+  end
+
+  defp set_nested_config_cred(config, [parent, field], {:keep, ref}, _) do
+    Map.update(config, parent, %{field => ref}, fn ba -> Map.put(ba || %{}, field, ref) end)
+  end
+
+  defp set_nested_config_cred(config, [parent, field], _, _) do
+    Map.update(config, parent, %{field => nil}, fn ba -> Map.put(ba || %{}, field, nil) end)
+  end
+
+  defp classify_cred(input, existing_ref) do
+    cond do
+      # New plaintext value entered by the user
+      is_binary(input) and input != "" and not Credentials.ref?(input) ->
+        {:new, input}
+
+      # Existing ref passed through (defensive — password fields always submit "")
+      is_binary(input) and Credentials.ref?(input) ->
+        {:keep, input}
+
+      # Blank input — check what exists in the database
+      is_nil(existing_ref) or existing_ref == "" ->
+        {:keep, nil}
+
+      Credentials.ref?(existing_ref) ->
+        {:keep, existing_ref}
+
+      # Legacy literal value in the database config — migrate it on next save
+      true ->
+        {:migrate, existing_ref}
+    end
+  end
+
+  # Stores new credentials (if any) with the identity's ID as resource_id,
+  # then updates the identity config with the resulting refs.
+  defp store_and_link_credentials(identity, cred_inputs) do
+    cred_opts = [
+      access_mode: identity.access_mode || :restricted,
+      authorized_instance_ids: identity.authorized_instance_ids || []
+    ]
+
+    config = identity.config || %{}
+
+    with {:ok, bearer_ref} <-
+           apply_cred("identity_profile", identity.id, "bearer_token",
+             Map.get(cred_inputs, "bearer_token"), cred_opts),
+         {:ok, password_ref} <-
+           apply_cred("identity_profile", identity.id, "basic_auth_password",
+             Map.get(cred_inputs, "basic_auth_password"), cred_opts) do
+      new_config =
+        config
+        |> put_cred_ref("bearer_token_ref", bearer_ref)
+        |> put_nested_cred_ref("basic_auth", "password_ref", password_ref)
+
+      if new_config == config do
+        {:ok, identity}
+      else
+        identity |> Ecto.Changeset.change(config: new_config) |> Repo.update()
+      end
+    end
+  end
+
+  defp apply_cred(_resource_type, _resource_id, _key, {:keep, ref}, _opts) do
+    {:ok, ref}
+  end
+
+  defp apply_cred(resource_type, resource_id, key, {:new, value}, opts) do
+    case Credentials.replace(resource_type, resource_id, key, value, opts) do
+      {:ok, _} = ok -> ok
+      {:error, reason} ->
+        Logger.warning("Browsing: failed to store credential #{key}: #{inspect(reason)}")
+        {:error, :credential_store_failed}
+    end
+  end
+
+  defp apply_cred(resource_type, resource_id, key, {:migrate, literal}, opts) do
+    # Migrate legacy plaintext credential to secure storage
+    apply_cred(resource_type, resource_id, key, {:new, literal}, opts)
+  end
+
+  defp put_cred_ref(config, _field, nil), do: config
+  defp put_cred_ref(config, field, ref), do: Map.put(config, field, ref)
+
+  defp put_nested_cred_ref(config, _parent, _field, nil), do: config
+
+  defp put_nested_cred_ref(config, parent, field, ref) do
+    Map.update(config, parent, %{field => ref}, fn ba -> Map.put(ba || %{}, field, ref) end)
+  end
 end

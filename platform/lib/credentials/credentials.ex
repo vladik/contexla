@@ -18,11 +18,18 @@ defmodule Contexla.Platform.Credentials do
 
   ## Authorization
 
-  Each credential carries `authorized_instance_ids`. An empty list means the
-  credential is shared — any instance may resolve it. A non-empty list restricts
-  resolution to those instance IDs. The DispatchWorker always passes the
-  invocation's `application_instance_id` to `resolve/2` so authorization is
-  checked on every execution.
+  Each credential carries both `access_mode` and `authorized_instance_ids`,
+  mirroring the access control model used by Browsing profiles:
+
+  - `access_mode: :shared` — any instance may resolve the credential.
+  - `access_mode: :restricted, authorized_instance_ids: []` — nobody has access
+    (e.g. the last authorized instance was removed from the owning profile).
+  - `access_mode: :restricted, authorized_instance_ids: [...]` — only listed
+    instance IDs may resolve the credential.
+
+  Credentials should always carry the same access_mode and authorized_instance_ids
+  as their owning profile. The Browsing domain keeps them in sync via
+  `update_authorization_for_resource/4`.
 
   ## Encryption
 
@@ -45,8 +52,9 @@ defmodule Contexla.Platform.Credentials do
   `key` names the credential within its resource (e.g. `"bearer_token"`).
 
   Options:
+  - `:access_mode` — `:shared` or `:restricted` (default `:restricted`).
   - `:authorized_instance_ids` — list of instance IDs that may resolve this
-    credential. Defaults to `[]` (shared — any instance can use it).
+    credential when `access_mode: :restricted`. Defaults to `[]` (nobody).
   """
   @spec store(String.t(), binary() | nil, String.t(), String.t()) ::
           {:ok, String.t()} | {:error, term()}
@@ -57,14 +65,13 @@ defmodule Contexla.Platform.Credentials do
 
   def store(resource_type, resource_id, key, value, opts)
       when is_binary(value) and is_list(opts) do
-    authorized_instance_ids = Keyword.get(opts, :authorized_instance_ids, [])
-
     attrs = %{
       resource_type: resource_type,
       resource_id: resource_id,
       key: key,
       value: %{"v" => value},
-      authorized_instance_ids: authorized_instance_ids
+      access_mode: Keyword.get(opts, :access_mode, :restricted),
+      authorized_instance_ids: Keyword.get(opts, :authorized_instance_ids, [])
     }
 
     case %Credential{} |> Credential.changeset(attrs) |> Repo.insert() do
@@ -74,14 +81,46 @@ defmodule Contexla.Platform.Credentials do
   end
 
   @doc """
+  Replaces any existing credential for a resource+key with a new value.
+
+  Deletes the previous credential for `resource_type + resource_id + key` and
+  then stores the new value. This ensures credential rotation leaves no
+  accessible stale secret. Accepts the same options as `store/5`.
+
+  Falls back to `store/5` when `resource_id` is nil.
+  """
+  @spec replace(String.t(), binary() | nil, String.t(), String.t()) ::
+          {:ok, String.t()} | {:error, term()}
+  @spec replace(String.t(), binary() | nil, String.t(), String.t(), keyword()) ::
+          {:ok, String.t()} | {:error, term()}
+  def replace(resource_type, resource_id \\ nil, key, value) when is_binary(value),
+    do: replace(resource_type, resource_id, key, value, [])
+
+  def replace(resource_type, resource_id, key, value, opts)
+      when is_binary(value) and is_list(opts) do
+    if resource_id do
+      from(c in Credential,
+        where:
+          c.resource_type == ^resource_type and
+            c.resource_id == ^resource_id and
+            c.key == ^key
+      )
+      |> Repo.delete_all()
+    end
+
+    store(resource_type, resource_id, key, value, opts)
+  end
+
+  @doc """
   Resolves a `"$secret:<uuid>"` reference to its actual value.
 
   `instance_id` is the application instance requesting the credential. The
-  credential's `authorized_instance_ids` is checked before returning the value:
-  - `[]` → shared, any instance may resolve it
-  - non-empty list → `instance_id` must be in the list
+  credential's `access_mode` and `authorized_instance_ids` are checked before
+  returning the value:
 
-  Passing `nil` for `instance_id` only succeeds for shared credentials.
+  - `access_mode: :shared` — any instance (including nil) may resolve.
+  - `access_mode: :restricted, authorized_instance_ids: []` — nobody has access.
+  - `access_mode: :restricted, authorized_instance_ids: [...]` — only listed IDs.
 
   Returns `{:error, :invalid_ref}` for malformed refs, `{:error, :not_found}`
   for unknown IDs, `{:error, :expired}` for expired entries, and
@@ -116,18 +155,22 @@ defmodule Contexla.Platform.Credentials do
   end
 
   @doc """
-  Updates `authorized_instance_ids` for all credentials owned by a resource.
+  Updates `access_mode` and `authorized_instance_ids` for all credentials
+  owned by a resource.
 
   Call after the owning resource's access control changes (e.g. an identity
-  profile's authorized_instance_ids is updated).
+  profile's access_mode or authorized_instance_ids is updated) to keep
+  credential authorization in sync with profile authorization.
   """
-  @spec update_authorization_for_resource(String.t(), binary(), [binary()]) ::
+  @spec update_authorization_for_resource(String.t(), binary(), [binary()], atom()) ::
           {non_neg_integer(), nil}
-  def update_authorization_for_resource(resource_type, resource_id, authorized_instance_ids) do
+  def update_authorization_for_resource(resource_type, resource_id, authorized_instance_ids, access_mode) do
     from(c in Credential,
       where: c.resource_type == ^resource_type and c.resource_id == ^resource_id
     )
-    |> Repo.update_all(set: [authorized_instance_ids: authorized_instance_ids])
+    |> Repo.update_all(
+      set: [authorized_instance_ids: authorized_instance_ids, access_mode: access_mode]
+    )
   end
 
   @doc "Deletes expired credentials. Safe to run periodically."
@@ -160,11 +203,15 @@ defmodule Contexla.Platform.Credentials do
     end
   end
 
-  defp check_authorization(%{authorized_instance_ids: []} = cred, _instance_id) do
+  defp check_authorization(%{access_mode: :shared} = cred, _instance_id) do
     extract_value(cred)
   end
 
-  defp check_authorization(%{authorized_instance_ids: ids} = cred, instance_id) do
+  defp check_authorization(%{access_mode: :restricted, authorized_instance_ids: []}, _instance_id) do
+    {:error, :unauthorized}
+  end
+
+  defp check_authorization(%{access_mode: :restricted, authorized_instance_ids: ids} = cred, instance_id) do
     if instance_id in ids, do: extract_value(cred), else: {:error, :unauthorized}
   end
 

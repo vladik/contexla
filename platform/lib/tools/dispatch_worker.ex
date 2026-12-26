@@ -73,7 +73,9 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
           "detail" => to_string(reason)
         }})
 
-        {:error, :credential_resolution_failed}
+        # Discard rather than retry — the credential won't become accessible on
+        # the next attempt (not_found, expired, and unauthorized don't self-heal).
+        {:discard, :credential_resolution_failed}
 
       error ->
         error

@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.{Applications, Browsing, Credentials}
+  alias Contexla.Platform.{Applications, Browsing}
   alias Contexla.Platform.Browsing.Profiles.Identity
   alias Contexla.Platform.Web.Browsing.BrowsingComponents
 
@@ -70,13 +70,8 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
   end
 
   def handle_event("save", %{"identity" => attrs} = params, socket) do
-    authorized_instance_ids = Map.get(params, "authorized_instance_ids", [])
-    attrs = Map.put(attrs, "authorized_instance_ids", authorized_instance_ids)
+    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
     identity = socket.assigns.editing
-    existing_config = (identity && identity.config) || %{}
-    resource_id = identity && identity.id
-
-    attrs = coerce_credentials_to_refs(attrs, existing_config, resource_id, authorized_instance_ids)
 
     result =
       case identity do
@@ -85,36 +80,35 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
       end
 
     case result do
-      {:ok, saved} ->
-        # Keep credential authorization in sync when access control changes on existing identities
-        if saved.id do
-          Credentials.update_authorization_for_resource(
-            "identity_profile",
-            saved.id,
-            authorized_instance_ids
-          )
-        end
-
+      {:ok, _} ->
         {:noreply,
          socket
          |> put_flash(:success, "Identity saved.")
          |> push_navigate(to: "/browsing/identities")}
 
-      {:error, cs} ->
+      {:error, %Ecto.Changeset{} = cs} ->
         {:noreply, assign(socket, :form, to_form(cs))}
+
+      {:error, _} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "Failed to save credentials. Please try again.")}
     end
   end
 
   def handle_event("delete", %{"id" => id}, socket) do
     case Browsing.get_identity_profile(id) do
       {:ok, identity} ->
-        Credentials.delete_for_resource("identity_profile", identity.id)
-        Browsing.delete_identity_profile(identity)
+        case Browsing.delete_identity_profile(identity) do
+          {:ok, _} ->
+            {:noreply,
+             socket
+             |> put_flash(:success, "Identity deleted.")
+             |> load_identities()}
 
-        {:noreply,
-         socket
-         |> put_flash(:success, "Identity deleted.")
-         |> load_identities()}
+          {:error, _} ->
+            {:noreply, socket |> put_flash(:error, "Failed to delete identity.")}
+        end
 
       {:error, _} ->
         {:noreply, socket}
@@ -262,62 +256,11 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
 
   defp identity_method_summary(_), do: "No credentials configured"
 
-  # Shows "Secret stored — leave blank to keep" if a ref already exists, otherwise
-  # a generic entry prompt. The form always submits "" for password fields (the
-  # actual values never round-trip through the browser).
+  # Shows "Secret stored — leave blank to keep" if any credential value exists in
+  # the config (whether a "$secret:" ref or a legacy literal). Password fields
+  # always render with value="" — the form never round-trips actual credential data.
   defp credential_placeholder(existing) when is_binary(existing) and existing != "",
     do: "Secret stored — leave blank to keep"
 
   defp credential_placeholder(_), do: "Enter value to store securely"
-
-  # Intercepts credential text values in the config attrs, stores them via
-  # Credentials.store, and replaces them with "$secret:<uuid>" refs. Blank
-  # submissions keep the existing ref unchanged.
-  defp coerce_credentials_to_refs(attrs, existing_config, resource_id, auth_ids) do
-    config = attrs["config"] || %{}
-
-    bearer_ref = resolve_credential_input(
-      Map.get(config, "bearer_token_ref"),
-      Map.get(existing_config, "bearer_token_ref"),
-      "identity_profile", resource_id, "bearer_token", auth_ids
-    )
-
-    existing_basic_auth = Map.get(existing_config, "basic_auth") || %{}
-
-    password_ref = resolve_credential_input(
-      get_in(config, ["basic_auth", "password_ref"]),
-      Map.get(existing_basic_auth, "password_ref"),
-      "identity_profile", resource_id, "basic_auth_password", auth_ids
-    )
-
-    config = Map.put(config, "bearer_token_ref", bearer_ref)
-
-    config =
-      if Map.has_key?(config, "basic_auth") do
-        update_in(config, ["basic_auth"], fn ba -> Map.put(ba || %{}, "password_ref", password_ref) end)
-      else
-        if password_ref, do: Map.put(config, "basic_auth", %{"password_ref" => password_ref}), else: config
-      end
-
-    Map.put(attrs, "config", config)
-  end
-
-  defp resolve_credential_input(value, existing_ref, resource_type, resource_id, key, auth_ids) do
-    cond do
-      is_nil(value) or value == "" ->
-        existing_ref
-
-      Credentials.ref?(value) ->
-        # Already a ref — keep as-is (defensive; password fields always submit "")
-        value
-
-      true ->
-        case Credentials.store(resource_type, resource_id, key, value,
-               authorized_instance_ids: auth_ids
-             ) do
-          {:ok, ref} -> ref
-          _ -> existing_ref
-        end
-    end
-  end
 end
