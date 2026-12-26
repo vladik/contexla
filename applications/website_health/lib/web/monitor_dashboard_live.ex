@@ -18,6 +18,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     http_status response_time_ms page_load_time
     noindex_absent canonical_url robots_txt_allows content_freshness
     link_set_changed content_hash content_region
+    accessibility_critical
     custom_js
   ]
 
@@ -1146,7 +1147,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_value_input(%{type: t} = assigns)
        when t in ~w[no_js_errors console_errors broken_links accessibility_violations
                     no_mixed_content broken_images broken_pdfs no_failed_requests no_error_page horizontal_overflow
-                    noindex_absent] do
+                    noindex_absent accessibility_critical] do
     ~H|<span class="py-1.5 text-sm italic text-text-muted">no value needed</span>|
   end
 
@@ -1645,7 +1646,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp build_rule(%{"type" => t})
        when t in ~w[no_js_errors no_error_page horizontal_overflow
-                    no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent],
+                    no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent
+                    accessibility_critical],
     do: %{"type" => t}
 
   defp build_rule(%{"type" => "network_response", "url_pattern" => pat, "expected_status" => code})
@@ -1748,6 +1750,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_type_label("link_set_changed"), do: "Link set changed"
   defp check_type_label("content_hash"), do: "Content hash"
   defp check_type_label("content_region"), do: "Content region"
+  defp check_type_label("accessibility_critical"), do: "No critical a11y violations"
   defp check_type_label("custom_js"), do: "Custom JS"
   defp check_type_label(t), do: t
 
@@ -1760,7 +1763,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_value_label(%{"type" => "text_contains", "selector" => s, "text" => t}), do: "#{s} → \"#{t}\""
   defp check_value_label(%{"type" => "text_excludes", "text" => t}), do: "\"#{t}\""
   defp check_value_label(%{"type" => "wait_for_selector", "selector" => s}), do: s
-  defp check_value_label(%{"type" => t}) when t in ~w[no_js_errors no_error_page horizontal_overflow no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent], do: "—"
+  defp check_value_label(%{"type" => t}) when t in ~w[no_js_errors no_error_page horizontal_overflow no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent accessibility_critical], do: "—"
   defp check_value_label(%{"type" => "network_response", "url_pattern" => p, "expected_status" => c}), do: "#{p} → #{c}"
   defp check_value_label(%{"type" => "response_time_component", "url_pattern" => p, "threshold" => t}), do: "#{p} < #{t} ms"
   defp check_value_label(%{"type" => "http_status", "expected" => c}), do: to_string(c)
@@ -1810,6 +1813,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp rule_type_label("link_set_changed"), do: "Link set changed"
   defp rule_type_label("content_hash"), do: "Content hash"
   defp rule_type_label("content_region"), do: "Content region (selector)"
+  defp rule_type_label("accessibility_critical"), do: "No critical a11y violations"
   defp rule_type_label("custom_js"), do: "Custom JS"
   defp rule_type_label(t), do: t
 

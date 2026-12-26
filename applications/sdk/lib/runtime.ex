@@ -359,6 +359,21 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @spec topology() :: :standalone | :distributed
   def topology, do: platform().topology()
 
+  @doc """
+  Runs a prompt through the platform's Intelligence.Runner without a user context.
+
+  `messages` is a list of `%{"role" => "user" | "assistant", "content" => text}` maps.
+  Options:
+  - `system:` String.t() — system prompt override (required when no `ctx:` is set)
+  - `tools:` :none | :all | [tool_name] — tools to expose (default :none)
+  - `model:` String.t() — model override
+
+  Returns `{:ok, text}` or `{:error, :no_provider}` when no AI provider is configured.
+  """
+  @spec run_intelligence([map()], keyword()) :: {:ok, String.t()} | {:error, term()}
+  def run_intelligence(messages, opts \\ []),
+    do: platform().run_intelligence(messages, opts)
+
   defp platform, do: service!(:platform)
 
   defp service!(name) when is_atom(name) do

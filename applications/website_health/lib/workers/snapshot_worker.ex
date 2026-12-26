@@ -89,6 +89,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
                 "on_partial_failure" => "continue"
               }
               |> maybe_put_assertions(all_checks)
+              |> maybe_put_captures(all_checks)
               |> maybe_put_identity(identity_config)
               |> maybe_put_session_config(session_config)
               |> maybe_put_scenario(scenario_steps)
@@ -102,7 +103,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
               {:ok, invocation} ->
                 content_checks =
                   Enum.filter(all_checks, fn c ->
-                    c["type"] in ["link_set_changed", "content_hash", "content_region"]
+                    c["type"] in ["link_set_changed", "content_hash", "content_region", "accessibility_critical"]
                   end)
 
                 new_args =
@@ -168,6 +169,20 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   end
 
   defp maybe_put_assertions(input, _), do: input
+
+  # Adds explicit capture requests for check types that need them.
+  # accessibility_critical requires the accessibility capture to be present in the output.
+  defp maybe_put_captures(input, all_checks) do
+    captures =
+      []
+      |> then(fn c ->
+        if Enum.any?(all_checks, fn ch -> ch["type"] == "accessibility_critical" end),
+          do: [%{"name" => "accessibility", "operation" => "accessibility"} | c],
+          else: c
+      end)
+
+    if captures == [], do: input, else: Map.put(input, "captures", captures)
+  end
 
   # Loads identity config and optional session scenario from a Session Profile
   # (which composes an Identity + a BrowserScenario) or falls back to a bare Identity.
@@ -455,6 +470,21 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
               {[result | results], baselines}
             end
+
+          "accessibility_critical" ->
+            violations = get_in(output, ["captures", "accessibility", "violations"]) || []
+            critical = Enum.filter(violations, fn v -> Map.get(v, "impact") == "critical" end)
+            passed = critical == []
+
+            result =
+              %{"type" => "accessibility_critical", "passed" => passed, "critical_count" => length(critical)}
+              |> then(fn r ->
+                if passed,
+                  do: r,
+                  else: Map.put(r, "violations", Enum.map(critical, fn v -> Map.take(v, ["id", "description", "impact"]) end))
+              end)
+
+            {[result | results], baselines}
 
           _ ->
             {results, baselines}

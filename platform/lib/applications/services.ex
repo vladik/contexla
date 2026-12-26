@@ -234,6 +234,11 @@ defmodule Contexla.Platform.Applications.Services do
     Contexla.Platform.Topology.current()
   end
 
+  def run_intelligence(messages, opts) do
+    alias Contexla.Platform.Intelligence.Runner
+    Runner.run(messages, opts)
+  end
+
   defp build_gateway_endpoint(connection, path_template, entity_ref) do
     [
       String.trim_trailing(connection.settings["endpoint"] || "", "/"),

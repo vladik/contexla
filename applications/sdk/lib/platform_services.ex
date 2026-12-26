@@ -79,7 +79,8 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
                       workflow_fan_out: 2,
                       workflow_step_done: 1,
                       workflow_step_failed: 2,
-                      topology: 0
+                      topology: 0,
+                      run_intelligence: 2
 
   @callback workflow_start(type :: String.t(), opts :: keyword()) ::
               {:ok, struct()} | {:error, term()}
@@ -123,4 +124,14 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback subscribe(topic :: String.t()) :: :ok | {:error, term()}
 
   @callback topology() :: :standalone | :distributed
+
+  @doc """
+  Runs a prompt through the platform's Intelligence.Runner without a user context.
+
+  `messages` is a list of `%{"role" => "user" | "assistant", "content" => text}` maps.
+  `opts` accepts `:system`, `:tools` (`:none` | `:all` | list), and `:model`.
+  Returns `{:ok, text}` or `{:error, :no_provider}` when no AI provider is configured.
+  """
+  @callback run_intelligence(messages :: [map()], opts :: keyword()) ::
+              {:ok, String.t()} | {:error, term()}
 end
