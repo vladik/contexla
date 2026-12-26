@@ -167,28 +167,48 @@ defmodule Contexla.Platform.Browsing do
   # - cleaned_attrs has credential config fields set to their existing refs (or nil)
   # - cred_inputs has {:keep, ref}, {:new, plaintext}, or {:migrate, legacy_literal}
   #   for bearer_token and basic_auth_password
+  #
+  # When no config key is present in attrs (e.g. a name-only or authorization-only
+  # update), attrs is returned unchanged and both cred_inputs entries are {:keep, ...}
+  # so existing credential refs are preserved and no additional DB write is issued.
+  # Both string and atom config keys are supported.
   defp extract_cred_inputs(attrs, existing_config) do
-    config = attrs["config"] || %{}
-
-    bearer_input = Map.get(config, "bearer_token_ref")
-    password_input = get_in(config, ["basic_auth", "password_ref"])
+    {config, config_key} =
+      cond do
+        Map.has_key?(attrs, "config") -> {attrs["config"] || %{}, "config"}
+        Map.has_key?(attrs, :config) -> {attrs[:config] || %{}, :config}
+        true -> {nil, nil}
+      end
 
     existing_bearer = Map.get(existing_config, "bearer_token_ref")
     existing_password = get_in(existing_config, ["basic_auth", "password_ref"])
 
-    bearer_cred = classify_cred(bearer_input, existing_bearer)
-    password_cred = classify_cred(password_input, existing_password)
+    if is_nil(config_key) do
+      # No config in attrs — leave attrs unchanged; keep all existing credential refs.
+      cred_inputs = %{
+        "bearer_token" => {:keep, existing_bearer},
+        "basic_auth_password" => {:keep, existing_password}
+      }
 
-    # Normalize config: set credential fields to their appropriate placeholder
-    # so the initial identity insert stores a clean config (refs restored after).
-    config =
-      config
-      |> set_config_cred("bearer_token_ref", bearer_cred, existing_bearer)
-      |> set_nested_config_cred(["basic_auth", "password_ref"], password_cred, existing_password)
+      {attrs, cred_inputs}
+    else
+      bearer_input = Map.get(config, "bearer_token_ref")
+      password_input = get_in(config, ["basic_auth", "password_ref"])
 
-    cred_inputs = %{"bearer_token" => bearer_cred, "basic_auth_password" => password_cred}
+      bearer_cred = classify_cred(bearer_input, existing_bearer)
+      password_cred = classify_cred(password_input, existing_password)
 
-    {Map.put(attrs, "config", config), cred_inputs}
+      # Normalize config: set credential fields to their appropriate placeholder
+      # so the initial identity insert stores a clean config (refs restored after).
+      config =
+        config
+        |> set_config_cred("bearer_token_ref", bearer_cred, existing_bearer)
+        |> set_nested_config_cred(["basic_auth", "password_ref"], password_cred, existing_password)
+
+      cred_inputs = %{"bearer_token" => bearer_cred, "basic_auth_password" => password_cred}
+
+      {Map.put(attrs, config_key, config), cred_inputs}
+    end
   end
 
   # :keep — no change needed; :new/:migrate — clear the field (ref assigned after insert)

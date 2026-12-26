@@ -98,17 +98,24 @@ defmodule Contexla.Platform.Credentials do
 
   def replace(resource_type, resource_id, key, value, opts)
       when is_binary(value) and is_list(opts) do
-    if resource_id do
-      from(c in Credential,
-        where:
-          c.resource_type == ^resource_type and
-            c.resource_id == ^resource_id and
-            c.key == ^key
-      )
-      |> Repo.delete_all()
-    end
+    # Wrapped in a transaction so delete + insert are atomic whether called
+    # standalone or nested inside an existing Browsing transaction.
+    Repo.transaction(fn ->
+      if resource_id do
+        from(c in Credential,
+          where:
+            c.resource_type == ^resource_type and
+              c.resource_id == ^resource_id and
+              c.key == ^key
+        )
+        |> Repo.delete_all()
+      end
 
-    store(resource_type, resource_id, key, value, opts)
+      case store(resource_type, resource_id, key, value, opts) do
+        {:ok, ref} -> ref
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
   end
 
   @doc """
