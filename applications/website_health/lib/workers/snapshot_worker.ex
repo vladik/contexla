@@ -103,7 +103,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
               {:ok, invocation} ->
                 content_checks =
                   Enum.filter(all_checks, fn c ->
-                    c["type"] in ["link_set_changed", "content_hash", "content_region", "accessibility_critical"]
+                    c["type"] in ["link_set_changed", "content_hash", "content_region",
+                                  "accessibility_critical",
+                                  "lcp_ms", "cls", "inp_ms", "tbt_ms"]
                   end)
 
                 new_args =
@@ -484,6 +486,24 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
                   else: Map.put(r, "violations", Enum.map(critical, fn v -> Map.take(v, ["id", "description", "impact"]) end))
               end)
 
+            {[result | results], baselines}
+
+          t when t in ["lcp_ms", "cls", "inp_ms", "tbt_ms"] ->
+            threshold = check["threshold"]
+            perf = Map.get(output, "performance") || get_in(output, ["captures", "performance"]) || %{}
+
+            metric =
+              case t do
+                "lcp_ms" -> Map.get(perf, "lcp_ms")
+                "cls"    -> Map.get(perf, "cls")
+                "inp_ms" -> Map.get(perf, "inp_ms") || Map.get(perf, "fid_ms")
+                "tbt_ms" -> Map.get(perf, "tbt_ms")
+              end
+
+            passed =
+              if is_number(metric) and is_number(threshold), do: metric <= threshold, else: nil
+
+            result = %{"type" => t, "passed" => passed, "value" => metric, "threshold" => threshold}
             {[result | results], baselines}
 
           _ ->

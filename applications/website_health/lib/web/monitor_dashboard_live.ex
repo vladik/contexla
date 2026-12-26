@@ -16,6 +16,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     no_mixed_content broken_images broken_pdfs no_failed_requests
     network_response response_time_component
     http_status response_time_ms page_load_time
+    lcp_ms cls inp_ms tbt_ms
     noindex_absent canonical_url robots_txt_allows content_freshness
     link_set_changed content_hash content_region
     accessibility_critical
@@ -1250,6 +1251,33 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     """
   end
 
+  defp check_value_input(%{type: "lcp_ms"} = assigns) do
+    ~H"""
+    <div class="flex items-center gap-1.5">
+      <input type="number" name="threshold" value="2500" placeholder="2500" class="w-24 rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary" />
+      <span class="text-xs text-text-muted">ms</span>
+    </div>
+    """
+  end
+
+  defp check_value_input(%{type: t} = assigns) when t in ["inp_ms", "tbt_ms"] do
+    ~H"""
+    <div class="flex items-center gap-1.5">
+      <input type="number" name="threshold" value="200" placeholder="200" class="w-24 rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary" />
+      <span class="text-xs text-text-muted">ms</span>
+    </div>
+    """
+  end
+
+  defp check_value_input(%{type: "cls"} = assigns) do
+    ~H"""
+    <div class="flex items-center gap-1.5">
+      <input type="number" name="threshold" step="0.01" min="0" value="0.1" placeholder="0.1" class="w-24 rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary" />
+      <span class="text-xs text-text-muted">score</span>
+    </div>
+    """
+  end
+
   defp check_value_input(%{type: "page_load_time"} = assigns) do
     ~H"""
     <div class="flex items-center gap-1.5">
@@ -1679,6 +1707,20 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     end
   end
 
+  defp build_rule(%{"type" => t, "threshold" => thresh}) when t in ~w[lcp_ms inp_ms tbt_ms] do
+    case Integer.parse(thresh) do
+      {n, ""} when n > 0 -> %{"type" => t, "threshold" => n}
+      _ -> nil
+    end
+  end
+
+  defp build_rule(%{"type" => "cls", "threshold" => thresh}) do
+    case Float.parse(thresh) do
+      {n, ""} when n >= 0 -> %{"type" => "cls", "threshold" => n}
+      _ -> nil
+    end
+  end
+
   defp build_rule(%{"type" => "response_time_component", "url_pattern" => pat, "threshold" => t})
        when pat != "" do
     case Integer.parse(t) do
@@ -1750,6 +1792,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_type_label("link_set_changed"), do: "Link set changed"
   defp check_type_label("content_hash"), do: "Content hash"
   defp check_type_label("content_region"), do: "Content region"
+  defp check_type_label("lcp_ms"), do: "LCP (Largest Contentful Paint)"
+  defp check_type_label("cls"), do: "CLS (Cumulative Layout Shift)"
+  defp check_type_label("inp_ms"), do: "INP (Interaction to Next Paint)"
+  defp check_type_label("tbt_ms"), do: "TBT (Total Blocking Time)"
   defp check_type_label("accessibility_critical"), do: "No critical a11y violations"
   defp check_type_label("custom_js"), do: "Custom JS"
   defp check_type_label(t), do: t
@@ -1763,6 +1809,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_value_label(%{"type" => "text_contains", "selector" => s, "text" => t}), do: "#{s} → \"#{t}\""
   defp check_value_label(%{"type" => "text_excludes", "text" => t}), do: "\"#{t}\""
   defp check_value_label(%{"type" => "wait_for_selector", "selector" => s}), do: s
+  defp check_value_label(%{"type" => t, "threshold" => n}) when t in ~w[lcp_ms inp_ms tbt_ms], do: "< #{n} ms"
+  defp check_value_label(%{"type" => "cls", "threshold" => n}), do: "≤ #{n}"
   defp check_value_label(%{"type" => t}) when t in ~w[no_js_errors no_error_page horizontal_overflow no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent accessibility_critical], do: "—"
   defp check_value_label(%{"type" => "network_response", "url_pattern" => p, "expected_status" => c}), do: "#{p} → #{c}"
   defp check_value_label(%{"type" => "response_time_component", "url_pattern" => p, "threshold" => t}), do: "#{p} < #{t} ms"
@@ -1813,6 +1861,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp rule_type_label("link_set_changed"), do: "Link set changed"
   defp rule_type_label("content_hash"), do: "Content hash"
   defp rule_type_label("content_region"), do: "Content region (selector)"
+  defp rule_type_label("lcp_ms"), do: "LCP (ms)"
+  defp rule_type_label("cls"), do: "CLS score"
+  defp rule_type_label("inp_ms"), do: "INP (ms)"
+  defp rule_type_label("tbt_ms"), do: "TBT (ms)"
   defp rule_type_label("accessibility_critical"), do: "No critical a11y violations"
   defp rule_type_label("custom_js"), do: "Custom JS"
   defp rule_type_label(t), do: t

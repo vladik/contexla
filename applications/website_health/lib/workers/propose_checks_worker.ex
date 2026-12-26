@@ -35,6 +35,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.ProposeChecksWorker do
   - {"type": "content_hash"}
   - {"type": "content_region", "selector": "<css>"}
   - {"type": "accessibility_critical"}
+  - {"type": "lcp_ms", "threshold": 2500}
+  - {"type": "cls", "threshold": 0.1}
+  - {"type": "inp_ms", "threshold": 200}
+  - {"type": "tbt_ms", "threshold": 200}
 
   Guidelines:
   - Always include http_status 200
@@ -44,6 +48,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.ProposeChecksWorker do
   - Use selector_exists for key structural landmarks visible on this page (e.g. nav, main, h1, article)
   - For content-heavy pages (articles, products, listings), prefer content_hash or a content_region check
   - For navigation-heavy pages, suggest link_set_changed
+  - For performance-sensitive pages (e-commerce, landing pages), include lcp_ms with threshold 2500 and cls with threshold 0.1
   - Respond with ONLY a JSON array of check objects — no explanation, no markdown fence
   """
 
