@@ -79,7 +79,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
           {:ok, {identity_config, scenario_steps, session_config, scenario_id}} ->
             browser_profile_config = load_browser_profile_config(browser_profile_id, instance_id)
-            resolved_identity_config = resolve_credential_refs(identity_config, instance_id)
 
             input =
               %{
@@ -88,7 +87,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
                 "on_partial_failure" => "continue"
               }
               |> maybe_put_assertions(all_checks)
-              |> maybe_put_identity(resolved_identity_config)
+              |> maybe_put_identity(identity_config)
               |> maybe_put_session_config(session_config)
               |> maybe_put_scenario(scenario_steps)
               |> maybe_put_execution_config(args)
@@ -269,35 +268,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end)
   end
 
-  # Resolves opaque credential refs in an identity config to their actual values
-  # using the platform's credential store. Called before building tool input so
-  # the extracted auth credentials contain usable values, not reference strings.
-  defp resolve_credential_refs(config, _instance_id) when map_size(config) == 0, do: config
-
-  defp resolve_credential_refs(config, instance_id) do
-    config
-    |> then(fn c ->
-      case get_in(c, ["basic_auth", "password_ref"]) do
-        ref when is_binary(ref) ->
-          case Browsing.resolve_credential_ref(instance_id, ref) do
-            {:ok, password} -> put_in(c, ["basic_auth", "password_ref"], password)
-            _ -> c
-          end
-        _ -> c
-      end
-    end)
-    |> then(fn c ->
-      case Map.get(c, "bearer_token_ref") do
-        ref when is_binary(ref) ->
-          case Browsing.resolve_credential_ref(instance_id, ref) do
-            {:ok, token} -> Map.put(c, "bearer_token_ref", token)
-            _ -> c
-          end
-        _ -> c
-      end
-    end)
-  end
-
   defp load_browser_profile_config(nil, _), do: %{}
 
   defp load_browser_profile_config(profile_id, instance_id) do
@@ -346,7 +316,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end)
     |> then(fn i ->
       case Map.get(config, "touch") do
-        true -> Map.put(i, "touch", true)
+        v when v in [true, "true", "1"] -> Map.put(i, "touch", true)
         _ -> i
       end
     end)
@@ -439,8 +409,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       cond do
         has_assertion_failures or has_step_failures -> :failed
         has_null_assertions -> :unknown
-        # Partial snapshot with no assertion results means assertions weren't evaluated
-        is_partial and assertion_results == [] -> :unknown
+        # Any partial execution is inconclusive: the browser aborted before completing
+        # all assertions, so passing results cannot be trusted as a healthy signal.
+        is_partial -> :unknown
         true -> :healthy
       end
 

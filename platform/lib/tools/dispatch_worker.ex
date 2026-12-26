@@ -5,25 +5,28 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   Jobs are inserted into the tool's configured queue so concurrency limits in
   `tool.json` are respected. The worker fetches the tool's entry module from
   the registry at runtime — no compile-time dependency on any tool package.
+
+  Before calling execute, the worker resolves all "$secret:<uuid>" credential
+  references found anywhere in the invocation input. Resolved values exist only
+  in memory for the duration of the execute call and are never persisted.
   """
 
   use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 3
 
-  alias Contexla.Platform.BundleRegistry
-  alias Contexla.Platform.Tools
+  require Logger
+
+  alias Contexla.Platform.{BundleRegistry, Credentials, Tools}
 
   @impl true
   def perform(%Job{
-        args: %{"invocation_id" => inv_id, "tool_id" => tool_id} = args,
+        args: %{"invocation_id" => inv_id, "tool_id" => tool_id},
         attempt: attempt,
         max_attempts: max_attempts
       }) do
-    runtime_credentials = Map.get(args, "runtime_credentials") || %{}
-
     with {:ok, inv} <- Tools.fetch_by_id(inv_id),
          {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
          {:ok, inv} <- Tools.mark_running(inv) do
-      execution_input = deep_merge(inv.input, runtime_credentials)
+      execution_input = resolve_credential_refs(inv.input)
 
       result =
         try do
@@ -57,11 +60,32 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
     end
   end
 
-  defp deep_merge(base, overlay) when is_map(base) and is_map(overlay) do
-    Map.merge(base, overlay, fn _k, v1, v2 ->
-      if is_map(v1) and is_map(v2), do: deep_merge(v1, v2), else: v2
-    end)
+  # Recursively walks the input and resolves any "$secret:<uuid>" string to its
+  # actual value. Works for maps, lists, and scalar strings. Unresolvable refs
+  # are left as-is so the tool receives the ref string and fails explicitly —
+  # the error surfaces in the invocation result rather than silently continuing.
+  defp resolve_credential_refs(value) when is_map(value) do
+    Map.new(value, fn {k, v} -> {k, resolve_credential_refs(v)} end)
   end
 
-  defp deep_merge(_base, overlay), do: overlay
+  defp resolve_credential_refs(value) when is_list(value) do
+    Enum.map(value, &resolve_credential_refs/1)
+  end
+
+  defp resolve_credential_refs(value) when is_binary(value) do
+    if Credentials.ref?(value) do
+      case Credentials.resolve(value) do
+        {:ok, actual} ->
+          actual
+
+        {:error, reason} ->
+          Logger.warning("DispatchWorker: unresolvable credential ref #{inspect(value)}: #{reason}")
+          value
+      end
+    else
+      value
+    end
+  end
+
+  defp resolve_credential_refs(value), do: value
 end
