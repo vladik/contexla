@@ -68,15 +68,16 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         url = page.url || build_url(base_url, page.path)
         all_checks = global_checks ++ (page.checks || [])
         session_profile_id = page.session_profile_id || monitor_session_profile_id
+        effective_identity_id = page.identity_id || monitor_identity_id
 
-        case load_session(session_profile_id, page.identity_id || monitor_identity_id, instance_id) do
+        case load_session(session_profile_id, effective_identity_id, instance_id) do
           {:error, reason} when reason in [:unauthorized, :not_found] ->
             Runs.update_step(run_id, step_key, :failed)
             save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
               {:error, "browsing_config_error:#{reason}"}, args, wf_run_id)
             :ok
 
-          {:ok, {identity_config, scenario_steps, session_config}} ->
+          {:ok, {identity_config, scenario_steps, session_config, scenario_id}} ->
             input =
               %{
                 "operation" => "snapshot",
@@ -87,10 +88,16 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
               |> maybe_put_identity(identity_config)
               |> maybe_put_session_config(session_config)
               |> maybe_put_scenario(scenario_steps)
+              |> maybe_put_execution_config(args)
 
             case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input) do
               {:ok, invocation} ->
-                new_args = Map.put(args, "invocation_id", invocation.id)
+                new_args =
+                  args
+                  |> Map.put("invocation_id", invocation.id)
+                  |> Map.put("r_session_profile_id", session_profile_id)
+                  |> Map.put("r_identity_id", effective_identity_id)
+                  |> Map.put("r_scenario_id", scenario_id)
                 Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
                 :ok
 
@@ -133,11 +140,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
   # Loads identity config and optional session scenario from a Session Profile
   # (which composes an Identity + a BrowserScenario) or falls back to a bare Identity.
-  # Returns {:ok, {identity_config, scenario_steps, session_config}} or {:error, :unauthorized}.
+  # Returns {:ok, {identity_config, scenario_steps, session_config, scenario_id}} or {:error, :unauthorized}.
   # Unauthorized access fails explicitly — never silently falls back to anonymous browsing.
   defp load_session(nil, identity_id, instance_id) do
     with {:ok, identity_config} <- load_identity_config(identity_id, instance_id) do
-      {:ok, {identity_config, [], %{}}}
+      {:ok, {identity_config, [], %{}, nil}}
     end
   end
 
@@ -147,7 +154,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         identity_id = session.identity_id || fallback_identity_id
         with {:ok, identity_config} <- load_identity_config(identity_id, instance_id),
              {:ok, scenario_steps} <- load_scenario_steps(session.browser_scenario_id, instance_id) do
-          {:ok, {identity_config, scenario_steps, session.config || %{}}}
+          {:ok, {identity_config, scenario_steps, session.config || %{}, session.browser_scenario_id}}
         end
 
       {:error, _} = err -> err
@@ -235,13 +242,41 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     Map.put(input, "scenario", %{"steps" => steps})
   end
 
-  defp save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, result, _args, wf_run_id) do
+  defp maybe_put_execution_config(input, args) do
+    config = Map.get(args, "execution_config") || %{}
+    input
+    |> then(fn i ->
+      case Map.get(config, "proxy_url") do
+        p when is_binary(p) and p != "" -> Map.put(i, "proxy", %{"url" => p})
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "ca_bundle") do
+        ca when is_binary(ca) and ca != "" -> Map.put(i, "ca_bundle", ca)
+        _ -> i
+      end
+    end)
+    |> then(fn i ->
+      case Map.get(config, "network_layer") do
+        nl when nl in ["ipv4", "ipv6"] -> Map.put(i, "network_layer", nl)
+        _ -> i
+      end
+    end)
+  end
+
+  defp save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, result, args, wf_run_id) do
     {health_verdict, response_time_ms, evidence} = extract_metrics(result)
     step_key = "#{page_id}:#{browser_profile_id || "default"}"
     step_status = if health_verdict == :healthy, do: :done, else: :failed
     Runs.update_step(run_id, step_key, step_status)
 
-    execution_cycle_id = "#{run_id}:#{page_id}:#{browser_profile_id || "default"}:browser"
+    session_profile_id = Map.get(args, "r_session_profile_id")
+    identity_id = Map.get(args, "r_identity_id")
+    scenario_id = Map.get(args, "r_scenario_id")
+
+    execution_cycle_id =
+      "#{run_id}:#{page_id}:#{browser_profile_id || "default"}:#{session_profile_id || "none"}:browser"
 
     execution_status =
       case result do
@@ -255,6 +290,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       page_id: page_id,
       run_id: run_id,
       browser_profile_id: browser_profile_id,
+      session_profile_id: session_profile_id,
+      scenario_id: scenario_id,
+      identity_id: identity_id,
       health_verdict: health_verdict,
       check_mode: "browser",
       operation: "browser_check",

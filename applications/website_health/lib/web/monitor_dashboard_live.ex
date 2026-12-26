@@ -13,7 +13,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     text_contains text_excludes
     wait_for_selector
     no_js_errors no_error_page horizontal_overflow
-    no_mixed_content broken_images broken_pdfs
+    no_mixed_content broken_images broken_pdfs no_failed_requests
     network_response response_time_component
     http_status response_time_ms page_load_time
     noindex_absent canonical_url robots_txt_allows content_freshness
@@ -440,12 +440,23 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     notification_group_id = Map.get(params, "notification_group_id", "") |> String.trim()
     identity_id = Map.get(params, "identity_id", "")
     session_profile_id = Map.get(params, "session_profile_id", "")
+    proxy_url = Map.get(params, "proxy_url", "") |> String.trim()
+    network_layer = Map.get(params, "network_layer", "")
+    ca_bundle = Map.get(params, "ca_bundle", "") |> String.trim()
+
+    execution_config =
+      Map.merge(monitor.execution_config || %{}, %{
+        "proxy_url" => if(proxy_url == "", do: nil, else: proxy_url),
+        "network_layer" => if(network_layer in ["ipv4", "ipv6"], do: network_layer, else: nil),
+        "ca_bundle" => if(ca_bundle == "", do: nil, else: ca_bundle)
+      })
 
     attrs = %{
       "base_url" => Map.get(params, "base_url", monitor.base_url || ""),
       "connection_id" => if(connection_id == "", do: nil, else: connection_id),
       "identity_id" => if(identity_id == "", do: nil, else: identity_id),
       "session_profile_id" => if(session_profile_id == "", do: nil, else: session_profile_id),
+      "execution_config" => execution_config,
       "notification_policy" => Map.merge(monitor.notification_policy || %{}, %{
         "group_id" => if(notification_group_id == "", do: nil, else: notification_group_id)
       })
@@ -537,13 +548,15 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
         <%!-- ═══ OVERVIEW ═══ --%>
         <div :if={@tab == "overview"} class="space-y-5">
-          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
             <.stat label="Availability" value={if @availability_pct, do: "#{@availability_pct}%", else: "—"} hint={if(@availability_pct, do: "last 24 h", else: "no data yet")} />
             <.stat label="Outage" value={format_duration(@outage_secs)} hint="last 24 h" />
             <.stat label="Failing" value={to_string(failing_count(@pages))} hint={if failing_count(@pages) == 0 and @pages != [], do: "all healthy", else: nil} />
             <.stat label="Avg response" value={avg_response(@latest)} hint="last check per page" />
-            <.stat label="Network errors" value={to_string(total_network_errors(@latest))} hint="failed requests last check" />
+            <.stat label="Net. errors" value={to_string(@broken_counts.failed_requests)} hint="failed requests last check" />
             <.stat label="JS errors" value={to_string(total_js_errors(@latest))} hint="last check per page" />
+            <.stat label="Broken images" value={to_string(@broken_counts.images)} hint="pages with broken images" />
+            <.stat label="Broken PDFs" value={to_string(@broken_counts.pdfs)} hint="pages with broken PDFs" />
           </div>
 
           <div :if={run_active?(@latest_run)} class="rounded-lg border border-border bg-surface p-4">
@@ -977,6 +990,33 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                 </select>
               </.form_section>
 
+              <.form_section title="Network" description="Proxy, IP version, and custom CA for outgoing requests.">
+                <div class="space-y-3">
+                  <div>
+                    <label class="mb-1 block text-xs font-medium text-text-muted">Proxy URL <span class="font-normal">(optional)</span></label>
+                    <input type="url" name="proxy_url"
+                      value={get_in(@monitor.execution_config || %{}, ["proxy_url"]) || ""}
+                      placeholder="http://proxy.example.com:8080"
+                      class="block w-full max-w-md rounded border border-border bg-surface px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />
+                  </div>
+                  <div>
+                    <label class="mb-1 block text-xs font-medium text-text-muted">IP version</label>
+                    <select name="network_layer" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
+                      <option value="" selected={is_nil(get_in(@monitor.execution_config || %{}, ["network_layer"]))}>Default (any)</option>
+                      <option value="ipv4" selected={get_in(@monitor.execution_config || %{}, ["network_layer"]) == "ipv4"}>IPv4 only</option>
+                      <option value="ipv6" selected={get_in(@monitor.execution_config || %{}, ["network_layer"]) == "ipv6"}>IPv6 only</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="mb-1 block text-xs font-medium text-text-muted">Custom CA bundle <span class="font-normal">(PEM, optional)</span></label>
+                    <textarea name="ca_bundle" rows="3"
+                      placeholder="-----BEGIN CERTIFICATE-----&#10;…"
+                      class="block w-full max-w-md rounded border border-border bg-surface px-3 py-1.5 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                    >{get_in(@monitor.execution_config || %{}, ["ca_bundle"]) || ""}</textarea>
+                  </div>
+                </div>
+              </.form_section>
+
               <.form_section title="Notifications" description="Notification group that receives alerts when issues open or recover.">
                 <input
                   type="text"
@@ -1046,7 +1086,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   # Value input — context-aware single cell
   defp check_value_input(%{type: t} = assigns)
        when t in ~w[no_js_errors console_errors broken_links accessibility_violations
-                    no_mixed_content broken_images broken_pdfs no_error_page horizontal_overflow
+                    no_mixed_content broken_images broken_pdfs no_failed_requests no_error_page horizontal_overflow
                     noindex_absent] do
     ~H|<span class="py-1.5 text-sm italic text-text-muted">no value needed</span>|
   end
@@ -1199,6 +1239,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     endpoint_results = Pages.latest_endpoint_results(monitor.id)
     availability_pct = Reports.availability_pct(monitor.id, hours: 24)
     outage_secs = Reports.outage_seconds(monitor.id, hours: 24)
+    broken_counts = compute_broken_counts(latest)
 
     socket
     |> assign(:pages, pages)
@@ -1210,6 +1251,24 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     |> assign(:endpoint_results, endpoint_results)
     |> assign(:availability_pct, availability_pct)
     |> assign(:outage_secs, outage_secs)
+    |> assign(:broken_counts, broken_counts)
+  end
+
+  defp compute_broken_counts(latest) do
+    latest
+    |> Map.values()
+    |> Enum.reduce(%{images: 0, pdfs: 0, failed_requests: 0}, fn cr, acc ->
+      assertion_results = get_in(cr.evidence, ["assertion_results"]) || []
+
+      images = if Enum.any?(assertion_results, &(&1["type"] == "broken_images" and &1["passed"] == false)), do: 1, else: 0
+      pdfs = if Enum.any?(assertion_results, &(&1["type"] == "broken_pdfs" and &1["passed"] == false)), do: 1, else: 0
+      failed_reqs = case get_in(cr.evidence, ["failed_network_requests"]) do
+        reqs when is_list(reqs) -> length(reqs)
+        _ -> 0
+      end
+
+      %{images: acc.images + images, pdfs: acc.pdfs + pdfs, failed_requests: acc.failed_requests + failed_reqs}
+    end)
   end
 
   defp invoke_update_check(instance, page_id, attrs) do
@@ -1427,7 +1486,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp build_rule(%{"type" => t})
        when t in ~w[no_js_errors no_error_page horizontal_overflow
-                    no_mixed_content broken_images broken_pdfs noindex_absent],
+                    no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent],
     do: %{"type" => t}
 
   defp build_rule(%{"type" => "network_response", "url_pattern" => pat, "expected_status" => code})
@@ -1510,6 +1569,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_type_label("no_mixed_content"), do: "No mixed content"
   defp check_type_label("broken_images"), do: "No broken images"
   defp check_type_label("broken_pdfs"), do: "No broken PDFs"
+  defp check_type_label("no_failed_requests"), do: "No failed requests"
   defp check_type_label("network_response"), do: "Network response"
   defp check_type_label("response_time_component"), do: "Component response"
   defp check_type_label("http_status"), do: "HTTP status"
@@ -1531,7 +1591,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_value_label(%{"type" => "text_contains", "selector" => s, "text" => t}), do: "#{s} → \"#{t}\""
   defp check_value_label(%{"type" => "text_excludes", "text" => t}), do: "\"#{t}\""
   defp check_value_label(%{"type" => "wait_for_selector", "selector" => s}), do: s
-  defp check_value_label(%{"type" => t}) when t in ~w[no_js_errors no_error_page horizontal_overflow no_mixed_content broken_images broken_pdfs noindex_absent], do: "—"
+  defp check_value_label(%{"type" => t}) when t in ~w[no_js_errors no_error_page horizontal_overflow no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent], do: "—"
   defp check_value_label(%{"type" => "network_response", "url_pattern" => p, "expected_status" => c}), do: "#{p} → #{c}"
   defp check_value_label(%{"type" => "response_time_component", "url_pattern" => p, "threshold" => t}), do: "#{p} < #{t} ms"
   defp check_value_label(%{"type" => "http_status", "expected" => c}), do: to_string(c)
@@ -1562,6 +1622,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp rule_type_label("no_mixed_content"), do: "No mixed content"
   defp rule_type_label("broken_images"), do: "No broken images"
   defp rule_type_label("broken_pdfs"), do: "No broken PDFs"
+  defp rule_type_label("no_failed_requests"), do: "No failed requests"
   defp rule_type_label("network_response"), do: "Network response"
   defp rule_type_label("response_time_component"), do: "Component response"
   defp rule_type_label("http_status"), do: "HTTP status"
