@@ -1,6 +1,10 @@
 # Secrets domain — Phase 3 security hardening
 
-**Status:** Complete (commit `5aae76f`, 2026-12-19; Group 2 auth_options gap closed in `f2d0646`; remaining five groups closed in `1716de0`, 2026-12-27)
+**Status:** Core implementation complete (`65be93e`, 2026-12-27). Five security
+corrections identified by independent review are recorded in plan v5 Phase 5 as
+mandatory pre-Phase-6 items (OAuth identity drift, session credential versioning,
+migration sentinel error handling, connection-level access control, save-time
+validation).
 
 ## Scope
 

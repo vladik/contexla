@@ -6,8 +6,9 @@ Original baseline: `12f944eaf2c55b357bf080bd0cb0feaeef1b58fa`
 Latest reviewed revision: `fe879ca` (main; "Phase 3: credentials_secret_id rebind, SDK
 docs, gateway projection tests, Secret picker UI")
 
-**Status:** Phase 1 and Phase 2 implementation milestones accepted. Phase 3
-implementation complete (commit `1716de0`, 2026-12-27). Operational verification
+**Status:** Phase 1 and Phase 2 implementation milestones accepted. Phase 3 core
+implementation complete (`65be93e`, 2026-12-27); five mandatory security corrections
+recorded in Phase 5 for completion before Phase 6 acceptance. Operational verification
 deliberately deferred to Phase 6; this is not a production-readiness sign-off.
 
 ---
@@ -19,7 +20,7 @@ deliberately deferred to Phase 6; this is not a production-readiness sign-off.
 | 0 — Baseline and decisions | Accepted for development | Backup/restore, installed-data inventory and clean-release baseline deferred |
 | 1 — Secrets core | Complete | Standalone/fresh-install and legacy ciphertext compatibility verification deferred |
 | 2 — Browsing + Tools + Website Health | Complete for the accepted Basic/Bearer/anonymous scope | Full Website Health execution, shared rotation, leakage and migration verification deferred |
-| 3 — Connections | Complete (`1716de0`) | Deferred to final acceptance |
+| 3 — Connections | Core complete (`65be93e`); 5 corrections in Phase 5 | Deferred to final acceptance |
 | 4 — Notifications, Webhooks, Intelligence and settings | Not started | Deferred to final acceptance |
 | 5 — Cleanup and release preparation | Not started | Prepare cleanup; destructive migration only after verified backfill in Phase 6 |
 | 6 — Consolidated acceptance and release | Not started | Required before production deployment |
@@ -405,7 +406,7 @@ Proceed immediately to Phase 3.**
 
 ---
 
-### Phase 3 — Connections (implementation complete)
+### Phase 3 — Connections (core implemented; five security corrections deferred to Phase 5)
 
 Reviewed commits `ab6d622`, `5cd0a9e` and `fe879ca` together. The overall direction is
 accepted. The following distinguishes code that exists from still-unfulfilled original
@@ -500,8 +501,8 @@ platform.
   Monitor). Full live integration, distributed execution, migration exercise, actual
   provider and application smoke tests remain in Phase 6.
 
-**Implementation milestone: complete as of `1716de0` (2026-12-27). All five groups
-corrected. Proceed to Phase 4.**
+**Implementation milestone: core implementation complete as of `65be93e` (2026-12-27).
+Final security corrections recorded below; correct before Phase 6 acceptance.**
 
 **Phase 3 — deferred to Phase 6:** Connection CRUD, read/pagination/write/test/health/
 signed receive, Connection-authenticated Website Health, shared Secrets and cross-node
@@ -544,6 +545,45 @@ local Ollama acceptance move to Phase 6.
 ---
 
 ### Phase 5 — Cleanup implementation and release preparation
+
+#### Mandatory security corrections from Phase 3 review (complete before Phase 6)
+
+These five items were identified during independent review of commits `1716de0`/`65be93e`
+and must be resolved before Phase 6 acceptance. They are implementation defects, not
+new features.
+
+- [ ] **Migration sentinel error handling.** `create_disabled_credentials_sentinel/1`
+  failure is currently ignored (`_ = create_disabled_credentials_sentinel(...)`) —
+  if sentinel creation fails a connection silently remains without a credentials slot.
+  Surface the failure (log prominently, increment a migration error counter, or halt)
+  so the operator knows which connections need manual remediation.
+
+- [ ] **OAuth Secret identity drift.** `Connections.store_oauth_tokens` uses optimistic
+  version as the CAS key but does not verify that the target Secret ID matches what was
+  read before the HTTP call. If the `oauth_tokens` slot is reassigned to a new Secret
+  between the pre-call read and the CAS write, and the new Secret happens to start at
+  the same version number, the write succeeds on the wrong Secret. Fix by also checking
+  the `secret_id` from the usage row matches the pre-call identity — either pass it
+  through the refresh call path or extend `system_replace_for_use/5` to `6` with a
+  `expected_secret_id` parameter.
+
+- [ ] **Session credential identity and version.** `verify_credentials` checks that the
+  credentials slot is not disabled or expired but does not compare the current Secret
+  identity or version against the one the session was opened with. A credential
+  rotation (new version, same ID; or rebind to a new Secret) that is not delivered via
+  PubSub leaves the session using stale credentials indefinitely. Store the `secret_id`
+  and `version` returned by `resolve_for_use` at session open time and compare them in
+  `verify_credentials`.
+
+- [ ] **Connection-level access control.** `verify_actor_context/2` confirms that the
+  actor and instance exist but does not verify that the instance is authorised to use
+  the specific Connection it is requesting. Add a connection-to-instance authorisation
+  check at the `connection_read/write/read_all` boundary.
+
+- [ ] **Save-time credential validation.** When inline credentials are submitted on
+  Connection create or update, validate that the resulting Secret payload satisfies the
+  connector's declared required fields before committing. Absent this check, a
+  misconfigured Connection is only discovered at first execution.
 
 - [ ] Consolidate active-data migration code from Phases 2–4 and prepare verification/
   repair instructions for explicitly blocked records. Load the existing key before
