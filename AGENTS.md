@@ -141,8 +141,12 @@ Follow these steps for every implementation task:
    that the existing test suite does not already cover. Tests must reflect real
    behavior, not mocked approximations of it.
 5. **Verify before reporting.** Run `mix compile` and the relevant test suite
-   (`mix test`) against the changed modules. Address all compilation errors and
-   test failures. Never claim a test passed without running it.
+   (`mix test`) against the changed modules. Fix compilation errors and
+   regressions introduced by the change. Report pre-existing failures that
+   existed before the change rather than fixing them; note them in the
+   completion report as pre-existing. If the approved plan explicitly defers
+   operational verification, say so rather than skipping it silently. Never
+   claim a test passed without running it.
 6. **Commit logically.** Make small, reversible commits with messages that
    explain why the change was made, not just what changed. Separate
    documentation changes from implementation changes.

@@ -47,12 +47,39 @@ Run `mix precommit` before finishing a change and address any failures.
   struct). Never use `@current_scope` or `@current_user` — these are generated
   Phoenix names, not Contexla's.
 - Access the current user as `@current_user_context.user` in templates.
-- Routes that require authentication belong in the existing
-  `live_session :require_authenticated_user` block:
+- The router has three authenticated live sessions — choose the right one:
+  - `:require_authenticated_user` — account settings only. The user has
+    authenticated but may not have completed a password change.
+  - `:platform` — normal authenticated platform functionality. Use this for
+    all standard Application, Connection, Notification, and agent routes.
+  - `:installation_admin` — administrator-only. Requires the `:require_admin`
+    plug. Use this for `/admin`, `/secrets`, `/browsing`, and `/operations`
+    routes.
+
+  Standard platform route (most common case):
   ```elixir
-  live_session :require_authenticated_user,
-    on_mount: [{Contexla.Platform.Web.UserAuth, :require_authenticated}] do
+  # scope "/", Contexla.Platform.Web do
+  #   pipe_through [:browser, :require_authenticated_user, :require_password_change_completed]
+  live_session :platform,
+    on_mount: [
+      {Contexla.Platform.Web.UserAuth, :require_authenticated},
+      {Contexla.Platform.Web.UserAuth, :assign_navigation}
+    ] do
     live "/your/route", YourLive, :index
+  end
+  ```
+
+  Admin-only route:
+  ```elixir
+  # scope "/", Contexla.Platform.Web do
+  #   pipe_through [:browser, :require_authenticated_user,
+  #                 :require_password_change_completed, :require_admin]
+  live_session :installation_admin,
+    on_mount: [
+      {Contexla.Platform.Web.UserAuth, :require_admin},
+      {Contexla.Platform.Web.UserAuth, :assign_navigation}
+    ] do
+    live "/admin/your-route", Admin.YourLive, :index
   end
   ```
 - Pass `current_user_context={@current_user_context}` to `<Layouts.app>`:
