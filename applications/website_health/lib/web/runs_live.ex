@@ -268,18 +268,14 @@ defmodule Contexla.Applications.WebsiteHealth.Web.RunsLive do
     if passed == total, do: "#{total}/#{total}", else: "#{passed}/#{total}"
   end
 
-  defp perf_summary(perf) when map_size(perf) == 0, do: ""
-
   defp perf_summary(perf) do
-    parts =
-      [
-        perf["ttfb_ms"] && "TTFB #{perf["ttfb_ms"]}ms",
-        perf["lcp_ms"] && "LCP #{perf["lcp_ms"]}ms",
-        perf["cls"] && "CLS #{perf["cls"]}"
-      ]
-      |> Enum.reject(&is_nil/1)
-
-    Enum.join(parts, " · ")
+    [
+      perf["ttfb_ms"] && "TTFB #{perf["ttfb_ms"]}ms",
+      perf["lcp_ms"] && "LCP #{perf["lcp_ms"]}ms",
+      perf["cls"] && "CLS #{perf["cls"]}"
+    ]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(" · ")
   end
 
   defp format_dt(nil), do: ""

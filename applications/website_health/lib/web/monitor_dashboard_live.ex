@@ -994,7 +994,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                   <div class="flex items-center gap-2">
                     <.button phx-click="dismiss_sitemap" variant="ghost" size="sm">Dismiss</.button>
                     <.button phx-click="add_sitemap_pages" size="sm"
-                      disabled={Enum.none?(@sitemap_entries, & &1["selected"])}>
+                      disabled={not Enum.any?(@sitemap_entries, & &1["selected"])}>
                       Add selected ({Enum.count(@sitemap_entries, & &1["selected"])})
                     </.button>
                   </div>
@@ -1693,18 +1693,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp avg_response(latest) do
     times = latest |> Map.values() |> Enum.map(& &1.response_time_ms) |> Enum.reject(&is_nil/1)
     if times == [], do: "—", else: "#{round(Enum.sum(times) / length(times))} ms"
-  end
-
-  defp total_network_errors(latest) do
-    latest
-    |> Map.values()
-    |> Enum.map(fn cr ->
-      case cr.evidence do
-        %{"failed_network_requests" => reqs} when is_list(reqs) -> length(reqs)
-        _ -> 0
-      end
-    end)
-    |> Enum.sum()
   end
 
   defp total_js_errors(latest) do

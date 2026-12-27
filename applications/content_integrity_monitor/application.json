@@ -25,6 +25,16 @@
   "operations": {
     "jobs": [
       {
+        "id": "integrity.demo_setup",
+        "name": "Create demonstration monitor",
+        "description": "Create the deterministic program-content integrity demonstration.",
+        "requiresApproval": true,
+        "queue": "default",
+        "maxAttempts": 1,
+        "timeoutSeconds": 60,
+        "inputSchema": {"type": "object", "properties": {}}
+      },
+      {
         "id": "integrity.run",
         "name": "Run monitor",
         "description": "Acquire configured sources and evaluate content integrity.",
@@ -40,13 +50,6 @@
       }
     ],
     "commands": [
-      {
-        "id": "integrity.demo_setup",
-        "name": "Create demonstration monitor",
-        "description": "Create the deterministic program-content integrity demonstration.",
-        "requiresApproval": true,
-        "inputSchema": {"type": "object", "properties": {}}
-      },
       {
         "id": "integrity.issue.acknowledge",
         "name": "Acknowledge issue",

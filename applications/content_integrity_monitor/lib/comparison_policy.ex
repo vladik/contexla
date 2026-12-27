@@ -52,13 +52,28 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.ComparisonPolicy do
         :healthy
 
       true ->
-        :mismatch
+        delay = Map.get(context, :allowed_delay_seconds, 0)
+
+        if delay > 0 do
+          now = Map.get(context, :now, DateTime.utc_now(:second))
+          authority_updated_at = Map.get(context, :authority_updated_at)
+
+          if is_nil(authority_updated_at) do
+            :pending
+          else
+            elapsed = DateTime.diff(now, authority_updated_at, :second)
+            if elapsed < delay, do: :pending, else: :overdue
+          end
+        else
+          :mismatch
+        end
     end
   end
 
   @spec normalize(term(), atom()) :: String.t() | nil
   def normalize(value, comparison_type \\ :text)
   def normalize(nil, _comparison_type), do: nil
+  def normalize(value, _) when is_map(value) or is_list(value), do: nil
 
   def normalize(value, :exists) do
     str = value |> to_string() |> String.trim()

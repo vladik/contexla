@@ -192,7 +192,4 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
         |> Runtime.repo!().update()
     end
   end
-
-  defp maybe_put(map, _key, nil), do: map
-  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 end

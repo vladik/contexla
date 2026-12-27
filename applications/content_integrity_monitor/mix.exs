@@ -23,7 +23,8 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.MixProject do
     [
       {:contexla_application_sdk, path: "../sdk"},
       {:contexla_ui_layout, path: "../../ui/layout"},
-      {:floki, "~> 0.37"}
+      {:floki, "~> 0.37"},
+      {:bandit, "~> 1.0", only: [:test, :dev]}
     ]
   end
 

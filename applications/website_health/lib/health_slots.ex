@@ -67,11 +67,13 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
   `:no_change` means the same execution_cycle_id was already processed (idempotent).
   For deactivated slots, returns `:no_change` without modifying state.
   """
+  def update_from_check(slot, check_result, policy \\ %{})
+
   def update_from_check(%HealthSlot{active: false} = slot, _check_result, _policy) do
     {:ok, slot, :no_change}
   end
 
-  def update_from_check(slot, check_result, policy \\ %{}) do
+  def update_from_check(slot, check_result, policy) do
     if slot.execution_cycle_id && slot.execution_cycle_id == check_result.execution_cycle_id do
       {:ok, slot, :no_change}
     else

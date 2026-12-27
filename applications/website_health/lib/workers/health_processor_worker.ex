@@ -12,8 +12,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
   use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
 
-  require Logger
-
   alias Contexla.Applications.Sdk.Runtime
 
   alias Contexla.Applications.WebsiteHealth.{
@@ -335,7 +333,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
   defp category_label(:worker), do: "Infrastructure failure"
   defp category_label(:performance), do: "Performance degradation"
 
-  defp format_duration(%{first_observed_at: start, recovered_at: nil}), do: "ongoing"
+  defp format_duration(%{first_observed_at: _start, recovered_at: nil}), do: "ongoing"
 
   defp format_duration(%{first_observed_at: start, recovered_at: finish}) do
     diff = DateTime.diff(finish, start, :second)
