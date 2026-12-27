@@ -108,6 +108,7 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   @web_browser_tool_id "com.contexla.tool.web-browser"
+  @auth_header_names ~w[authorization proxy-authorization x-api-key x-auth-token]
 
   def request_tool(actor_id, instance_id, tool_id, tool_version, input, opts \\ []) do
     alias Contexla.Platform.Tools
@@ -116,10 +117,10 @@ defmodule Contexla.Platform.Applications.Services do
     location = Keyword.get(opts, :location)
     queue_timeout_seconds = Keyword.get(opts, :queue_timeout_seconds)
 
-    with {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
+    with :ok <- validate_tool_input(tool_id, input),
+         {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
          :ok <- check_tool_version(definition, tool_version),
          :ok <- check_location(location, tool_id),
-         :ok <- validate_tool_input(tool_id, input),
          {:ok, inv} <-
            Tools.create(%{
              tool_id: tool_id,
@@ -262,16 +263,28 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   # Rejects tool input that is known to be insecure before persisting the invocation.
-  # For the web-browser tool: direct auth field submission is not permitted — authentication
-  # must be configured via an identity profile and injected by DispatchWorker.
-  # Rejecting here prevents the raw credentials from reaching the invocations table.
+  # For the web-browser tool:
+  #   - direct auth field submission is not permitted — authentication must be configured
+  #     via an identity profile and injected by DispatchWorker.
+  #   - raw authentication headers in params.headers are not permitted regardless of whether
+  #     params.auth is present, so credentials never reach the invocations table in plain text.
   defp validate_tool_input(@web_browser_tool_id, input) when is_map(input) do
-    if Map.has_key?(input, "auth"),
-      do: {:error, :direct_auth_not_permitted},
-      else: :ok
+    cond do
+      Map.has_key?(input, "auth") -> {:error, :direct_auth_not_permitted}
+      has_raw_auth_headers?(Map.get(input, "headers")) -> {:error, :raw_auth_headers_not_permitted}
+      true -> :ok
+    end
   end
 
   defp validate_tool_input(_tool_id, _input), do: :ok
+
+  defp has_raw_auth_headers?(nil), do: false
+
+  defp has_raw_auth_headers?(headers) when is_map(headers) do
+    Enum.any?(headers, fn {k, _} -> String.downcase(to_string(k)) in @auth_header_names end)
+  end
+
+  defp has_raw_auth_headers?(_), do: false
 
   defp check_tool_version(definition, requested_version) do
     if definition.version == requested_version do

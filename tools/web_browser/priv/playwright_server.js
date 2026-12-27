@@ -122,28 +122,68 @@ function parseRobotsDisallow(text, path) {
   return false;
 }
 
-// Apply auth headers to a page. Uses flat auth format (token/username/password at top level).
-function applyAuth(page, auth) {
-  if (!auth) return Promise.resolve();
-  if (auth.type === 'bearer' && auth.token) {
-    return page.setExtraHTTPHeaders({ authorization: `Bearer ${auth.token}` });
-  }
-  if (auth.type === 'basic' && auth.username && auth.password) {
-    const encoded = Buffer.from(`${auth.username}:${auth.password}`).toString('base64');
-    return page.setExtraHTTPHeaders({ authorization: `Basic ${encoded}` });
-  }
-  if (auth.type === 'api_key_header' && auth.header_name) {
-    return page.setExtraHTTPHeaders({ [auth.header_name]: auth.token });
-  }
-  return Promise.resolve();
-}
-
 // Header names that carry authentication credentials. When identity auth is active these
 // must not be accepted via params.headers — doing so would bypass or supplement the
 // platform-injected credentials and risk forwarding secrets to unintended destinations.
 const AUTH_HEADER_NAMES = new Set([
   'authorization', 'proxy-authorization', 'x-api-key', 'x-auth-token'
 ]);
+
+// Builds the auth header map for a given auth config. Returns null when no auth is configured.
+function buildAuthHeaders(auth) {
+  if (!auth) return null;
+  if (auth.type === 'bearer' && auth.token)
+    return { authorization: `Bearer ${auth.token}` };
+  if (auth.type === 'basic' && auth.username && auth.password)
+    return { authorization: `Basic ${Buffer.from(`${auth.username}:${auth.password}`).toString('base64')}` };
+  if (auth.type === 'api_key_header' && auth.header_name)
+    return { [auth.header_name]: auth.token };
+  return null;
+}
+
+// Applies security controls to a browser context via context.route() (not page.route()).
+// context.route() covers service worker and popup requests that page.route() misses.
+//
+// When authorized_origins is set:
+//   - Requests to non-listed origins are aborted. URL parse failures fail closed.
+//   - The page's own origin is always allowed so same-origin assets load normally.
+// When auth is configured:
+//   - Credentials are injected per-request via the route handler, only on allowed-origin
+//     requests. setExtraHTTPHeaders is not used — that API sends auth on every request
+//     including cross-origin redirects that may leave the authorized origin set.
+async function applySecurityControls(context, params) {
+  const authHeaders = buildAuthHeaders(params.auth);
+  const hasOrigins = !!(params.authorized_origins && params.authorized_origins.length > 0);
+
+  if (!authHeaders && !hasOrigins) return;
+
+  let ownOrigin = '';
+  try { ownOrigin = new URL(params.url || '').origin; } catch (_) {}
+
+  await context.route('**/*', route => {
+    const reqUrl = route.request().url();
+    let allowed = !hasOrigins;
+
+    if (!allowed) {
+      try {
+        const reqOrigin = new URL(reqUrl).origin;
+        allowed = reqOrigin === ownOrigin || params.authorized_origins.some(o => {
+          try { return new URL(o).origin === reqOrigin; } catch (_) { return false; }
+        });
+      } catch (_) {
+        allowed = false; // fail closed on URL parse error when origins are restricted
+      }
+    }
+
+    if (!allowed) return route.abort('blockedbyclient');
+
+    if (authHeaders) {
+      const headers = { ...route.request().headers(), ...authHeaders };
+      return route.continue({ headers });
+    }
+    return route.continue();
+  });
+}
 
 // Validates that params do not carry raw credentials when identity auth is configured.
 // Called for every page operation. Throws on violation so the caller returns an error.
@@ -170,9 +210,9 @@ function validateInputSecurity(params) {
 }
 
 // Validates snapshot-specific inputs that could exfiltrate auth credentials or page state.
-// execute_script captures return arbitrary JS output; custom_js assertions run arbitrary scripts.
-// Both are disallowed when identity auth is active so script authors cannot read auth headers,
-// tokens in memory, or authenticated DOM state and return them through the capture channel.
+// execute_script captures return arbitrary JS output; custom_js assertions run arbitrary scripts;
+// execute_js scenario steps run arbitrary JS that can modify page state for other captures.
+// All three are disallowed when identity auth is active.
 function validateSnapshotInputSecurity(params) {
   if (!params.auth) return;
 
@@ -191,30 +231,14 @@ function validateSnapshotInputSecurity(params) {
       );
     }
   }
-}
 
-// Installs a page.route handler that blocks all requests to origins not in the allow-list.
-// Covers navigations, sub-resource fetches, and cross-origin redirects.
-// The page's own origin (derived from params.url) is always allowed so same-origin assets load.
-async function applyOriginEnforcement(page, params) {
-  if (!params.authorized_origins || params.authorized_origins.length === 0) return;
-
-  let ownOrigin;
-  try { ownOrigin = new URL(params.url || '').origin; } catch (_) { ownOrigin = ''; }
-
-  await page.route('**/*', route => {
-    const reqUrl = route.request().url();
-    try {
-      const reqOrigin = new URL(reqUrl).origin;
-      const allowed = reqOrigin === ownOrigin || params.authorized_origins.some(o => {
-        try { return new URL(o).origin === reqOrigin; } catch (_) { return false; }
-      });
-      if (allowed) route.continue();
-      else route.abort('blockedbyclient');
-    } catch (_) {
-      route.continue();
+  for (const step of ((params.scenario || {}).steps || [])) {
+    if (step.type === 'execute_js') {
+      throw new Error(
+        "scenario step type 'execute_js' is not permitted in authenticated executions"
+      );
     }
-  });
+  }
 }
 
 // Build Playwright BrowserContext options from request params.
@@ -647,12 +671,10 @@ async function runCapture(page, capture) {
 
 async function withPage(params, fn) {
   const context = await browser.newContext(buildContextOptions(params));
+  await applySecurityControls(context, params);
   const page = await context.newPage();
   let partial = false;
   try {
-    await applyAuth(page, params.auth);
-    await applyOriginEnforcement(page, params);
-
     // Navigate to URL or render raw HTML directly.
     if (params.html) {
       await page.setContent(params.html, { waitUntil: params.wait_until || 'load' });
@@ -702,6 +724,7 @@ async function runSnapshot(params) {
   const onPartialFailure = params.on_partial_failure || 'continue';
 
   const context = await browser.newContext(buildContextOptions(params));
+  await applySecurityControls(context, params);
   const page = await context.newPage();
 
   // Collected during page execution — passed to assertion evaluator.
@@ -713,9 +736,6 @@ async function runSnapshot(params) {
   let partial = false;
 
   try {
-    // Apply auth before any navigation so the first request carries credentials.
-    await applyAuth(page, params.auth);
-
     // Inject cookies into context BEFORE navigation so they're available on the first request.
     if (params.cookies && params.cookies.length > 0) {
       let targetOrigin;
@@ -754,10 +774,6 @@ async function runSnapshot(params) {
         });
       } catch (_) {}
     });
-
-    // authorized_origins: block requests to undeclared origins; blocked requests land in failedRequests.
-    // Covers initial navigations, sub-resource fetches, and cross-origin redirects.
-    await applyOriginEnforcement(page, params);
 
     // Navigate.
     try {
@@ -1021,9 +1037,9 @@ async function handleRequest({ id, operation, params }) {
 
       case 'console_errors': {
         const context = await browser.newContext(buildContextOptions(params));
+        await applySecurityControls(context, params);
         const page = await context.newPage();
         try {
-          await applyAuth(page, params.auth);
           const errors = [];
           page.on('console', (msg) => {
             if (msg.type() === 'error') errors.push(msg.text());
@@ -1041,9 +1057,9 @@ async function handleRequest({ id, operation, params }) {
 
       case 'network_requests': {
         const context = await browser.newContext(buildContextOptions(params));
+        await applySecurityControls(context, params);
         const page = await context.newPage();
         try {
-          await applyAuth(page, params.auth);
           const requests = [];
           page.on('request', (req) => {
             requests.push({ url: req.url(), method: req.method(), resource_type: req.resourceType() });
