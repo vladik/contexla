@@ -5,9 +5,13 @@ boundaries below when planning or changing it.
 
 ## Before making changes
 
-1. Read `README.md` and the relevant docs in `docs/` for the area being changed.
-2. Check Git status and preserve unrelated user changes.
-3. State assumptions when a decision is not documented.
+1. Read the applicable AGENTS.md files (root, then any directory-specific).
+2. Read `README.md` and the relevant docs in `docs/` for the area being changed.
+3. Read any approved implementation plan in `docs/plans/` for the current task.
+4. Check Git status and preserve unrelated user changes.
+5. Review affected code and callers before implementation.
+6. If the approved plan and existing architecture conflict, request clarification
+   rather than silently choosing a direction.
 
 ## Product constraints
 
@@ -51,18 +55,19 @@ boundaries below when planning or changing it.
 Use this test before adding functionality:
 
 ```text
-Complete independent business use case?  -> Application
-Configured use of an Application?         -> Application Instance
-Native component in/near external system? -> Connector
-Low-level external communication?         -> Client
+Complete independent business use case?           -> Application
+Configured use of an Application?                 -> Application Instance
+Native component in/near external system?         -> Connector
+Low-level external communication?                 -> Client
 Implements an Application-facing external-system contract? -> Adapter
-Small reusable operation within an Application? -> Processor (owned by the Application)
-Infrastructure needed by many Applications? -> Core/Runtime
+Bounded executable unit with its own schema/runtime? -> Tool
+Infrastructure needed by many Applications?       -> Core/Runtime
 ```
 
-Adapters may be reusable across Applications only when their contract is truly
-shared. Do not make an Adapter generic merely to avoid two small domain-specific
-translations.
+**Tool** is the formal reusable executable extension concept (ADR 0024).
+Capability, Processor, and Capability Binding are superseded terms; do not
+introduce them. Adapters may be reusable across Applications only when their
+contract is truly shared.
 
 ## Implementation principles
 
@@ -98,9 +103,9 @@ translations.
 - Use Oban for durable jobs and OTP supervision for runtime processes.
 - Store secrets encrypted and never include them in logs, artifacts, prompts, or
   operation input unless explicitly required and authorized.
-- Applications own their Processors (pure functions) and Workers (Oban.Worker).
-  Workers use namespaced queue names provisioned at startup by the platform
-  registry; each application's queues are isolated and never shared.
+- Applications own their domain services and Workers (Oban.Worker). Workers use
+  namespaced queue names provisioned at startup by the platform registry; each
+  application's queues are isolated and never shared.
 - Treat generated code as untrusted. V1 requires developer review, CI
   validation, supported installation, and explicit administrator approval
   before execution.
@@ -118,6 +123,67 @@ translations.
 - Start integrations with the least invasive acquisition method that can prove
   value, such as uploaded snapshots, APIs, or read-only collection.
 
+## Development and review workflow
+
+Follow these steps for every implementation task:
+
+1. **Plan before coding.** Follow the approved implementation plan and
+   acceptance criteria in `docs/plans/`. Review all affected files and their
+   callers before writing any code.
+2. **Preserve existing behavior.** Do not change unrelated behavior, add
+   unrelated dependencies, or introduce unnecessary abstractions. Three similar
+   lines are better than a premature abstraction.
+3. **Fix root causes.** Treat individual symptoms as signals pointing to an
+   underlying problem. Fix the root cause rather than patching each symptom
+   separately.
+4. **Write focused tests.** Add regression tests for critical behavior,
+   including failure paths, boundary conditions, and actual execution boundaries
+   that the existing test suite does not already cover. Tests must reflect real
+   behavior, not mocked approximations of it.
+5. **Verify before reporting.** Run `mix compile` and the relevant test suite
+   (`mix test`) against the changed modules. Address all compilation errors and
+   test failures. Never claim a test passed without running it.
+6. **Commit logically.** Make small, reversible commits with messages that
+   explain why the change was made, not just what changed. Separate
+   documentation changes from implementation changes.
+7. **Distinguish completion from deployment.** Completing implementation is not
+   the same as operational verification. State clearly what has been
+   implemented, what tests were run, and what has not been verified in
+   production.
+8. **Request clarification when blocked.** Only pause to ask when a material
+   architectural or business decision remains unresolved and cannot be
+   answered by reading the existing code or documentation.
+
+## Completion report
+
+After finishing a task, provide a concise report containing:
+
+- **Starting and final commits** — commit SHAs before and after the change.
+- **Completed plan items** — which acceptance criteria are satisfied.
+- **Outstanding items** — anything deferred, blocked, or not yet attempted.
+- **Changed contracts and migrations** — public function signatures, SDK
+  callbacks, database migrations, or inter-package protocols that changed.
+- **Tests executed and results** — exact test commands run and their outcomes
+  (pass count, failures). Do not summarize without running.
+- **Known limitations and deferred verification** — what remains unverified and
+  why (e.g., requires a running database, production environment, or manual
+  test).
+
+## Documentation ownership
+
+| Location | Purpose |
+|---|---|
+| `AGENTS.md` | Repository-wide architecture and development rules |
+| `platform/AGENTS.md` | Platform-specific implementation conventions |
+| `docs/architecture/` | Authoritative architectural contracts |
+| `docs/decisions/` | Consequential architectural decisions (ADRs) |
+| `docs/plans/` | Approved implementation plans |
+| Automated tests | Executable evidence of correctness |
+
+Reference existing documents instead of duplicating their contents. Update the
+relevant documentation when changing a product boundary or public contract.
+Record consequential, hard-to-reverse decisions as ADRs under `docs/decisions/`.
+
 ## Documentation rules
 
 - Update the relevant documentation when changing a product boundary or public
@@ -127,95 +193,3 @@ translations.
 - Mark hypotheses as hypotheses. Do not present an unvalidated market claim as a
   settled requirement.
 - Keep terminology consistent with `docs/architecture/concepts.md`.
-
-## Current sequence
-
-Contexla uses portfolio-led market development: independently useful
-Applications are working demonstrations that help the agency create demand and
-win broader integration and automation projects. A paid need is the strongest
-signal but is not required before a bounded portfolio proof. Read
-`docs/product/business-intent-and-priorities.md` before proposing product work.
-
-1. Keep the documented standalone Content Integrity Monitor contract,
-   synthetic demonstration, proof boundary, and stop condition authoritative.
-2. Complete the Content Integrity Monitor UI so non-technical users can
-   understand results at a glance: replace the current stats-and-issues layout
-   with a fact × source matrix showing healthy/overdue/missing/unavailable
-   states, and ensure the demo flow (create → run → inspect) is self-evident.
-3. Publish and show the completed use case before broadening integrations,
-   comparison behavior, or platform infrastructure.
-4. Add Agent operation only after the deterministic Application works manually
-   through the same Application services.
-5. Start another Application only when it passes the standalone-value and
-   bounded-portfolio tests.
-
-Before adding platform infrastructure, identify the current Application proof
-or strongly supported customer outcome that requires it. Portfolio-led does not
-mean building the hypothetical full platform.
-
-## Current implementation state
-
-**Package model:** Tools, Connectors, and Integrations are independently
-compiled OTP applications registered through the platform's bundle registry at
-startup. The platform depends only on their SDKs. `scripts/dev.ps1` compiles
-all packages and starts the platform with them source-linked.
-
-**Tools** (`tools/`): `pdf_text` is the reference single-operation tool
-(pdftotext via `System.cmd`). `web_browser` is the reference multi-operation
-tool — headless Chromium via Playwright, exposing ten operations (screenshot,
-pdf, accessibility, html, dom_snapshot, inspect_links, inspect_metadata,
-console_errors, network_requests, execute_script). Each tool ships a
-`tool.json` manifest, implements `Contexla.Tools.Sdk.Tool`, and runs its own
-Oban worker queue. Applications invoke tools through
-`Contexla.Applications.Sdk.Runtime` using persisted invocation IDs and Oban
-polling.
-
-**Connectors** (`connectors/`): http, webhook, and storage connectors are
-independently compiled OTP apps. Each implements `Contexla.Connectors.Sdk`.
-
-**Applications** (`applications/`): Content Integrity Monitor, Uptime Monitor,
-Content Feeder, and Website Health are the active portfolio applications.
-Each owns its PostgreSQL schema, migrations, workers, processors, UI surfaces,
-and Oban queues. Content Integrity Monitor is the current primary portfolio
-proof: it owns Monitors, Sources, Facts, Runs, Observations, Issues, and
-Evidence; exact JSON/HTML extraction processors; and a development-only
-synthetic content chain covering overdue, pending, missing, healthy, and
-unavailable modes.
-
-**AI workspace:** The platform shell includes a Contexla Agent workspace with
-Chat and Activity views. It currently shows only an honest unconfigured state;
-no AI provider, Session persistence, tool execution, or approval runtime is
-implemented. Agent Sessions are separate from authoritative Application Runs
-and Tool Invocations.
-
-**Intelligence providers** (`intelligence/providers/`): Each provider is an
-independently compiled OTP app implementing `Contexla.Intelligence.Providers.Sdk.Provider`
-— `provider_key/0`, `models/0`, `complete/2`, and `stream/3`. Providers are
-registered in config (not via env var):
-
-```elixir
-config :contexla,
-  intelligence_providers: [
-    Contexla.Intelligence.Providers.Ollama.Provider,
-    Contexla.Intelligence.Providers.Anthropic.Provider
-  ]
-```
-
-The first entry is the default provider. Anthropic requires `ANTHROPIC_API_KEY`
-(or `config :contexla_intelligence_provider_anthropic, api_key: "..."`). Ollama
-requires a local server at `http://localhost:11434`. The message format follows
-the Anthropic content block model; see the SDK `@moduledoc` for the full
-contract.
-
-**Operations Console:** Administrators have a read-only console showing
-readiness, registered package state, recent Operation Invocations, Oban job
-metadata, and lifecycle audit events. Payloads, job arguments, secrets,
-Artifact contents, and exception text are intentionally excluded. Administrators
-can download a checksummed support bundle; the operations failure drill must
-continue to prove that private markers cannot enter any bundle entry.
-
-**Module namespaces:** `Contexla.Platform.*` for the platform,
-`Contexla.Applications.*` for Applications, `Contexla.Connectors.*` for
-Connectors, `Contexla.Tools.*` for Tools, `Contexla.Integrations.*` for
-Integrations, `Contexla.Intelligence.*` for AI providers. The former
-`Contexla.*` and `Contexla.Web.*` namespaces have been removed.
