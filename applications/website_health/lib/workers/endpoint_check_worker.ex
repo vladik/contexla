@@ -25,6 +25,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
   @tool_id "com.contexla.tool.endpoint-probe"
   @tool_version "0.1.0"
   @poll_delay_seconds 5
+  @queue_timeout_seconds 60
 
   # --- Poll leg (invocation_id present) ---
 
@@ -37,7 +38,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
         save_and_process(base, {:ok, output}, args, Map.get(inv, :location_tag))
 
       {:ok, %{status: status} = inv} when status in [:failed, :timed_out, :cancelled] ->
-        save_and_process(base, {:error, status}, args, Map.get(inv, :location_tag))
+        error_reason = inv.execution_status || status
+        save_and_process(base, {:error, error_reason}, args, Map.get(inv, :location_tag))
 
       {:ok, _} ->
         Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
@@ -54,7 +56,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
   def perform(%Job{args: args}) do
     base = extract_base(args)
     input = build_tool_input(base)
-    tool_opts = if base[:requested_location], do: [location: base[:requested_location]], else: []
+    tool_opts =
+      [queue_timeout_seconds: @queue_timeout_seconds]
+      |> then(fn opts ->
+        if base[:requested_location], do: Keyword.put(opts, :location, base[:requested_location]), else: opts
+      end)
 
     case Runtime.request_tool(base.actor_id, base.instance_id, @tool_id, @tool_version, input, tool_opts) do
       {:ok, invocation} ->
@@ -252,6 +258,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
   defp map_execution_status({:error, :worker_unavailable}), do: "worker_unavailable"
   defp map_execution_status({:error, :request_failed}), do: "worker_unavailable"
   defp map_execution_status({:error, :invocation_lookup_failed}), do: "worker_crashed"
+  defp map_execution_status({:error, s})
+       when s in [:queue_timeout, :target_timeout, :worker_crashed, :credential_error],
+       do: to_string(s)
   defp map_execution_status({:error, _}), do: "worker_crashed"
 
   defp build_evidence(_op, {:ok, output}) do

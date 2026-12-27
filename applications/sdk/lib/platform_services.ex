@@ -80,7 +80,8 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
                       workflow_step_done: 1,
                       workflow_step_failed: 2,
                       topology: 0,
-                      run_intelligence: 2
+                      run_intelligence: 2,
+                      list_available_locations: 1
 
   @callback workflow_start(type :: String.t(), opts :: keyword()) ::
               {:ok, struct()} | {:error, term()}
@@ -134,4 +135,6 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   """
   @callback run_intelligence(messages :: [map()], opts :: keyword()) ::
               {:ok, String.t()} | {:error, term()}
+
+  @callback list_available_locations(tool_id :: binary()) :: [String.t()]
 end

@@ -374,6 +374,15 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def run_intelligence(messages, opts \\ []),
     do: platform().run_intelligence(messages, opts)
 
+  @doc "Returns the list of active location tags where `tool_id` is available. Returns `[]` in standalone mode or when the tool is not registered."
+  @spec list_available_locations(binary()) :: [String.t()]
+  def list_available_locations(tool_id) do
+    svc = platform()
+    if function_exported?(svc, :list_available_locations, 1),
+      do: svc.list_available_locations(tool_id),
+      else: []
+  end
+
   defp platform, do: service!(:platform)
 
   defp service!(name) when is_atom(name) do

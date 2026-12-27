@@ -116,11 +116,17 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
   # Strips the base queue prefix from the job queue name to recover the location tag.
   # e.g. job_queue="endpoint_probe_toronto", base_queue=:endpoint_probe → "toronto"
-  # Returns nil when the job ran on the base (unrestricted) queue.
+  # When the job ran on the unrestricted base queue, falls back to the single configured
+  # node location (if exactly one is set) so the invocation's location_tag is populated.
   defp extract_location_tag(job_queue, base_queue_name) do
     prefix = to_string(base_queue_name) <> "_"
     if String.starts_with?(job_queue, prefix) do
       String.replace_leading(job_queue, prefix, "")
+    else
+      case BundleRegistry.this_node_locations() do
+        [single] -> single
+        _ -> nil
+      end
     end
   end
 

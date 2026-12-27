@@ -239,6 +239,10 @@ defmodule Contexla.Platform.Applications.Services do
     Runner.run(messages, opts)
   end
 
+  def list_available_locations(tool_id) do
+    BundleRegistry.available_locations_for_tool(tool_id)
+  end
+
   defp build_gateway_endpoint(connection, path_template, entity_ref) do
     [
       String.trim_trailing(connection.settings["endpoint"] || "", "/"),

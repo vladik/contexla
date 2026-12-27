@@ -28,23 +28,19 @@ defmodule Contexla.Platform.Tools do
   end
 
   def complete(id, {:ok, output}) when is_map(output) do
-    with {:ok, inv} <- Invocations.get_by_id(id) do
-      Invocations.update(inv, :succeeded, %{
-        output: output,
-        completed_at: DateTime.utc_now(:second),
-        execution_status: :completed
-      })
-    end
+    Invocations.mark_completed_if_running(id, [
+      status: :succeeded,
+      output: output,
+      execution_status: :completed
+    ])
   end
 
   def complete(id, {:error, reason}) do
-    with {:ok, inv} <- Invocations.get_by_id(id) do
-      Invocations.update(inv, :failed, %{
-        error: %{"reason" => inspect(reason)},
-        completed_at: DateTime.utc_now(:second),
-        execution_status: execution_status_for(reason)
-      })
-    end
+    Invocations.mark_completed_if_running(id, [
+      status: :failed,
+      error: %{"reason" => inspect(reason)},
+      execution_status: execution_status_for(reason)
+    ])
   end
 
   @doc "Expires all pending invocations past their queue_timeout_seconds."

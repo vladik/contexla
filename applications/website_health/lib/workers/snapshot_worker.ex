@@ -20,6 +20,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   @tool_id "com.contexla.tool.web-browser"
   @tool_version "0.2.0"
   @poll_delay_seconds 8
+  @queue_timeout_seconds 180
 
   @impl true
   def perform(%Job{args: %{"invocation_id" => inv_id} = args}) do
@@ -97,7 +98,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
               |> maybe_put_browser_profile(browser_profile_config)
 
             tool_opts =
-              if requested_location, do: [location: requested_location], else: []
+              [queue_timeout_seconds: @queue_timeout_seconds]
+              |> then(fn opts ->
+                if requested_location, do: Keyword.put(opts, :location, requested_location), else: opts
+              end)
 
             case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input, tool_opts) do
               {:ok, invocation} ->
@@ -159,8 +163,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
           {:ok, output}, args, wf_run_id, requested_location, Map.get(inv, :location_tag))
 
       {:ok, %{status: status} = inv} when status in [:failed, :timed_out, :cancelled] ->
+        error_reason = inv.execution_status || status
         save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
-          {:error, to_string(status)}, args, wf_run_id, requested_location, Map.get(inv, :location_tag))
+          {:error, error_reason}, args, wf_run_id, requested_location, Map.get(inv, :location_tag))
 
       {:ok, _} ->
         Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
@@ -414,6 +419,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       case result do
         {:ok, _} -> "completed"
         {:error, :worker_unavailable} -> "worker_unavailable"
+        {:error, s} when is_atom(s) -> to_string(s)
         {:error, _} -> "worker_crashed"
       end
 
@@ -489,19 +495,26 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             end
 
           "accessibility_critical" ->
-            violations = get_in(output, ["captures", "accessibility", "violations"]) || []
-            critical = Enum.filter(violations, fn v -> Map.get(v, "impact") == "critical" end)
-            passed = critical == []
+            case get_in(output, ["captures", "accessibility"]) do
+              nil ->
+                result = %{"type" => "accessibility_critical", "passed" => nil}
+                {[result | results], baselines}
 
-            result =
-              %{"type" => "accessibility_critical", "passed" => passed, "critical_count" => length(critical)}
-              |> then(fn r ->
-                if passed,
-                  do: r,
-                  else: Map.put(r, "violations", Enum.map(critical, fn v -> Map.take(v, ["id", "description", "impact"]) end))
-              end)
+              accessibility ->
+                violations = Map.get(accessibility, "violations") || []
+                critical = Enum.filter(violations, fn v -> Map.get(v, "impact") == "critical" end)
+                passed = critical == []
 
-            {[result | results], baselines}
+                result =
+                  %{"type" => "accessibility_critical", "passed" => passed, "critical_count" => length(critical)}
+                  |> then(fn r ->
+                    if passed,
+                      do: r,
+                      else: Map.put(r, "violations", Enum.map(critical, fn v -> Map.take(v, ["id", "description", "impact"]) end))
+                  end)
+
+                {[result | results], baselines}
+            end
 
           t when t in ["lcp_ms", "cls", "inp_ms", "tbt_ms"] ->
             threshold = check["threshold"]

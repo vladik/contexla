@@ -32,7 +32,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     {"E-commerce", "ecommerce"}
   ]
 
-  @locations [{"Any (default)", ""}, {"US East", "us-east-1"}, {"EU West", "eu-west-1"}, {"AP Southeast", "ap-southeast-1"}]
+  @known_location_labels %{
+    "us-east-1" => "US East",
+    "eu-west-1" => "EU West",
+    "ap-southeast-1" => "AP Southeast"
+  }
 
   @intervals [
     {"Off (manual only)", "off"},
@@ -69,6 +73,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     session_profiles = Browsing.list_session_profiles(instance.id)
     browser_scenarios = Browsing.list_browser_scenarios(instance.id)
 
+    raw_locations = Runtime.list_available_locations("com.contexla.tool.web-browser")
+    available_locations = Enum.map(raw_locations, fn loc ->
+      {Map.get(@known_location_labels, loc, loc), loc}
+    end)
+
     socket =
       socket
       |> assign(:instance, instance)
@@ -95,7 +104,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       |> assign(:new_global_rule_type, "selector_exists")
       |> assign(:rule_types, @rule_types)
       |> assign(:check_presets, @check_presets)
-      |> assign(:locations, @locations)
+      |> assign(:available_locations, available_locations)
+      |> assign(:location_mode, "any")
       |> assign(:intervals, @intervals)
       |> assign(:breadcrumbs, [
         %{label: "Applications", href: "/applications"},
@@ -117,6 +127,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
           |> assign(:monitor, monitor)
           |> assign(:interval, interval)
           |> assign(:crawl_interval, crawl_interval)
+          |> assign(:location_mode, location_mode(monitor))
           |> assign(:breadcrumbs, [
             %{label: "Applications", href: "/applications"},
             %{label: instance.name, href: "/applications/#{instance.id}"},
@@ -454,6 +465,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     end
   end
 
+  def handle_event("update_location_mode", %{"mode" => mode}, socket) when mode in ~w[any specific] do
+    {:noreply, assign(socket, :location_mode, mode)}
+  end
+
   # Settings tab
   def handle_event("save_monitor_settings", params, socket) do
     instance = socket.assigns.instance
@@ -466,6 +481,15 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     proxy_url = Map.get(params, "proxy_url", "") |> String.trim()
     network_layer = Map.get(params, "network_layer", "")
     ca_bundle = Map.get(params, "ca_bundle", "") |> String.trim()
+    location_mode_param = Map.get(params, "location_mode", "any")
+    location_ids = params |> Map.get("location_ids", []) |> List.wrap() |> Enum.reject(&(&1 == ""))
+
+    location_policy =
+      if location_mode_param == "specific" and location_ids != [] do
+        %{"mode" => "specific", "locations" => location_ids}
+      else
+        %{"mode" => "any", "locations" => []}
+      end
 
     execution_config =
       Map.merge(monitor.execution_config || %{}, %{
@@ -483,13 +507,14 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       "execution_config" => execution_config,
       "notification_policy" => Map.merge(monitor.notification_policy || %{}, %{
         "group_id" => if(notification_group_id == "", do: nil, else: notification_group_id)
-      })
+      }),
+      "location_policy" => location_policy
     }
 
     case invoke_update_monitor(instance, monitor.id, attrs) do
       {:ok, _, _} ->
         {:ok, fresh} = Monitors.get(monitor.id, instance.id)
-        {:noreply, socket |> assign(:monitor, fresh) |> put_flash(:info, "Settings saved.")}
+        {:noreply, socket |> assign(:monitor, fresh) |> assign(:location_mode, location_mode(fresh)) |> put_flash(:info, "Settings saved.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
       {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
@@ -870,7 +895,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                   <form phx-submit="save_location" class="flex items-end gap-2">
                     <input type="hidden" name="page_id" value={sel.id} />
                     <select name="location_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
-                      <option :for={{loc_label, val} <- @locations} value={val} selected={val == (sel.location_id || "")}>{loc_label}</option>
+                      <option value="" selected={"" == (sel.location_id || "")}>Inherit from monitor</option>
+                      <option :for={{loc_label, val} <- @available_locations} value={val} selected={val == sel.location_id}>{loc_label}</option>
                     </select>
                     <.button type="submit" variant="soft" size="sm">Save</.button>
                   </form>
@@ -1090,6 +1116,49 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                   <option value="">None (screenshots not stored)</option>
                   <option :for={conn <- @connections} value={conn.id} selected={conn.id == @monitor.screenshot_storage_connection_id}>{conn.name}</option>
                 </select>
+              </.form_section>
+
+              <.form_section :if={@available_locations != []} title="Location" description="Choose which regions run this monitor's checks. 'Any' lets the platform pick the best available location.">
+                <div class="space-y-3">
+                  <div class="flex flex-wrap gap-4">
+                    <label class="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="location_mode"
+                        value="any"
+                        checked={@location_mode == "any"}
+                        phx-click="update_location_mode"
+                        phx-value-mode="any"
+                        class="accent-primary"
+                      />
+                      Any eligible location (default)
+                    </label>
+                    <label class="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="location_mode"
+                        value="specific"
+                        checked={@location_mode == "specific"}
+                        phx-click="update_location_mode"
+                        phx-value-mode="specific"
+                        class="accent-primary"
+                      />
+                      Specific locations
+                    </label>
+                  </div>
+                  <div :if={@location_mode == "specific"} class="flex flex-wrap gap-3">
+                    <label :for={{loc_label, val} <- @available_locations} class="flex cursor-pointer items-center gap-1.5 text-sm">
+                      <input
+                        type="checkbox"
+                        name="location_ids[]"
+                        value={val}
+                        checked={val in monitor_locations(@monitor)}
+                        class="accent-primary"
+                      />
+                      {loc_label}
+                    </label>
+                  </div>
+                </div>
               </.form_section>
 
               <.form_section title="Notifications" description="Notification group that receives alerts when issues open or recover.">
@@ -1932,5 +2001,16 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp format_dt(nil), do: ""
   defp format_dt(%DateTime{} = dt), do: Calendar.strftime(dt, "%b %d %H:%M")
+
+  defp location_mode(monitor) do
+    case get_in(monitor.location_policy || %{}, ["mode"]) do
+      "specific" -> "specific"
+      _ -> "any"
+    end
+  end
+
+  defp monitor_locations(monitor) do
+    get_in(monitor.location_policy || %{}, ["locations"]) || []
+  end
 
 end

@@ -35,7 +35,13 @@ defmodule Contexla.Platform.Tools.Invocations do
     now = DateTime.utc_now(:second)
 
     {count, _} =
-      from(i in Invocation, where: i.id == ^inv.id and i.status == :pending)
+      from(i in Invocation,
+        where:
+          i.id == ^inv.id and
+          i.status == :pending and
+          (is_nil(i.queue_timeout_seconds) or
+            i.inserted_at >= fragment("? - ? * INTERVAL '1 second'", ^now, i.queue_timeout_seconds))
+      )
       |> Repo.update_all(
         set: [
           status: :running,
@@ -51,6 +57,24 @@ defmodule Contexla.Platform.Tools.Invocations do
     else
       {:error, :not_pending}
     end
+  end
+
+  @doc """
+  Atomically transitions a running invocation to its final state.
+
+  Returns `{:ok, :completed}` when the row was updated, or `{:ok, :already_resolved}`
+  when the QueueTimeoutSweeper (or a concurrent completion) already finalized it.
+  `fields` is a keyword list of column → value pairs; `completed_at` is set automatically.
+  """
+  def mark_completed_if_running(id, fields) when is_list(fields) do
+    now = DateTime.utc_now(:second)
+    set = Keyword.put_new(fields, :completed_at, now)
+
+    {count, _} =
+      from(i in Invocation, where: i.id == ^id and i.status == :running)
+      |> Repo.update_all(set: set)
+
+    if count == 1, do: {:ok, :completed}, else: {:ok, :already_resolved}
   end
 
   @doc """
