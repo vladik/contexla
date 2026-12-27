@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
   alias Contexla.Platform.Applications
   alias Contexla.Platform.System
   alias Contexla.Platform.System.DataDir
-  alias Contexla.Platform.System.EncryptionKey
+  alias Contexla.Platform.Secrets.EncryptionKey
 
   @retention_keys ~w(retention_runs_days retention_deliveries_days retention_events_days)
 

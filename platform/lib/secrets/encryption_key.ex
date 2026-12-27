@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.System.EncryptionKey do
+defmodule Contexla.Platform.Secrets.EncryptionKey do
   @moduledoc """
   Resolves and loads the platform encryption key at startup.
 

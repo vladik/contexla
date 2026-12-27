@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Connections.Connection do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Types.EctoEncryptedMap
+  alias Contexla.Platform.Secrets.EncryptedMap
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Connections.Connection do
     field :description, :string
     field :connector_key, :string
     field :settings, :map, default: %{}
-    field :credentials, EctoEncryptedMap, default: %{}
+    field :credentials, EncryptedMap, default: %{}
 
     timestamps(type: :utc_datetime)
   end

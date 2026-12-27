@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Credentials.Credential do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Types.EctoEncryptedMap
+  alias Contexla.Platform.Secrets.EncryptedMap
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -20,7 +20,7 @@ defmodule Contexla.Platform.Credentials.Credential do
     field :resource_type, :string
     field :resource_id, :binary_id
     field :key, :string
-    field :value, EctoEncryptedMap
+    field :value, EncryptedMap
     # :shared — any instance may resolve. :restricted — only authorized_instance_ids.
     # Restricted with an empty list means nobody has access (e.g. last instance removed).
     field :access_mode, Ecto.Enum, values: [:shared, :restricted], default: :restricted

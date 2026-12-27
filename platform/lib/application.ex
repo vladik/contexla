@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Application do
 
   @impl true
   def start(_type, _args) do
-    Contexla.Platform.System.EncryptionKey.ensure_loaded!()
+    Contexla.Platform.Secrets.EncryptionKey.ensure_loaded!()
 
     if @dev do
       :logger.add_handler_filter(:default, :econnaborted, {&drop_econnaborted/2, []})

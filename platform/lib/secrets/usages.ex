@@ -1,0 +1,147 @@
+defmodule Contexla.Platform.Secrets.Usages do
+  @moduledoc "Secret usage assignment and lookup."
+
+  import Ecto.Query
+
+  alias Contexla.Platform.{Repo, AuditLog}
+  alias Contexla.Platform.Identity.UserContext
+  alias Contexla.Platform.Secrets.{Secret, SecretStore, Usage}
+
+  @doc "Assigns a secret to a resource slot. Replaces any existing assignment for that slot."
+  def assign(%UserContext{role: :admin} = ctx, secret_id, resource_kind, resource_id, slot) do
+    attrs = %{
+      secret_id: secret_id,
+      resource_kind: resource_kind,
+      resource_id: resource_id,
+      slot: slot,
+      created_by_user_id: ctx.user.id
+    }
+
+    result =
+      %Usage{}
+      |> Usage.changeset(attrs)
+      |> Repo.insert(
+        on_conflict: {:replace, [:secret_id, :created_by_user_id]},
+        conflict_target: [:resource_kind, :resource_id, :slot]
+      )
+
+    case result do
+      {:ok, usage} ->
+        AuditLog.record(ctx, %{
+          action: "secret.assigned",
+          resource_type: "secret",
+          resource_id: secret_id,
+          metadata: %{resource_kind: resource_kind, resource_id: resource_id, slot: slot}
+        })
+
+        {:ok, usage}
+
+      {:error, _} = err ->
+        err
+    end
+  end
+
+  def assign(%UserContext{}, _secret_id, _resource_kind, _resource_id, _slot),
+    do: {:error, :unauthorized}
+
+  @doc "Removes a usage assignment. Does not delete the secret."
+  def unassign(%UserContext{role: :admin} = ctx, resource_kind, resource_id, slot) do
+    {count, _} =
+      from(u in Usage,
+        where:
+          u.resource_kind == ^resource_kind and
+            u.resource_id == ^resource_id and
+            u.slot == ^slot
+      )
+      |> Repo.delete_all()
+
+    if count > 0 do
+      AuditLog.record(ctx, %{
+        action: "secret.unassigned",
+        resource_type: "secret_usage",
+        resource_id: "#{resource_kind}/#{resource_id}/#{slot}",
+        metadata: %{resource_kind: resource_kind, resource_id: resource_id, slot: slot}
+      })
+    end
+
+    :ok
+  end
+
+  def unassign(%UserContext{}, _resource_kind, _resource_id, _slot), do: {:error, :unauthorized}
+
+  @doc "Removes all usage assignments for a resource across all slots."
+  def unassign_resource(resource_kind, resource_id) do
+    from(u in Usage,
+      where: u.resource_kind == ^resource_kind and u.resource_id == ^resource_id
+    )
+    |> Repo.delete_all()
+
+    :ok
+  end
+
+  @doc "Lists all usages for a given secret."
+  def list_for_secret(%UserContext{role: :admin}, secret_id) do
+    from(u in Usage, where: u.secret_id == ^secret_id, order_by: [asc: u.inserted_at])
+    |> Repo.all()
+  end
+
+  def list_for_secret(%UserContext{}, _secret_id), do: {:error, :unauthorized}
+
+  @doc "Returns the usage count for a secret."
+  def count_for_secret(secret_id) do
+    from(u in Usage, where: u.secret_id == ^secret_id)
+    |> Repo.aggregate(:count)
+  end
+
+  @doc """
+  Resolves the secret payload for a verified usage.
+
+  The owning domain must supply the usage_id of a usage it has already
+  verified belongs to its resource. Checks the secret is active and not expired.
+  Returns `{:ok, payload, version}` or `{:error, reason}`.
+  """
+  def resolve_for_use(usage_id) do
+    with {:ok, %Usage{} = usage} <- get_usage(usage_id),
+         {:ok, %Secret{} = secret} <- SecretStore.get(usage.secret_id),
+         :ok <- check_active(secret) do
+      AuditLog.record_system(%{
+        action: "secret.resolved",
+        resource_type: "secret",
+        resource_id: secret.id,
+        metadata: %{version: secret.version, usage_id: usage_id}
+      })
+
+      {:ok, secret.encrypted_value, secret.version}
+    end
+  end
+
+  @doc "Gets a single usage by id."
+  def get_usage(id) do
+    case Repo.get(Usage, id) do
+      nil -> {:error, :not_found}
+      usage -> {:ok, usage}
+    end
+  end
+
+  @doc "Gets the usage for a specific resource slot, if any."
+  def get_for_slot(resource_kind, resource_id, slot) do
+    case Repo.get_by(Usage, resource_kind: resource_kind, resource_id: resource_id, slot: slot) do
+      nil -> {:error, :not_found}
+      usage -> {:ok, usage}
+    end
+  end
+
+  # ── Private ──────────────────────────────────────────────────────────────────
+
+  defp check_active(%Secret{disabled_at: disabled_at}) when not is_nil(disabled_at) do
+    {:error, :disabled}
+  end
+
+  defp check_active(%Secret{expires_at: expires_at}) when not is_nil(expires_at) do
+    if DateTime.compare(expires_at, DateTime.utc_now(:second)) == :gt,
+      do: :ok,
+      else: {:error, :expired}
+  end
+
+  defp check_active(%Secret{}), do: :ok
+end
