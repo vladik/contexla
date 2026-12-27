@@ -1,11 +1,14 @@
 defmodule Contexla.Platform.Test.Browsing.IdentityCredentialsTest do
   use Contexla.Platform.Test.Support.DataCase, async: true
 
-  alias Contexla.Platform.{Browsing, Credentials}
-  alias Contexla.Platform.Credentials.Credential
+  alias Contexla.Platform.{Browsing, Secrets}
+  alias Contexla.Platform.Identity.UserContext
+  alias Contexla.Platform.Secrets.Secret
 
   @instance_a "00000000-0000-0000-0000-000000000003"
-  @instance_b "00000000-0000-0000-0000-000000000004"
+
+  defp admin_ctx, do: %UserContext{id: Ecto.UUID.generate(), role: :admin}
+  defp non_admin_ctx, do: %UserContext{id: Ecto.UUID.generate(), role: :user}
 
   defp unique_name(base \\ "Test Identity"),
     do: "#{base} #{System.unique_integer([:positive])}"
@@ -23,224 +26,198 @@ defmodule Contexla.Platform.Test.Browsing.IdentityCredentialsTest do
     )
   end
 
-  describe "create_identity_profile/1 — credential storage" do
-    test "stores bearer token as encrypted ref, not plaintext" do
-      attrs = base_attrs(%{"config" => %{"bearer_token_ref" => "my_token"}})
+  describe "create_identity_profile/2 — Secret storage" do
+    test "stores bearer token as Secret, sets auth_mode in config" do
+      attrs = base_attrs(%{"config" => %{"bearer_token" => "my_token"}})
 
-      assert {:ok, identity} = Browsing.create_identity_profile(attrs)
+      assert {:ok, identity} = Browsing.create_identity_profile(admin_ctx(), attrs)
 
-      ref = get_in(identity.config, ["bearer_token_ref"])
-      assert Credentials.ref?(ref), "expected a $secret: ref, got: #{inspect(ref)}"
-      assert {:ok, "my_token"} = Credentials.resolve(ref, @instance_a)
+      refute Map.has_key?(identity.config || %{}, "bearer_token"),
+             "raw bearer_token must not persist in config"
+
+      assert identity.config["auth_mode"] == "bearer"
+
+      assert {:ok, %{"auth_mode" => "bearer", "token" => "my_token"}, _version} =
+               Secrets.resolve_for_use("browsing_identity", identity.id, "authentication")
     end
 
-    test "stores basic auth password as encrypted ref" do
+    test "stores basic auth credentials as Secret, sets auth_mode in config" do
       attrs =
         base_attrs(%{
           "config" => %{
-            "basic_auth" => %{"username" => "admin", "password_ref" => "s3cr3t"}
+            "basic_auth" => %{"username" => "admin", "password" => "s3cr3t"}
           }
         })
 
-      assert {:ok, identity} = Browsing.create_identity_profile(attrs)
+      assert {:ok, identity} = Browsing.create_identity_profile(admin_ctx(), attrs)
 
-      ref = get_in(identity.config, ["basic_auth", "password_ref"])
-      assert Credentials.ref?(ref)
-      assert {:ok, "s3cr3t"} = Credentials.resolve(ref, @instance_a)
+      refute get_in(identity.config || %{}, ["basic_auth", "password"]),
+             "raw password must not persist in config"
+
+      assert identity.config["auth_mode"] == "basic"
+
+      assert {:ok, %{"auth_mode" => "basic", "username" => "admin", "password" => "s3cr3t"}, _} =
+               Secrets.resolve_for_use("browsing_identity", identity.id, "authentication")
     end
 
-    test "credential is inaccessible to unauthorized instance" do
-      attrs =
-        base_attrs(%{
-          "config" => %{"bearer_token_ref" => "secret"},
-          "access_mode" => "restricted",
-          "authorized_instance_ids" => [@instance_a]
-        })
+    test "visitor profile without credentials has no Secret assignment" do
+      attrs = base_attrs()
 
-      {:ok, identity} = Browsing.create_identity_profile(attrs)
-      ref = get_in(identity.config, ["bearer_token_ref"])
+      assert {:ok, identity} = Browsing.create_identity_profile(admin_ctx(), attrs)
 
-      assert {:error, :unauthorized} = Credentials.resolve(ref, @instance_b)
+      assert {:error, :not_found} =
+               Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication")
     end
 
-    test "shared profile credential is accessible to any instance" do
-      attrs =
-        base_attrs(%{
-          "config" => %{"bearer_token_ref" => "public_token"},
-          "access_mode" => "shared",
-          "authorized_instance_ids" => []
-        })
+    test "non-admin context is rejected" do
+      attrs = base_attrs(%{"config" => %{"bearer_token" => "token"}})
 
-      {:ok, identity} = Browsing.create_identity_profile(attrs)
-      ref = get_in(identity.config, ["bearer_token_ref"])
-
-      assert {:ok, "public_token"} = Credentials.resolve(ref, @instance_b)
-      assert {:ok, "public_token"} = Credentials.resolve(ref, nil)
+      assert {:error, :unauthorized} =
+               Browsing.create_identity_profile(non_admin_ctx(), attrs)
     end
 
-    test "credential carries the profile ID as resource_id" do
-      attrs = base_attrs(%{"config" => %{"bearer_token_ref" => "token"}})
-
-      {:ok, identity} = Browsing.create_identity_profile(attrs)
-      ref = get_in(identity.config, ["bearer_token_ref"])
-      "$secret:" <> cred_id = ref
-
-      cred = Repo.get!(Credential, cred_id)
-      assert cred.resource_id == identity.id
-      assert cred.resource_type == "identity_profile"
-    end
-
-    test "accepts atom-keyed credential fields inside config (normalized to strings)" do
-      # Atom keys inside the config map (not the outer attrs) must be normalized.
-      # e.g. %{"config" => %{bearer_token_ref: "value"}} instead of %{bearer_token_ref: "value"}
-      attrs = base_attrs(%{"config" => %{bearer_token_ref: "atom_token"}})
-
-      assert {:ok, identity} = Browsing.create_identity_profile(attrs)
-
-      ref = get_in(identity.config, ["bearer_token_ref"])
-      assert Credentials.ref?(ref)
-      assert {:ok, "atom_token"} = Credentials.resolve(ref, @instance_a)
-    end
-
-    test "does not store credentials when identity creation fails (transaction rollback)" do
+    test "identity creation failure rolls back Secret creation" do
       bad_attrs =
         base_attrs(%{
           "name" => "",
-          "config" => %{"bearer_token_ref" => "super_secret"}
+          "config" => %{"bearer_token" => "super_secret"}
         })
 
-      count_before = Repo.aggregate(Credential, :count)
+      count_before = Repo.aggregate(Secret, :count)
 
-      assert {:error, %Ecto.Changeset{}} = Browsing.create_identity_profile(bad_attrs)
+      assert {:error, %Ecto.Changeset{}} =
+               Browsing.create_identity_profile(admin_ctx(), bad_attrs)
 
-      assert Repo.aggregate(Credential, :count) == count_before
+      assert Repo.aggregate(Secret, :count) == count_before
     end
   end
 
-  describe "update_identity_profile/2 — credential rotation" do
-    test "rotates bearer token: old ref invalidated, new ref resolves" do
+  describe "update_identity_profile/3 — Secret rotation" do
+    test "rotates bearer token in-place, reusing the same usage assignment" do
+      ctx = admin_ctx()
+
       {:ok, identity} =
         Browsing.create_identity_profile(
-          base_attrs(%{"config" => %{"bearer_token_ref" => "original"}})
+          ctx,
+          base_attrs(%{"config" => %{"bearer_token" => "original"}})
         )
 
-      old_ref = get_in(identity.config, ["bearer_token_ref"])
-
-      {:ok, updated} =
-        Browsing.update_identity_profile(identity, %{
-          "config" => %{"bearer_token_ref" => "rotated"}
-        })
-
-      new_ref = get_in(updated.config, ["bearer_token_ref"])
-
-      assert new_ref != old_ref
-      assert {:error, :not_found} = Credentials.resolve(old_ref, @instance_a)
-      assert {:ok, "rotated"} = Credentials.resolve(new_ref, @instance_a)
-    end
-
-    test "partial update (name only) preserves existing credential refs and config keys" do
-      {:ok, identity} =
-        Browsing.create_identity_profile(
-          base_attrs(%{
-            "config" => %{
-              "bearer_token_ref" => "keep_me",
-              "headers" => %{"X-Env" => "staging"}
-            }
-          })
-        )
-
-      bearer_ref = get_in(identity.config, ["bearer_token_ref"])
-
-      {:ok, updated} =
-        Browsing.update_identity_profile(identity, %{"name" => unique_name("Renamed")})
-
-      assert get_in(updated.config, ["bearer_token_ref"]) == bearer_ref
-      assert get_in(updated.config, ["headers"]) == %{"X-Env" => "staging"}
-      assert {:ok, "keep_me"} = Credentials.resolve(bearer_ref, @instance_a)
-    end
-
-    test "adding an instance propagates to credential authorization" do
-      {:ok, identity} =
-        Browsing.create_identity_profile(
-          base_attrs(%{
-            "config" => %{"bearer_token_ref" => "secret"},
-            "access_mode" => "restricted",
-            "authorized_instance_ids" => [@instance_a]
-          })
-        )
-
-      ref = get_in(identity.config, ["bearer_token_ref"])
-      assert {:error, :unauthorized} = Credentials.resolve(ref, @instance_b)
+      {:ok, usage_before} =
+        Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication")
 
       {:ok, _updated} =
-        Browsing.update_identity_profile(identity, %{
-          "access_mode" => "restricted",
-          "authorized_instance_ids" => [@instance_a, @instance_b]
+        Browsing.update_identity_profile(ctx, identity, %{
+          "config" => %{"bearer_token" => "rotated"}
         })
 
-      assert {:ok, "secret"} = Credentials.resolve(ref, @instance_a)
-      assert {:ok, "secret"} = Credentials.resolve(ref, @instance_b)
+      {:ok, usage_after} =
+        Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication")
+
+      assert usage_before.id == usage_after.id,
+             "usage assignment must be reused on rotation, not replaced"
+
+      assert {:ok, %{"token" => "rotated"}, _} =
+               Secrets.resolve_for_use("browsing_identity", identity.id, "authentication")
     end
 
-    test "revoking the last authorized instance blocks credential resolution" do
+    test "partial update (name only) preserves existing Secret assignment" do
+      ctx = admin_ctx()
+
       {:ok, identity} =
         Browsing.create_identity_profile(
-          base_attrs(%{
-            "config" => %{"bearer_token_ref" => "secret"},
-            "access_mode" => "restricted",
-            "authorized_instance_ids" => [@instance_a]
-          })
+          ctx,
+          base_attrs(%{"config" => %{"bearer_token" => "keep_me"}})
         )
 
-      ref = get_in(identity.config, ["bearer_token_ref"])
+      {:ok, usage_before} =
+        Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication")
 
-      {:ok, _} =
-        Browsing.update_identity_profile(identity, %{
-          "access_mode" => "restricted",
-          "authorized_instance_ids" => []
+      {:ok, updated} =
+        Browsing.update_identity_profile(ctx, identity, %{
+          "name" => unique_name("Renamed")
         })
 
-      assert {:error, :unauthorized} = Credentials.resolve(ref, @instance_a)
+      {:ok, usage_after} =
+        Secrets.get_usage_for_slot("browsing_identity", updated.id, "authentication")
+
+      assert usage_before.id == usage_after.id
+
+      assert {:ok, %{"token" => "keep_me"}, _} =
+               Secrets.resolve_for_use("browsing_identity", identity.id, "authentication")
+    end
+
+    test "selecting None removes the Secret assignment" do
+      ctx = admin_ctx()
+
+      {:ok, identity} =
+        Browsing.create_identity_profile(
+          ctx,
+          base_attrs(%{"config" => %{"bearer_token" => "to_remove"}})
+        )
+
+      assert {:ok, _} =
+               Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication")
+
+      {:ok, _updated} =
+        Browsing.update_identity_profile(ctx, identity, %{
+          "auth_secret_id" => "none"
+        })
+
+      assert {:error, :not_found} =
+               Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication")
+    end
+
+    test "non-admin update is rejected" do
+      ctx = admin_ctx()
+
+      {:ok, identity} =
+        Browsing.create_identity_profile(ctx, base_attrs())
+
+      assert {:error, :unauthorized} =
+               Browsing.update_identity_profile(non_admin_ctx(), identity, %{
+                 "name" => unique_name("Hacked")
+               })
     end
   end
 
   describe "delete_identity_profile/1" do
-    test "deletes all credentials owned by the profile" do
+    test "deletes the Secret usage assignment for the profile" do
+      ctx = admin_ctx()
+
       {:ok, identity} =
         Browsing.create_identity_profile(
-          base_attrs(%{
-            "config" => %{
-              "bearer_token_ref" => "token",
-              "basic_auth" => %{"username" => "u", "password_ref" => "pass"}
-            }
-          })
+          ctx,
+          base_attrs(%{"config" => %{"bearer_token" => "token"}})
         )
 
-      bearer_ref = get_in(identity.config, ["bearer_token_ref"])
-      password_ref = get_in(identity.config, ["basic_auth", "password_ref"])
+      assert {:ok, _} =
+               Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication")
 
       assert {:ok, _} = Browsing.delete_identity_profile(identity)
 
-      assert {:error, :not_found} = Credentials.resolve(bearer_ref, @instance_a)
-      assert {:error, :not_found} = Credentials.resolve(password_ref, @instance_a)
+      assert {:error, :not_found} =
+               Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication")
     end
 
-    test "does not affect credentials owned by other profiles" do
+    test "does not affect Secret assignments for other profiles" do
+      ctx = admin_ctx()
+
       {:ok, identity1} =
         Browsing.create_identity_profile(
-          base_attrs(%{"config" => %{"bearer_token_ref" => "tok1"}})
+          ctx,
+          base_attrs(%{"config" => %{"bearer_token" => "tok1"}})
         )
 
       {:ok, identity2} =
         Browsing.create_identity_profile(
-          base_attrs(%{"config" => %{"bearer_token_ref" => "tok2"}})
+          ctx,
+          base_attrs(%{"config" => %{"bearer_token" => "tok2"}})
         )
-
-      ref2 = get_in(identity2.config, ["bearer_token_ref"])
 
       assert {:ok, _} = Browsing.delete_identity_profile(identity1)
 
-      assert {:ok, "tok2"} = Credentials.resolve(ref2, @instance_a)
+      assert {:ok, %{"token" => "tok2"}, _} =
+               Secrets.resolve_for_use("browsing_identity", identity2.id, "authentication")
     end
   end
 end

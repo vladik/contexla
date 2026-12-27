@@ -251,7 +251,7 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
                     type="select"
                     name="auth_secret_id"
                     value={current_auth_secret_id(@form.data)}
-                    options={[{"— None —", ""} | Secrets.picker_options(@current_user_context)]}
+                    options={[{"— None —", "none"} | Secrets.picker_options(@current_user_context)]}
                   />
                   <p class="mt-1 text-xs text-text-muted">
                     Current: {auth_secret_summary(@form.data, @current_user_context)}
@@ -326,12 +326,12 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
   defp identity_method_summary(%{"auth_mode" => "basic"}), do: "Basic auth"
   defp identity_method_summary(_), do: "No credentials configured"
 
-  defp current_auth_secret_id(%Identity{id: nil}), do: ""
+  defp current_auth_secret_id(%Identity{id: nil}), do: "none"
 
   defp current_auth_secret_id(%Identity{id: id}) do
     case Secrets.get_usage_for_slot("browsing_identity", id, "authentication") do
       {:ok, usage} -> usage.secret_id
-      {:error, _} -> ""
+      {:error, _} -> "none"
     end
   end
 

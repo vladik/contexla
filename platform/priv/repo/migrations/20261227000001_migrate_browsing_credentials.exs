@@ -3,145 +3,254 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
 
   import Ecto.Query
 
+  require Logger
+
   alias Contexla.Platform.Repo
   alias Contexla.Platform.Browsing.Profiles.Identity
-  alias Contexla.Platform.Credentials.Credential
   alias Contexla.Platform.Secrets.{Secret, Usage}
+
+  # Inline schema — avoids dependency on Credentials.Credential which is removed in Phase 5.
+  defmodule LocalCredential do
+    use Ecto.Schema
+
+    @primary_key {:id, :binary_id, autogenerate: false}
+    schema "platform_credentials" do
+      field :resource_type, :string
+      field :resource_id, :binary_id
+      field :key, :string
+      field :value, Contexla.Platform.Secrets.EncryptedMap
+      field :access_mode, Ecto.Enum, values: [:shared, :restricted]
+      field :authorized_instance_ids, {:array, :binary_id}
+      field :expires_at, :utc_datetime
+    end
+  end
 
   def up do
     # Key must be loaded for EncryptedMap to function during Repo access
     Contexla.Platform.Secrets.EncryptionKey.ensure_loaded!()
-
     migrate_identity_credentials()
     drain_legacy_invocations()
   end
 
   def down do
-    raise "Migration 20261227000001 is irreversible — secret UUIDs are not predictable"
+    raise "Migration 20261227000001 is irreversible"
   end
 
   # ── Credential migration ──────────────────────────────────────────────────────
 
   defp migrate_identity_credentials do
     identities = Repo.all(Identity)
+    now = DateTime.utc_now(:second)
 
     Enum.each(identities, fn identity ->
       config = identity.config || %{}
+
+      creds =
+        from(c in LocalCredential,
+          where: c.resource_type == "identity_profile" and c.resource_id == ^identity.id,
+          where: c.key in ["bearer_token", "basic_auth_password"]
+        )
+        |> Repo.all()
+        |> Map.new(&{&1.key, &1})
+
+      bearer_cred = Map.get(creds, "bearer_token")
+      basic_cred = Map.get(creds, "basic_auth_password")
+
+      # Determine what to migrate: check credential rows first, then legacy literals in config
       bearer_ref = Map.get(config, "bearer_token_ref")
       basic_auth = Map.get(config, "basic_auth") || %{}
       password_ref = Map.get(basic_auth, "password_ref")
 
-      cred_bearer =
-        if is_binary(bearer_ref) && String.starts_with?(bearer_ref, "$secret:") do
-          id = String.replace_prefix(bearer_ref, "$secret:", "")
-          Repo.get(Credential, id)
-        end
+      has_bearer_cred = not is_nil(bearer_cred)
+      has_basic_cred = not is_nil(basic_cred)
 
-      cred_password =
-        if is_binary(password_ref) && String.starts_with?(password_ref, "$secret:") do
-          id = String.replace_prefix(password_ref, "$secret:", "")
-          Repo.get(Credential, id)
-        end
+      has_bearer_literal =
+        is_binary(bearer_ref) and bearer_ref != "" and
+          not String.starts_with?(bearer_ref, "$secret:")
 
-      new_config =
-        config
-        |> maybe_migrate_bearer(identity, cred_bearer)
-        |> maybe_migrate_basic(identity, basic_auth, cred_password)
+      has_basic_literal =
+        is_binary(password_ref) and password_ref != "" and
+          not String.starts_with?(password_ref, "$secret:")
 
-      if new_config != config do
-        identity
-        |> Ecto.Changeset.change(config: new_config)
-        |> Repo.update!()
+      cond do
+        has_bearer_cred or has_bearer_literal ->
+          if has_basic_cred or has_basic_literal do
+            Logger.warning(
+              "MigrateBrowsingCredentials: identity #{identity.id} has both bearer and basic — " <>
+                "migrating bearer only (bearer takes precedence)"
+            )
+          end
+
+          value =
+            if has_bearer_cred do
+              migrate_cred_row(identity, bearer_cred, "bearer", now)
+            else
+              migrate_literal(identity, bearer_ref, "bearer")
+            end
+
+          case value do
+            :ok ->
+              clean_config =
+                config
+                |> Map.delete("bearer_token_ref")
+                |> Map.put("auth_mode", "bearer")
+
+              identity
+              |> Ecto.Changeset.change(config: clean_config)
+              |> Repo.update!()
+
+              if has_bearer_cred, do: Repo.delete!(bearer_cred)
+
+            :skip ->
+              :ok
+          end
+
+        has_basic_cred or has_basic_literal ->
+          username = Map.get(basic_auth, "username") || ""
+
+          value =
+            if has_basic_cred do
+              migrate_cred_row(identity, basic_cred, "basic", now, username: username)
+            else
+              migrate_literal(identity, password_ref, "basic", username: username)
+            end
+
+          case value do
+            :ok ->
+              clean_basic =
+                basic_auth
+                |> Map.delete("password_ref")
+                |> Map.delete("username")
+
+              clean_config =
+                config
+                |> then(fn c ->
+                  if map_size(clean_basic) == 0,
+                    do: Map.delete(c, "basic_auth"),
+                    else: Map.put(c, "basic_auth", clean_basic)
+                end)
+                |> Map.put("auth_mode", "basic")
+
+              identity
+              |> Ecto.Changeset.change(config: clean_config)
+              |> Repo.update!()
+
+              if has_basic_cred, do: Repo.delete!(basic_cred)
+
+            :skip ->
+              :ok
+          end
+
+        true ->
+          :ok
       end
     end)
   end
 
-  defp maybe_migrate_bearer(config, _identity, nil), do: config
+  defp migrate_cred_row(identity, cred, type, now, opts \\ []) do
+    if not is_nil(cred.expires_at) and DateTime.compare(cred.expires_at, now) != :gt do
+      Logger.warning(
+        "MigrateBrowsingCredentials: skipping expired #{type} credential for identity #{identity.id}"
+      )
 
-  defp maybe_migrate_bearer(config, identity, cred) do
-    # cred.value is auto-decrypted by EncryptedMap: %{"v" => actual_token}
-    actual_token = Map.get(cred.value, "v")
-
-    if is_binary(actual_token) && actual_token != "" do
-      secret_name = "identity-#{identity.id}-bearer"
-      payload = %{"auth_mode" => "bearer", "token" => actual_token}
-
-      secret =
-        %Secret{}
-        |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, payload)
-        |> Repo.insert!()
-
-      %Usage{}
-      |> Usage.changeset(%{
-        secret_id: secret.id,
-        resource_kind: "browsing_identity",
-        resource_id: identity.id,
-        slot: "authentication",
-        created_by_user_id: nil
-      })
-      |> Repo.insert!()
-
-      Repo.delete!(cred)
-
-      config
-      |> Map.delete("bearer_token_ref")
-      |> Map.put("auth_mode", "bearer")
+      :skip
     else
-      config
+      actual_value = Map.get(cred.value, "v")
+
+      if is_binary(actual_value) and actual_value != "" do
+        payload = build_payload(type, actual_value, opts)
+        create_secret_and_usage(identity, payload)
+
+        # Reconcile authorization: apply the intersection of credential and profile restrictions
+        reconcile_authorization(identity, cred)
+
+        :ok
+      else
+        Logger.warning(
+          "MigrateBrowsingCredentials: skipping #{type} credential for identity #{identity.id} — empty value"
+        )
+
+        :skip
+      end
     end
   end
 
-  defp maybe_migrate_basic(config, _identity, _basic_auth, nil), do: config
+  defp migrate_literal(identity, value, type, opts \\ []) do
+    if is_binary(value) and value != "" do
+      payload = build_payload(type, value, opts)
+      create_secret_and_usage(identity, payload)
+      :ok
+    else
+      :skip
+    end
+  end
 
-  defp maybe_migrate_basic(config, identity, basic_auth, cred) do
-    actual_password = Map.get(cred.value, "v")
-    username = Map.get(basic_auth, "username") || ""
+  defp build_payload("bearer", token, _opts),
+    do: %{"auth_mode" => "bearer", "token" => token}
 
-    if is_binary(actual_password) && actual_password != "" do
-      secret_name = "identity-#{identity.id}-basic"
-      payload = %{"auth_mode" => "basic", "username" => username, "password" => actual_password}
+  defp build_payload("basic", password, opts),
+    do: %{"auth_mode" => "basic", "username" => Keyword.get(opts, :username, ""), "password" => password}
 
-      secret =
-        %Secret{}
-        |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, payload)
-        |> Repo.insert!()
+  defp create_secret_and_usage(identity, payload) do
+    suffix = System.unique_integer([:positive, :monotonic])
+    auth_type = Map.get(payload, "auth_mode")
+    secret_name = "identity-#{identity.id}-#{auth_type}-#{suffix}"
 
-      %Usage{}
-      |> Usage.changeset(%{
-        secret_id: secret.id,
-        resource_kind: "browsing_identity",
-        resource_id: identity.id,
-        slot: "authentication",
-        created_by_user_id: nil
-      })
+    secret =
+      %Secret{}
+      |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, payload)
       |> Repo.insert!()
 
-      Repo.delete!(cred)
+    %Usage{}
+    |> Usage.changeset(%{
+      secret_id: secret.id,
+      resource_kind: "browsing_identity",
+      resource_id: identity.id,
+      slot: "authentication",
+      created_by_user_id: nil
+    })
+    |> Repo.insert!()
+  end
 
-      clean_basic_auth =
-        basic_auth
-        |> Map.delete("password_ref")
-        |> Map.delete("username")
+  # Compute intersection of credential's authorized_instance_ids with profile's.
+  # If the intersection is narrower than the profile's current list, tighten the profile.
+  defp reconcile_authorization(identity, cred) do
+    cred_access = cred.access_mode
+    cred_ids = cred.authorized_instance_ids || []
+    profile_ids = identity.authorized_instance_ids || []
 
-      config
-      |> then(fn c ->
-        if map_size(clean_basic_auth) == 0,
-          do: Map.delete(c, "basic_auth"),
-          else: Map.put(c, "basic_auth", clean_basic_auth)
-      end)
-      |> Map.put("auth_mode", "basic")
-    else
-      config
+    cond do
+      cred_access == :shared ->
+        # Credential was shared — profile's existing access control is the governing policy
+        :ok
+
+      cred_access == :restricted and cred_ids == [] ->
+        # Credential was restricted with nobody — tighten profile to nobody
+        identity
+        |> Ecto.Changeset.change(access_mode: :restricted, authorized_instance_ids: [])
+        |> Repo.update!()
+
+      true ->
+        intersection = Enum.filter(profile_ids, fn id -> id in cred_ids end)
+
+        if intersection != profile_ids do
+          Logger.warning(
+            "MigrateBrowsingCredentials: tightening identity #{identity.id} authorized_instance_ids " <>
+              "to intersection of profile and credential: #{inspect(intersection)}"
+          )
+
+          identity
+          |> Ecto.Changeset.change(access_mode: :restricted, authorized_instance_ids: intersection)
+          |> Repo.update!()
+        end
     end
   end
 
   # ── Drain legacy invocations ──────────────────────────────────────────────────
 
-  # Mark any pending invocations with $secret: refs in their input as failed.
-  # These cannot be executed under the new security model.
   defp drain_legacy_invocations do
     execute("""
-    UPDATE platform_tool_invocations
+    UPDATE tool_invocations
     SET status = 'failed',
         error = '{"reason":"incompatible_invocation_format","detail":"Contains legacy $secret: credential references. Re-submit the request."}',
         completed_at = NOW()
@@ -156,7 +265,7 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
     WHERE state IN ('available', 'retryable', 'scheduled')
       AND worker = 'Elixir.Contexla.Platform.Tools.DispatchWorker'
       AND args->>'invocation_id' IN (
-        SELECT id::text FROM platform_tool_invocations
+        SELECT id::text FROM tool_invocations
         WHERE status = 'failed'
           AND error->>'reason' = 'incompatible_invocation_format'
       )

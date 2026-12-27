@@ -22,6 +22,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   @poll_delay_seconds 8
   @queue_timeout_seconds 180
 
+  @auth_header_names ~w(authorization proxy-authorization x-api-key x-auth-token)
+
   @impl true
   def perform(%Job{args: %{"invocation_id" => inv_id} = args}) do
     %{
@@ -104,38 +106,39 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             :ok
 
           {:ok, {identity_id, identity_config, scenario_steps, session_config, scenario_id}} ->
-            browser_profile_config = load_browser_profile_config(browser_profile_id, instance_id)
+            with :ok <- check_identity_config_safe(identity_config) do
+              browser_profile_config = load_browser_profile_config(browser_profile_id, instance_id)
 
-            input =
-              %{
-                "operation" => "snapshot",
-                "url" => url,
-                "on_partial_failure" => "continue"
-              }
-              |> maybe_put_assertions(all_checks)
-              |> maybe_put_captures(all_checks)
-              |> maybe_put_identity(identity_id, identity_config)
-              |> maybe_put_session_config(session_config)
-              |> maybe_put_scenario(scenario_steps)
-              |> maybe_put_execution_config(args)
-              |> maybe_put_browser_profile(browser_profile_config)
+              input =
+                %{
+                  "operation" => "snapshot",
+                  "url" => url,
+                  "on_partial_failure" => "continue"
+                }
+                |> maybe_put_assertions(all_checks)
+                |> maybe_put_captures(all_checks)
+                |> maybe_put_identity(identity_id, identity_config)
+                |> maybe_put_session_config(session_config)
+                |> maybe_put_scenario(scenario_steps)
+                |> maybe_put_execution_config(args)
+                |> maybe_put_browser_profile(browser_profile_config)
 
-            tool_opts =
-              [queue_timeout_seconds: @queue_timeout_seconds]
-              |> then(fn opts ->
-                if requested_location,
-                  do: Keyword.put(opts, :location, requested_location),
-                  else: opts
-              end)
+              tool_opts =
+                [queue_timeout_seconds: @queue_timeout_seconds]
+                |> then(fn opts ->
+                  if requested_location,
+                    do: Keyword.put(opts, :location, requested_location),
+                    else: opts
+                end)
 
-            case Runtime.request_tool(
-                   actor_id,
-                   instance_id,
-                   @tool_id,
-                   @tool_version,
-                   input,
-                   tool_opts
-                 ) do
+              case Runtime.request_tool(
+                     actor_id,
+                     instance_id,
+                     @tool_id,
+                     @tool_version,
+                     input,
+                     tool_opts
+                   ) do
               {:ok, invocation} ->
                 content_checks =
                   Enum.filter(all_checks, fn c ->
@@ -198,6 +201,26 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
                   requested_location,
                   nil
                 )
+              end
+            else
+              {:error, reason} ->
+                Runs.update_step(run_id, step_key, :failed)
+
+                save_result(
+                  run_id,
+                  instance_id,
+                  actor_id,
+                  page_id,
+                  monitor_id,
+                  browser_profile_id,
+                  {:error, "identity_config_error:#{reason}"},
+                  args,
+                  wf_run_id,
+                  requested_location,
+                  nil
+                )
+
+                :ok
             end
         end
     end
@@ -365,36 +388,31 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end
   end
 
+  defp check_identity_config_safe(%{"auth_cookies" => cookies})
+       when is_list(cookies) and length(cookies) > 0,
+       do: {:error, :auth_cookies_not_supported}
+
+  defp check_identity_config_safe(_), do: :ok
+
   defp maybe_put_identity(input, nil, config) when map_size(config) == 0, do: input
 
   defp maybe_put_identity(input, identity_id, config) do
     input
     |> then(fn i ->
       case Map.get(config, "headers") do
-        h when is_map(h) and map_size(h) > 0 -> Map.put(i, "headers", h)
-        _ -> i
-      end
-    end)
-    |> then(fn i ->
-      case Map.get(config, "auth_cookies") do
-        c when is_list(c) and length(c) > 0 -> Map.put(i, "cookies", c)
-        _ -> i
-      end
-    end)
-    |> then(fn i ->
-      # Pass identity_profile_id reference — DispatchWorker resolves credentials at execution time.
-      # Do NOT copy $secret: refs or plaintext credentials into tool input.
-      if identity_id, do: Map.put(i, "identity_profile_id", identity_id), else: i
-    end)
-    |> then(fn i ->
-      case Map.get(config, "authorized_origins") do
-        origins when is_list(origins) and length(origins) > 0 ->
-          Map.put(i, "authorized_origins", origins)
+        h when is_map(h) and map_size(h) > 0 ->
+          safe = Map.reject(h, fn {k, _} -> String.downcase(to_string(k)) in @auth_header_names end)
+          if map_size(safe) > 0, do: Map.put(i, "headers", safe), else: i
 
         _ ->
           i
       end
     end)
+    # auth_cookies not forwarded — not supported until a Secrets-based session approach is added
+    |> then(fn i ->
+      if identity_id, do: Map.put(i, "identity_profile_id", identity_id), else: i
+    end)
+    # authorized_origins NOT forwarded — DispatchWorker injects from the authorized profile
   end
 
   defp maybe_put_session_config(input, config) when map_size(config) == 0, do: input
@@ -437,8 +455,18 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     input
     |> then(fn i ->
       case Map.get(config, "proxy_url") do
-        p when is_binary(p) and p != "" -> Map.put(i, "proxy", %{"url" => p})
-        _ -> i
+        p when is_binary(p) and p != "" ->
+          case URI.parse(p) do
+            %URI{userinfo: ui} when not is_nil(ui) and ui != "" ->
+              Logger.warning("SnapshotWorker: proxy_url contains embedded credentials — rejected")
+              i
+
+            _ ->
+              Map.put(i, "proxy", %{"url" => p})
+          end
+
+        _ ->
+          i
       end
     end)
     |> then(fn i ->

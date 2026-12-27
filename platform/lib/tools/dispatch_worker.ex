@@ -6,11 +6,13 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   `tool.json` are respected. The worker fetches the tool's entry module from
   the registry at runtime — no compile-time dependency on any tool package.
 
-  Before calling execute, the worker performs path-specific credential injection:
-  any `identity_profile_id` reference in the invocation input is verified for
-  instance authorization, the target origin is checked against the profile's
-  `authorized_origins`, and the authentication secret is resolved via
-  `Secrets.resolve_for_use/3`. Resolved values exist only in memory.
+  Before calling execute, the worker performs path-specific credential injection
+  restricted to the web-browser tool: `identity_profile_id` in the invocation
+  input is verified for instance authorization, the target origin is checked
+  against the profile's `authorized_origins`, and the authentication secret is
+  resolved via `Secrets.resolve_for_use/3`. `authorized_origins` is always
+  derived from the authorized profile — never from the invocation input.
+  Resolved values exist only in memory.
 
   Invocations containing legacy `$secret:` credential references in their input
   are rejected immediately (they cannot be executed under the current security
@@ -23,6 +25,8 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
   alias Contexla.Platform.{AuditLog, Browsing, BundleRegistry, Secrets, Tools}
   alias Contexla.Platform.Browsing.Services, as: BrowsingServices
+
+  @web_browser_tool_id "com.contexla.tool.web-browser"
 
   @impl true
   def perform(%Job{
@@ -41,7 +45,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
              location_tag: extract_location_tag(job_queue, definition.queue_name)
            ),
          {:ok, execution_input} <-
-           inject_approved_credentials(inv.input, inv.application_instance_id) do
+           inject_approved_credentials(inv.input, inv.application_instance_id, tool_id) do
       result =
         try do
           case definition.entry_module.execute(execution_input, []) do
@@ -107,6 +111,28 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
         {:discard, :incompatible_invocation_format}
 
+      {:error, {:credential_error, ref, {:incompatible_payload, detail}}} ->
+        Logger.warning("DispatchWorker: incompatible auth payload for #{inspect(ref)}: #{detail}")
+
+        AuditLog.record_system(%{
+          action: "credential.access.rejected",
+          resource_type: "tool_invocation",
+          resource_id: inv_id,
+          metadata: %{"tool_id" => tool_id, "ref" => ref, "reason" => "incompatible_payload"},
+          application_instance_id: instance_id
+        })
+
+        Tools.complete(inv_id, {:error, %{"reason" => "incompatible_auth_payload", "detail" => detail}})
+        {:discard, :incompatible_auth_payload}
+
+      {:error, {:credential_error, ref, :url_required_for_origin_check}} ->
+        Logger.warning(
+          "DispatchWorker: origin check required but no URL in input for #{inspect(ref)}"
+        )
+
+        Tools.complete(inv_id, {:error, %{"reason" => "url_required_for_origin_check"}})
+        {:discard, :url_required_for_origin_check}
+
       {:error, {:credential_error, ref, reason}} ->
         Logger.warning(
           "DispatchWorker: credential resolution failed for #{inspect(ref)}: #{reason}"
@@ -160,11 +186,11 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
   # Injects approved, path-specific credentials from known descriptors.
   # Rejects any input containing legacy $secret: refs.
-  defp inject_approved_credentials(input, instance_id) do
+  defp inject_approved_credentials(input, instance_id, tool_id) do
     if has_legacy_refs?(input) do
       {:error, :incompatible_invocation_format}
     else
-      resolve_identity_credentials(input, instance_id)
+      resolve_identity_credentials(input, instance_id, tool_id)
     end
   end
 
@@ -179,87 +205,137 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
   defp has_legacy_refs?(_), do: false
 
-  defp resolve_identity_credentials(input, instance_id) do
+  # Credential injection is restricted to the web-browser tool. Any other tool
+  # that receives identity_profile_id in its input has that field stripped and a
+  # warning is logged — credentials are never injected into non-browsing tools.
+  defp resolve_identity_credentials(input, _instance_id, tool_id)
+       when tool_id != @web_browser_tool_id do
+    case Map.get(input, "identity_profile_id") do
+      nil ->
+        {:ok, input}
+
+      _ ->
+        Logger.warning(
+          "DispatchWorker: #{tool_id} submitted identity_profile_id — not a browsing tool, stripped"
+        )
+
+        {:ok, Map.delete(input, "identity_profile_id")}
+    end
+  end
+
+  defp resolve_identity_credentials(input, instance_id, _tool_id) do
     case Map.get(input, "identity_profile_id") do
       nil ->
         {:ok, input}
 
       profile_id ->
-        with :ok <- verify_browsing_identity_access(profile_id, instance_id),
-             :ok <- verify_target_origin(input, profile_id),
-             {:ok, payload, _version} <-
-               Secrets.resolve_for_use("browsing_identity", profile_id, "authentication") do
-          auth = build_browsing_auth(payload)
+        with {:ok, profile} <- load_authorized_profile(profile_id, instance_id) do
+          auth_mode = get_in(profile.config || %{}, ["auth_mode"])
+          authorized_origins = get_in(profile.config || %{}, ["authorized_origins"]) || []
 
-          {:ok,
-           input
-           |> Map.delete("identity_profile_id")
-           |> Map.merge(auth)}
-        else
-          {:error, :not_found} ->
-            {:error, {:credential_error, "identity_profile:#{profile_id}", :not_found}}
+          # authorized_origins comes exclusively from the authorized profile,
+          # not from the invocation input — prevents bypass via input mutation.
+          base_input =
+            input
+            |> Map.delete("identity_profile_id")
+            |> Map.delete("authorized_origins")
+            |> then(fn i ->
+              if Enum.empty?(authorized_origins),
+                do: i,
+                else: Map.put(i, "authorized_origins", authorized_origins)
+            end)
 
-          {:error, :disabled} ->
-            {:error, {:credential_error, "identity_profile:#{profile_id}", :disabled}}
+          if auth_mode in [nil, "none"] do
+            # Anonymous/visitor profile — no credentials needed
+            {:ok, base_input}
+          else
+            with :ok <- verify_target_origin(base_input, authorized_origins),
+                 {:ok, payload, _version} <-
+                   Secrets.resolve_for_use("browsing_identity", profile_id, "authentication"),
+                 :ok <- validate_auth_payload(payload) do
+              {:ok, Map.merge(base_input, build_browsing_auth(payload))}
+            else
+              {:error, :not_found} ->
+                {:error,
+                 {:credential_error, "identity_profile:#{profile_id}", :secret_not_assigned}}
 
-          {:error, :expired} ->
-            {:error, {:credential_error, "identity_profile:#{profile_id}", :expired}}
-
-          {:error, :unauthorized} ->
-            {:error, {:credential_error, "identity_profile:#{profile_id}", :unauthorized}}
-
-          {:error, :unauthorized_origin} ->
-            {:error, {:credential_error, "identity_profile:#{profile_id}", :unauthorized_origin}}
-
-          {:error, reason} ->
-            {:error, {:credential_error, "identity_profile:#{profile_id}", reason}}
+              {:error, reason} ->
+                {:error, {:credential_error, "identity_profile:#{profile_id}", reason}}
+            end
+          end
         end
     end
   end
 
-  defp verify_browsing_identity_access(profile_id, instance_id) do
+  # Verifies the instance is authorized to use the identity profile by going through
+  # the Browsing Services authorization layer, then loads the full profile struct.
+  defp load_authorized_profile(profile_id, instance_id) do
     case BrowsingServices.get_identity_profile(instance_id, profile_id) do
-      {:ok, _} -> :ok
-      {:error, :not_found} -> {:error, :not_found}
-      {:error, :unauthorized} -> {:error, :unauthorized}
-      {:error, _} -> {:error, :not_found}
+      {:ok, _map} ->
+        # Services returns a plain map (SDK projection); load the full struct for config access.
+        Browsing.get_identity_profile(profile_id)
+
+      {:error, :not_found} ->
+        {:error, :not_found}
+
+      {:error, :unauthorized} ->
+        {:error, :unauthorized}
+
+      {:error, _} ->
+        {:error, :not_found}
     end
   end
 
-  defp verify_target_origin(input, profile_id) do
+  # Verifies the tool's target URL falls within the profile's authorized_origins.
+  # Uses origins derived from the profile (already in base_input after stripping input origins).
+  defp verify_target_origin(input, authorized_origins) do
     url = Map.get(input, "url")
 
-    if is_nil(url) do
-      :ok
-    else
-      case Browsing.get_identity_profile(profile_id) do
-        {:ok, profile} ->
-          authorized_origins = get_in(profile.config || %{}, ["authorized_origins"]) || []
+    cond do
+      Enum.empty?(authorized_origins) ->
+        # No origin restriction configured — allow any target
+        :ok
 
-          if Enum.empty?(authorized_origins) or origin_matches?(url, authorized_origins) do
-            :ok
-          else
-            {:error, :unauthorized_origin}
-          end
+      is_nil(url) or url == "" ->
+        # Origins are configured but no URL to verify against — deny
+        {:error, :url_required_for_origin_check}
 
-        {:error, _} ->
-          :ok
-      end
+      true ->
+        if origin_matches?(url, authorized_origins),
+          do: :ok,
+          else: {:error, :unauthorized_origin}
     end
   end
 
+  # Port-aware origin comparison. URI.parse fills in default ports for known
+  # schemes (443 for https, 80 for http), so https://example.com/page (port 443)
+  # correctly matches an admin-configured origin of https://example.com:443.
   defp origin_matches?(url, authorized_origins) do
     case URI.parse(url) do
-      %URI{scheme: scheme, host: host} when not is_nil(scheme) and not is_nil(host) ->
-        origin = "#{scheme}://#{host}"
-
+      %URI{scheme: scheme, host: host, port: port}
+      when not is_nil(scheme) and not is_nil(host) ->
         Enum.any?(authorized_origins, fn ao ->
-          ao == origin or String.starts_with?(ao, origin <> ":")
+          ao_uri = URI.parse(ao)
+          ao_uri.scheme == scheme and ao_uri.host == host and ao_uri.port == port
         end)
 
       _ ->
         false
     end
+  end
+
+  defp validate_auth_payload(%{"auth_mode" => "bearer", "token" => token})
+       when is_binary(token) and token != "",
+       do: :ok
+
+  defp validate_auth_payload(%{"auth_mode" => "basic", "password" => password})
+       when is_binary(password),
+       do: :ok
+
+  defp validate_auth_payload(payload) do
+    {:error,
+     {:incompatible_payload,
+      "expected auth_mode bearer or basic with required fields, got: #{inspect(Map.take(payload, ["auth_mode"]))}"}}
   end
 
   defp build_browsing_auth(%{"auth_mode" => "bearer", "token" => token}) when is_binary(token),

@@ -71,7 +71,7 @@ defmodule Contexla.Platform.Browsing do
 
   def get_identity_profile(id), do: Identities.get(id)
 
-  def create_identity_profile(%UserContext{} = ctx, attrs) do
+  def create_identity_profile(%UserContext{role: :admin} = ctx, attrs) do
     {attrs, auth_input} = extract_auth_input(attrs)
 
     Repo.transaction(fn ->
@@ -84,7 +84,9 @@ defmodule Contexla.Platform.Browsing do
     end)
   end
 
-  def update_identity_profile(%UserContext{} = ctx, identity, attrs) do
+  def create_identity_profile(%UserContext{}, _attrs), do: {:error, :unauthorized}
+
+  def update_identity_profile(%UserContext{role: :admin} = ctx, identity, attrs) do
     {attrs, auth_input} = extract_auth_input(attrs)
 
     Repo.transaction(fn ->
@@ -97,9 +99,14 @@ defmodule Contexla.Platform.Browsing do
     end)
   end
 
+  def update_identity_profile(%UserContext{}, _identity, _attrs), do: {:error, :unauthorized}
+
   def delete_identity_profile(profile) do
     Repo.transaction(fn ->
-      Secrets.unassign_resource("browsing_identity", profile.id)
+      case Secrets.unassign_resource("browsing_identity", profile.id) do
+        :ok -> :ok
+        {:error, reason} -> Repo.rollback(reason)
+      end
 
       case Identities.delete(profile) do
         {:ok, _} -> profile
@@ -187,6 +194,9 @@ defmodule Contexla.Platform.Browsing do
 
       auth_input =
         cond do
+          auth_secret_id == "none" ->
+            {:clear}
+
           is_binary(auth_secret_id) && auth_secret_id != "" ->
             {:secret_id, auth_secret_id}
 
@@ -205,6 +215,9 @@ defmodule Contexla.Platform.Browsing do
       # {:secret_id} (auth_mode lives in the secret payload, unknown here).
       clean_attrs =
         case auth_input do
+          {:clear} ->
+            Map.update!(clean_attrs, config_key, &Map.delete(&1, "auth_mode"))
+
           {:new_bearer, _} ->
             Map.update!(clean_attrs, config_key, &Map.put(&1, "auth_mode", "bearer"))
 
@@ -221,6 +234,14 @@ defmodule Contexla.Platform.Browsing do
 
   defp assign_auth_secret(_ctx, _identity, {:keep}), do: :ok
 
+  defp assign_auth_secret(ctx, identity, {:clear}) do
+    case Secrets.unassign(ctx, "browsing_identity", identity.id, "authentication") do
+      :ok -> :ok
+      {:error, :not_found} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   defp assign_auth_secret(ctx, identity, {:secret_id, id}) do
     case Secrets.assign(ctx, id, "browsing_identity", identity.id, "authentication") do
       {:ok, _} -> :ok
@@ -229,18 +250,42 @@ defmodule Contexla.Platform.Browsing do
   end
 
   defp assign_auth_secret(ctx, identity, {:new_bearer, token}) do
-    secret_name = "identity-#{identity.id}-bearer"
-    payload = %{"auth_mode" => "bearer", "token" => token}
-
-    with {:ok, meta} <- Secrets.create(ctx, %{name: secret_name}, payload),
-         {:ok, _} <- Secrets.assign(ctx, meta.id, "browsing_identity", identity.id, "authentication") do
-      :ok
-    end
+    rotate_or_create_auth_secret(ctx, identity, %{"auth_mode" => "bearer", "token" => token})
   end
 
   defp assign_auth_secret(ctx, identity, {:new_basic, username, password}) do
-    secret_name = "identity-#{identity.id}-basic"
-    payload = %{"auth_mode" => "basic", "username" => username, "password" => password}
+    rotate_or_create_auth_secret(ctx, identity, %{
+      "auth_mode" => "basic",
+      "username" => username,
+      "password" => password
+    })
+  end
+
+  # Rotates the secret value in-place if an assignment already exists; otherwise creates
+  # a new secret and assigns it. This prevents duplicate secret names on repeated inline edits.
+  defp rotate_or_create_auth_secret(ctx, identity, payload) do
+    case Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication") do
+      {:ok, usage} ->
+        case Secrets.get_metadata(ctx, usage.secret_id) do
+          {:ok, meta} ->
+            case Secrets.replace_value(ctx, meta.id, payload, meta.version) do
+              {:ok, _} -> :ok
+              {:error, :version_conflict} -> create_and_assign_auth_secret(ctx, identity, payload)
+              {:error, reason} -> {:error, reason}
+            end
+
+          {:error, :not_found} ->
+            create_and_assign_auth_secret(ctx, identity, payload)
+        end
+
+      {:error, :not_found} ->
+        create_and_assign_auth_secret(ctx, identity, payload)
+    end
+  end
+
+  defp create_and_assign_auth_secret(ctx, identity, payload) do
+    suffix = System.unique_integer([:positive, :monotonic])
+    secret_name = "identity-#{identity.id}-auth-#{suffix}"
 
     with {:ok, meta} <- Secrets.create(ctx, %{name: secret_name}, payload),
          {:ok, _} <- Secrets.assign(ctx, meta.id, "browsing_identity", identity.id, "authentication") do
