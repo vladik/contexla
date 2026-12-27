@@ -181,6 +181,7 @@ defmodule Contexla.Platform.Browsing do
             do: Map.delete(c, "basic_auth"),
             else: Map.put(c, "basic_auth", clean_basic_auth)
         end)
+        |> normalize_authorized_origins()
 
       config_key = if Map.has_key?(attrs, "config"), do: "config", else: :config
 
@@ -277,6 +278,24 @@ defmodule Contexla.Platform.Browsing do
     with {:ok, meta} <- Secrets.create(ctx, %{name: secret_name}, payload),
          {:ok, _} <- Secrets.assign(ctx, meta.id, "browsing_identity", identity.id, "authentication") do
       :ok
+    end
+  end
+
+  # Normalizes the authorized_origins value from a textarea newline-separated string to a
+  # list of trimmed, non-empty origin strings. Already-a-list values are passed through.
+  defp normalize_authorized_origins(config) do
+    case Map.get(config, "authorized_origins") do
+      s when is_binary(s) ->
+        origins =
+          s
+          |> String.split("\n", trim: true)
+          |> Enum.map(&String.trim/1)
+          |> Enum.reject(&(&1 == ""))
+
+        Map.put(config, "authorized_origins", origins)
+
+      _ ->
+        config
     end
   end
 

@@ -311,13 +311,13 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   # Requires at least one authorized_origin for authenticated profiles. Allowing any
   # destination with credentials attached is an SSRF / credential-forwarding risk.
   # Anonymous profiles skip this check entirely (they never reach here).
-  defp require_authorized_origins(_profile_id, origins) when origins != [] and not is_nil(origins),
+  # Returns a plain {:error, atom} — the caller's with-else block wraps it in
+  # {:credential_error, ...} so this must NOT be pre-wrapped.
+  defp require_authorized_origins(_profile_id, origins) when is_list(origins) and origins != [],
     do: :ok
 
-  defp require_authorized_origins(profile_id, _origins) do
-    {:error,
-     {:credential_error, "identity_profile:#{profile_id}", :missing_authorized_origins}}
-  end
+  defp require_authorized_origins(_profile_id, _origins),
+    do: {:error, :missing_authorized_origins}
 
   # Verifies the tool's target URL falls within the profile's authorized_origins.
   # Uses origins derived from the profile (already in base_input after stripping input origins).
@@ -361,8 +361,11 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
        when is_binary(token) and token != "",
        do: :ok
 
-  defp validate_auth_payload(%{"auth_mode" => "basic", "password" => password})
-       when is_binary(password),
+  # Both username and password are required for basic auth. Accepting a payload without
+  # username would cause build_browsing_auth/1 to return an empty map (no auth injected),
+  # silently downgrading the execution to anonymous.
+  defp validate_auth_payload(%{"auth_mode" => "basic", "username" => username, "password" => password})
+       when is_binary(username) and is_binary(password) and password != "",
        do: :ok
 
   defp validate_auth_payload(payload) do

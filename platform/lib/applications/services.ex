@@ -107,6 +107,8 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
+  @web_browser_tool_id "com.contexla.tool.web-browser"
+
   def request_tool(actor_id, instance_id, tool_id, tool_version, input, opts \\ []) do
     alias Contexla.Platform.Tools
     alias Contexla.Platform.Tools.DispatchWorker
@@ -117,6 +119,7 @@ defmodule Contexla.Platform.Applications.Services do
     with {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
          :ok <- check_tool_version(definition, tool_version),
          :ok <- check_location(location, tool_id),
+         :ok <- validate_tool_input(tool_id, input),
          {:ok, inv} <-
            Tools.create(%{
              tool_id: tool_id,
@@ -257,6 +260,18 @@ defmodule Contexla.Platform.Applications.Services do
     |> Enum.join("/")
     |> then(fn u -> if entity_ref, do: String.replace(u, ":ref", entity_ref), else: u end)
   end
+
+  # Rejects tool input that is known to be insecure before persisting the invocation.
+  # For the web-browser tool: direct auth field submission is not permitted — authentication
+  # must be configured via an identity profile and injected by DispatchWorker.
+  # Rejecting here prevents the raw credentials from reaching the invocations table.
+  defp validate_tool_input(@web_browser_tool_id, input) when is_map(input) do
+    if Map.has_key?(input, "auth"),
+      do: {:error, :direct_auth_not_permitted},
+      else: :ok
+  end
+
+  defp validate_tool_input(_tool_id, _input), do: :ok
 
   defp check_tool_version(definition, requested_version) do
     if definition.version == requested_version do

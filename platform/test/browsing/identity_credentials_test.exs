@@ -27,6 +27,40 @@ defmodule Contexla.Platform.Test.Browsing.IdentityCredentialsTest do
     )
   end
 
+  describe "authorized_origins normalization" do
+    test "textarea string is split into a list on save" do
+      attrs =
+        base_attrs(%{
+          "config" => %{
+            "auth_mode" => "bearer",
+            "authorized_origins" => "https://example.com:443\nhttps://api.example.com:443\n"
+          }
+        })
+
+      assert {:ok, identity} = Browsing.create_identity_profile(admin_ctx(), attrs)
+
+      assert identity.config["authorized_origins"] == [
+               "https://example.com:443",
+               "https://api.example.com:443"
+             ]
+    end
+
+    test "already-a-list values are passed through unchanged" do
+      origins = ["https://staging.example.com:443"]
+
+      attrs =
+        base_attrs(%{
+          "config" => %{
+            "auth_mode" => "bearer",
+            "authorized_origins" => origins
+          }
+        })
+
+      assert {:ok, identity} = Browsing.create_identity_profile(admin_ctx(), attrs)
+      assert identity.config["authorized_origins"] == origins
+    end
+  end
+
   describe "create_identity_profile/2 — Secret storage" do
     test "stores bearer token as Secret, sets auth_mode in config" do
       attrs = base_attrs(%{"config" => %{"bearer_token" => "my_token"}})
