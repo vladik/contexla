@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.{Applications, Browsing}
+  alias Contexla.Platform.{Applications, Browsing, Secrets}
   alias Contexla.Platform.Browsing.Profiles.Identity
   alias Contexla.Platform.Web.Browsing.BrowsingComponents
 
@@ -73,14 +73,17 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
 
   def handle_event("save", %{"identity" => attrs} = params, socket) do
     attrs =
-      Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+      attrs
+      |> Map.put("authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+      |> Map.put("auth_secret_id", Map.get(params, "auth_secret_id", ""))
 
     identity = socket.assigns.editing
+    ctx = socket.assigns.current_user_context
 
     result =
       case identity do
-        %Identity{id: nil} -> Browsing.create_identity_profile(attrs)
-        identity -> Browsing.update_identity_profile(identity, attrs)
+        %Identity{id: nil} -> Browsing.create_identity_profile(ctx, attrs)
+        identity -> Browsing.update_identity_profile(ctx, identity, attrs)
       end
 
     case result do
@@ -236,47 +239,53 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
             </div>
             <BrowsingComponents.access_control form={@form} instances={@instances} />
             <fieldset class="rounded-lg border border-border p-4">
-              <legend class="px-1 text-xs font-medium text-text-muted">Credentials</legend>
+              <legend class="px-1 text-xs font-medium text-text-muted">Authentication</legend>
               <p class="mb-3 text-xs text-text-muted">
-                Enter the actual credential value — it will be encrypted and stored securely.
-                Leave blank to keep the existing secret.
+                Select an existing secret or create a new one inline. Leave token and password
+                blank to keep the existing assignment unchanged.
               </p>
               <div class="space-y-3">
                 <div>
-                  <label class="mb-1 block text-xs text-text-muted">Bearer token</label>
+                  <label class="mb-1 block text-xs text-text-muted">Authentication secret</label>
+                  <.input
+                    type="select"
+                    name="auth_secret_id"
+                    value={current_auth_secret_id(@form.data)}
+                    options={[{"— None —", ""} | Secrets.picker_options(@current_user_context)]}
+                  />
+                  <p class="mt-1 text-xs text-text-muted">
+                    Current: {auth_secret_summary(@form.data, @current_user_context)}
+                  </p>
+                </div>
+                <div>
+                  <label class="mb-1 block text-xs text-text-muted">New bearer token (creates a new secret)</label>
                   <input
                     type="password"
-                    name="identity[config][bearer_token_ref]"
+                    name="identity[config][bearer_token]"
                     value=""
-                    placeholder={
-                      credential_placeholder(get_in(@form.data.config || %{}, ["bearer_token_ref"]))
-                    }
+                    placeholder="Paste token to create new secret"
                     autocomplete="new-password"
                     class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                   <div>
-                    <label class="mb-1 block text-xs text-text-muted">Basic auth username</label>
+                    <label class="mb-1 block text-xs text-text-muted">New basic auth username</label>
                     <input
                       type="text"
                       name="identity[config][basic_auth][username]"
-                      value={get_in(@form.data.config || %{}, ["basic_auth", "username"])}
+                      value=""
                       placeholder="username"
                       class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div>
-                    <label class="mb-1 block text-xs text-text-muted">Password</label>
+                    <label class="mb-1 block text-xs text-text-muted">New password (creates a new secret)</label>
                     <input
                       type="password"
-                      name="identity[config][basic_auth][password_ref]"
+                      name="identity[config][basic_auth][password]"
                       value=""
-                      placeholder={
-                        credential_placeholder(
-                          get_in(@form.data.config || %{}, ["basic_auth", "password_ref"])
-                        )
-                      }
+                      placeholder="Creates new secret"
                       autocomplete="new-password"
                       class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
                     />
@@ -313,20 +322,31 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
     assign(socket, :identities, Browsing.list_identity_profiles())
   end
 
-  defp identity_method_summary(%{"bearer_token_ref" => ref}) when is_binary(ref) and ref != "",
-    do: "Bearer token"
-
-  defp identity_method_summary(%{"basic_auth" => %{"username" => u}})
-       when is_binary(u) and u != "",
-       do: "Basic auth — #{u}"
-
+  defp identity_method_summary(%{"auth_mode" => "bearer"}), do: "Bearer token"
+  defp identity_method_summary(%{"auth_mode" => "basic"}), do: "Basic auth"
   defp identity_method_summary(_), do: "No credentials configured"
 
-  # Shows "Secret stored — leave blank to keep" if any credential value exists in
-  # the config (whether a "$secret:" ref or a legacy literal). Password fields
-  # always render with value="" — the form never round-trips actual credential data.
-  defp credential_placeholder(existing) when is_binary(existing) and existing != "",
-    do: "Secret stored — leave blank to keep"
+  defp current_auth_secret_id(%Identity{id: nil}), do: ""
 
-  defp credential_placeholder(_), do: "Enter value to store securely"
+  defp current_auth_secret_id(%Identity{id: id}) do
+    case Secrets.get_usage_for_slot("browsing_identity", id, "authentication") do
+      {:ok, usage} -> usage.secret_id
+      {:error, _} -> ""
+    end
+  end
+
+  defp auth_secret_summary(%Identity{id: nil}, _ctx), do: "None"
+
+  defp auth_secret_summary(%Identity{id: id}, ctx) do
+    case Secrets.get_usage_for_slot("browsing_identity", id, "authentication") do
+      {:ok, usage} ->
+        case Secrets.get_metadata(ctx, usage.secret_id) do
+          {:ok, meta} -> meta.name
+          _ -> "Unknown secret"
+        end
+
+      {:error, _} ->
+        "None"
+    end
+  end
 end

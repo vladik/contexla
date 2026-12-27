@@ -6,21 +6,23 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   `tool.json` are respected. The worker fetches the tool's entry module from
   the registry at runtime — no compile-time dependency on any tool package.
 
-  Before calling execute, the worker resolves all "$secret:<uuid>" credential
-  references found anywhere in the invocation input. Resolved values exist only
-  in memory for the duration of the execute call and are never persisted.
+  Before calling execute, the worker performs path-specific credential injection:
+  any `identity_profile_id` reference in the invocation input is verified for
+  instance authorization, the target origin is checked against the profile's
+  `authorized_origins`, and the authentication secret is resolved via
+  `Secrets.resolve_for_use/3`. Resolved values exist only in memory.
 
-  Authorization is enforced: the credential's authorized_instance_ids is checked
-  against the invocation's application_instance_id. If any reference cannot be
-  resolved (not found, expired, or unauthorized), the invocation is marked failed
-  immediately — execution never proceeds with an unresolved ref.
+  Invocations containing legacy `$secret:` credential references in their input
+  are rejected immediately (they cannot be executed under the current security
+  model) rather than resolved or retried.
   """
 
   use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 3
 
   require Logger
 
-  alias Contexla.Platform.{AuditLog, BundleRegistry, Credentials, Tools}
+  alias Contexla.Platform.{AuditLog, Browsing, BundleRegistry, Secrets, Tools}
+  alias Contexla.Platform.Browsing.Services, as: BrowsingServices
 
   @impl true
   def perform(%Job{
@@ -38,18 +40,8 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
              worker_node: to_string(node()),
              location_tag: extract_location_tag(job_queue, definition.queue_name)
            ),
-         {:ok, execution_input, resolved_refs} <-
-           resolve_all_refs(inv.input, inv.application_instance_id) do
-      Enum.each(resolved_refs, fn ref ->
-        AuditLog.record_system(%{
-          action: "credential.access.resolved",
-          resource_type: "credential",
-          resource_id: ref,
-          metadata: %{"tool_id" => tool_id, "invocation_id" => inv_id},
-          application_instance_id: instance_id
-        })
-      end)
-
+         {:ok, execution_input} <-
+           inject_approved_credentials(inv.input, inv.application_instance_id) do
       result =
         try do
           case definition.entry_module.execute(execution_input, []) do
@@ -88,6 +80,33 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
         # this worker could start it. Discard so Oban does not retry.
         {:discard, :invocation_not_pending}
 
+      {:error, :incompatible_invocation_format} ->
+        Logger.warning(
+          "DispatchWorker: invocation #{inv_id} contains legacy $secret: refs — rejecting"
+        )
+
+        AuditLog.record_system(%{
+          action: "credential.access.rejected",
+          resource_type: "tool_invocation",
+          resource_id: inv_id,
+          metadata: %{
+            "tool_id" => tool_id,
+            "reason" => "incompatible_invocation_format"
+          },
+          application_instance_id: instance_id
+        })
+
+        Tools.complete(
+          inv_id,
+          {:error,
+           %{
+             "reason" => "incompatible_invocation_format",
+             "detail" => "Re-submit — legacy credential references are no longer supported."
+           }}
+        )
+
+        {:discard, :incompatible_invocation_format}
+
       {:error, {:credential_error, ref, reason}} ->
         Logger.warning(
           "DispatchWorker: credential resolution failed for #{inspect(ref)}: #{reason}"
@@ -115,8 +134,6 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
            }}
         )
 
-        # Discard rather than retry — the credential won't become accessible on
-        # the next attempt (not_found, expired, and unauthorized don't self-heal).
         {:discard, :credential_resolution_failed}
 
       error ->
@@ -141,47 +158,116 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
     end
   end
 
-  # Recursively walks the input replacing "$secret:<uuid>" strings with their
-  # actual values. Returns {:ok, resolved_input, [resolved_refs]} or
-  # {:error, {:credential_error, ref, reason}}.
-  # Uses throw to propagate failures and Process to collect successful resolves.
-  defp resolve_all_refs(input, instance_id) do
-    Process.put({__MODULE__, :resolved_refs}, [])
-
-    try do
-      resolved = do_resolve(input, instance_id)
-      refs = Process.get({__MODULE__, :resolved_refs}, [])
-      {:ok, resolved, refs}
-    catch
-      :throw, {:credential_error, _ref, _reason} = err -> {:error, err}
-    after
-      Process.delete({__MODULE__, :resolved_refs})
-    end
-  end
-
-  defp do_resolve(value, instance_id) when is_map(value) do
-    Map.new(value, fn {k, v} -> {k, do_resolve(v, instance_id)} end)
-  end
-
-  defp do_resolve(value, instance_id) when is_list(value) do
-    Enum.map(value, &do_resolve(&1, instance_id))
-  end
-
-  defp do_resolve(value, instance_id) when is_binary(value) do
-    if Credentials.ref?(value) do
-      case Credentials.resolve(value, instance_id) do
-        {:ok, actual} ->
-          refs = Process.get({__MODULE__, :resolved_refs}, [])
-          Process.put({__MODULE__, :resolved_refs}, [value | refs])
-          actual
-
-        {:error, reason} ->
-          throw({:credential_error, value, reason})
-      end
+  # Injects approved, path-specific credentials from known descriptors.
+  # Rejects any input containing legacy $secret: refs.
+  defp inject_approved_credentials(input, instance_id) do
+    if has_legacy_refs?(input) do
+      {:error, :incompatible_invocation_format}
     else
-      value
+      resolve_identity_credentials(input, instance_id)
     end
   end
 
-  defp do_resolve(value, _instance_id), do: value
+  defp has_legacy_refs?(value) when is_binary(value),
+    do: String.contains?(value, "$secret:")
+
+  defp has_legacy_refs?(value) when is_map(value),
+    do: Enum.any?(value, fn {_, v} -> has_legacy_refs?(v) end)
+
+  defp has_legacy_refs?(value) when is_list(value),
+    do: Enum.any?(value, &has_legacy_refs?/1)
+
+  defp has_legacy_refs?(_), do: false
+
+  defp resolve_identity_credentials(input, instance_id) do
+    case Map.get(input, "identity_profile_id") do
+      nil ->
+        {:ok, input}
+
+      profile_id ->
+        with :ok <- verify_browsing_identity_access(profile_id, instance_id),
+             :ok <- verify_target_origin(input, profile_id),
+             {:ok, payload, _version} <-
+               Secrets.resolve_for_use("browsing_identity", profile_id, "authentication") do
+          auth = build_browsing_auth(payload)
+
+          {:ok,
+           input
+           |> Map.delete("identity_profile_id")
+           |> Map.merge(auth)}
+        else
+          {:error, :not_found} ->
+            {:error, {:credential_error, "identity_profile:#{profile_id}", :not_found}}
+
+          {:error, :disabled} ->
+            {:error, {:credential_error, "identity_profile:#{profile_id}", :disabled}}
+
+          {:error, :expired} ->
+            {:error, {:credential_error, "identity_profile:#{profile_id}", :expired}}
+
+          {:error, :unauthorized} ->
+            {:error, {:credential_error, "identity_profile:#{profile_id}", :unauthorized}}
+
+          {:error, :unauthorized_origin} ->
+            {:error, {:credential_error, "identity_profile:#{profile_id}", :unauthorized_origin}}
+
+          {:error, reason} ->
+            {:error, {:credential_error, "identity_profile:#{profile_id}", reason}}
+        end
+    end
+  end
+
+  defp verify_browsing_identity_access(profile_id, instance_id) do
+    case BrowsingServices.get_identity_profile(instance_id, profile_id) do
+      {:ok, _} -> :ok
+      {:error, :not_found} -> {:error, :not_found}
+      {:error, :unauthorized} -> {:error, :unauthorized}
+      {:error, _} -> {:error, :not_found}
+    end
+  end
+
+  defp verify_target_origin(input, profile_id) do
+    url = Map.get(input, "url")
+
+    if is_nil(url) do
+      :ok
+    else
+      case Browsing.get_identity_profile(profile_id) do
+        {:ok, profile} ->
+          authorized_origins = get_in(profile.config || %{}, ["authorized_origins"]) || []
+
+          if Enum.empty?(authorized_origins) or origin_matches?(url, authorized_origins) do
+            :ok
+          else
+            {:error, :unauthorized_origin}
+          end
+
+        {:error, _} ->
+          :ok
+      end
+    end
+  end
+
+  defp origin_matches?(url, authorized_origins) do
+    case URI.parse(url) do
+      %URI{scheme: scheme, host: host} when not is_nil(scheme) and not is_nil(host) ->
+        origin = "#{scheme}://#{host}"
+
+        Enum.any?(authorized_origins, fn ao ->
+          ao == origin or String.starts_with?(ao, origin <> ":")
+        end)
+
+      _ ->
+        false
+    end
+  end
+
+  defp build_browsing_auth(%{"auth_mode" => "bearer", "token" => token}) when is_binary(token),
+    do: %{"auth" => %{"type" => "bearer", "token" => token}}
+
+  defp build_browsing_auth(%{"auth_mode" => "basic", "username" => u, "password" => p})
+       when is_binary(p),
+       do: %{"auth" => %{"type" => "basic", "username" => u || "", "password" => p}}
+
+  defp build_browsing_auth(_), do: %{}
 end

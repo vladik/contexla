@@ -103,7 +103,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
             :ok
 
-          {:ok, {identity_config, scenario_steps, session_config, scenario_id}} ->
+          {:ok, {identity_id, identity_config, scenario_steps, session_config, scenario_id}} ->
             browser_profile_config = load_browser_profile_config(browser_profile_id, instance_id)
 
             input =
@@ -114,7 +114,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
               }
               |> maybe_put_assertions(all_checks)
               |> maybe_put_captures(all_checks)
-              |> maybe_put_identity(identity_config)
+              |> maybe_put_identity(identity_id, identity_config)
               |> maybe_put_session_config(session_config)
               |> maybe_put_scenario(scenario_steps)
               |> maybe_put_execution_config(args)
@@ -323,8 +323,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   # Returns {:ok, {identity_config, scenario_steps, session_config, scenario_id}} or {:error, :unauthorized}.
   # Unauthorized access fails explicitly — never silently falls back to anonymous browsing.
   defp load_session(nil, identity_id, instance_id) do
-    with {:ok, identity_config} <- load_identity_config(identity_id, instance_id) do
-      {:ok, {identity_config, [], %{}, nil}}
+    with {:ok, {resolved_id, identity_config}} <- load_identity_config(identity_id, instance_id) do
+      {:ok, {resolved_id, identity_config, [], %{}, nil}}
     end
   end
 
@@ -333,11 +333,13 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       {:ok, session} ->
         identity_id = session.identity_id || fallback_identity_id
 
-        with {:ok, identity_config} <- load_identity_config(identity_id, instance_id),
+        with {:ok, {resolved_id, identity_config}} <-
+               load_identity_config(identity_id, instance_id),
              {:ok, scenario_steps} <-
                load_scenario_steps(session.browser_scenario_id, instance_id) do
           {:ok,
-           {identity_config, scenario_steps, session.config || %{}, session.browser_scenario_id}}
+           {resolved_id, identity_config, scenario_steps, session.config || %{},
+            session.browser_scenario_id}}
         end
 
       {:error, _} = err ->
@@ -345,11 +347,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end
   end
 
-  defp load_identity_config(nil, _instance_id), do: {:ok, %{}}
+  defp load_identity_config(nil, _instance_id), do: {:ok, {nil, %{}}}
 
   defp load_identity_config(identity_id, instance_id) do
     case Browsing.get_identity_profile(instance_id, identity_id) do
-      {:ok, profile} -> {:ok, profile.config || %{}}
+      {:ok, profile} -> {:ok, {identity_id, profile.config || %{}}}
       {:error, _} = err -> err
     end
   end
@@ -363,9 +365,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end
   end
 
-  defp maybe_put_identity(input, config) when map_size(config) == 0, do: input
+  defp maybe_put_identity(input, _identity_id, config) when map_size(config) == 0, do: input
 
-  defp maybe_put_identity(input, config) do
+  defp maybe_put_identity(input, identity_id, config) do
     input
     |> then(fn i ->
       case Map.get(config, "headers") do
@@ -380,16 +382,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       end
     end)
     |> then(fn i ->
-      case {Map.get(config, "basic_auth"), Map.get(config, "bearer_token_ref")} do
-        {%{"username" => u, "password_ref" => pr}, _} ->
-          Map.put(i, "auth", %{"type" => "basic", "username" => u, "password" => pr})
-
-        {_, ref} when is_binary(ref) ->
-          Map.put(i, "auth", %{"type" => "bearer", "token" => ref})
-
-        _ ->
-          i
-      end
+      # Pass identity_profile_id reference — DispatchWorker resolves credentials at execution time.
+      # Do NOT copy $secret: refs or plaintext credentials into tool input.
+      if identity_id, do: Map.put(i, "identity_profile_id", identity_id), else: i
     end)
     |> then(fn i ->
       case Map.get(config, "authorized_origins") do
