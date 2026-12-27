@@ -320,7 +320,9 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   def execute_operation("website_health.accept_content_change", %Instance{} = instance,
         %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash} = params) do
     selector = Map.get(params, "selector")
+    new_key = Map.get(params, "new_key")
     baseline = %{type: check_type, baseline_hash: new_hash, selector: selector}
+    baseline = if new_key, do: Map.put(baseline, :baseline_key, new_key), else: baseline
 
     case Pages.set_content_baselines(page_id, instance.id, [baseline]) do
       {:ok, _} -> {:ok, %{"updated" => true}}

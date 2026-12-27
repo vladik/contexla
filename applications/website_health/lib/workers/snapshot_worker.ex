@@ -105,7 +105,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
                   Enum.filter(all_checks, fn c ->
                     c["type"] in ["link_set_changed", "content_hash", "content_region",
                                   "accessibility_critical",
-                                  "lcp_ms", "cls", "inp_ms", "tbt_ms"]
+                                  "lcp_ms", "cls", "inp_ms", "tbt_ms",
+                                  "visual_regression"]
                   end)
 
                 new_args =
@@ -137,9 +138,18 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     monitor_id = Map.get(args, "monitor_id")
     content_checks = Map.get(args, "content_change_checks", [])
 
+    storage_ctx = %{
+      connection_id: Map.get(args, "screenshot_storage_connection_id"),
+      monitor_id: monitor_id,
+      page_id: page_id,
+      run_id: run_id,
+      browser_profile_id: browser_profile_id || "default"
+    }
+
     case Runtime.get_tool_invocation(actor_id, instance_id, inv_id) do
       {:ok, %{status: :succeeded, output: output} = inv} ->
-        {output, baselines_to_set} = apply_content_checks(output, content_checks)
+        {output, baselines_to_set} = apply_content_checks(output, content_checks, storage_ctx)
+        output = maybe_upload_crawl_results(output, storage_ctx)
 
         unless baselines_to_set == [] do
           Pages.set_content_baselines(page_id, instance_id, baselines_to_set)
@@ -173,13 +183,18 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp maybe_put_assertions(input, _), do: input
 
   # Adds explicit capture requests for check types that need them.
-  # accessibility_critical requires the accessibility capture to be present in the output.
+  # accessibility_critical requires the accessibility capture; visual_regression requires screenshot.
   defp maybe_put_captures(input, all_checks) do
     captures =
       []
       |> then(fn c ->
         if Enum.any?(all_checks, fn ch -> ch["type"] == "accessibility_critical" end),
           do: [%{"name" => "accessibility", "operation" => "accessibility"} | c],
+          else: c
+      end)
+      |> then(fn c ->
+        if Enum.any?(all_checks, fn ch -> ch["type"] == "visual_regression" end),
+          do: [%{"name" => "screenshot", "operation" => "screenshot"} | c],
           else: c
       end)
 
@@ -447,9 +462,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   # Applies platform-side content change checks to browser tool output.
   # Returns {enriched_output, baselines_to_set} where baselines_to_set is a list
   # of %{type: _, baseline_hash: _} maps for first-run auto-capture.
-  defp apply_content_checks(output, []), do: {output, []}
+  defp apply_content_checks(output, [], _storage_ctx), do: {output, []}
 
-  defp apply_content_checks(output, content_checks) do
+  defp apply_content_checks(output, content_checks, storage_ctx) do
     links = get_in(output, ["captures", "inspect_links", "links"]) || []
     link_hash = compute_link_hash(links)
 
@@ -506,6 +521,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             result = %{"type" => t, "passed" => passed, "value" => metric, "threshold" => threshold}
             {[result | results], baselines}
 
+          "visual_regression" ->
+            raw_b64 = get_in(output, ["captures", "screenshot", "screenshot"])
+            apply_visual_regression(check, raw_b64, results, baselines, storage_ctx)
+
           _ ->
             {results, baselines}
         end
@@ -535,6 +554,97 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     |> then(&:crypto.hash(:sha256, &1))
     |> Base.encode16(case: :lower)
     |> then(&"sha256:#{&1}")
+  end
+
+  defp apply_visual_regression(_check, nil, results, baselines, _storage_ctx) do
+    result = %{"type" => "visual_regression", "passed" => nil}
+    {[result | results], baselines}
+  end
+
+  defp apply_visual_regression(check, raw_b64, results, baselines, storage_ctx) do
+    with {:ok, png_binary} <- Base.decode64(String.replace(raw_b64, ~r/\s/, "")) do
+      current_hash = "sha256:" <> Base.encode16(:crypto.hash(:sha256, png_binary), case: :lower)
+      baseline_hash = check["baseline_hash"]
+
+      if is_nil(baseline_hash) do
+        baseline_path = "wh/#{storage_ctx.monitor_id}/#{storage_ctx.page_id}/#{storage_ctx.browser_profile_id}/baseline.png"
+        new_baseline =
+          %{type: "visual_regression", baseline_hash: current_hash}
+          |> then(fn b ->
+            case upload_to_storage(storage_ctx, baseline_path, png_binary) do
+              {:ok, key} -> Map.put(b, :baseline_key, key)
+              _ -> b
+            end
+          end)
+
+        {results, [new_baseline | baselines]}
+      else
+        passed = current_hash == baseline_hash
+
+        result =
+          %{"type" => "visual_regression", "passed" => passed, "current_hash" => current_hash}
+          |> then(fn r ->
+            if passed do
+              r
+            else
+              artifact_path = "wh/#{storage_ctx.monitor_id}/#{storage_ctx.page_id}/#{storage_ctx.run_id}/#{storage_ctx.browser_profile_id}.png"
+              r
+              |> Map.put("baseline_hash", baseline_hash)
+              |> then(fn r2 ->
+                case upload_to_storage(storage_ctx, artifact_path, png_binary) do
+                  {:ok, key} -> Map.put(r2, "artifact_key", key)
+                  _ -> r2
+                end
+              end)
+              |> then(fn r2 ->
+                case check["baseline_key"] do
+                  nil -> r2
+                  key -> Map.put(r2, "baseline_key", key)
+                end
+              end)
+            end
+          end)
+
+        {[result | results], baselines}
+      end
+    else
+      _ ->
+        result = %{"type" => "visual_regression", "passed" => nil}
+        {[result | results], baselines}
+    end
+  end
+
+  defp upload_to_storage(%{connection_id: nil}, _path, _binary), do: {:error, :no_connection}
+
+  defp upload_to_storage(%{connection_id: conn_id}, path, binary) do
+    Runtime.connection_write(conn_id, path, %{method: :put, payload: binary})
+    |> then(fn
+      {:ok, _} -> {:ok, path}
+      err -> err
+    end)
+  end
+
+  defp maybe_upload_crawl_results(output, %{connection_id: nil}), do: output
+
+  defp maybe_upload_crawl_results(output, storage_ctx) do
+    discovered_links = get_in(output, ["captures", "inspect_links", "links"]) || []
+
+    if discovered_links == [] do
+      output
+    else
+      %{connection_id: conn_id, monitor_id: mid, page_id: pid, run_id: run_id} = storage_ctx
+      path = "wh/#{mid}/#{pid}/#{run_id}/links.json"
+      payload = Jason.encode!(%{"links" => discovered_links, "count" => length(discovered_links)})
+
+      case Runtime.connection_write(conn_id, path, %{method: :put, payload: payload}) do
+        {:ok, _} ->
+          artifact_keys = Map.get(output, "artifact_keys") || %{}
+          Map.put(output, "artifact_keys", Map.put(artifact_keys, "links", path))
+
+        _ ->
+          output
+      end
+    end
   end
 
   defp extract_metrics({:ok, output}) do

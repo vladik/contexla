@@ -99,7 +99,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
                     "execution_config" => monitor.execution_config || %{},
                     "global_checks" => monitor.global_checks || [],
                     "monitor_identity_id" => monitor.identity_id,
-                    "monitor_session_profile_id" => monitor.session_profile_id
+                    "monitor_session_profile_id" => monitor.session_profile_id,
+                    "screenshot_storage_connection_id" => monitor.screenshot_storage_connection_id
                   })
                 end)
 

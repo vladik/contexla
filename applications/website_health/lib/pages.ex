@@ -167,8 +167,18 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
             end)
 
             case match do
-              %{baseline_hash: hash} -> Map.put(check, "baseline_hash", hash)
-              nil -> check
+              %{baseline_hash: hash} = m ->
+                check
+                |> Map.put("baseline_hash", hash)
+                |> then(fn c ->
+                  case Map.get(m, :baseline_key) do
+                    nil -> c
+                    key -> Map.put(c, "baseline_key", key)
+                  end
+                end)
+
+              nil ->
+                check
             end
           end)
 

@@ -20,6 +20,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     noindex_absent canonical_url robots_txt_allows content_freshness
     link_set_changed content_hash content_region
     accessibility_critical
+    visual_regression
     custom_js
   ]
 
@@ -342,9 +343,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     instance = socket.assigns.instance
     selector = Map.get(params, "selector", "")
     selector = if selector == "", do: nil, else: selector
+    new_key = Map.get(params, "new_key", "")
+    new_key = if new_key == "", do: nil, else: new_key
 
     input = %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash}
     input = if selector, do: Map.put(input, "selector", selector), else: input
+    input = if new_key, do: Map.put(input, "new_key", new_key), else: input
 
     case Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.accept_content_change", input, approved: true) do
       {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Baseline updated.")}
@@ -458,6 +462,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     notification_group_id = Map.get(params, "notification_group_id", "") |> String.trim()
     identity_id = Map.get(params, "identity_id", "")
     session_profile_id = Map.get(params, "session_profile_id", "")
+    screenshot_storage_connection_id = Map.get(params, "screenshot_storage_connection_id", "")
     proxy_url = Map.get(params, "proxy_url", "") |> String.trim()
     network_layer = Map.get(params, "network_layer", "")
     ca_bundle = Map.get(params, "ca_bundle", "") |> String.trim()
@@ -472,6 +477,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     attrs = %{
       "base_url" => Map.get(params, "base_url", monitor.base_url || ""),
       "connection_id" => if(connection_id == "", do: nil, else: connection_id),
+      "screenshot_storage_connection_id" => if(screenshot_storage_connection_id == "", do: nil, else: screenshot_storage_connection_id),
       "identity_id" => if(identity_id == "", do: nil, else: identity_id),
       "session_profile_id" => if(session_profile_id == "", do: nil, else: session_profile_id),
       "execution_config" => execution_config,
@@ -693,6 +699,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                   phx-value-page_id={change.page_id}
                   phx-value-check_type={change.check_type}
                   phx-value-new_hash={change.current_hash}
+                  phx-value-new_key={change.artifact_key || ""}
                   phx-value-selector={change.selector || ""}
                   class="rounded border border-amber-300 dark:border-amber-700 px-2 py-1 text-xs text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/20">
                   Accept change
@@ -1078,6 +1085,13 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                 </div>
               </.form_section>
 
+              <.form_section :if={@connections != []} title="Screenshot storage" description="Storage connection (S3, Azure Blob, etc.) for visual regression screenshots and crawl results. Files are stored at wh/{monitor}/{page}/… and are accessible from any node.">
+                <select name="screenshot_storage_connection_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
+                  <option value="">None (screenshots not stored)</option>
+                  <option :for={conn <- @connections} value={conn.id} selected={conn.id == @monitor.screenshot_storage_connection_id}>{conn.name}</option>
+                </select>
+              </.form_section>
+
               <.form_section title="Notifications" description="Notification group that receives alerts when issues open or recover.">
                 <input
                   type="text"
@@ -1150,6 +1164,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                     no_mixed_content broken_images broken_pdfs no_failed_requests no_error_page horizontal_overflow
                     noindex_absent accessibility_critical] do
     ~H|<span class="py-1.5 text-sm italic text-text-muted">no value needed</span>|
+  end
+
+  defp check_value_input(%{type: "visual_regression"} = assigns) do
+    ~H|<span class="text-xs text-text-muted">Baseline captured automatically on first run</span>|
   end
 
   defp check_value_input(%{type: "selector_exists"} = assigns) do
@@ -1469,7 +1487,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         %{evidence: %{"assertion_results" => results}} when is_list(results) ->
           results
           |> Enum.filter(fn r ->
-            r["type"] in ["link_set_changed", "content_hash", "content_region"] and
+            r["type"] in ["link_set_changed", "content_hash", "content_region", "visual_regression"] and
               r["passed"] == false
           end)
           |> Enum.map(fn r ->
@@ -1478,7 +1496,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
               page_name: page.name,
               check_type: r["type"],
               current_hash: r["current_hash"],
-              selector: r["selector"]
+              selector: r["selector"],
+              artifact_key: r["artifact_key"]
             }
           end)
 
@@ -1492,6 +1511,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp content_check_label("content_hash", _), do: "Page content changed"
   defp content_check_label("content_region", selector) when is_binary(selector) and selector != "", do: "Region changed: #{selector}"
   defp content_check_label("content_region", _), do: "DOM region changed"
+  defp content_check_label("visual_regression", _), do: "Visual layout changed"
   defp content_check_label(type, _), do: type
 
   defp expiry_rows(endpoint_results) do
@@ -1675,7 +1695,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp build_rule(%{"type" => t})
        when t in ~w[no_js_errors no_error_page horizontal_overflow
                     no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent
-                    accessibility_critical],
+                    accessibility_critical visual_regression],
     do: %{"type" => t}
 
   defp build_rule(%{"type" => "network_response", "url_pattern" => pat, "expected_status" => code})
@@ -1797,6 +1817,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_type_label("inp_ms"), do: "INP (Interaction to Next Paint)"
   defp check_type_label("tbt_ms"), do: "TBT (Total Blocking Time)"
   defp check_type_label("accessibility_critical"), do: "No critical a11y violations"
+  defp check_type_label("visual_regression"), do: "Visual regression"
   defp check_type_label("custom_js"), do: "Custom JS"
   defp check_type_label(t), do: t
 
@@ -1811,6 +1832,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_value_label(%{"type" => "wait_for_selector", "selector" => s}), do: s
   defp check_value_label(%{"type" => t, "threshold" => n}) when t in ~w[lcp_ms inp_ms tbt_ms], do: "< #{n} ms"
   defp check_value_label(%{"type" => "cls", "threshold" => n}), do: "≤ #{n}"
+  defp check_value_label(%{"type" => "visual_regression", "baseline_hash" => _}), do: "baseline set"
+  defp check_value_label(%{"type" => "visual_regression"}), do: "no baseline (auto-capture)"
   defp check_value_label(%{"type" => t}) when t in ~w[no_js_errors no_error_page horizontal_overflow no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent accessibility_critical], do: "—"
   defp check_value_label(%{"type" => "network_response", "url_pattern" => p, "expected_status" => c}), do: "#{p} → #{c}"
   defp check_value_label(%{"type" => "response_time_component", "url_pattern" => p, "threshold" => t}), do: "#{p} < #{t} ms"
@@ -1866,6 +1889,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp rule_type_label("inp_ms"), do: "INP (ms)"
   defp rule_type_label("tbt_ms"), do: "TBT (ms)"
   defp rule_type_label("accessibility_critical"), do: "No critical a11y violations"
+  defp rule_type_label("visual_regression"), do: "Visual regression"
   defp rule_type_label("custom_js"), do: "Custom JS"
   defp rule_type_label(t), do: t
 
