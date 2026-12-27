@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Test.MonitoringTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.System.Monitoring
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Test.MonitoringTest do
       |> Oban.Job.new(worker: "Contexla.TestWorker", queue: :application_runs)
       |> Oban.insert()
 
-    assert {:ok, snapshot} = Monitoring.snapshot(Scope.for_user(admin))
+    assert {:ok, snapshot} = Monitoring.snapshot(UserContext.for_user(admin))
     assert snapshot.diagnostics.status == :ok
     assert is_list(snapshot.operation_runs)
     assert is_list(snapshot.audit_entries)
@@ -25,6 +25,6 @@ defmodule Contexla.Platform.Test.MonitoringTest do
   end
 
   test "refuses a regular user" do
-    assert {:error, :forbidden} = Monitoring.snapshot(Scope.for_user(user_fixture()))
+    assert {:error, :forbidden} = Monitoring.snapshot(UserContext.for_user(user_fixture()))
   end
 end

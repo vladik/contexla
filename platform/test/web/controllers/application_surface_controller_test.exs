@@ -6,7 +6,7 @@ defmodule Contexla.Platform.Test.Test.Web.ApplicationSurfaceControllerTest do
 
   test "mounts an installed Application surface behind a stable platform route", %{conn: conn} do
     user = user_fixture()
-    scope = Contexla.Platform.Accounts.Scope.for_user(user)
+    scope = Contexla.Platform.Identity.UserContext.for_user(user)
 
     {:ok, instance} =
       Applications.create_instance(scope, %{
@@ -28,7 +28,7 @@ defmodule Contexla.Platform.Test.Test.Web.ApplicationSurfaceControllerTest do
 
   test "passes route query values through the dynamic surface session", %{conn: conn} do
     user = user_fixture()
-    scope = Contexla.Platform.Accounts.Scope.for_user(user)
+    scope = Contexla.Platform.Identity.UserContext.for_user(user)
 
     {:ok, instance} =
       Applications.create_instance(scope, %{
@@ -47,7 +47,7 @@ defmodule Contexla.Platform.Test.Test.Web.ApplicationSurfaceControllerTest do
 
   test "keeps explicitly named Instance surfaces available", %{conn: conn} do
     user = user_fixture()
-    scope = Contexla.Platform.Accounts.Scope.for_user(user)
+    scope = Contexla.Platform.Identity.UserContext.for_user(user)
 
     {:ok, instance} =
       Applications.create_instance(scope, %{
@@ -63,7 +63,7 @@ defmodule Contexla.Platform.Test.Test.Web.ApplicationSurfaceControllerTest do
 
   test "renders platform and Application settings surfaces for an Instance", %{conn: conn} do
     user = user_fixture()
-    scope = Contexla.Platform.Accounts.Scope.for_user(user)
+    scope = Contexla.Platform.Identity.UserContext.for_user(user)
 
     {:ok, instance} =
       Applications.create_instance(scope, %{

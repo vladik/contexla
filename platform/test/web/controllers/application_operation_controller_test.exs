@@ -6,7 +6,7 @@ defmodule Contexla.Platform.Test.Test.Web.ApplicationOperationControllerTest do
 
   setup %{conn: conn} do
     user = user_fixture()
-    scope = Contexla.Platform.Accounts.Scope.for_user(user)
+    scope = Contexla.Platform.Identity.UserContext.for_user(user)
 
     {:ok, instance} =
       Applications.create_instance(scope, %{

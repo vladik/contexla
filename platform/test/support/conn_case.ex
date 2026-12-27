@@ -46,14 +46,14 @@ defmodule Contexla.Platform.Test.Support.ConnCase do
   """
   def register_and_log_in_user(%{conn: conn} = context) do
     user = Contexla.Platform.Test.Support.Fixtures.AccountsFixtures.user_fixture()
-    scope = Contexla.Platform.Accounts.Scope.for_user(user)
+    user_context = Contexla.Platform.Identity.UserContext.for_user(user)
 
     opts =
       context
       |> Map.take([:token_authenticated_at])
       |> Enum.into([])
 
-    %{conn: log_in_user(conn, user, opts), user: user, scope: scope}
+    %{conn: log_in_user(conn, user, opts), user: user, user_context: user_context}
   end
 
   @doc """
@@ -62,7 +62,7 @@ defmodule Contexla.Platform.Test.Support.ConnCase do
   It returns an updated `conn`.
   """
   def log_in_user(conn, user, opts \\ []) do
-    token = Contexla.Platform.Accounts.generate_user_session_token(user)
+    token = Contexla.Platform.Identity.generate_user_session_token(user)
 
     maybe_set_token_authenticated_at(token, opts[:token_authenticated_at])
 

@@ -2,8 +2,8 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
   use Contexla.Platform.Test.Support.ConnCase, async: true
 
   alias Phoenix.LiveView
-  alias Contexla.Platform.Accounts
-  alias Contexla.Platform.Accounts.Scope
+  alias Contexla.Platform.Identity
+  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Web.UserAuth
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
@@ -24,9 +24,9 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
     test "stores the user token in the session", %{conn: conn, user: user} do
       conn = UserAuth.log_in_user(conn, user)
       assert token = get_session(conn, :user_token)
-      assert get_session(conn, :live_socket_id) == "users_sessions:#{Base.url_encode64(token)}"
+      assert get_session(conn, :live_socket_id) == "identity_sessions:#{Base.url_encode64(token)}"
       assert redirected_to(conn) == ~p"/"
-      assert Accounts.get_user_by_session_token(token)
+      assert Identity.get_user_by_session_token(token)
     end
 
     test "clears everything previously stored in the session", %{conn: conn, user: user} do
@@ -37,7 +37,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
     test "keeps session when re-authenticating", %{conn: conn, user: user} do
       conn =
         conn
-        |> assign(:current_scope, Scope.for_user(user))
+        |> assign(:current_user_context, UserContext.for_user(user))
         |> put_session(:to_be_removed, "value")
         |> UserAuth.log_in_user(user)
 
@@ -52,7 +52,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
 
       conn =
         conn
-        |> assign(:current_scope, Scope.for_user(other_user))
+        |> assign(:current_user_context, UserContext.for_user(other_user))
         |> put_session(:to_be_removed, "value")
         |> UserAuth.log_in_user(user)
 
@@ -67,7 +67,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
     test "clears the return-to path from the session after logging in", %{conn: conn, user: user} do
       conn =
         conn
-        |> assign(:current_scope, Scope.for_user(user))
+        |> assign(:current_user_context, UserContext.for_user(user))
         |> put_session(:user_return_to, "/hello")
         |> UserAuth.log_in_user(user)
 
@@ -88,7 +88,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
     test "redirects to settings when user is already logged in", %{conn: conn, user: user} do
       conn =
         conn
-        |> assign(:current_scope, Scope.for_user(user))
+        |> assign(:current_user_context, UserContext.for_user(user))
         |> UserAuth.log_in_user(user)
 
       assert redirected_to(conn) == ~p"/users/settings"
@@ -119,7 +119,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
 
   describe "logout_user/1" do
     test "erases session and cookies", %{conn: conn, user: user} do
-      user_token = Accounts.generate_user_session_token(user)
+      user_token = Identity.generate_user_session_token(user)
 
       conn =
         conn
@@ -132,11 +132,11 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
       refute conn.cookies[@remember_me_cookie]
       assert %{max_age: 0} = conn.resp_cookies[@remember_me_cookie]
       assert redirected_to(conn) == ~p"/"
-      refute Accounts.get_user_by_session_token(user_token)
+      refute Identity.get_user_by_session_token(user_token)
     end
 
     test "broadcasts to the given live_socket_id", %{conn: conn} do
-      live_socket_id = "users_sessions:abcdef-token"
+      live_socket_id = "identity_sessions:abcdef-token"
       Contexla.Platform.Web.Endpoint.subscribe(live_socket_id)
 
       conn
@@ -154,15 +154,15 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
     end
   end
 
-  describe "fetch_current_scope_for_user/2" do
+  describe "fetch_current_user_context/2" do
     test "authenticates user from session", %{conn: conn, user: user} do
-      user_token = Accounts.generate_user_session_token(user)
+      user_token = Identity.generate_user_session_token(user)
 
       conn =
-        conn |> put_session(:user_token, user_token) |> UserAuth.fetch_current_scope_for_user([])
+        conn |> put_session(:user_token, user_token) |> UserAuth.fetch_current_user_context([])
 
-      assert conn.assigns.current_scope.user.id == user.id
-      assert conn.assigns.current_scope.user.authenticated_at == user.authenticated_at
+      assert conn.assigns.current_user_context.user.id == user.id
+      assert conn.assigns.current_user_context.user.authenticated_at == user.authenticated_at
       assert get_session(conn, :user_token) == user_token
     end
 
@@ -176,22 +176,22 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
       conn =
         conn
         |> put_req_cookie(@remember_me_cookie, signed_token)
-        |> UserAuth.fetch_current_scope_for_user([])
+        |> UserAuth.fetch_current_user_context([])
 
-      assert conn.assigns.current_scope.user.id == user.id
-      assert conn.assigns.current_scope.user.authenticated_at == user.authenticated_at
+      assert conn.assigns.current_user_context.user.id == user.id
+      assert conn.assigns.current_user_context.user.authenticated_at == user.authenticated_at
       assert get_session(conn, :user_token) == user_token
       assert get_session(conn, :user_remember_me)
 
       assert get_session(conn, :live_socket_id) ==
-               "users_sessions:#{Base.url_encode64(user_token)}"
+               "identity_sessions:#{Base.url_encode64(user_token)}"
     end
 
     test "does not authenticate if data is missing", %{conn: conn, user: user} do
-      _ = Accounts.generate_user_session_token(user)
-      conn = UserAuth.fetch_current_scope_for_user(conn, [])
+      _ = Identity.generate_user_session_token(user)
+      conn = UserAuth.fetch_current_user_context(conn, [])
       refute get_session(conn, :user_token)
-      refute conn.assigns.current_scope
+      refute conn.assigns.current_user_context
     end
 
     test "reissues a new token after a few days and refreshes cookie", %{conn: conn, user: user} do
@@ -202,17 +202,17 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
       %{value: signed_token} = logged_in_conn.resp_cookies[@remember_me_cookie]
 
       offset_user_token(token, -10, :day)
-      {user, _} = Accounts.get_user_by_session_token(token)
+      {user, _} = Identity.get_user_by_session_token(token)
 
       conn =
         conn
         |> put_session(:user_token, token)
         |> put_session(:user_remember_me, true)
         |> put_req_cookie(@remember_me_cookie, signed_token)
-        |> UserAuth.fetch_current_scope_for_user([])
+        |> UserAuth.fetch_current_user_context([])
 
-      assert conn.assigns.current_scope.user.id == user.id
-      assert conn.assigns.current_scope.user.authenticated_at == user.authenticated_at
+      assert conn.assigns.current_user_context.user.id == user.id
+      assert conn.assigns.current_user_context.user.authenticated_at == user.authenticated_at
       assert new_token = get_session(conn, :user_token)
       assert new_token != token
       assert %{value: new_signed_token, max_age: max_age} = conn.resp_cookies[@remember_me_cookie]
@@ -221,50 +221,52 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
     end
   end
 
-  describe "on_mount :mount_current_scope" do
+  describe "on_mount :mount_current_user_context" do
     setup %{conn: conn} do
-      %{conn: UserAuth.fetch_current_scope_for_user(conn, [])}
+      %{conn: UserAuth.fetch_current_user_context(conn, [])}
     end
 
-    test "assigns current_scope based on a valid user_token", %{conn: conn, user: user} do
-      user_token = Accounts.generate_user_session_token(user)
+    test "assigns current_user_context based on a valid user_token", %{conn: conn, user: user} do
+      user_token = Identity.generate_user_session_token(user)
       session = conn |> put_session(:user_token, user_token) |> get_session()
 
       {:cont, updated_socket} =
-        UserAuth.on_mount(:mount_current_scope, %{}, session, %LiveView.Socket{})
+        UserAuth.on_mount(:mount_current_user_context, %{}, session, %LiveView.Socket{})
 
-      assert updated_socket.assigns.current_scope.user.id == user.id
+      assert updated_socket.assigns.current_user_context.user.id == user.id
     end
 
-    test "assigns nil to current_scope assign if there isn't a valid user_token", %{conn: conn} do
+    test "assigns nil user to current_user_context if there isn't a valid user_token", %{
+      conn: conn
+    } do
       user_token = "invalid_token"
       session = conn |> put_session(:user_token, user_token) |> get_session()
 
       {:cont, updated_socket} =
-        UserAuth.on_mount(:mount_current_scope, %{}, session, %LiveView.Socket{})
+        UserAuth.on_mount(:mount_current_user_context, %{}, session, %LiveView.Socket{})
 
-      assert updated_socket.assigns.current_scope == nil
+      assert updated_socket.assigns.current_user_context == nil
     end
 
-    test "assigns nil to current_scope assign if there isn't a user_token", %{conn: conn} do
+    test "assigns nil user to current_user_context if there isn't a user_token", %{conn: conn} do
       session = conn |> get_session()
 
       {:cont, updated_socket} =
-        UserAuth.on_mount(:mount_current_scope, %{}, session, %LiveView.Socket{})
+        UserAuth.on_mount(:mount_current_user_context, %{}, session, %LiveView.Socket{})
 
-      assert updated_socket.assigns.current_scope == nil
+      assert updated_socket.assigns.current_user_context == nil
     end
   end
 
   describe "on_mount :require_authenticated" do
-    test "authenticates current_scope based on a valid user_token", %{conn: conn, user: user} do
-      user_token = Accounts.generate_user_session_token(user)
+    test "authenticates current_user_context based on a valid user_token", %{conn: conn, user: user} do
+      user_token = Identity.generate_user_session_token(user)
       session = conn |> put_session(:user_token, user_token) |> get_session()
 
       {:cont, updated_socket} =
         UserAuth.on_mount(:require_authenticated, %{}, session, %LiveView.Socket{})
 
-      assert updated_socket.assigns.current_scope.user.id == user.id
+      assert updated_socket.assigns.current_user_context.user.id == user.id
     end
 
     test "redirects to login page if there isn't a valid user_token", %{conn: conn} do
@@ -277,7 +279,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
       }
 
       {:halt, updated_socket} = UserAuth.on_mount(:require_authenticated, %{}, session, socket)
-      assert updated_socket.assigns.current_scope == nil
+      assert updated_socket.assigns.current_user_context == nil
     end
 
     test "redirects to login page if there isn't a user_token", %{conn: conn} do
@@ -289,24 +291,24 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
       }
 
       {:halt, updated_socket} = UserAuth.on_mount(:require_authenticated, %{}, session, socket)
-      assert updated_socket.assigns.current_scope == nil
+      assert updated_socket.assigns.current_user_context == nil
     end
   end
 
   describe "on_mount :require_admin" do
     test "allows an installation administrator", %{conn: conn} do
       admin = admin_fixture()
-      token = Accounts.generate_user_session_token(admin)
+      token = Identity.generate_user_session_token(admin)
       session = conn |> put_session(:user_token, token) |> get_session()
 
       assert {:cont, socket} =
                UserAuth.on_mount(:require_admin, %{}, session, %LiveView.Socket{})
 
-      assert socket.assigns.current_scope.user.role == :admin
+      assert socket.assigns.current_user_context.user.role == :admin
     end
 
     test "redirects a regular user", %{conn: conn, user: user} do
-      token = Accounts.generate_user_session_token(user)
+      token = Identity.generate_user_session_token(user)
       session = conn |> put_session(:user_token, token) |> get_session()
 
       socket = %LiveView.Socket{
@@ -323,7 +325,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
 
   describe "on_mount :require_sudo_mode" do
     test "allows users that have authenticated in the last 10 minutes", %{conn: conn, user: user} do
-      user_token = Accounts.generate_user_session_token(user)
+      user_token = Identity.generate_user_session_token(user)
       session = conn |> put_session(:user_token, user_token) |> get_session()
 
       socket = %LiveView.Socket{
@@ -338,8 +340,8 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
     test "redirects when authentication is too old", %{conn: conn, user: user} do
       eleven_minutes_ago = DateTime.utc_now(:second) |> DateTime.add(-11, :minute)
       user = %{user | authenticated_at: eleven_minutes_ago}
-      user_token = Accounts.generate_user_session_token(user)
-      {user, token_inserted_at} = Accounts.get_user_by_session_token(user_token)
+      user_token = Identity.generate_user_session_token(user)
+      {user, token_inserted_at} = Identity.get_user_by_session_token(user_token)
       assert DateTime.compare(token_inserted_at, user.authenticated_at) == :gt
       session = conn |> put_session(:user_token, user_token) |> get_session()
 
@@ -355,7 +357,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
 
   describe "require_authenticated_user/2" do
     setup %{conn: conn} do
-      %{conn: UserAuth.fetch_current_scope_for_user(conn, [])}
+      %{conn: UserAuth.fetch_current_user_context(conn, [])}
     end
 
     test "redirects if user is not authenticated", %{conn: conn} do
@@ -397,7 +399,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
     test "does not redirect if user is authenticated", %{conn: conn, user: user} do
       conn =
         conn
-        |> assign(:current_scope, Scope.for_user(user))
+        |> assign(:current_user_context, UserContext.for_user(user))
         |> UserAuth.require_authenticated_user([])
 
       refute conn.halted
@@ -411,7 +413,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
 
       conn =
         conn
-        |> assign(:current_scope, Scope.for_user(admin))
+        |> assign(:current_user_context, UserContext.for_user(admin))
         |> UserAuth.require_admin([])
 
       refute conn.halted
@@ -421,7 +423,7 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
       conn =
         conn
         |> fetch_flash()
-        |> assign(:current_scope, Scope.for_user(user))
+        |> assign(:current_user_context, UserContext.for_user(user))
         |> UserAuth.require_admin([])
 
       assert conn.halted
@@ -437,19 +439,19 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
       tokens = [%{token: "token1"}, %{token: "token2"}]
 
       for %{token: token} <- tokens do
-        Contexla.Platform.Web.Endpoint.subscribe("users_sessions:#{Base.url_encode64(token)}")
+        Contexla.Platform.Web.Endpoint.subscribe("identity_sessions:#{Base.url_encode64(token)}")
       end
 
       UserAuth.disconnect_sessions(tokens)
 
       assert_receive %Phoenix.Socket.Broadcast{
         event: "disconnect",
-        topic: "users_sessions:dG9rZW4x"
+        topic: "identity_sessions:dG9rZW4x"
       }
 
       assert_receive %Phoenix.Socket.Broadcast{
         event: "disconnect",
-        topic: "users_sessions:dG9rZW4y"
+        topic: "identity_sessions:dG9rZW4y"
       }
     end
   end
