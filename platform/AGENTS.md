@@ -11,7 +11,11 @@ Follow the repository-wide module naming and placement contract in
 `Contexla.Platform.Test.*`. Existing shorter namespaces are transitional and
 must not be used as precedent.
 
-Run `mix precommit` before finishing a change and address any failures.
+Run `mix precommit` before finishing a change. Fix compilation errors and
+regressions introduced by the change. Report pre-existing failures rather than
+fixing unrelated issues; note them in the completion report as pre-existing.
+If the approved plan explicitly defers operational verification, say so rather
+than skipping it silently.
 
 ## Contexla-specific boundaries
 
