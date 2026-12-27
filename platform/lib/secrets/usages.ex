@@ -147,7 +147,12 @@ defmodule Contexla.Platform.Secrets.Usages do
         action: "secret.resolved",
         resource_type: "secret",
         resource_id: secret.id,
-        metadata: %{version: secret.version, resource_kind: resource_kind, resource_id: resource_id, slot: slot}
+        metadata: %{
+          version: secret.version,
+          resource_kind: resource_kind,
+          resource_id: resource_id,
+          slot: slot
+        }
       })
 
       {:ok, secret.encrypted_value, secret.version}
@@ -263,7 +268,13 @@ defmodule Contexla.Platform.Secrets.Usages do
   `SecretStore.replace_value/4`. The version check is handled internally
   so callers do not need to track it.
   """
-  def replace_for_slot(%UserContext{role: :admin} = ctx, resource_kind, resource_id, slot, new_payload) do
+  def replace_for_slot(
+        %UserContext{role: :admin} = ctx,
+        resource_kind,
+        resource_id,
+        slot,
+        new_payload
+      ) do
     with {:ok, %Usage{} = usage} <- get_for_slot(resource_kind, resource_id, slot),
          {:ok, %Secret{} = secret} <- SecretStore.get(usage.secret_id) do
       SecretStore.replace_value(ctx, secret.id, new_payload, secret.version)

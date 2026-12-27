@@ -259,7 +259,10 @@ defmodule Contexla.Platform.Test.Test.Web.UserAuthTest do
   end
 
   describe "on_mount :require_authenticated" do
-    test "authenticates current_user_context based on a valid user_token", %{conn: conn, user: user} do
+    test "authenticates current_user_context based on a valid user_token", %{
+      conn: conn,
+      user: user
+    } do
       user_token = Identity.generate_user_session_token(user)
       session = conn |> put_session(:user_token, user_token) |> get_session()
 

@@ -42,7 +42,9 @@ defmodule Contexla.Platform.Tools.DispatchWorkerIntegrationTest do
 
       # Step 1: BrowsingServices authorization gate — what DispatchWorker calls first
       # to verify the calling instance is permitted to use this identity profile.
-      assert {:ok, identity_map} = BrowsingServices.get_identity_profile(@instance_id, identity.id)
+      assert {:ok, identity_map} =
+               BrowsingServices.get_identity_profile(@instance_id, identity.id)
+
       assert identity_map.id == identity.id
 
       # Step 2: Full struct load — what DispatchWorker loads to read auth_mode and

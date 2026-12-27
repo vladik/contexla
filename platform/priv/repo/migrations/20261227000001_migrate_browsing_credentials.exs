@@ -15,13 +15,13 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
 
     @primary_key {:id, :binary_id, autogenerate: false}
     schema "platform_credentials" do
-      field :resource_type, :string
-      field :resource_id, :binary_id
-      field :key, :string
-      field :value, Contexla.Platform.Secrets.EncryptedMap
-      field :access_mode, Ecto.Enum, values: [:shared, :restricted]
-      field :authorized_instance_ids, {:array, :binary_id}
-      field :expires_at, :utc_datetime
+      field(:resource_type, :string)
+      field(:resource_id, :binary_id)
+      field(:key, :string)
+      field(:value, Contexla.Platform.Secrets.EncryptedMap)
+      field(:access_mode, Ecto.Enum, values: [:shared, :restricted])
+      field(:authorized_instance_ids, {:array, :binary_id})
+      field(:expires_at, :utc_datetime)
     end
   end
 
@@ -213,7 +213,11 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
     do: %{"auth_mode" => "bearer", "token" => token}
 
   defp build_payload("basic", password, opts),
-    do: %{"auth_mode" => "basic", "username" => Keyword.get(opts, :username, ""), "password" => password}
+    do: %{
+      "auth_mode" => "basic",
+      "username" => Keyword.get(opts, :username, ""),
+      "password" => password
+    }
 
   defp create_secret_and_usage(identity, payload, opts \\ []) do
     suffix = System.unique_integer([:positive, :monotonic])
@@ -276,7 +280,10 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
           )
 
           identity
-          |> Ecto.Changeset.change(access_mode: :restricted, authorized_instance_ids: effective_ids)
+          |> Ecto.Changeset.change(
+            access_mode: :restricted,
+            authorized_instance_ids: effective_ids
+          )
           |> Repo.update!()
         end
     end

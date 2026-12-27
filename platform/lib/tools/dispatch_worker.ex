@@ -130,7 +130,11 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
           application_instance_id: instance_id
         })
 
-        Tools.complete(inv_id, {:error, %{"reason" => "incompatible_auth_payload", "detail" => detail}})
+        Tools.complete(
+          inv_id,
+          {:error, %{"reason" => "incompatible_auth_payload", "detail" => detail}}
+        )
+
         {:discard, :incompatible_auth_payload}
 
       {:error, {:credential_error, ref, :url_required_for_origin_check}} ->
@@ -364,7 +368,11 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   # Both username and password are required for basic auth. Accepting a payload without
   # username would cause build_browsing_auth/1 to return an empty map (no auth injected),
   # silently downgrading the execution to anonymous.
-  defp validate_auth_payload(%{"auth_mode" => "basic", "username" => username, "password" => password})
+  defp validate_auth_payload(%{
+         "auth_mode" => "basic",
+         "username" => username,
+         "password" => password
+       })
        when is_binary(username) and username != "" and is_binary(password) and password != "",
        do: :ok
 

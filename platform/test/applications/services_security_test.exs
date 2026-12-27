@@ -23,7 +23,10 @@ defmodule Contexla.Platform.Applications.ServicesSecurityTest do
                  @dummy_instance,
                  @tool_id,
                  @tool_version,
-                 %{"url" => "https://example.com", "auth" => %{"type" => "bearer", "token" => "xyz"}}
+                 %{
+                   "url" => "https://example.com",
+                   "auth" => %{"type" => "bearer", "token" => "xyz"}
+                 }
                )
     end
 
@@ -34,7 +37,10 @@ defmodule Contexla.Platform.Applications.ServicesSecurityTest do
                  @dummy_instance,
                  @tool_id,
                  @tool_version,
-                 %{"url" => "https://example.com", "headers" => %{"Authorization" => "Bearer xyz"}}
+                 %{
+                   "url" => "https://example.com",
+                   "headers" => %{"Authorization" => "Bearer xyz"}
+                 }
                )
     end
 
@@ -81,7 +87,10 @@ defmodule Contexla.Platform.Applications.ServicesSecurityTest do
                  @dummy_instance,
                  @tool_id,
                  @tool_version,
-                 %{"url" => "https://example.com", "headers" => %{"AUTHORIZATION" => "Bearer xyz"}}
+                 %{
+                   "url" => "https://example.com",
+                   "headers" => %{"AUTHORIZATION" => "Bearer xyz"}
+                 }
                )
     end
 

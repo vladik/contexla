@@ -276,7 +276,8 @@ defmodule Contexla.Platform.Browsing do
     secret_name = "identity-#{identity.id}-auth-#{suffix}"
 
     with {:ok, meta} <- Secrets.create(ctx, %{name: secret_name}, payload),
-         {:ok, _} <- Secrets.assign(ctx, meta.id, "browsing_identity", identity.id, "authentication") do
+         {:ok, _} <-
+           Secrets.assign(ctx, meta.id, "browsing_identity", identity.id, "authentication") do
       :ok
     end
   end

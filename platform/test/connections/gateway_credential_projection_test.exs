@@ -56,19 +56,25 @@ defmodule Contexla.Platform.Connections.GatewayCredentialProjectionTest do
       {:ok, _} = Connections.store_oauth_tokens(conn.id, tokens)
 
       # credentials slot: only static auth config
-      assert {:ok, cred_payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      assert {:ok, cred_payload, _} =
+               Secrets.resolve_for_use("connection", conn.id, "credentials")
+
       assert cred_payload["auth_type"] == "oauth2"
       refute Map.has_key?(cred_payload, "oauth2_client_secret")
       refute Map.has_key?(cred_payload, "access_token")
 
       # oauth_client slot: only the client secret
-      assert {:ok, client_payload, _} = Secrets.resolve_for_use("connection", conn.id, "oauth_client")
+      assert {:ok, client_payload, _} =
+               Secrets.resolve_for_use("connection", conn.id, "oauth_client")
+
       assert Map.has_key?(client_payload, "oauth2_client_secret")
       refute Map.has_key?(client_payload, "auth_type")
       refute Map.has_key?(client_payload, "access_token")
 
       # oauth_tokens slot: only runtime tokens
-      assert {:ok, token_payload, _} = Secrets.resolve_for_use("connection", conn.id, "oauth_tokens")
+      assert {:ok, token_payload, _} =
+               Secrets.resolve_for_use("connection", conn.id, "oauth_tokens")
+
       assert Map.has_key?(token_payload, "access_token")
       assert Map.has_key?(token_payload, "refresh_token")
       refute Map.has_key?(token_payload, "auth_type")
@@ -82,15 +88,20 @@ defmodule Contexla.Platform.Connections.GatewayCredentialProjectionTest do
       refresh_token = "rt-#{System.unique_integer()}"
       expires_at = System.os_time(:second) + 3600
 
-      {:ok, conn} = Connections.create_connection(ctx, oauth2_attrs(%{
-        "credentials" => %{"auth_type" => "oauth2", "oauth2_client_secret" => client_secret}
-      }))
+      {:ok, conn} =
+        Connections.create_connection(
+          ctx,
+          oauth2_attrs(%{
+            "credentials" => %{"auth_type" => "oauth2", "oauth2_client_secret" => client_secret}
+          })
+        )
 
-      {:ok, _} = Connections.store_oauth_tokens(conn.id, %{
-        "access_token" => access_token,
-        "refresh_token" => refresh_token,
-        "token_expires_at" => expires_at
-      })
+      {:ok, _} =
+        Connections.store_oauth_tokens(conn.id, %{
+          "access_token" => access_token,
+          "refresh_token" => refresh_token,
+          "token_expires_at" => expires_at
+        })
 
       # Reconstruct the merged map the connector would receive via with_credentials
       {:ok, creds, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
@@ -129,12 +140,13 @@ defmodule Contexla.Platform.Connections.GatewayCredentialProjectionTest do
     test "disabled credentials slot rejects receive_webhook before connector lookup" do
       ctx = admin_ctx()
 
-      {:ok, conn} = Connections.create_connection(ctx, %{
-        "name" => unique_name(),
-        "connector_key" => "http",
-        "settings" => %{"endpoint" => "https://api.example.com"},
-        "credentials" => %{"auth_type" => "bearer", "signing_secret" => "hmac-secret"}
-      })
+      {:ok, conn} =
+        Connections.create_connection(ctx, %{
+          "name" => unique_name(),
+          "connector_key" => "http",
+          "settings" => %{"endpoint" => "https://api.example.com"},
+          "credentials" => %{"auth_type" => "bearer", "signing_secret" => "hmac-secret"}
+        })
 
       # Disable the credentials Secret
       {:ok, %{secret_id: secret_id}} =
@@ -154,11 +166,12 @@ defmodule Contexla.Platform.Connections.GatewayCredentialProjectionTest do
     test "connection with no credentials passes credential check and fails at connector lookup" do
       ctx = admin_ctx()
 
-      {:ok, conn} = Connections.create_connection(ctx, %{
-        "name" => unique_name(),
-        "connector_key" => "http",
-        "settings" => %{"endpoint" => "https://public.example.com"}
-      })
+      {:ok, conn} =
+        Connections.create_connection(ctx, %{
+          "name" => unique_name(),
+          "connector_key" => "http",
+          "settings" => %{"endpoint" => "https://public.example.com"}
+        })
 
       # No credentials slot configured — anonymous webhook
       assert {:error, :not_found} = Secrets.resolve_for_use("connection", conn.id, "credentials")
@@ -180,13 +193,21 @@ defmodule Contexla.Platform.Connections.GatewayCredentialProjectionTest do
       client_secret = "shared-cs-#{System.unique_integer()}"
 
       # Create two separate OAuth connections that share the same client credentials
-      {:ok, conn1} = Connections.create_connection(ctx, oauth2_attrs(%{
-        "credentials" => %{"auth_type" => "oauth2", "oauth2_client_secret" => client_secret}
-      }))
+      {:ok, conn1} =
+        Connections.create_connection(
+          ctx,
+          oauth2_attrs(%{
+            "credentials" => %{"auth_type" => "oauth2", "oauth2_client_secret" => client_secret}
+          })
+        )
 
-      {:ok, conn2} = Connections.create_connection(ctx, oauth2_attrs(%{
-        "credentials" => %{"auth_type" => "oauth2", "oauth2_client_secret" => client_secret}
-      }))
+      {:ok, conn2} =
+        Connections.create_connection(
+          ctx,
+          oauth2_attrs(%{
+            "credentials" => %{"auth_type" => "oauth2", "oauth2_client_secret" => client_secret}
+          })
+        )
 
       # Both connections resolve the same client secret value
       assert {:ok, %{"oauth2_client_secret" => ^client_secret}, _} =
@@ -205,21 +226,26 @@ defmodule Contexla.Platform.Connections.GatewayCredentialProjectionTest do
       {:ok, shared_meta} =
         Secrets.create(
           ctx,
-          %{name: "shared-oauth-client-#{System.unique_integer()}", description: "Shared OAuth client"},
+          %{
+            name: "shared-oauth-client-#{System.unique_integer()}",
+            description: "Shared OAuth client"
+          },
           %{"oauth2_client_secret" => original_secret}
         )
 
-      {:ok, conn1} = Connections.create_connection(ctx, %{
-        "name" => unique_name(),
-        "connector_key" => "http",
-        "settings" => %{"oauth2_client_id" => "client-id"}
-      })
+      {:ok, conn1} =
+        Connections.create_connection(ctx, %{
+          "name" => unique_name(),
+          "connector_key" => "http",
+          "settings" => %{"oauth2_client_id" => "client-id"}
+        })
 
-      {:ok, conn2} = Connections.create_connection(ctx, %{
-        "name" => unique_name(),
-        "connector_key" => "http",
-        "settings" => %{"oauth2_client_id" => "client-id"}
-      })
+      {:ok, conn2} =
+        Connections.create_connection(ctx, %{
+          "name" => unique_name(),
+          "connector_key" => "http",
+          "settings" => %{"oauth2_client_id" => "client-id"}
+        })
 
       {:ok, _} = Secrets.assign(ctx, shared_meta.id, "connection", conn1.id, "oauth_client")
       {:ok, _} = Secrets.assign(ctx, shared_meta.id, "connection", conn2.id, "oauth_client")
@@ -262,12 +288,13 @@ defmodule Contexla.Platform.Connections.GatewayCredentialProjectionTest do
         )
 
       # Create the connection with inline credentials first
-      {:ok, conn} = Connections.create_connection(ctx, %{
-        "name" => unique_name(),
-        "connector_key" => "http",
-        "settings" => %{"endpoint" => "https://api.example.com"},
-        "credentials" => %{"auth_type" => "bearer", "token" => "original-token"}
-      })
+      {:ok, conn} =
+        Connections.create_connection(ctx, %{
+          "name" => unique_name(),
+          "connector_key" => "http",
+          "settings" => %{"endpoint" => "https://api.example.com"},
+          "credentials" => %{"auth_type" => "bearer", "token" => "original-token"}
+        })
 
       # Verify original credentials slot
       assert {:ok, %{"token" => "original-token"}, _} =

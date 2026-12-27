@@ -267,7 +267,10 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
                     type="select"
                     name="auth_secret_id"
                     value={current_auth_secret_id(@form.data)}
-                    options={[{"— None / enter inline below —", "none"} | Secrets.picker_options(@current_user_context)]}
+                    options={[
+                      {"— None / enter inline below —", "none"}
+                      | Secrets.picker_options(@current_user_context)
+                    ]}
                   />
                   <p class="mt-1 text-xs text-text-muted">
                     Current: {auth_secret_summary(@form.data, @current_user_context)}

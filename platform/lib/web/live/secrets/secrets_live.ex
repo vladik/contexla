@@ -38,7 +38,10 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
             %{label: "Secrets", href: ~p"/secrets"},
             %{label: "New secret", href: nil}
           ])
-          |> assign(:create_form, to_form(%{"name" => "", "description" => "", "value_json" => "{}"}, as: :secret))
+          |> assign(
+            :create_form,
+            to_form(%{"name" => "", "description" => "", "value_json" => "{}"}, as: :secret)
+          )
           |> assign(:selected, nil)
           |> assign(:usages, [])
           |> assign(:rotate_form, nil)
@@ -57,7 +60,10 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
               |> assign(:selected, row)
               |> assign(:usages, usages)
               |> assign(:create_form, nil)
-              |> assign(:rotate_form, to_form(%{"version" => row.version, "value_json" => "{}"}, as: :rotate))
+              |> assign(
+                :rotate_form,
+                to_form(%{"version" => row.version, "value_json" => "{}"}, as: :rotate)
+              )
 
             {:error, :not_found} ->
               socket
@@ -159,7 +165,8 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
          |> push_navigate(to: ~p"/secrets")}
 
       {:error, :has_usages} ->
-        {:noreply, put_flash(socket, :error, "Cannot delete — this secret has active assignments")}
+        {:noreply,
+         put_flash(socket, :error, "Cannot delete — this secret has active assignments")}
     end
   end
 
@@ -174,7 +181,9 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
       <div class="flex items-center justify-between mb-6">
         <div>
           <h1 class="text-xl font-semibold">Secrets</h1>
-          <p class="text-sm text-gray-500 mt-1">Encrypted credentials available to connections and tools.</p>
+          <p class="text-sm text-gray-500 mt-1">
+            Encrypted credentials available to connections and tools.
+          </p>
         </div>
         <UIButton.button navigate={~p"/secrets/new"} variant="primary" size="sm">New secret</UIButton.button>
       </div>
@@ -192,7 +201,11 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
               required
               placeholder="{&quot;username&quot;: &quot;api_user&quot;, &quot;password&quot;: &quot;...&quot;}"
             />
-            <.input field={@create_form[:expires_at]} type="datetime-local" label="Expires at (optional)" />
+            <.input
+              field={@create_form[:expires_at]}
+              type="datetime-local"
+              label="Expires at (optional)"
+            />
             <div class="flex gap-2 mt-4">
               <UIButton.button type="submit" variant="primary" size="sm">Create</UIButton.button>
               <UIButton.button navigate={~p"/secrets"} variant="ghost" size="sm">Cancel</UIButton.button>
@@ -205,21 +218,31 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
         <div class="bg-white border border-gray-200 rounded-lg p-6 mb-6">
           <div class="flex items-start justify-between">
             <div>
-              <h2 class="font-medium"><%= @selected.name %></h2>
-              <p :if={@selected.description} class="text-sm text-gray-500"><%= @selected.description %></p>
+              <h2 class="font-medium">{@selected.name}</h2>
+              <p :if={@selected.description} class="text-sm text-gray-500">{@selected.description}</p>
               <div class="flex gap-4 mt-2 text-xs text-gray-400">
-                <span>Version <%= @selected.version %></span>
+                <span>Version {@selected.version}</span>
                 <span :if={@selected.disabled_at} class="text-red-500">Disabled</span>
-                <span :if={@selected.expires_at}>Expires <%= @selected.expires_at %></span>
+                <span :if={@selected.expires_at}>Expires {@selected.expires_at}</span>
               </div>
             </div>
             <div class="flex gap-2">
               <%= if @selected.disabled_at do %>
-                <UIButton.button phx-click="enable" phx-value-id={@selected.id} variant="soft" size="sm">
+                <UIButton.button
+                  phx-click="enable"
+                  phx-value-id={@selected.id}
+                  variant="soft"
+                  size="sm"
+                >
                   Enable
                 </UIButton.button>
               <% else %>
-                <UIButton.button phx-click="disable" phx-value-id={@selected.id} variant="soft" size="sm">
+                <UIButton.button
+                  phx-click="disable"
+                  phx-value-id={@selected.id}
+                  variant="soft"
+                  size="sm"
+                >
                   Disable
                 </UIButton.button>
               <% end %>
@@ -251,7 +274,7 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
 
           <div class="mt-6 border-t pt-4">
             <h3 class="text-sm font-medium mb-3">
-              Assignments (<%= length(@usages) %>)
+              Assignments ({length(@usages)})
             </h3>
             <%= if Enum.empty?(@usages) do %>
               <p class="text-sm text-gray-400">No assignments yet.</p>
@@ -267,10 +290,10 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
                 </thead>
                 <tbody>
                   <tr :for={u <- @usages} class="border-b border-gray-100">
-                    <td class="py-2 pr-4 font-mono text-xs"><%= u.resource_kind %></td>
-                    <td class="py-2 pr-4 font-mono text-xs"><%= u.resource_id %></td>
-                    <td class="py-2 pr-4"><%= u.slot %></td>
-                    <td class="py-2 text-gray-400 text-xs"><%= u.inserted_at %></td>
+                    <td class="py-2 pr-4 font-mono text-xs">{u.resource_kind}</td>
+                    <td class="py-2 pr-4 font-mono text-xs">{u.resource_id}</td>
+                    <td class="py-2 pr-4">{u.slot}</td>
+                    <td class="py-2 text-gray-400 text-xs">{u.inserted_at}</td>
                   </tr>
                 </tbody>
               </table>
@@ -290,12 +313,12 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
             class="flex items-center justify-between px-4 py-3 hover:bg-gray-50"
           >
             <div>
-              <span class="font-medium text-sm"><%= s.name %></span>
-              <span :if={s.description} class="ml-2 text-xs text-gray-400"><%= s.description %></span>
+              <span class="font-medium text-sm">{s.name}</span>
+              <span :if={s.description} class="ml-2 text-xs text-gray-400">{s.description}</span>
               <div class="flex gap-3 mt-0.5 text-xs text-gray-400">
-                <span>v<%= s.version %></span>
+                <span>v{s.version}</span>
                 <span :if={s.disabled_at} class="text-red-500">disabled</span>
-                <span :if={s.expires_at}>expires <%= s.expires_at %></span>
+                <span :if={s.expires_at}>expires {s.expires_at}</span>
               </div>
             </div>
             <UIButton.button navigate={~p"/secrets/#{s.id}/edit"} variant="ghost" size="sm">

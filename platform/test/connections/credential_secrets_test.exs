@@ -27,7 +27,10 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
         "name" => unique_name(),
         "connector_key" => "http",
         "settings" => %{"endpoint" => "https://api.example.com"},
-        "credentials" => %{"auth_type" => "bearer", "token" => "test-tok-#{System.unique_integer()}"}
+        "credentials" => %{
+          "auth_type" => "bearer",
+          "token" => "test-tok-#{System.unique_integer()}"
+        }
       },
       overrides
     )
@@ -105,11 +108,15 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
       {:ok, conn} = Connections.create_connection(ctx, attrs)
 
       # oauth2_client_secret lives in the dedicated oauth_client slot
-      assert {:ok, oauth_payload, _} = Secrets.resolve_for_use("connection", conn.id, "oauth_client")
+      assert {:ok, oauth_payload, _} =
+               Secrets.resolve_for_use("connection", conn.id, "oauth_client")
+
       assert oauth_payload["oauth2_client_secret"] == "s3cr3t-client"
 
       # auth_type goes to the credentials slot; client secret must not bleed in
-      assert {:ok, cred_payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      assert {:ok, cred_payload, _} =
+               Secrets.resolve_for_use("connection", conn.id, "credentials")
+
       assert cred_payload["auth_type"] == "oauth2"
       refute Map.has_key?(cred_payload, "oauth2_client_secret")
 
@@ -142,7 +149,9 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
 
       {:ok, _} = Connections.update_connection(ctx, conn, %{"name" => unique_name()})
 
-      assert {:ok, payload_after, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      assert {:ok, payload_after, _} =
+               Secrets.resolve_for_use("connection", conn.id, "credentials")
+
       assert payload_after["token"] == payload_before["token"]
     end
 
@@ -189,10 +198,18 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
       ctx = admin_ctx()
       {:ok, conn} = Connections.create_connection(ctx, bearer_attrs())
 
-      tokens_v1 = %{"access_token" => "at-v1", "token_expires_at" => System.os_time(:second) + 3600}
+      tokens_v1 = %{
+        "access_token" => "at-v1",
+        "token_expires_at" => System.os_time(:second) + 3600
+      }
+
       {:ok, _} = Connections.store_oauth_tokens(conn.id, tokens_v1)
 
-      tokens_v2 = %{"access_token" => "at-v2", "token_expires_at" => System.os_time(:second) + 7200}
+      tokens_v2 = %{
+        "access_token" => "at-v2",
+        "token_expires_at" => System.os_time(:second) + 7200
+      }
+
       {:ok, stored} = Connections.store_oauth_tokens(conn.id, tokens_v2)
       assert stored["access_token"] == "at-v2"
 
@@ -226,13 +243,17 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
         })
 
       # Credentials slot unchanged — no token fields, no client secret
-      assert {:ok, cred_payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      assert {:ok, cred_payload, _} =
+               Secrets.resolve_for_use("connection", conn.id, "credentials")
+
       assert cred_payload["auth_type"] == "bearer"
       refute Map.has_key?(cred_payload, "access_token")
       refute Map.has_key?(cred_payload, "oauth2_client_secret")
 
       # Token slot only has token fields
-      assert {:ok, token_payload, _} = Secrets.resolve_for_use("connection", conn.id, "oauth_tokens")
+      assert {:ok, token_payload, _} =
+               Secrets.resolve_for_use("connection", conn.id, "oauth_tokens")
+
       assert token_payload["access_token"] == "at-separate"
       refute Map.has_key?(token_payload, "auth_type")
 
@@ -284,7 +305,10 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
                  "connection",
                  conn.id,
                  "oauth_tokens",
-                 %{"access_token" => "at-replaced", "token_expires_at" => System.os_time(:second) + 7200},
+                 %{
+                   "access_token" => "at-replaced",
+                   "token_expires_at" => System.os_time(:second) + 7200
+                 },
                  version
                )
 

@@ -130,7 +130,9 @@ defmodule Contexla.Platform.SecretsTest do
       {:ok, meta} = Secrets.create(ctx, %{name: "disabled-secret"}, %{"x" => 1})
       {:ok, _} = Secrets.assign(ctx, meta.id, "connection", "conn-disabled", "default")
       :ok = Secrets.disable(ctx, meta.id)
-      assert {:error, :disabled} = Secrets.resolve_for_use("connection", "conn-disabled", "default")
+
+      assert {:error, :disabled} =
+               Secrets.resolve_for_use("connection", "conn-disabled", "default")
     end
   end
 
@@ -146,5 +148,4 @@ defmodule Contexla.Platform.SecretsTest do
       assert usage2.secret_id == meta2.id
     end
   end
-
 end
