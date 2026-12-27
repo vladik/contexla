@@ -20,8 +20,11 @@ defmodule Contexla.Platform.Secrets do
   that needs decryption.
   """
 
+  import Ecto.Query, only: [from: 2]
+
+  alias Contexla.Platform.{Repo}
   alias Contexla.Platform.Identity.UserContext
-  alias Contexla.Platform.Secrets.{SecretStore, Usages}
+  alias Contexla.Platform.Secrets.{SecretStore, Usages, Usage}
 
   # ── Key management ──────────────────────────────────────────────────────────
 
@@ -42,11 +45,33 @@ defmodule Contexla.Platform.Secrets do
   defdelegate list_metadata(ctx), to: SecretStore
   defdelegate get_metadata(ctx, id), to: SecretStore
   defdelegate create(ctx, attrs, payload), to: SecretStore
-  defdelegate replace_value(ctx, id, payload, expected_version), to: SecretStore
   defdelegate update_metadata(ctx, id, attrs), to: SecretStore
-  defdelegate disable(ctx, id), to: SecretStore
   defdelegate enable(ctx, id), to: SecretStore
   defdelegate delete(ctx, id), to: SecretStore
+
+  @doc "Replaces the secret value and invalidates cached sessions for all connection consumers."
+  def replace_value(ctx, id, payload, expected_version) do
+    case SecretStore.replace_value(ctx, id, payload, expected_version) do
+      {:ok, _} = ok ->
+        invalidate_connection_sessions(id)
+        ok
+
+      err ->
+        err
+    end
+  end
+
+  @doc "Disables a secret and invalidates cached sessions for all connection consumers."
+  def disable(ctx, id) do
+    case SecretStore.disable(ctx, id) do
+      :ok ->
+        invalidate_connection_sessions(id)
+        :ok
+
+      err ->
+        err
+    end
+  end
 
   # ── Usage assignment ────────────────────────────────────────────────────────
 
@@ -59,6 +84,25 @@ defmodule Contexla.Platform.Secrets do
   defdelegate system_replace_for_use(resource_kind, resource_id, slot, payload, expected_version),
     to: Usages
   defdelegate replace_for_slot(ctx, resource_kind, resource_id, slot, payload), to: Usages
+
+  # ── Private ─────────────────────────────────────────────────────────────────
+
+  defp invalidate_connection_sessions(secret_id) do
+    connection_ids =
+      from(u in Usage,
+        where: u.secret_id == ^secret_id and u.resource_kind == "connection",
+        select: u.resource_id
+      )
+      |> Repo.all()
+
+    Enum.each(connection_ids, fn conn_id ->
+      Phoenix.PubSub.broadcast(
+        Contexla.PubSub,
+        "connection_sessions",
+        {:close_session, conn_id}
+      )
+    end)
+  end
 
   # ── Picker support (admin UI) ───────────────────────────────────────────────
 

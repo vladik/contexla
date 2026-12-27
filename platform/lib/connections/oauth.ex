@@ -18,15 +18,18 @@ defmodule Contexla.Platform.Connections.OAuth do
   # ── Public API ─────────────────────────────────────────────────────────────
 
   @doc """
-  Returns true if the connection has an OAuth2 access token stored.
-  Used by the UI to decide whether to show "Authorize" or "Re-authorize".
+  Returns true if the connection has an OAuth2 access token stored in its
+  oauth_tokens Secrets slot. Used by the UI to decide whether to show
+  "Authorize" or "Re-authorize".
   """
   @spec connected?(map() | nil) :: boolean()
   def connected?(nil), do: false
 
+  def connected?(%{id: nil}), do: false
+
   def connected?(connection) do
-    case (connection.credentials || %{})["access_token"] do
-      token when is_binary(token) and token != "" -> true
+    case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
+      {:ok, %{"access_token" => token}, _} when is_binary(token) and token != "" -> true
       _ -> false
     end
   end
@@ -95,7 +98,8 @@ defmodule Contexla.Platform.Connections.OAuth do
            StateStore.pop(state_param),
          {:ok, definition} <- fetch_definition(connector_key),
          {:ok, connection} <- load_connection(connection_id),
-         {:ok, tokens} <- fetch_tokens(connection, definition, code, redirect_uri) do
+         {:ok, client_secret} <- resolve_client_secret(connection_id),
+         {:ok, tokens} <- fetch_tokens(connection, client_secret, definition, code, redirect_uri) do
       store_tokens(connection, tokens)
     end
   end
@@ -138,6 +142,14 @@ defmodule Contexla.Platform.Connections.OAuth do
     config = definition.entry_module.oauth2_config()
     creds = connection.credentials || %{}
 
+    # Read current token slot version BEFORE the HTTP call so a concurrent rotation
+    # during the request causes our CAS to fail rather than overwriting newer state.
+    pre_call_version =
+      case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
+        {:ok, _, v} -> v
+        {:error, _} -> nil
+      end
+
     body = %{
       "grant_type" => "refresh_token",
       "refresh_token" => creds["refresh_token"],
@@ -151,31 +163,24 @@ defmodule Contexla.Platform.Connections.OAuth do
 
     case Req.post(opts) do
       {:ok, %Req.Response{status: 200, body: body}} ->
-        tokens = decode_token_response(body)
-        store_tokens(connection, tokens)
+        tokens = decode_token_response(body, creds)
+        store_tokens(connection, tokens, pre_call_version)
 
       {:ok, %Req.Response{body: %{"error" => "invalid_grant"}}} ->
         # Concurrent refresh may have already succeeded — re-read token state from Secrets
-        case Connections.fetch_connection(connection.id) do
-          {:ok, fresh} ->
-            token_state =
-              case Secrets.resolve_for_use("connection", fresh.id, "oauth_tokens") do
-                {:ok, tokens, _} -> tokens
-                {:error, _} -> %{}
-              end
-
-            enriched = %{fresh | credentials: Map.merge(fresh.credentials || %{}, token_state)}
+        case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
+          {:ok, latest_tokens, _} ->
+            enriched = %{connection | credentials: Map.merge(creds, latest_tokens)}
 
             if token_needs_refresh?(enriched),
               do: {:error, :token_refresh_failed},
               else: {:ok, enriched}
 
-          {:error, :not_found} ->
-            {:error, :connection_not_found}
+          {:error, _} ->
+            {:error, :token_refresh_failed}
         end
 
-      {:ok, %Req.Response{body: body}} ->
-        Logger.warning("OAuth token refresh failed: #{inspect(body)}")
+      {:ok, %Req.Response{}} ->
         {:error, :token_refresh_failed}
 
       {:error, reason} ->
@@ -183,16 +188,15 @@ defmodule Contexla.Platform.Connections.OAuth do
     end
   end
 
-  defp fetch_tokens(connection, definition, code, redirect_uri) do
+  defp fetch_tokens(connection, client_secret, definition, code, redirect_uri) do
     config = definition.entry_module.oauth2_config()
-    creds = connection.credentials || %{}
 
     body = %{
       "grant_type" => "authorization_code",
       "code" => code,
       "redirect_uri" => redirect_uri,
       "client_id" => (connection.settings || %{})["oauth2_client_id"] || "",
-      "client_secret" => creds["oauth2_client_secret"] || ""
+      "client_secret" => client_secret
     }
 
     opts =
@@ -201,10 +205,9 @@ defmodule Contexla.Platform.Connections.OAuth do
 
     case Req.post(opts) do
       {:ok, %Req.Response{status: 200, body: body}} ->
-        {:ok, decode_token_response(body)}
+        {:ok, decode_token_response(body, %{})}
 
-      {:ok, %Req.Response{body: body}} ->
-        Logger.warning("OAuth code exchange failed: #{inspect(body)}")
+      {:ok, %Req.Response{}} ->
         {:error, :token_exchange_failed}
 
       {:error, reason} ->
@@ -212,31 +215,43 @@ defmodule Contexla.Platform.Connections.OAuth do
     end
   end
 
-  defp decode_token_response(body) when is_binary(body) do
+  defp resolve_client_secret(connection_id) do
+    case Secrets.resolve_for_use("connection", connection_id, "oauth_client") do
+      {:ok, %{"oauth2_client_secret" => secret}, _} -> {:ok, secret}
+      {:ok, _, _} -> {:ok, ""}
+      {:error, :not_found} -> {:ok, ""}
+      {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
+    end
+  end
+
+  defp decode_token_response(body, _prior) when is_binary(body) do
     case Jason.decode(body) do
-      {:ok, map} -> decode_token_response(map)
+      {:ok, map} -> decode_token_response(map, %{})
       _ -> %{}
     end
   end
 
-  defp decode_token_response(body) when is_map(body) do
+  defp decode_token_response(body, prior) when is_map(body) do
     expires_at =
       case body["expires_in"] do
         n when is_integer(n) -> System.os_time(:second) + n
         _ -> nil
       end
 
+    # Preserve existing refresh_token if the provider omits it in the response
+    refresh_token = body["refresh_token"] || prior["refresh_token"]
+
     %{
       "access_token" => body["access_token"],
-      "refresh_token" => body["refresh_token"],
+      "refresh_token" => refresh_token,
       "token_expires_at" => expires_at,
       "token_scope" => body["scope"]
     }
     |> Map.reject(fn {_, v} -> is_nil(v) end)
   end
 
-  defp store_tokens(connection, tokens) do
-    case Connections.store_oauth_tokens(connection.id, tokens) do
+  defp store_tokens(connection, tokens, pre_call_version \\ nil) do
+    case Connections.store_oauth_tokens(connection.id, tokens, pre_call_version) do
       {:ok, stored_tokens} ->
         {:ok, %{connection | credentials: Map.merge(connection.credentials || %{}, stored_tokens)}}
 

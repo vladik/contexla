@@ -4,8 +4,6 @@ defmodule Contexla.Platform.Connections.Connection do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Secrets.EncryptedMap
-
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
@@ -14,7 +12,9 @@ defmodule Contexla.Platform.Connections.Connection do
     field :description, :string
     field :connector_key, :string
     field :settings, :map, default: %{}
-    field :credentials, EncryptedMap, default: %{}
+    # Transient runtime-only map — never persisted after migration. The DB column
+    # is preserved for the migration rollback window; ordinary Repo loads skip it.
+    field :credentials, :map, virtual: true, default: %{}
 
     timestamps(type: :utc_datetime)
   end

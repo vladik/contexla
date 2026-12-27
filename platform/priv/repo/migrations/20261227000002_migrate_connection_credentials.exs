@@ -6,8 +6,20 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
   require Logger
 
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Connections.Connection
   alias Contexla.Platform.Secrets.{Secret, Usage}
+
+  # Local migration schema that reads the credentials column even after the
+  # runtime Connection schema makes it virtual. Never import the runtime
+  # Connection struct here — the two must stay decoupled.
+  defmodule MigrationConnection do
+    @moduledoc false
+    use Ecto.Schema
+    @primary_key {:id, :binary_id, autogenerate: false}
+    schema "connections" do
+      field :name, :string
+      field :credentials, Contexla.Platform.Secrets.EncryptedMap
+    end
+  end
 
   @credential_field_names ~w(
     auth_type token
@@ -15,6 +27,7 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
     header_name header_value
     param_name param_value
     signing_secret
+    access_key_id secret_access_key sas_token
   )
 
   @oauth_client_fields ~w(oauth2_client_secret)
@@ -32,15 +45,36 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
   end
 
   defp migrate_connection_credentials do
-    connections = Repo.all(Connection)
+    connections = Repo.all(MigrationConnection)
 
-    Enum.each(connections, fn connection ->
-      creds = connection.credentials || %{}
+    {ok_count, failed_ids} =
+      Enum.reduce(connections, {0, []}, fn connection, {ok, failed} ->
+        creds = connection.credentials || %{}
 
-      if map_size(creds) > 0 do
-        migrate_one(connection, creds)
-      end
-    end)
+        if map_size(creds) > 0 do
+          case migrate_one(connection, creds) do
+            :ok -> {ok + 1, failed}
+            {:error, reason} ->
+              Logger.error(
+                "MigrateConnectionCredentials: failed for #{connection.id}: #{inspect(reason)}"
+              )
+              {ok, [connection.id | failed]}
+          end
+        else
+          {ok + 1, failed}
+        end
+      end)
+
+    if failed_ids != [] do
+      Logger.error(
+        "MigrateConnectionCredentials: #{length(failed_ids)} connections could not be migrated: " <>
+          Enum.join(failed_ids, ", ") <>
+          ". These connections will have no credentials slot and will fail auth. " <>
+          "Re-run the migration or reassign credentials manually."
+      )
+    end
+
+    Logger.info("MigrateConnectionCredentials: migrated #{ok_count} connections, #{length(failed_ids)} failed")
   end
 
   defp migrate_one(connection, creds) do
@@ -58,6 +92,14 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
       creds
       |> Map.take(@oauth_token_fields)
       |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    unknown_fields = Map.drop(creds, @credential_field_names ++ @oauth_client_fields ++ @oauth_token_fields)
+    if map_size(unknown_fields) > 0 do
+      Logger.warning(
+        "MigrateConnectionCredentials: connection #{connection.id} has unrecognised credential fields " <>
+          "#{inspect(Map.keys(unknown_fields))} — they will not be migrated"
+      )
+    end
 
     result =
       Repo.transaction(fn ->
@@ -80,13 +122,8 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
       end)
 
     case result do
-      {:ok, :ok} ->
-        :ok
-
-      {:error, reason} ->
-        Logger.error(
-          "MigrateConnectionCredentials: failed for #{connection.id}: #{inspect(reason)}"
-        )
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 

@@ -79,7 +79,7 @@ defmodule Contexla.Applications.ContentFeeder.Workers.FetchWorker do
 
       result =
         try do
-          case Fetcher.fetch(feed) do
+          case Fetcher.fetch(feed, user_id, instance_id) do
             {:ok, raw_entries} ->
               complete_fetch(feed, run, raw_entries, instance_id, user_id)
 

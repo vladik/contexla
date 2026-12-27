@@ -271,6 +271,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
               conn_field_values={@conn_field_values}
               conn_manifest_defaults={@conn_manifest_defaults}
               conn_kv_entries={@conn_kv_entries}
+              current_user_context={@current_user_context}
             />
           <% :edit -> %>
             <.edit_view
@@ -283,6 +284,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
               conn_webhook_url={@conn_webhook_url}
               conn_healths={@conn_healths}
               conn_kv_entries={@conn_kv_entries}
+              current_user_context={@current_user_context}
             />
         <% end %>
       </.surface>
@@ -321,6 +323,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   attr :conn_field_values, :map, required: true
   attr :conn_manifest_defaults, :map, required: true
   attr :conn_kv_entries, :map, required: true
+  attr :current_user_context, :any, required: true
 
   defp new_view(assigns) do
     ~H"""
@@ -489,16 +492,21 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           description="Assign a named Secret you have already created. When set, the inline credential fields above are ignored."
         >
           <div class="max-w-sm">
-            <label class="mb-1.5 block text-sm font-medium text-text-muted">Secret ID</label>
-            <input
-              type="text"
+            <label class="mb-1.5 block text-sm font-medium text-text-muted">Credential Secret</label>
+            <select
               name="connection[credentials_secret_id]"
-              value=""
-              placeholder="Leave blank to use inline credentials"
-              class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-            />
+              class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
+            >
+              <option value="">— Use inline credentials —</option>
+              <option
+                :for={{name, id} <- Secrets.picker_options(@current_user_context)}
+                value={id}
+              >
+                {name}
+              </option>
+            </select>
             <p class="mt-1 text-xs text-text-muted">
-              Binds this connection to a shared Secret (e.g. one created in another integration or the Secrets page).
+              Bind to a shared Secret managed on the Secrets page. Leaves inline fields unused.
             </p>
           </div>
         </.form_section>
@@ -566,6 +574,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   attr :conn_webhook_url, :any, required: true
   attr :conn_healths, :map, required: true
   attr :conn_kv_entries, :map, required: true
+  attr :current_user_context, :any, required: true
 
   defp edit_view(assigns) do
     ~H"""
@@ -758,16 +767,21 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           description="Assign a named Secret you have already created. When set, the inline credential fields above are ignored."
         >
           <div class="max-w-sm">
-            <label class="mb-1.5 block text-sm font-medium text-text-muted">Secret ID</label>
-            <input
-              type="text"
+            <label class="mb-1.5 block text-sm font-medium text-text-muted">Credential Secret</label>
+            <select
               name="connection[credentials_secret_id]"
-              value=""
-              placeholder="Leave blank to use inline credentials"
-              class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-            />
+              class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
+            >
+              <option value="">— Keep current / use inline credentials —</option>
+              <option
+                :for={{name, id} <- Secrets.picker_options(@current_user_context)}
+                value={id}
+              >
+                {name}
+              </option>
+            </select>
             <p class="mt-1 text-xs text-text-muted">
-              Binds this connection to a shared Secret (e.g. one created in another integration or the Secrets page).
+              Rebind to a different shared Secret. Leaves inline fields unused when selected.
             </p>
           </div>
         </.form_section>

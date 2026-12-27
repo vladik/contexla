@@ -71,10 +71,11 @@ defmodule Contexla.Platform.Applications.Services do
     Gateway.connection_health(connection_id)
   end
 
-  def connection_write(connection_id, path_template, params) do
+  def connection_write(connection_id, path_template, params, actor_id \\ nil, instance_id \\ nil) do
     alias Contexla.Platform.Connections.Gateway
 
-    with {:ok, connection} <- fetch_connection(connection_id) do
+    with :ok <- verify_actor_context(actor_id, instance_id),
+         {:ok, connection} <- fetch_connection(connection_id) do
       resource = build_gateway_endpoint(connection, path_template, nil)
       method = Map.get(params, :method, Map.get(params, "method", :post))
 
@@ -89,19 +90,21 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  def connection_read(connection_id, path_template, entity_ref) do
+  def connection_read(connection_id, path_template, entity_ref, actor_id \\ nil, instance_id \\ nil) do
     alias Contexla.Platform.Connections.Gateway
 
-    with {:ok, connection} <- fetch_connection(connection_id) do
+    with :ok <- verify_actor_context(actor_id, instance_id),
+         {:ok, connection} <- fetch_connection(connection_id) do
       resource = build_gateway_endpoint(connection, path_template, entity_ref)
       Gateway.read(%{resource: resource, ref: entity_ref, options: %{}}, connection)
     end
   end
 
-  def connection_read_all(connection_id, path_template, opts) do
+  def connection_read_all(connection_id, path_template, opts, actor_id \\ nil, instance_id \\ nil) do
     alias Contexla.Platform.Connections.Gateway
 
-    with {:ok, connection} <- fetch_connection(connection_id) do
+    with :ok <- verify_actor_context(actor_id, instance_id),
+         {:ok, connection} <- fetch_connection(connection_id) do
       resource = build_gateway_endpoint(connection, path_template, nil)
       Gateway.read_all(%{resource: resource, options: %{}}, connection, opts)
     end
@@ -309,6 +312,14 @@ defmodule Contexla.Platform.Applications.Services do
       {:ok, _} = ok -> ok
       {:error, :not_found} -> {:error, :connection_not_found}
     end
+  end
+
+  # Verifies that the actor exists when an actor_id is provided.
+  # nil actor_id means a system/background job context — allowed without a user record.
+  defp verify_actor_context(nil, _instance_id), do: :ok
+
+  defp verify_actor_context(actor_id, _instance_id) do
+    if Repo.get(User, actor_id), do: :ok, else: {:error, :actor_not_found}
   end
 
   defp ctx(actor_id) do

@@ -150,7 +150,7 @@ defmodule Contexla.Platform.Connections do
 
   Returns `{:ok, token_map}` or `{:error, reason}`.
   """
-  def store_oauth_tokens(connection_id, tokens) when is_map(tokens) do
+  def store_oauth_tokens(connection_id, tokens, pre_call_version \\ nil) when is_map(tokens) do
     token_fields =
       tokens
       |> Map.take(@oauth_token_fields)
@@ -158,8 +158,11 @@ defmodule Contexla.Platform.Connections do
 
     result =
       case Secrets.resolve_for_use("connection", connection_id, "oauth_tokens") do
-        {:ok, _existing, version} ->
-          do_replace_oauth_tokens(connection_id, token_fields, version)
+        {:ok, _existing, current_version} ->
+          # Use the caller-supplied pre-call version for CAS when available;
+          # fall back to the just-read version otherwise.
+          cas_version = pre_call_version || current_version
+          do_replace_oauth_tokens(connection_id, token_fields, cas_version)
 
         {:error, :not_found} ->
           case create_oauth_token_slot(connection_id, token_fields) do
@@ -268,48 +271,19 @@ defmodule Contexla.Platform.Connections do
   defp assign_static_credentials(_ctx, _connection, creds) when map_size(creds) == 0, do: :ok
 
   defp assign_static_credentials(ctx, connection, creds) do
-    case Secrets.get_usage_for_slot("connection", connection.id, "credentials") do
-      {:ok, _usage} ->
-        case Secrets.replace_for_slot(ctx, "connection", connection.id, "credentials", creds) do
-          {:ok, _} ->
-            :ok
-
-          {:error, :version_conflict} ->
-            case Secrets.replace_for_slot(ctx, "connection", connection.id, "credentials", creds) do
-              {:ok, _} -> :ok
-              {:error, reason} -> {:error, reason}
-            end
-
-          {:error, reason} ->
-            {:error, reason}
-        end
-
-      {:error, :not_found} ->
-        create_credential_secret(ctx, connection.id, connection.name, creds)
+    # Always unassign and create a new private Secret — never replace a potentially
+    # shared Secret in-place. The unassigned Secret remains for other consumers.
+    with :ok <- clear_slot(ctx, connection.id, "credentials") do
+      create_credential_secret(ctx, connection.id, connection.name, creds)
     end
   end
 
   defp assign_oauth_client(_ctx, _connection, creds) when map_size(creds) == 0, do: :ok
 
   defp assign_oauth_client(ctx, connection, creds) do
-    case Secrets.get_usage_for_slot("connection", connection.id, "oauth_client") do
-      {:ok, _usage} ->
-        case Secrets.replace_for_slot(ctx, "connection", connection.id, "oauth_client", creds) do
-          {:ok, _} ->
-            :ok
-
-          {:error, :version_conflict} ->
-            case Secrets.replace_for_slot(ctx, "connection", connection.id, "oauth_client", creds) do
-              {:ok, _} -> :ok
-              {:error, reason} -> {:error, reason}
-            end
-
-          {:error, reason} ->
-            {:error, reason}
-        end
-
-      {:error, :not_found} ->
-        create_oauth_client_secret(ctx, connection.id, connection.name, creds)
+    # Same create-and-rebind semantics: never replace a shared oauth_client Secret.
+    with :ok <- clear_slot(ctx, connection.id, "oauth_client") do
+      create_oauth_client_secret(ctx, connection.id, connection.name, creds)
     end
   end
 

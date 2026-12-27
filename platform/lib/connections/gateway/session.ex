@@ -11,6 +11,8 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
   use GenServer
   require Logger
 
+  alias Contexla.Platform.Secrets
+
   def start_link(opts) do
     connection = Keyword.fetch!(opts, :connection)
     connector_module = Keyword.fetch!(opts, :connector_module)
@@ -59,18 +61,43 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
           "Health check failed for #{data.connection.id} (#{inspect(reason)}), attempting reconnect"
         )
 
-        case data.connector_module.open_connection(data.connection) do
-          {:ok, new_state} ->
-            Process.send_after(self(), :check_health, data.health_check_interval_ms)
-            {:noreply, %{data | state: new_state}}
+        # Verify credentials are still valid before reconnecting — revoked or
+        # disabled credentials should stop the session, not silently reconnect.
+        case verify_credentials(data.connection) do
+          :ok ->
+            case data.connector_module.open_connection(data.connection) do
+              {:ok, new_state} ->
+                Process.send_after(self(), :check_health, data.health_check_interval_ms)
+                {:noreply, %{data | state: new_state}}
 
-          {:error, reconnect_reason} ->
+              {:error, reconnect_reason} ->
+                Logger.warning(
+                  "Reconnect failed for #{data.connection.id}: #{inspect(reconnect_reason)}"
+                )
+
+                {:stop, :health_check_reconnect_failed, data}
+            end
+
+          {:error, cred_reason} ->
             Logger.warning(
-              "Reconnect failed for #{data.connection.id}: #{inspect(reconnect_reason)}"
+              "Credentials revoked for #{data.connection.id} (#{inspect(cred_reason)}), stopping session"
             )
 
-            {:stop, :health_check_reconnect_failed, data}
+            {:stop, {:credentials_revoked, cred_reason}, data}
         end
+    end
+  end
+
+  # Checks that the credentials slot is still valid before attempting a reconnect.
+  # :not_found means anonymous (no slot assigned), which is fine.
+  # Any other error means the secret was disabled/expired — stop the session.
+  defp verify_credentials(%{id: nil}), do: :ok
+
+  defp verify_credentials(connection) do
+    case Secrets.resolve_for_use("connection", connection.id, "credentials") do
+      {:ok, _, _} -> :ok
+      {:error, :not_found} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 

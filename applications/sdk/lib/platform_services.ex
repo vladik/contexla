@@ -19,14 +19,18 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback connection_read(
               connection_id :: binary(),
               path_template :: String.t(),
-              entity_ref :: String.t() | nil
+              entity_ref :: String.t() | nil,
+              actor_id :: binary() | nil,
+              instance_id :: binary() | nil
             ) ::
               {:ok, map()} | {:error, term()}
 
   @callback connection_read_all(
               connection_id :: binary(),
               path_template :: String.t(),
-              opts :: keyword()
+              opts :: keyword(),
+              actor_id :: binary() | nil,
+              instance_id :: binary() | nil
             ) ::
               {:ok,
                %{
@@ -45,7 +49,9 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback connection_write(
               connection_id :: binary(),
               path_template :: String.t(),
-              params :: map()
+              params :: map(),
+              actor_id :: binary() | nil,
+              instance_id :: binary() | nil
             ) ::
               {:ok, map()} | {:error, term()}
 

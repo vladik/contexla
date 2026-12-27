@@ -134,13 +134,19 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def get_tool_invocation(actor_id, instance_id, invocation_id),
     do: platform().get_tool_invocation(actor_id, instance_id, invocation_id)
 
-  @spec connection_read(binary() | nil, String.t(), String.t() | nil) ::
+  @spec connection_read(
+          binary() | nil,
+          String.t(),
+          String.t() | nil,
+          binary() | nil,
+          binary() | nil
+        ) ::
           {:ok, map()} | {:error, term()}
-  def connection_read(connection_id, path_template, entity_ref \\ nil)
-  def connection_read(nil, _path_template, _entity_ref), do: {:error, :no_connection}
+  def connection_read(connection_id, path_template, entity_ref \\ nil, actor_id \\ nil, instance_id \\ nil)
+  def connection_read(nil, _path_template, _entity_ref, _actor_id, _instance_id), do: {:error, :no_connection}
 
-  def connection_read(connection_id, path_template, entity_ref),
-    do: platform().connection_read(connection_id, path_template, entity_ref)
+  def connection_read(connection_id, path_template, entity_ref, actor_id, instance_id),
+    do: platform().connection_read(connection_id, path_template, entity_ref, actor_id, instance_id)
 
   @doc """
   Fetches all pages from a paginated connection endpoint.
@@ -152,7 +158,13 @@ defmodule Contexla.Applications.Sdk.Runtime do
 
   - `max_pages:` — maximum number of pages to fetch (default 10)
   """
-  @spec connection_read_all(binary() | nil, String.t(), keyword()) ::
+  @spec connection_read_all(
+          binary() | nil,
+          String.t(),
+          keyword(),
+          binary() | nil,
+          binary() | nil
+        ) ::
           {:ok,
            %{
              items: list(),
@@ -161,11 +173,11 @@ defmodule Contexla.Applications.Sdk.Runtime do
              truncated: boolean()
            }}
           | {:error, term()}
-  def connection_read_all(connection_id, path_template, opts \\ [])
-  def connection_read_all(nil, _path_template, _opts), do: {:error, :no_connection}
+  def connection_read_all(connection_id, path_template, opts \\ [], actor_id \\ nil, instance_id \\ nil)
+  def connection_read_all(nil, _path_template, _opts, _actor_id, _instance_id), do: {:error, :no_connection}
 
-  def connection_read_all(connection_id, path_template, opts),
-    do: platform().connection_read_all(connection_id, path_template, opts)
+  def connection_read_all(connection_id, path_template, opts, actor_id, instance_id),
+    do: platform().connection_read_all(connection_id, path_template, opts, actor_id, instance_id)
 
   @doc """
   Returns the current health status for a connection.
@@ -203,12 +215,19 @@ defmodule Contexla.Applications.Sdk.Runtime do
 
   Returns `{:ok, result}` on success where `result` includes `:connector_key`.
   """
-  @spec connection_write(binary() | nil, String.t(), connection_write_params()) ::
+  @spec connection_write(
+          binary() | nil,
+          String.t(),
+          connection_write_params(),
+          binary() | nil,
+          binary() | nil
+        ) ::
           {:ok, map()} | {:error, term()}
-  def connection_write(nil, _path_template, _params), do: {:error, :no_connection}
+  def connection_write(connection_id, path_template, params, actor_id \\ nil, instance_id \\ nil)
+  def connection_write(nil, _path_template, _params, _actor_id, _instance_id), do: {:error, :no_connection}
 
-  def connection_write(connection_id, path_template, params),
-    do: platform().connection_write(connection_id, path_template, params)
+  def connection_write(connection_id, path_template, params, actor_id, instance_id),
+    do: platform().connection_write(connection_id, path_template, params, actor_id, instance_id)
 
   @doc "Creates a scheduled operation for the given instance. Optionally scoped to a `resource_id`."
   @spec create_schedule(binary(), binary(), map()) :: {:ok, struct()} | {:error, term()}

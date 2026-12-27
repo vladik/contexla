@@ -39,9 +39,8 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_read(%{resource: _} = params, %Connection{} = connection) do
-    connection = with_credentials(connection)
-
-    with {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key),
+    with {:ok, connection} <- with_credentials(connection),
+         {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key),
          {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
       result =
@@ -73,32 +72,34 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   # Populates connection.credentials from Secrets before dispatch.
-  # Merges static credentials, OAuth client credentials, and OAuth token state
-  # into a single transient map. Errors produce an empty contribution rather than
-  # halting dispatch — the connector fails naturally on missing credentials.
+  # Fail-closed on the credentials slot: :not_found = anonymous (OK); any other
+  # error (disabled, expired) = reject the dispatch, never fall back to anonymous.
+  # Supplementary oauth_client and oauth_tokens slots use the same policy.
   # Connections without an id (unsaved, used in test_connection for :new) pass through unchanged.
-  defp with_credentials(%Connection{id: nil} = connection), do: connection
+  defp with_credentials(%Connection{id: nil} = connection), do: {:ok, connection}
 
   defp with_credentials(%Connection{} = connection) do
-    static =
-      case Secrets.resolve_for_use("connection", connection.id, "credentials") do
-        {:ok, payload, _} -> payload
-        {:error, _} -> %{}
-      end
+    with {:ok, static} <- resolve_slot(connection.id, "credentials"),
+         {:ok, with_client} <- merge_slot(connection.id, "oauth_client", static),
+         {:ok, full} <- merge_slot(connection.id, "oauth_tokens", with_client) do
+      {:ok, %{connection | credentials: full}}
+    end
+  end
 
-    with_oauth_client =
-      case Secrets.resolve_for_use("connection", connection.id, "oauth_client") do
-        {:ok, client_creds, _} -> Map.merge(static, client_creds)
-        {:error, _} -> static
-      end
+  defp resolve_slot(connection_id, slot) do
+    case Secrets.resolve_for_use("connection", connection_id, slot) do
+      {:ok, payload, _} -> {:ok, payload}
+      {:error, :not_found} -> {:ok, %{}}
+      {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
+    end
+  end
 
-    full =
-      case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
-        {:ok, tokens, _} -> Map.merge(with_oauth_client, tokens)
-        {:error, _} -> with_oauth_client
-      end
-
-    %{connection | credentials: full}
+  defp merge_slot(connection_id, slot, base) do
+    case Secrets.resolve_for_use("connection", connection_id, slot) do
+      {:ok, payload, _} -> {:ok, Map.merge(base, payload)}
+      {:error, :not_found} -> {:ok, base}
+      {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
+    end
   end
 
   # Fail-closed credential resolution for inbound webhooks.
@@ -172,8 +173,9 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_read_all(params, connection, max_pages) do
-    connection = with_credentials(connection)
-
+    case with_credentials(connection) do
+    {:error, _} = err -> err
+    {:ok, connection} ->
     case BundleRegistry.fetch_connector(connection.connector_key) do
       {:ok, definition} ->
         if function_exported?(definition.entry_module, :fetch_page, 3) do
@@ -215,6 +217,7 @@ defmodule Contexla.Platform.Connections.Gateway do
 
       {:error, :not_found} ->
         {:error, {:unknown_connector, connection.connector_key}}
+    end
     end
   end
 
@@ -277,9 +280,8 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_write(%{resource: _, method: _} = params, %Connection{} = connection) do
-    connection = with_credentials(connection)
-
-    with {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key),
+    with {:ok, connection} <- with_credentials(connection),
+         {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key),
          {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
       result =
@@ -360,8 +362,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   @doc "Tests connectivity for a connection without opening a persistent session."
   @spec test_connection(Connection.t()) :: :ok | {:error, term()}
   def test_connection(%Connection{} = connection) do
-    connection = with_credentials(connection)
-
+    with {:ok, connection} <- with_credentials(connection) do
     case BundleRegistry.fetch_connector(connection.connector_key) do
       {:ok, definition} ->
         with {:ok, connection} <- OAuth.maybe_refresh(connection, definition) do
@@ -384,6 +385,7 @@ defmodule Contexla.Platform.Connections.Gateway do
 
       {:error, :not_found} ->
         {:error, {:unknown_connector, connection.connector_key}}
+    end
     end
   end
 

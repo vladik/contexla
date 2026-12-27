@@ -10,25 +10,30 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
   - JSON + connection: `connection_read_all` — paginated, authenticated, circuit-broken.
   - RSS/Atom + connection: `connection_read` — authenticated fetch, app parses XML.
   - Any type, no connection: direct HTTP, single page, no auth.
+
+  `actor_id` and `instance_id` are threaded through to connection calls for audit context.
+  Pass `nil` for both when calling from a system/background context.
   """
-  @spec fetch(Feed.t()) :: {:ok, [map()]} | {:error, term()}
-  def fetch(%Feed{source_connection_id: conn_id, source_type: :json, url: url})
+  @spec fetch(Feed.t(), binary() | nil, binary() | nil) :: {:ok, [map()]} | {:error, term()}
+  def fetch(feed, actor_id \\ nil, instance_id \\ nil)
+
+  def fetch(%Feed{source_connection_id: conn_id, source_type: :json, url: url}, actor_id, instance_id)
       when not is_nil(conn_id) do
-    case Runtime.connection_read_all(conn_id, url, max_pages: 20) do
+    case Runtime.connection_read_all(conn_id, url, [max_pages: 20], actor_id, instance_id) do
       {:ok, %{items: items}} -> {:ok, normalize_connection_items(items)}
       {:error, reason} -> {:error, reason}
     end
   end
 
-  def fetch(%Feed{source_connection_id: conn_id, source_type: type, url: url})
+  def fetch(%Feed{source_connection_id: conn_id, source_type: type, url: url}, actor_id, instance_id)
       when not is_nil(conn_id) do
-    case Runtime.connection_read(conn_id, url) do
+    case Runtime.connection_read(conn_id, url, nil, actor_id, instance_id) do
       {:ok, %{raw: raw}} -> parse_xml(raw, xml_tag(type))
       {:error, reason} -> {:error, reason}
     end
   end
 
-  def fetch(%Feed{source_connection_id: nil, source_type: type, url: url}) do
+  def fetch(%Feed{source_connection_id: nil, source_type: type, url: url}, _actor_id, _instance_id) do
     with {:ok, body} <- direct_get(url) do
       parse_body(type, body)
     end

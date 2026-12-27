@@ -54,8 +54,7 @@ defmodule Contexla.Connectors.Http.Package do
 
   @impl true
   def read(%{resource: path}, state) do
-    url = resolve_url(state, path)
-
+    with {:ok, url} <- resolve_url(state, path) do
     options =
       [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
       |> Keyword.merge(HttpHelpers.auth_options(state.credentials))
@@ -85,12 +84,13 @@ defmodule Contexla.Connectors.Http.Package do
       {:error, _reason} ->
         {:error, :connection_unavailable}
     end
+    end
   end
 
   @impl true
   def write(%{resource: path, payload: payload} = params, state) do
     method = Map.get(params, :method, :post)
-    url = resolve_url(state, path)
+    with {:ok, url} <- resolve_url(state, path) do
 
     options =
       [
@@ -115,18 +115,12 @@ defmodule Contexla.Connectors.Http.Package do
       {:error, _reason} ->
         {:error, :connection_unavailable}
     end
+    end
   end
 
   @impl true
   def fetch_page(%{resource: path}, cursor, state) do
-    url =
-      case cursor do
-        :first -> resolve_url(state, path)
-        {:cursor, next_url} -> next_url
-        {:offset, n} -> resolve_url(state, path) |> append_query_param("offset", n)
-        {:page, n} -> resolve_url(state, path) |> append_query_param("page", n)
-      end
-
+    with {:ok, url} <- page_url(state, path, cursor) do
     options =
       [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
       |> Keyword.merge(HttpHelpers.auth_options(state.credentials))
@@ -159,19 +153,54 @@ defmodule Contexla.Connectors.Http.Package do
       {:error, _reason} ->
         {:error, :connection_unavailable}
     end
+    end
   end
 
   # ── Private ─────────────────────────────────────────────────────────────────
 
-  defp resolve_url(%{base_endpoint: base}, path) when is_binary(path) do
-    if String.starts_with?(path, ["http://", "https://"]) do
-      path
-    else
-      base <> "/" <> String.trim_leading(path, "/")
+  # Builds the final URL for a paginated request. Cursor URLs from Link headers
+  # are validated to the same origin as the configured endpoint to prevent
+  # credential injection into unintended hosts.
+  defp page_url(state, path, :first), do: resolve_url(state, path)
+
+  defp page_url(%{base_endpoint: base}, _path, {:cursor, next_url}) do
+    if same_origin?(base, next_url),
+      do: {:ok, next_url},
+      else: {:error, :url_origin_mismatch}
+  end
+
+  defp page_url(state, path, {:offset, n}) do
+    with {:ok, base_url} <- resolve_url(state, path) do
+      {:ok, append_query_param(base_url, "offset", n)}
     end
   end
 
-  defp resolve_url(_, path), do: path
+  defp page_url(state, path, {:page, n}) do
+    with {:ok, base_url} <- resolve_url(state, path) do
+      {:ok, append_query_param(base_url, "page", n)}
+    end
+  end
+
+  # Resolves a path to a full URL. Absolute URLs are accepted only if they share
+  # the same origin as the configured endpoint; off-origin absolute URLs are rejected
+  # so credentials are never injected into unintended hosts.
+  defp resolve_url(%{base_endpoint: base}, path) when is_binary(path) do
+    if String.starts_with?(path, ["http://", "https://"]) do
+      if same_origin?(base, path),
+        do: {:ok, path},
+        else: {:error, :url_origin_mismatch}
+    else
+      {:ok, base <> "/" <> String.trim_leading(path, "/")}
+    end
+  end
+
+  defp resolve_url(_, path), do: {:ok, path}
+
+  defp same_origin?(base, url) do
+    %URI{scheme: s1, host: h1, port: p1} = URI.parse(base)
+    %URI{scheme: s2, host: h2, port: p2} = URI.parse(url)
+    s1 == s2 and String.downcase(h1 || "") == String.downcase(h2 || "") and p1 == p2
+  end
 
   defp append_query_param(url, name, value) do
     sep = if String.contains?(url, "?"), do: "&", else: "?"
