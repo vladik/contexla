@@ -106,7 +106,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             :ok
 
           {:ok, {identity_id, identity_config, scenario_steps, session_config, scenario_id}} ->
-            with :ok <- check_identity_config_safe(identity_config) do
+            with :ok <- check_identity_config_safe(identity_config),
+                 :ok <- check_session_config_safe(session_config),
+                 :ok <- check_execution_config_safe(args) do
               browser_profile_config = load_browser_profile_config(browser_profile_id, instance_id)
 
               input =
@@ -394,6 +396,17 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
   defp check_identity_config_safe(_), do: :ok
 
+  # local_storage and session_storage can carry pre-authenticated state (tokens, session IDs)
+  # that would be persisted in the tool invocation input. Block until a Secrets-based approach
+  # is added for session seeding.
+  defp check_session_config_safe(%{"local_storage" => s}) when is_map(s) and map_size(s) > 0,
+    do: {:error, :local_storage_not_supported}
+
+  defp check_session_config_safe(%{"session_storage" => s}) when is_map(s) and map_size(s) > 0,
+    do: {:error, :session_storage_not_supported}
+
+  defp check_session_config_safe(_), do: :ok
+
   defp maybe_put_identity(input, nil, config) when map_size(config) == 0, do: input
 
   defp maybe_put_identity(input, identity_id, config) do
@@ -449,6 +462,24 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     Map.put(input, "scenario", %{"steps" => steps})
   end
 
+  # Fails explicitly when proxy_url carries embedded credentials — they would be
+  # persisted in the invocation input and are not permitted. Use Secrets instead.
+  defp check_execution_config_safe(args) do
+    case get_in(args, ["execution_config", "proxy_url"]) do
+      p when is_binary(p) and p != "" ->
+        case URI.parse(p) do
+          %URI{userinfo: ui} when not is_nil(ui) and ui != "" ->
+            {:error, :proxy_credentials_not_supported}
+
+          _ ->
+            :ok
+        end
+
+      _ ->
+        :ok
+    end
+  end
+
   defp maybe_put_execution_config(input, args) do
     config = Map.get(args, "execution_config") || %{}
 
@@ -456,14 +487,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     |> then(fn i ->
       case Map.get(config, "proxy_url") do
         p when is_binary(p) and p != "" ->
-          case URI.parse(p) do
-            %URI{userinfo: ui} when not is_nil(ui) and ui != "" ->
-              Logger.warning("SnapshotWorker: proxy_url contains embedded credentials — rejected")
-              i
-
-            _ ->
-              Map.put(i, "proxy", %{"url" => p})
-          end
+          # Credential-bearing proxy URLs are rejected in check_execution_config_safe;
+          # any URL reaching here is safe to forward.
+          Map.put(i, "proxy", %{"url" => p})
 
         _ ->
           i

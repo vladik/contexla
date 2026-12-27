@@ -73,40 +73,16 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
           not String.starts_with?(password_ref, "$secret:")
 
       cond do
-        has_bearer_cred or has_bearer_literal ->
-          if has_basic_cred or has_basic_literal do
-            Logger.warning(
-              "MigrateBrowsingCredentials: identity #{identity.id} has both bearer and basic — " <>
-                "migrating bearer only (bearer takes precedence)"
-            )
-          end
-
-          value =
-            if has_bearer_cred do
-              migrate_cred_row(identity, bearer_cred, "bearer", now)
-            else
-              migrate_literal(identity, bearer_ref, "bearer")
-            end
-
-          case value do
-            :ok ->
-              clean_config =
-                config
-                |> Map.delete("bearer_token_ref")
-                |> Map.put("auth_mode", "bearer")
-
-              identity
-              |> Ecto.Changeset.change(config: clean_config)
-              |> Repo.update!()
-
-              if has_bearer_cred, do: Repo.delete!(bearer_cred)
-
-            :skip ->
-              :ok
-          end
-
+        # Basic takes precedence — matches original runtime: basic_auth pattern matched first.
         has_basic_cred or has_basic_literal ->
           username = Map.get(basic_auth, "username") || ""
+
+          if has_bearer_cred or has_bearer_literal do
+            Logger.warning(
+              "MigrateBrowsingCredentials: identity #{identity.id} has both bearer and basic — " <>
+                "migrating basic only (matches runtime precedence)"
+            )
+          end
 
           value =
             if has_basic_cred do
@@ -138,7 +114,51 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
               if has_basic_cred, do: Repo.delete!(basic_cred)
 
             :skip ->
-              :ok
+              # Credential was expired. Set auth_mode so the DispatchWorker returns
+              # :secret_not_assigned instead of silently treating the profile as anonymous.
+              clean_config = Map.put(config, "auth_mode", "basic")
+
+              identity
+              |> Ecto.Changeset.change(config: clean_config)
+              |> Repo.update!()
+
+              if has_basic_cred, do: Repo.delete!(basic_cred)
+          end
+
+        has_bearer_cred or has_bearer_literal ->
+          value =
+            if has_bearer_cred do
+              migrate_cred_row(identity, bearer_cred, "bearer", now)
+            else
+              migrate_literal(identity, bearer_ref, "bearer")
+            end
+
+          case value do
+            :ok ->
+              clean_config =
+                config
+                |> Map.delete("bearer_token_ref")
+                |> Map.put("auth_mode", "bearer")
+
+              identity
+              |> Ecto.Changeset.change(config: clean_config)
+              |> Repo.update!()
+
+              if has_bearer_cred, do: Repo.delete!(bearer_cred)
+
+            :skip ->
+              # Credential was expired. Set auth_mode so the DispatchWorker returns
+              # :secret_not_assigned instead of silently treating the profile as anonymous.
+              clean_config =
+                config
+                |> Map.delete("bearer_token_ref")
+                |> Map.put("auth_mode", "bearer")
+
+              identity
+              |> Ecto.Changeset.change(config: clean_config)
+              |> Repo.update!()
+
+              if has_bearer_cred, do: Repo.delete!(bearer_cred)
           end
 
         true ->
@@ -159,7 +179,11 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
 
       if is_binary(actual_value) and actual_value != "" do
         payload = build_payload(type, actual_value, opts)
-        create_secret_and_usage(identity, payload)
+        # Transfer future expires_at so the secret inherits the credential's expiry.
+        secret_opts =
+          if not is_nil(cred.expires_at), do: [expires_at: cred.expires_at], else: []
+
+        create_secret_and_usage(identity, payload, secret_opts)
 
         # Reconcile authorization: apply the intersection of credential and profile restrictions
         reconcile_authorization(identity, cred)
@@ -191,14 +215,22 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
   defp build_payload("basic", password, opts),
     do: %{"auth_mode" => "basic", "username" => Keyword.get(opts, :username, ""), "password" => password}
 
-  defp create_secret_and_usage(identity, payload) do
+  defp create_secret_and_usage(identity, payload, opts \\ []) do
     suffix = System.unique_integer([:positive, :monotonic])
     auth_type = Map.get(payload, "auth_mode")
     secret_name = "identity-#{identity.id}-#{auth_type}-#{suffix}"
 
+    attrs = %{name: secret_name, created_by_user_id: nil}
+
+    attrs =
+      case Keyword.get(opts, :expires_at) do
+        nil -> attrs
+        expires_at -> Map.put(attrs, :expires_at, expires_at)
+      end
+
     secret =
       %Secret{}
-      |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, payload)
+      |> Secret.create_changeset(attrs, payload)
       |> Repo.insert!()
 
     %Usage{}
@@ -212,35 +244,39 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
     |> Repo.insert!()
   end
 
-  # Compute intersection of credential's authorized_instance_ids with profile's.
-  # If the intersection is narrower than the profile's current list, tighten the profile.
+  # Compute the effective authorized_instance_ids as the intersection of credential and profile.
+  # Handles the shared-profile case: when a profile is :shared (no restriction) but the
+  # credential was :restricted, the credential's list becomes the governing restriction.
   defp reconcile_authorization(identity, cred) do
-    cred_access = cred.access_mode
     cred_ids = cred.authorized_instance_ids || []
-    profile_ids = identity.authorized_instance_ids || []
 
-    cond do
-      cred_access == :shared ->
-        # Credential was shared — profile's existing access control is the governing policy
+    case cred.access_mode do
+      :shared ->
+        # Credential is shared — profile's existing access control governs, nothing to tighten
         :ok
 
-      cred_access == :restricted and cred_ids == [] ->
-        # Credential was restricted with nobody — tighten profile to nobody
-        identity
-        |> Ecto.Changeset.change(access_mode: :restricted, authorized_instance_ids: [])
-        |> Repo.update!()
+      :restricted ->
+        # Credential imposed a restriction. When the profile is :shared, the credential's list
+        # is the full restriction. When both are restricted, take the narrower intersection.
+        effective_ids =
+          if identity.access_mode == :shared do
+            cred_ids
+          else
+            Enum.filter(identity.authorized_instance_ids || [], fn id -> id in cred_ids end)
+          end
 
-      true ->
-        intersection = Enum.filter(profile_ids, fn id -> id in cred_ids end)
+        needs_update =
+          identity.access_mode != :restricted or
+            Enum.sort(identity.authorized_instance_ids || []) != Enum.sort(effective_ids)
 
-        if intersection != profile_ids do
+        if needs_update do
           Logger.warning(
-            "MigrateBrowsingCredentials: tightening identity #{identity.id} authorized_instance_ids " <>
-              "to intersection of profile and credential: #{inspect(intersection)}"
+            "MigrateBrowsingCredentials: tightening identity #{identity.id} " <>
+              "to #{inspect(effective_ids)} (preserving credential restriction)"
           )
 
           identity
-          |> Ecto.Changeset.change(access_mode: :restricted, authorized_instance_ids: intersection)
+          |> Ecto.Changeset.change(access_mode: :restricted, authorized_instance_ids: effective_ids)
           |> Repo.update!()
         end
     end

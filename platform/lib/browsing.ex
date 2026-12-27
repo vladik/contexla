@@ -46,8 +46,6 @@ defmodule Contexla.Platform.Browsing do
   DispatchWorker via `Secrets.resolve_for_use/3`.
   """
 
-  require Logger
-
   alias Contexla.Platform.{Repo, Secrets}
   alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Browsing.Profiles.{Browsers, Identities, Sessions, Routings}
@@ -192,27 +190,38 @@ defmodule Contexla.Platform.Browsing do
         |> Map.delete("auth_secret_id")
         |> Map.delete(:auth_secret_id)
 
+      auth_mode_from_config = Map.get(clean_config, "auth_mode")
+
       auth_input =
         cond do
-          auth_secret_id == "none" ->
-            {:clear}
-
-          is_binary(auth_secret_id) && auth_secret_id != "" ->
-            {:secret_id, auth_secret_id}
-
+          # Inline create always wins — most explicit signal from the form.
           is_binary(bearer_token) && bearer_token != "" ->
             {:new_bearer, bearer_token}
 
           is_binary(basic_password) && basic_password != "" ->
             {:new_basic, basic_username || "", basic_password}
 
+          # Explicit "none" mode from the auth_mode select — clears all credentials.
+          # Checked before picker so selecting auth_mode:none with a preloaded picker
+          # value still results in a clear.
+          auth_mode_from_config == "none" ->
+            {:clear}
+
+          # Specific secret selected from picker — assign it.
+          is_binary(auth_secret_id) && auth_secret_id not in ["", "none"] ->
+            {:secret_id, auth_secret_id}
+
+          # Picker set to "none" explicitly — clear the assignment.
+          auth_secret_id == "none" ->
+            {:clear}
+
           true ->
             {:keep}
         end
 
-      # Set auth_mode in config when creating inline — used by the UI summary and
-      # `identity_method_summary/1`. Not set for {:keep} (preserve existing) or
-      # {:secret_id} (auth_mode lives in the secret payload, unknown here).
+      # Keep auth_mode in config for {:secret_id} and {:keep} — the form's auth_mode select
+      # is preserved as-is in clean_config (not stripped above). Only override for inline
+      # create or clear so the UI summary and DispatchWorker stay in sync.
       clean_attrs =
         case auth_input do
           {:clear} ->
@@ -250,37 +259,15 @@ defmodule Contexla.Platform.Browsing do
   end
 
   defp assign_auth_secret(ctx, identity, {:new_bearer, token}) do
-    rotate_or_create_auth_secret(ctx, identity, %{"auth_mode" => "bearer", "token" => token})
+    create_and_assign_auth_secret(ctx, identity, %{"auth_mode" => "bearer", "token" => token})
   end
 
   defp assign_auth_secret(ctx, identity, {:new_basic, username, password}) do
-    rotate_or_create_auth_secret(ctx, identity, %{
+    create_and_assign_auth_secret(ctx, identity, %{
       "auth_mode" => "basic",
       "username" => username,
       "password" => password
     })
-  end
-
-  # Rotates the secret value in-place if an assignment already exists; otherwise creates
-  # a new secret and assigns it. This prevents duplicate secret names on repeated inline edits.
-  defp rotate_or_create_auth_secret(ctx, identity, payload) do
-    case Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication") do
-      {:ok, usage} ->
-        case Secrets.get_metadata(ctx, usage.secret_id) do
-          {:ok, meta} ->
-            case Secrets.replace_value(ctx, meta.id, payload, meta.version) do
-              {:ok, _} -> :ok
-              {:error, :version_conflict} -> create_and_assign_auth_secret(ctx, identity, payload)
-              {:error, reason} -> {:error, reason}
-            end
-
-          {:error, :not_found} ->
-            create_and_assign_auth_secret(ctx, identity, payload)
-        end
-
-      {:error, :not_found} ->
-        create_and_assign_auth_secret(ctx, identity, payload)
-    end
   end
 
   defp create_and_assign_auth_secret(ctx, identity, payload) do
@@ -292,8 +279,6 @@ defmodule Contexla.Platform.Browsing do
       :ok
     end
   end
-
-  defp normalize_config_keys(nil), do: %{}
 
   defp normalize_config_keys(config) when is_map(config) do
     Map.new(config, fn

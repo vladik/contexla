@@ -1,14 +1,15 @@
 defmodule Contexla.Platform.Test.Browsing.IdentityCredentialsTest do
   use Contexla.Platform.Test.Support.DataCase, async: true
 
+  import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
+
   alias Contexla.Platform.{Browsing, Secrets}
-  alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Secrets.Secret
 
   @instance_a "00000000-0000-0000-0000-000000000003"
 
-  defp admin_ctx, do: %UserContext{id: Ecto.UUID.generate(), role: :admin}
-  defp non_admin_ctx, do: %UserContext{id: Ecto.UUID.generate(), role: :user}
+  defp admin_ctx, do: user_context_fixture(admin_fixture())
+  defp non_admin_ctx, do: user_context_fixture(user_fixture())
 
   defp unique_name(base \\ "Test Identity"),
     do: "#{base} #{System.unique_integer([:positive])}"
@@ -93,7 +94,7 @@ defmodule Contexla.Platform.Test.Browsing.IdentityCredentialsTest do
   end
 
   describe "update_identity_profile/3 — Secret rotation" do
-    test "rotates bearer token in-place, reusing the same usage assignment" do
+    test "inline edit creates a new Secret, reusing the usage slot row" do
       ctx = admin_ctx()
 
       {:ok, identity} =
@@ -107,16 +108,21 @@ defmodule Contexla.Platform.Test.Browsing.IdentityCredentialsTest do
 
       {:ok, _updated} =
         Browsing.update_identity_profile(ctx, identity, %{
-          "config" => %{"bearer_token" => "rotated"}
+          "config" => %{"bearer_token" => "new_token"}
         })
 
       {:ok, usage_after} =
         Secrets.get_usage_for_slot("browsing_identity", identity.id, "authentication")
 
+      # The usage slot row is reused (upsert preserves the row ID) but a NEW Secret is
+      # created — the old shared Secret is never modified in place.
       assert usage_before.id == usage_after.id,
-             "usage assignment must be reused on rotation, not replaced"
+             "usage slot row must be reused (upsert)"
 
-      assert {:ok, %{"token" => "rotated"}, _} =
+      assert usage_before.secret_id != usage_after.secret_id,
+             "inline edit must create a new Secret, not rotate the shared one in place"
+
+      assert {:ok, %{"token" => "new_token"}, _} =
                Secrets.resolve_for_use("browsing_identity", identity.id, "authentication")
     end
 
@@ -160,7 +166,8 @@ defmodule Contexla.Platform.Test.Browsing.IdentityCredentialsTest do
 
       {:ok, _updated} =
         Browsing.update_identity_profile(ctx, identity, %{
-          "auth_secret_id" => "none"
+          "auth_secret_id" => "none",
+          "config" => %{}
         })
 
       assert {:error, :not_found} =

@@ -14,6 +14,14 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   derived from the authorized profile — never from the invocation input.
   Resolved values exist only in memory.
 
+  Authenticated profiles (auth_mode bearer or basic) require at least one
+  `authorized_origins` entry. Execution is denied when the list is empty to
+  prevent credentials being forwarded to arbitrary destinations.
+
+  Direct `auth` field submissions in the browsing tool input are rejected.
+  Authentication must be configured via an identity profile; agents cannot
+  supply credentials inline.
+
   Invocations containing legacy `$secret:` credential references in their input
   are rejected immediately (they cannot be executed under the current security
   model) rather than resolved or retried.
@@ -185,12 +193,19 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   end
 
   # Injects approved, path-specific credentials from known descriptors.
-  # Rejects any input containing legacy $secret: refs.
+  # Rejects legacy $secret: refs and direct auth field submissions for the browsing tool.
   defp inject_approved_credentials(input, instance_id, tool_id) do
-    if has_legacy_refs?(input) do
-      {:error, :incompatible_invocation_format}
-    else
-      resolve_identity_credentials(input, instance_id, tool_id)
+    cond do
+      has_legacy_refs?(input) ->
+        {:error, :incompatible_invocation_format}
+
+      # Agents must not submit auth directly for the web-browser tool — authentication
+      # must be configured via an identity profile and injected by the platform.
+      tool_id == @web_browser_tool_id and Map.has_key?(input, "auth") ->
+        {:error, {:credential_error, "direct_auth_input", :unauthorized_input_field}}
+
+      true ->
+        resolve_identity_credentials(input, instance_id, tool_id)
     end
   end
 
@@ -229,40 +244,47 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
         {:ok, input}
 
       profile_id ->
-        with {:ok, profile} <- load_authorized_profile(profile_id, instance_id) do
-          auth_mode = get_in(profile.config || %{}, ["auth_mode"])
-          authorized_origins = get_in(profile.config || %{}, ["authorized_origins"]) || []
+        # Wrap profile resolution errors in credential_error so they reach the right
+        # handler in perform/1 instead of being misidentified as :invocation_not_found.
+        case load_authorized_profile(profile_id, instance_id) do
+          {:error, reason} ->
+            {:error, {:credential_error, "identity_profile:#{profile_id}", reason}}
 
-          # authorized_origins comes exclusively from the authorized profile,
-          # not from the invocation input — prevents bypass via input mutation.
-          base_input =
-            input
-            |> Map.delete("identity_profile_id")
-            |> Map.delete("authorized_origins")
-            |> then(fn i ->
-              if Enum.empty?(authorized_origins),
-                do: i,
-                else: Map.put(i, "authorized_origins", authorized_origins)
-            end)
+          {:ok, profile} ->
+            auth_mode = get_in(profile.config || %{}, ["auth_mode"])
+            authorized_origins = get_in(profile.config || %{}, ["authorized_origins"]) || []
 
-          if auth_mode in [nil, "none"] do
-            # Anonymous/visitor profile — no credentials needed
-            {:ok, base_input}
-          else
-            with :ok <- verify_target_origin(base_input, authorized_origins),
-                 {:ok, payload, _version} <-
-                   Secrets.resolve_for_use("browsing_identity", profile_id, "authentication"),
-                 :ok <- validate_auth_payload(payload) do
-              {:ok, Map.merge(base_input, build_browsing_auth(payload))}
+            # authorized_origins comes exclusively from the authorized profile,
+            # not from the invocation input — prevents bypass via input mutation.
+            base_input =
+              input
+              |> Map.delete("identity_profile_id")
+              |> Map.delete("authorized_origins")
+              |> then(fn i ->
+                if Enum.empty?(authorized_origins),
+                  do: i,
+                  else: Map.put(i, "authorized_origins", authorized_origins)
+              end)
+
+            if auth_mode in [nil, "none"] do
+              # Anonymous/visitor profile — no credentials needed
+              {:ok, base_input}
             else
-              {:error, :not_found} ->
-                {:error,
-                 {:credential_error, "identity_profile:#{profile_id}", :secret_not_assigned}}
+              with :ok <- require_authorized_origins(profile_id, authorized_origins),
+                   :ok <- verify_target_origin(base_input, authorized_origins),
+                   {:ok, payload, _version} <-
+                     Secrets.resolve_for_use("browsing_identity", profile_id, "authentication"),
+                   :ok <- validate_auth_payload(payload) do
+                {:ok, Map.merge(base_input, build_browsing_auth(payload))}
+              else
+                {:error, :not_found} ->
+                  {:error,
+                   {:credential_error, "identity_profile:#{profile_id}", :secret_not_assigned}}
 
-              {:error, reason} ->
-                {:error, {:credential_error, "identity_profile:#{profile_id}", reason}}
+                {:error, reason} ->
+                  {:error, {:credential_error, "identity_profile:#{profile_id}", reason}}
+              end
             end
-          end
         end
     end
   end
@@ -284,6 +306,17 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
       {:error, _} ->
         {:error, :not_found}
     end
+  end
+
+  # Requires at least one authorized_origin for authenticated profiles. Allowing any
+  # destination with credentials attached is an SSRF / credential-forwarding risk.
+  # Anonymous profiles skip this check entirely (they never reach here).
+  defp require_authorized_origins(_profile_id, origins) when origins != [] and not is_nil(origins),
+    do: :ok
+
+  defp require_authorized_origins(profile_id, _origins) do
+    {:error,
+     {:credential_error, "identity_profile:#{profile_id}", :missing_authorized_origins}}
   end
 
   # Verifies the tool's target URL falls within the profile's authorized_origins.

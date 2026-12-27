@@ -241,17 +241,33 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
             <fieldset class="rounded-lg border border-border p-4">
               <legend class="px-1 text-xs font-medium text-text-muted">Authentication</legend>
               <p class="mb-3 text-xs text-text-muted">
-                Select an existing secret or create a new one inline. Leave token and password
-                blank to keep the existing assignment unchanged.
+                Select an authentication mode, then pick an existing secret or create a new one
+                inline. Leave token and password blank to keep the existing assignment unchanged.
               </p>
               <div class="space-y-3">
                 <div>
-                  <label class="mb-1 block text-xs text-text-muted">Authentication secret</label>
+                  <label class="mb-1 block text-xs text-text-muted">Authentication mode</label>
+                  <.input
+                    type="select"
+                    name="identity[config][auth_mode]"
+                    value={get_in(@form.data.config || %{}, ["auth_mode"]) || "none"}
+                    options={[
+                      {"None — visitor profile", "none"},
+                      {"Bearer token", "bearer"},
+                      {"Basic auth (username + password)", "basic"}
+                    ]}
+                  />
+                  <p class="mt-1 text-xs text-text-muted">
+                    Setting mode to None clears any existing credential assignment.
+                  </p>
+                </div>
+                <div>
+                  <label class="mb-1 block text-xs text-text-muted">Authentication secret (optional — select to reuse an existing secret)</label>
                   <.input
                     type="select"
                     name="auth_secret_id"
                     value={current_auth_secret_id(@form.data)}
-                    options={[{"— None —", "none"} | Secrets.picker_options(@current_user_context)]}
+                    options={[{"— None / enter inline below —", "none"} | Secrets.picker_options(@current_user_context)]}
                   />
                   <p class="mt-1 text-xs text-text-muted">
                     Current: {auth_secret_summary(@form.data, @current_user_context)}
