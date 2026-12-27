@@ -76,7 +76,7 @@ defmodule Contexla.Platform.Web.McpController do
 
       String.starts_with?(key, "ctx_") ->
         case Identity.verify_api_token(key) do
-          {:ok, user} -> {:ok, UserContext.for_user(user)}
+          {:ok, token} -> Identity.context_for_api_token(token)
           {:error, _} -> {:error, :unauthenticated}
         end
 

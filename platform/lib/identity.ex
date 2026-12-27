@@ -41,6 +41,7 @@ defmodule Contexla.Platform.Identity do
     PasswordResets,
     User,
     SessionTokens,
+    UserContext,
     Users
   }
 
@@ -72,6 +73,7 @@ defmodule Contexla.Platform.Identity do
     Users.get_by_email_and_password(email, password)
   end
 
+  def get_user(id), do: Users.get(id)
   def get_user!(id), do: Users.get!(id)
 
   def get_first_admin, do: Users.get_first_admin()
@@ -152,11 +154,35 @@ defmodule Contexla.Platform.Identity do
 
   # --- API tokens ---
 
-  # Tokens are no longer user-scoped (user_id column removed in 20261223000008).
-  # These functions preserve the existing call sites; the user parameter is
-  # accepted but not forwarded — tokens are platform-scoped by default.
-  def create_api_token(%User{} = _user, name, opts \\ []), do: ApiTokens.create(name, opts)
-  def list_api_tokens(_user_id), do: []
-  def revoke_api_token(id, _user_id), do: ApiTokens.delete(id)
+  def create_api_token(%User{} = user, name, opts \\ []),
+    do: ApiTokens.create(name, Keyword.put(opts, :scope, "user:#{user.id}"))
+
+  def list_api_tokens(user_id), do: ApiTokens.list_for_scope("user:#{user_id}")
+
+  def revoke_api_token(id, user_id), do: ApiTokens.delete_for_user(id, "user:#{user_id}")
+
   def verify_api_token(raw_token), do: ApiTokens.verify(raw_token)
+
+  @doc """
+  Resolves a UserContext from a verified ApiToken.
+
+  For user-scoped tokens (`scope: "user:<id>"`), looks up the owning user.
+  For platform-scoped tokens, resolves the first admin.
+  Returns `{:ok, %UserContext{}}` or `{:error, :unauthenticated}`.
+  """
+  def context_for_api_token(%{scope: "user:" <> user_id}) do
+    case Users.get(user_id) do
+      nil -> {:error, :unauthenticated}
+      user -> {:ok, UserContext.for_user(user)}
+    end
+  end
+
+  def context_for_api_token(%{scope: "platform"}) do
+    case Users.get_first_admin() do
+      nil -> {:error, :unauthenticated}
+      user -> {:ok, UserContext.for_user(user)}
+    end
+  end
+
+  def context_for_api_token(_token), do: {:error, :unauthenticated}
 end

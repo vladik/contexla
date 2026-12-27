@@ -212,12 +212,25 @@ defmodule Contexla.Platform.Secrets.Usages do
   UserContext. Looks up the usage by resource identity, checks the slot is
   not disabled, and atomically replaces the value using optimistic concurrency.
 
-  Returns `{:ok, new_version}` or `{:error, :not_found | :disabled | :version_mismatch | :version_conflict}`.
+  `expected_secret_id` is optional. When provided, the transaction verifies
+  that the slot still points to the same Secret that was read before the
+  operation started, guarding against slot reassignment between reads.
+
+  Returns `{:ok, new_version}` or
+  `{:error, :not_found | :disabled | :version_mismatch | :version_conflict | :secret_id_mismatch}`.
   """
-  def system_replace_for_use(resource_kind, resource_id, slot, new_payload, expected_version)
+  def system_replace_for_use(
+        resource_kind,
+        resource_id,
+        slot,
+        new_payload,
+        expected_version,
+        expected_secret_id \\ nil
+      )
       when is_map(new_payload) do
     Repo.transaction(fn ->
       with {:ok, %Usage{} = usage} <- get_for_slot(resource_kind, resource_id, slot),
+           :ok <- check_secret_id(usage, expected_secret_id),
            {:ok, %Secret{} = secret} <- SecretStore.get(usage.secret_id),
            :ok <- check_not_disabled(secret),
            :ok <- check_version(secret, expected_version) do
@@ -285,6 +298,10 @@ defmodule Contexla.Platform.Secrets.Usages do
     do: {:error, :unauthorized}
 
   # ── Private ──────────────────────────────────────────────────────────────────
+
+  defp check_secret_id(_usage, nil), do: :ok
+  defp check_secret_id(%Usage{secret_id: id}, id), do: :ok
+  defp check_secret_id(%Usage{}, _), do: {:error, :secret_id_mismatch}
 
   defp check_not_disabled(%Secret{disabled_at: nil}), do: :ok
   defp check_not_disabled(%Secret{}), do: {:error, :disabled}

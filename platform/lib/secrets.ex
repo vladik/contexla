@@ -85,6 +85,16 @@ defmodule Contexla.Platform.Secrets do
   defdelegate system_replace_for_use(resource_kind, resource_id, slot, payload, expected_version),
     to: Usages
 
+  defdelegate system_replace_for_use(
+                resource_kind,
+                resource_id,
+                slot,
+                payload,
+                expected_version,
+                expected_secret_id
+              ),
+              to: Usages
+
   defdelegate replace_for_slot(ctx, resource_kind, resource_id, slot, payload), to: Usages
 
   # ── Private ─────────────────────────────────────────────────────────────────

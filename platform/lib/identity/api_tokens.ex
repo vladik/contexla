@@ -30,6 +30,14 @@ defmodule Contexla.Platform.Identity.ApiTokens do
     end
   end
 
+  def delete_for_user(id, scope) do
+    case Repo.get(ApiToken, id) do
+      nil -> {:error, :not_found}
+      %{scope: ^scope} = token -> Repo.delete(token)
+      _ -> {:error, :unauthorized}
+    end
+  end
+
   def verify(raw_token) when is_binary(raw_token) do
     with {:ok, hashed} <- ApiToken.hash_token(raw_token),
          token when not is_nil(token) <- Repo.get_by(ApiToken, token_hash: hashed),

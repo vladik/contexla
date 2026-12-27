@@ -28,6 +28,8 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
       {:ok, state} ->
         {open_secret_id, open_version} = snapshot_credentials_identity(connection)
 
+        Phoenix.PubSub.subscribe(Contexla.PubSub, "connection_sessions")
+
         if function_exported?(connector_module, :check_connection, 1) do
           Process.send_after(self(), :check_health, health_check_interval_ms)
         end
@@ -52,6 +54,14 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
   def handle_call(:get_state, _from, %{state: state} = data) do
     {:reply, state, data}
   end
+
+  @impl true
+  def handle_info({:close_session, connection_id}, %{connection: %{id: connection_id}} = data) do
+    Logger.info("Session #{connection_id} received close_session broadcast, stopping")
+    {:stop, :close_session_broadcast, data}
+  end
+
+  def handle_info({:close_session, _other_id}, data), do: {:noreply, data}
 
   @impl true
   def handle_info(:check_health, data) do

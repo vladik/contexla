@@ -45,7 +45,7 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  def create_connection(%UserContext{} = ctx, attrs) do
+  def create_connection(%UserContext{role: :admin} = ctx, attrs) do
     {cred_input, conn_attrs} = extract_credential_input(attrs)
 
     with :ok <- validate_credential_secret_payload(cred_input, conn_attrs) do
@@ -76,7 +76,9 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  def update_connection(%UserContext{} = ctx, %Connection{} = connection, attrs) do
+  def create_connection(%UserContext{}, _attrs), do: {:error, :unauthorized}
+
+  def update_connection(%UserContext{role: :admin} = ctx, %Connection{} = connection, attrs) do
     {cred_input, conn_attrs} = extract_credential_input(attrs)
 
     with :ok <- validate_credential_secret_payload(cred_input, conn_attrs) do
@@ -125,7 +127,9 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  def delete_connection(%UserContext{} = ctx, %Connection{} = connection) do
+  def update_connection(%UserContext{}, %Connection{}, _attrs), do: {:error, :unauthorized}
+
+  def delete_connection(%UserContext{role: :admin} = ctx, %Connection{} = connection) do
     result =
       Repo.transaction(fn ->
         deleted =
@@ -159,6 +163,8 @@ defmodule Contexla.Platform.Connections do
         error
     end
   end
+
+  def delete_connection(%UserContext{}, %Connection{}), do: {:error, :unauthorized}
 
   def change_connection(%Connection{} = connection, attrs \\ %{}) do
     Connection.changeset(connection, attrs)
@@ -353,41 +359,34 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
+  # Atomically replaces OAuth tokens with version + secret_id CAS.
+  # Passing expected_secret_id into system_replace_for_use verifies identity
+  # inside the transaction, closing the TOCTOU gap between the pre-call read
+  # and the write.
   defp do_replace_oauth_tokens(connection_id, token_fields, expected_version, expected_secret_id) do
-    with :ok <- verify_token_slot_identity(connection_id, expected_secret_id) do
-      case Secrets.system_replace_for_use(
-             "connection",
-             connection_id,
-             "oauth_tokens",
-             token_fields,
-             expected_version
-           ) do
-        {:ok, _new_version} ->
-          {:ok, token_fields}
+    case Secrets.system_replace_for_use(
+           "connection",
+           connection_id,
+           "oauth_tokens",
+           token_fields,
+           expected_version,
+           expected_secret_id
+         ) do
+      {:ok, _new_version} ->
+        {:ok, token_fields}
 
-        {:error, reason} when reason in [:version_mismatch, :version_conflict] ->
-          # A concurrent refresh already wrote new tokens — return what's there now
-          case Secrets.resolve_for_use("connection", connection_id, "oauth_tokens") do
-            {:ok, latest, _} -> {:ok, latest}
-            error -> error
-          end
+      {:error, :secret_id_mismatch} ->
+        {:error, :token_slot_identity_mismatch}
 
-        {:error, reason} ->
-          {:error, reason}
-      end
-    end
-  end
+      {:error, reason} when reason in [:version_mismatch, :version_conflict] ->
+        # A concurrent refresh already wrote new tokens — return what's there now
+        case Secrets.resolve_for_use("connection", connection_id, "oauth_tokens") do
+          {:ok, latest, _} -> {:ok, latest}
+          error -> error
+        end
 
-  # Guards CAS writes against slot reassignment between pre-call read and write.
-  # When the slot was reassigned to a new Secret, the secret_id changes even if
-  # the version number collides — writing would corrupt the wrong Secret.
-  defp verify_token_slot_identity(_connection_id, nil), do: :ok
-
-  defp verify_token_slot_identity(connection_id, expected_secret_id) do
-    case Secrets.get_usage_for_slot("connection", connection_id, "oauth_tokens") do
-      {:ok, %{secret_id: ^expected_secret_id}} -> :ok
-      {:ok, _} -> {:error, :token_slot_identity_mismatch}
-      {:error, reason} -> {:error, reason}
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -432,39 +431,47 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  # Validates that an explicitly assigned credential Secret contains all required
-  # credential fields for the target connector. Runs before the transaction so
-  # the user gets an early error rather than a confusing connection failure at
-  # first use.
+  # Validates credential payload before the transaction so callers get an early
+  # error rather than a confusing connection failure at first use.
+
   defp validate_credential_secret_payload({:assign_existing, "credentials", secret_id}, conn_attrs) do
+    required = required_credential_fields(conn_attrs)
+
+    if required == [] do
+      :ok
+    else
+      case SecretStore.get(secret_id) do
+        {:ok, secret} ->
+          payload = secret.encrypted_value || %{}
+          missing = Enum.filter(required, &blank_credential_value?(Map.get(payload, &1)))
+          if missing == [], do: :ok, else: {:error, {:missing_credential_fields, missing}}
+
+        {:error, :not_found} ->
+          {:error, {:secret_not_found, secret_id}}
+      end
+    end
+  end
+
+  defp validate_credential_secret_payload({:new_creds, cred_map}, conn_attrs) do
+    required = required_credential_fields(conn_attrs)
+    missing = Enum.filter(required, &blank_credential_value?(Map.get(cred_map, &1)))
+    if missing == [], do: :ok, else: {:error, {:missing_credential_fields, missing}}
+  end
+
+  defp validate_credential_secret_payload(_, _), do: :ok
+
+  defp required_credential_fields(conn_attrs) do
     connector_key =
       Map.get(conn_attrs, "connector_key") || Map.get(conn_attrs, :connector_key)
 
     if is_binary(connector_key) and connector_key != "" do
-      required =
-        BundleRegistry.settings_fields(connector_key)
-        |> Enum.filter(&(&1.required and credential_field?(&1)))
-        |> Enum.map(&to_string(&1.key))
-
-      if required == [] do
-        :ok
-      else
-        case SecretStore.get(secret_id) do
-          {:ok, secret} ->
-            payload = secret.encrypted_value || %{}
-            missing = Enum.filter(required, &blank_credential_value?(Map.get(payload, &1)))
-            if missing == [], do: :ok, else: {:error, {:missing_credential_fields, missing}}
-
-          {:error, :not_found} ->
-            {:error, {:secret_not_found, secret_id}}
-        end
-      end
+      BundleRegistry.settings_fields(connector_key)
+      |> Enum.filter(&(&1.required and credential_field?(&1)))
+      |> Enum.map(&to_string(&1.key))
     else
-      :ok
+      []
     end
   end
-
-  defp validate_credential_secret_payload(_, _), do: :ok
 
   defp credential_field?(%{store: :credentials}), do: true
   defp credential_field?(%{secret: true}), do: true

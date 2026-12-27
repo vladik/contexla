@@ -51,10 +51,14 @@ defmodule Contexla.Platform.Webhooks do
 
     # Strip url and signing_secret: both are stored exclusively in Secrets.
     # The signing_prefix (first 8 chars) remains for display/identification only.
+    # Sentinel placeholders satisfy DB NOT NULL constraints; real values live only
+    # in the Secrets slots "url" and "signing_secret".
     full_attrs =
       attrs
       |> Map.drop(["url", "signing_secret"])
       |> Map.merge(%{
+        "url" => "https://secured.local/#{prefix}",
+        "signing_secret" => %{},
         "application_instance_id" => instance_id,
         "signing_prefix" => prefix
       })

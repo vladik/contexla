@@ -485,5 +485,5 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp format_error({:approval_required, _}), do: "approval required"
   defp format_error({:schema_validation_failed, _}), do: "input schema validation failed"
   defp format_error(reason) when is_atom(reason), do: to_string(reason)
-  defp format_error(reason), do: inspect(reason)
+  defp format_error(_reason), do: "execution failed"
 end

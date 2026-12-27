@@ -348,5 +348,66 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
                  1
                )
     end
+
+    test "returns :secret_id_mismatch when expected_secret_id does not match" do
+      ctx = admin_ctx()
+      {:ok, conn} = Connections.create_connection(ctx, bearer_attrs())
+
+      {:ok, _} =
+        Connections.store_oauth_tokens(conn.id, %{
+          "access_token" => "at-original",
+          "token_expires_at" => System.os_time(:second) + 3600
+        })
+
+      {:ok, _existing, version} = Secrets.resolve_for_use("connection", conn.id, "oauth_tokens")
+
+      assert {:error, :secret_id_mismatch} =
+               Secrets.system_replace_for_use(
+                 "connection",
+                 conn.id,
+                 "oauth_tokens",
+                 %{"access_token" => "at-spoofed"},
+                 version,
+                 Ecto.UUID.generate()
+               )
+
+      # Original value unchanged
+      assert {:ok, %{"access_token" => "at-original"}, _} =
+               Secrets.resolve_for_use("connection", conn.id, "oauth_tokens")
+    end
+  end
+
+  # ── Authorization — admin-only connection mutations ───────────────────────────
+
+  describe "operator cannot mutate connections" do
+    defp operator_ctx do
+      user =
+        user_fixture()
+        |> Ecto.Changeset.change(role: :operator)
+        |> Contexla.Platform.Repo.update!()
+
+      user_context_fixture(user)
+    end
+
+    test "create_connection returns :unauthorized for non-admin" do
+      ctx = operator_ctx()
+      assert {:error, :unauthorized} = Connections.create_connection(ctx, bearer_attrs())
+    end
+
+    test "update_connection returns :unauthorized for non-admin" do
+      admin = admin_ctx()
+      {:ok, conn} = Connections.create_connection(admin, bearer_attrs())
+
+      ctx = operator_ctx()
+      assert {:error, :unauthorized} = Connections.update_connection(ctx, conn, %{"name" => "x"})
+    end
+
+    test "delete_connection returns :unauthorized for non-admin" do
+      admin = admin_ctx()
+      {:ok, conn} = Connections.create_connection(admin, bearer_attrs())
+
+      ctx = operator_ctx()
+      assert {:error, :unauthorized} = Connections.delete_connection(ctx, conn)
+    end
   end
 end

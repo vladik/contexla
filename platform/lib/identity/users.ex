@@ -26,6 +26,7 @@ defmodule Contexla.Platform.Identity.Users do
     if User.valid_password?(user, password), do: user
   end
 
+  def get(id), do: Repo.get(User, id)
   def get!(id), do: Repo.get!(User, id)
 
   def get_first_admin do

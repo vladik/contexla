@@ -111,35 +111,37 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
       Map.drop(creds, @credential_field_names ++ @oauth_client_fields ++ @oauth_token_fields)
 
     if map_size(unknown_fields) > 0 do
-      Logger.warning(
+      Logger.error(
         "MigrateConnectionCredentials: connection #{connection.id} has unrecognised credential fields " <>
-          "#{inspect(Map.keys(unknown_fields))} — they will not be migrated"
+          "#{inspect(Map.keys(unknown_fields))} — aborting migration for this connection"
       )
-    end
 
-    result =
-      Repo.transaction(fn ->
-        if map_size(static_creds) > 0 and
-             not slot_exists?("connection", connection.id, "credentials") do
-          create_credentials_slot(connection, static_creds)
-        end
+      {:error, {:unknown_credential_fields, Map.keys(unknown_fields)}}
+    else
+      result =
+        Repo.transaction(fn ->
+          if map_size(static_creds) > 0 and
+               not slot_exists?("connection", connection.id, "credentials") do
+            create_credentials_slot(connection, static_creds)
+          end
 
-        if map_size(oauth_client_creds) > 0 and
-             not slot_exists?("connection", connection.id, "oauth_client") do
-          create_oauth_client_slot(connection.id, oauth_client_creds)
-        end
+          if map_size(oauth_client_creds) > 0 and
+               not slot_exists?("connection", connection.id, "oauth_client") do
+            create_oauth_client_slot(connection.id, oauth_client_creds)
+          end
 
-        if map_size(token_state) > 0 and
-             not slot_exists?("connection", connection.id, "oauth_tokens") do
-          create_oauth_tokens_slot(connection.id, token_state)
-        end
+          if map_size(token_state) > 0 and
+               not slot_exists?("connection", connection.id, "oauth_tokens") do
+            create_oauth_tokens_slot(connection.id, token_state)
+          end
 
-        :ok
-      end)
+          :ok
+        end)
 
-    case result do
-      {:ok, :ok} -> :ok
-      {:error, reason} -> {:error, reason}
+      case result do
+        {:ok, :ok} -> :ok
+        {:error, reason} -> {:error, reason}
+      end
     end
   end
 
