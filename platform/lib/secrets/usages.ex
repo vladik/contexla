@@ -19,23 +19,27 @@ defmodule Contexla.Platform.Secrets.Usages do
 
     result =
       Repo.transaction(fn ->
-        usage =
-          %Usage{}
-          |> Usage.changeset(attrs)
-          |> Repo.insert!(
-            on_conflict: {:replace, [:secret_id, :created_by_user_id]},
-            conflict_target: [:resource_kind, :resource_id, :slot],
-            returning: true
-          )
+        case %Usage{}
+             |> Usage.changeset(attrs)
+             |> Repo.insert(
+               on_conflict: {:replace, [:secret_id, :created_by_user_id]},
+               conflict_target: [:resource_kind, :resource_id, :slot],
+               returning: true
+             ) do
+          {:ok, usage} ->
+            case AuditLog.record(ctx, %{
+                   action: "secret.assigned",
+                   resource_type: "secret",
+                   resource_id: secret_id,
+                   metadata: %{resource_kind: resource_kind, resource_id: resource_id, slot: slot}
+                 }) do
+              {:ok, _} -> usage
+              {:error, reason} -> Repo.rollback({:audit_failed, reason})
+            end
 
-        AuditLog.record(ctx, %{
-          action: "secret.assigned",
-          resource_type: "secret",
-          resource_id: secret_id,
-          metadata: %{resource_kind: resource_kind, resource_id: resource_id, slot: slot}
-        })
-
-        usage
+          {:error, changeset} ->
+            Repo.rollback(changeset)
+        end
       end)
 
     case result do
@@ -61,15 +65,18 @@ defmodule Contexla.Platform.Secrets.Usages do
           |> Repo.delete_all()
 
         if count > 0 do
-          AuditLog.record(ctx, %{
-            action: "secret.unassigned",
-            resource_type: "secret_usage",
-            resource_id: "#{resource_kind}/#{resource_id}/#{slot}",
-            metadata: %{resource_kind: resource_kind, resource_id: resource_id, slot: slot}
-          })
+          case AuditLog.record(ctx, %{
+                 action: "secret.unassigned",
+                 resource_type: "secret_usage",
+                 resource_id: "#{resource_kind}/#{resource_id}/#{slot}",
+                 metadata: %{resource_kind: resource_kind, resource_id: resource_id, slot: slot}
+               }) do
+            {:ok, _} -> :ok
+            {:error, reason} -> Repo.rollback({:audit_failed, reason})
+          end
+        else
+          :ok
         end
-
-        :ok
       end)
 
     case result do
@@ -82,26 +89,27 @@ defmodule Contexla.Platform.Secrets.Usages do
 
   @doc "Removes all usage assignments for a resource across all slots. Internal use only."
   def unassign_resource(resource_kind, resource_id) do
-    Repo.transaction(fn ->
-      {count, _} =
-        from(u in Usage,
-          where: u.resource_kind == ^resource_kind and u.resource_id == ^resource_id
-        )
-        |> Repo.delete_all()
+    case Repo.transaction(fn ->
+           {count, _} =
+             from(u in Usage,
+               where: u.resource_kind == ^resource_kind and u.resource_id == ^resource_id
+             )
+             |> Repo.delete_all()
 
-      if count > 0 do
-        AuditLog.record_system(%{
-          action: "secret.usages_purged",
-          resource_type: resource_kind,
-          resource_id: resource_id,
-          metadata: %{count: count}
-        })
-      end
+           if count > 0 do
+             AuditLog.record_system(%{
+               action: "secret.usages_purged",
+               resource_type: resource_kind,
+               resource_id: resource_id,
+               metadata: %{count: count}
+             })
+           end
 
-      :ok
-    end)
-
-    :ok
+           :ok
+         end) do
+      {:ok, :ok} -> :ok
+      {:error, _} = err -> err
+    end
   end
 
   @doc "Lists all usages for a given secret."

@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Secrets.Secret do
   schema "secrets" do
     field :name, :string
     field :description, :string
-    field :encrypted_value, EncryptedMap
+    field :encrypted_value, EncryptedMap, redact: true
     field :version, :integer, default: 1
     field :expires_at, :utc_datetime
     field :disabled_at, :utc_datetime
