@@ -88,23 +88,9 @@ defmodule Contexla.Platform.Connections.Gateway do
 
   defp resolve_slot(connection_id, slot) do
     case Secrets.resolve_for_use("connection", connection_id, slot) do
-      {:ok, payload, _} when slot == "credentials" and map_size(payload) > 0 ->
-        # A non-empty credentials payload without an auth_type key is a configuration
-        # error — treat as malformed rather than falling through to anonymous.
-        if Map.has_key?(payload, "auth_type") do
-          {:ok, payload}
-        else
-          {:error, {:credential_resolution_failed, :missing_auth_type}}
-        end
-
-      {:ok, payload, _} ->
-        {:ok, payload}
-
-      {:error, :not_found} ->
-        {:ok, %{}}
-
-      {:error, reason} ->
-        {:error, {:credential_resolution_failed, reason}}
+      {:ok, payload, _} -> {:ok, payload}
+      {:error, :not_found} -> {:ok, %{}}
+      {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
     end
   end
 

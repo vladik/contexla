@@ -74,7 +74,15 @@ defmodule Contexla.Connectors.Sdk.Http do
   # auth_type is set but unrecognized, or required fields are missing or blank.
   def auth_options(%{"auth_type" => _}), do: {:error, :malformed_auth_config}
 
-  # No auth_type key (nil, empty map, unstructured) — treat as anonymous.
+  # Nil or empty map — no credentials configured; anonymous.
+  def auth_options(nil), do: {:ok, []}
+  def auth_options(%{} = c) when map_size(c) == 0, do: {:ok, []}
+
+  # Non-empty map without an auth_type key — an incompatible Secret was assigned
+  # to an HTTP connection slot. Fail closed rather than silently treating as anonymous.
+  def auth_options(%{}), do: {:error, :malformed_auth_config}
+
+  # Non-map input (unexpected) — treat as anonymous.
   def auth_options(_), do: {:ok, []}
 
   @doc """

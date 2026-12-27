@@ -71,9 +71,6 @@ defmodule Contexla.Connectors.Sdk.HttpTest do
       assert {:ok, []} = HttpHelpers.auth_options(%{"auth_type" => nil})
     end
 
-    test "map without auth_type key returns empty options" do
-      assert {:ok, []} = HttpHelpers.auth_options(%{"other_key" => "value"})
-    end
   end
 
   describe "auth_options/1 — malformed configurations (fail-closed)" do
@@ -144,6 +141,16 @@ defmodule Contexla.Connectors.Sdk.HttpTest do
     test "unrecognized auth_type" do
       assert {:error, :malformed_auth_config} =
                HttpHelpers.auth_options(%{"auth_type" => "oauth2", "token" => "t"})
+    end
+
+    test "non-empty map without auth_type key (incompatible Secret assigned)" do
+      assert {:error, :malformed_auth_config} =
+               HttpHelpers.auth_options(%{"access_key_id" => "AKIA...", "secret_access_key" => "abc"})
+    end
+
+    test "non-empty map with unrelated key but no auth_type" do
+      assert {:error, :malformed_auth_config} =
+               HttpHelpers.auth_options(%{"other_key" => "value"})
     end
   end
 end
