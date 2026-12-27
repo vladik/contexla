@@ -65,9 +65,12 @@ defmodule Contexla.Platform.Secrets.SecretStore do
 
   @doc "Creates a new secret. Requires admin UserContext. Returns metadata (no encrypted_value)."
   def create(%UserContext{role: :admin} = ctx, attrs, payload) when is_map(payload) do
+    normalized = for {k, v} <- attrs, into: %{}, do: {to_string(k), v}
+    attrs_with_user = Map.put(normalized, "created_by_user_id", ctx.user.id)
+
     changeset =
       %Secret{}
-      |> Secret.create_changeset(Map.put(attrs, :created_by_user_id, ctx.user.id), payload)
+      |> Secret.create_changeset(attrs_with_user, payload)
 
     Repo.transaction(fn ->
       case Repo.insert(changeset) do
@@ -101,7 +104,7 @@ defmodule Contexla.Platform.Secrets.SecretStore do
           else
             updated_result =
               try do
-                {:ok, secret |> Secret.replace_changeset(payload) |> Repo.update!()}
+                secret |> Secret.replace_changeset(payload) |> Repo.update()
               rescue
                 Ecto.StaleEntryError -> {:error, :version_conflict}
               end
@@ -118,8 +121,11 @@ defmodule Contexla.Platform.Secrets.SecretStore do
 
                 metadata_map(updated)
 
-              {:error, reason} ->
-                Repo.rollback(reason)
+              {:error, :version_conflict} ->
+                Repo.rollback(:version_conflict)
+
+              {:error, _changeset} = err ->
+                Repo.rollback(err)
             end
           end
 
@@ -133,10 +139,12 @@ defmodule Contexla.Platform.Secrets.SecretStore do
 
   @doc "Updates metadata fields only (name, description, expires_at). Returns metadata."
   def update_metadata(%UserContext{role: :admin} = ctx, id, attrs) do
+    normalized = for {k, v} <- attrs, into: %{}, do: {to_string(k), v}
+
     Repo.transaction(fn ->
       case get(id) do
         {:ok, secret} ->
-          case secret |> Secret.metadata_changeset(attrs) |> Repo.update() do
+          case secret |> Secret.metadata_changeset(normalized) |> Repo.update() do
             {:ok, updated} ->
               {:ok, _} =
                 AuditLog.record(ctx, %{

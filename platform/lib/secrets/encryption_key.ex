@@ -20,22 +20,19 @@ defmodule Contexla.Platform.Secrets.EncryptionKey do
   Safe to call multiple times — returns immediately if already loaded.
   """
   def ensure_loaded! do
-    case Application.get_env(:contexla, :encryption_key) do
-      nil ->
-        key = resolve()
+    key =
+      case Application.get_env(:contexla, :encryption_key) do
+        nil ->
+          key = resolve()
+          Application.put_env(:contexla, :encryption_key, key)
+          key
 
-        decoded = Base.decode64!(key)
+        existing ->
+          existing
+      end
 
-        if byte_size(decoded) != 32 do
-          raise "Contexla.Platform.Secrets.EncryptionKey: key must be 32 bytes, got #{byte_size(decoded)} bytes"
-        end
-
-        Application.put_env(:contexla, :encryption_key, key)
-        key
-
-      existing ->
-        existing
-    end
+    validate_key!(key)
+    key
   end
 
   @doc "Where the active key came from. Useful for the settings UI."
@@ -74,6 +71,14 @@ defmodule Contexla.Platform.Secrets.EncryptionKey do
     require Logger
     Logger.warning("EncryptionKey: generated new key and saved to #{path} — back this up")
     key
+  end
+
+  defp validate_key!(key) do
+    decoded = Base.decode64!(key)
+
+    if byte_size(decoded) != 32 do
+      raise "Contexla.Platform.Secrets.EncryptionKey: key must be 32 bytes, got #{byte_size(decoded)} bytes"
+    end
   end
 
   defp restrict_permissions(path) do

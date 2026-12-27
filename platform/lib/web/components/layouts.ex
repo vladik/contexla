@@ -178,6 +178,19 @@ defmodule Contexla.Platform.Web.Layouts do
 
           <a
             :if={@current_user_context.role == :admin}
+            href="/secrets"
+            data-sidebar-row
+            data-tooltip="Secrets"
+            data-tooltip-position="side"
+            aria-current={if String.starts_with?(@current_path, "/secrets"), do: "page"}
+            class={nav_item_class(String.starts_with?(@current_path, "/secrets"))}
+          >
+            <.icon name="hero-key" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Secrets</span>
+          </a>
+
+          <a
+            :if={@current_user_context.role == :admin}
             href="/browsing/browser-profiles"
             data-sidebar-row
             data-tooltip="Browsing"
@@ -548,6 +561,9 @@ defmodule Contexla.Platform.Web.Layouts do
 
         current_path == "/connections" ->
           {"Connections", "External system connections", "hero-link"}
+
+        String.starts_with?(current_path, "/secrets") ->
+          {"Secrets", "Installation credentials", "hero-key"}
 
         current_path == "/notifications" ->
           {"Notifications", "Notification groups and recipients", "hero-bell"}

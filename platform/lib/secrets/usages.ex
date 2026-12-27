@@ -18,16 +18,16 @@ defmodule Contexla.Platform.Secrets.Usages do
     }
 
     result =
-      %Usage{}
-      |> Usage.changeset(attrs)
-      |> Repo.insert(
-        on_conflict: {:replace, [:secret_id, :created_by_user_id]},
-        conflict_target: [:resource_kind, :resource_id, :slot],
-        returning: true
-      )
+      Repo.transaction(fn ->
+        usage =
+          %Usage{}
+          |> Usage.changeset(attrs)
+          |> Repo.insert!(
+            on_conflict: {:replace, [:secret_id, :created_by_user_id]},
+            conflict_target: [:resource_kind, :resource_id, :slot],
+            returning: true
+          )
 
-    case result do
-      {:ok, usage} ->
         AuditLog.record(ctx, %{
           action: "secret.assigned",
           resource_type: "secret",
@@ -35,10 +35,12 @@ defmodule Contexla.Platform.Secrets.Usages do
           metadata: %{resource_kind: resource_kind, resource_id: resource_id, slot: slot}
         })
 
-        {:ok, usage}
+        usage
+      end)
 
-      {:error, _} = err ->
-        err
+    case result do
+      {:ok, usage} -> {:ok, usage}
+      {:error, _} = err -> err
     end
   end
 
@@ -47,45 +49,57 @@ defmodule Contexla.Platform.Secrets.Usages do
 
   @doc "Removes a usage assignment. Does not delete the secret."
   def unassign(%UserContext{role: :admin} = ctx, resource_kind, resource_id, slot) do
-    {count, _} =
-      from(u in Usage,
-        where:
-          u.resource_kind == ^resource_kind and
-            u.resource_id == ^resource_id and
-            u.slot == ^slot
-      )
-      |> Repo.delete_all()
+    result =
+      Repo.transaction(fn ->
+        {count, _} =
+          from(u in Usage,
+            where:
+              u.resource_kind == ^resource_kind and
+                u.resource_id == ^resource_id and
+                u.slot == ^slot
+          )
+          |> Repo.delete_all()
 
-    if count > 0 do
-      AuditLog.record(ctx, %{
-        action: "secret.unassigned",
-        resource_type: "secret_usage",
-        resource_id: "#{resource_kind}/#{resource_id}/#{slot}",
-        metadata: %{resource_kind: resource_kind, resource_id: resource_id, slot: slot}
-      })
+        if count > 0 do
+          AuditLog.record(ctx, %{
+            action: "secret.unassigned",
+            resource_type: "secret_usage",
+            resource_id: "#{resource_kind}/#{resource_id}/#{slot}",
+            metadata: %{resource_kind: resource_kind, resource_id: resource_id, slot: slot}
+          })
+        end
+
+        :ok
+      end)
+
+    case result do
+      {:ok, :ok} -> :ok
+      {:error, _} = err -> err
     end
-
-    :ok
   end
 
   def unassign(%UserContext{}, _resource_kind, _resource_id, _slot), do: {:error, :unauthorized}
 
   @doc "Removes all usage assignments for a resource across all slots. Internal use only."
   def unassign_resource(resource_kind, resource_id) do
-    {count, _} =
-      from(u in Usage,
-        where: u.resource_kind == ^resource_kind and u.resource_id == ^resource_id
-      )
-      |> Repo.delete_all()
+    Repo.transaction(fn ->
+      {count, _} =
+        from(u in Usage,
+          where: u.resource_kind == ^resource_kind and u.resource_id == ^resource_id
+        )
+        |> Repo.delete_all()
 
-    if count > 0 do
-      AuditLog.record_system(%{
-        action: "secret.usages_purged",
-        resource_type: resource_kind,
-        resource_id: resource_id,
-        metadata: %{count: count}
-      })
-    end
+      if count > 0 do
+        AuditLog.record_system(%{
+          action: "secret.usages_purged",
+          resource_type: resource_kind,
+          resource_id: resource_id,
+          metadata: %{count: count}
+        })
+      end
+
+      :ok
+    end)
 
     :ok
   end

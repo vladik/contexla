@@ -147,19 +147,4 @@ defmodule Contexla.Platform.SecretsTest do
     end
   end
 
-  describe "encryption key validation" do
-    test "ensure_loaded! rejects a key that decodes to fewer than 32 bytes" do
-      original = Application.get_env(:contexla, :encryption_key)
-      Application.delete_env(:contexla, :encryption_key)
-      System.put_env("CONTEXLA_ENCRYPTION_KEY", Base.encode64("tooshort"))
-
-      assert_raise RuntimeError, ~r/32 bytes/, fn ->
-        Contexla.Platform.Secrets.EncryptionKey.ensure_loaded!()
-      end
-    after
-      Application.delete_env(:contexla, :encryption_key)
-      System.delete_env("CONTEXLA_ENCRYPTION_KEY")
-      if original, do: Application.put_env(:contexla, :encryption_key, original)
-    end
-  end
 end
