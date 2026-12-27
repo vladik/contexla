@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Secrets.Secret do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Secrets.EncryptedMap
+  alias Contexla.Platform.Secrets.{EncryptedMap, Usage}
 
   @max_payload_bytes 65_536
 
@@ -20,6 +20,8 @@ defmodule Contexla.Platform.Secrets.Secret do
     field :disabled_at, :utc_datetime
     field :created_by_user_id, :binary_id
 
+    has_many :usages, Usage
+
     timestamps(type: :utc_datetime)
   end
 
@@ -36,6 +38,7 @@ defmodule Contexla.Platform.Secrets.Secret do
 
   def replace_changeset(secret, payload) when is_map(payload) do
     secret
+    |> optimistic_lock(:version)
     |> change(version: secret.version + 1)
     |> put_encrypted_value(payload)
   end
@@ -50,12 +53,14 @@ defmodule Contexla.Platform.Secrets.Secret do
   end
 
   defp put_encrypted_value(changeset, payload) do
-    encoded = Jason.encode!(payload)
+    case Jason.encode(payload) do
+      {:ok, encoded} ->
+        if byte_size(encoded) > @max_payload_bytes,
+          do: add_error(changeset, :encrypted_value, "payload exceeds maximum size"),
+          else: put_change(changeset, :encrypted_value, payload)
 
-    if byte_size(encoded) > @max_payload_bytes do
-      add_error(changeset, :encrypted_value, "payload exceeds maximum size")
-    else
-      put_change(changeset, :encrypted_value, payload)
+      {:error, _} ->
+        add_error(changeset, :encrypted_value, "payload is not JSON-serializable")
     end
   end
 

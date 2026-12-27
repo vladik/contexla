@@ -23,6 +23,13 @@ defmodule Contexla.Platform.Secrets.EncryptionKey do
     case Application.get_env(:contexla, :encryption_key) do
       nil ->
         key = resolve()
+
+        decoded = Base.decode64!(key)
+
+        if byte_size(decoded) != 32 do
+          raise "Contexla.Platform.Secrets.EncryptionKey: key must be 32 bytes, got #{byte_size(decoded)} bytes"
+        end
+
         Application.put_env(:contexla, :encryption_key, key)
         key
 

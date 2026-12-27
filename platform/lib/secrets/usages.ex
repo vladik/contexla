@@ -22,7 +22,8 @@ defmodule Contexla.Platform.Secrets.Usages do
       |> Usage.changeset(attrs)
       |> Repo.insert(
         on_conflict: {:replace, [:secret_id, :created_by_user_id]},
-        conflict_target: [:resource_kind, :resource_id, :slot]
+        conflict_target: [:resource_kind, :resource_id, :slot],
+        returning: true
       )
 
     case result do
@@ -69,12 +70,22 @@ defmodule Contexla.Platform.Secrets.Usages do
 
   def unassign(%UserContext{}, _resource_kind, _resource_id, _slot), do: {:error, :unauthorized}
 
-  @doc "Removes all usage assignments for a resource across all slots."
+  @doc "Removes all usage assignments for a resource across all slots. Internal use only."
   def unassign_resource(resource_kind, resource_id) do
-    from(u in Usage,
-      where: u.resource_kind == ^resource_kind and u.resource_id == ^resource_id
-    )
-    |> Repo.delete_all()
+    {count, _} =
+      from(u in Usage,
+        where: u.resource_kind == ^resource_kind and u.resource_id == ^resource_id
+      )
+      |> Repo.delete_all()
+
+    if count > 0 do
+      AuditLog.record_system(%{
+        action: "secret.usages_purged",
+        resource_type: resource_kind,
+        resource_id: resource_id,
+        metadata: %{count: count}
+      })
+    end
 
     :ok
   end
@@ -94,24 +105,57 @@ defmodule Contexla.Platform.Secrets.Usages do
   end
 
   @doc """
-  Resolves the secret payload for a verified usage.
+  Resolves the secret payload for an execution context.
 
-  The owning domain must supply the usage_id of a usage it has already
-  verified belongs to its resource. Checks the secret is active and not expired.
-  Returns `{:ok, payload, version}` or `{:error, reason}`.
+  Callers supply the resource identity they are executing for
+  (`resource_kind`, `resource_id`, `slot`). The usage is looked up
+  internally — no opaque UUID is accepted from the caller.
+  Checks the secret is active and not expired.
+
+  Returns `{:ok, payload, version}` or `{:error, :not_found | :disabled | :expired}`.
   """
-  def resolve_for_use(usage_id) do
-    with {:ok, %Usage{} = usage} <- get_usage(usage_id),
+  def resolve_for_use(resource_kind, resource_id, slot) do
+    with {:ok, %Usage{} = usage} <- get_for_slot(resource_kind, resource_id, slot),
          {:ok, %Secret{} = secret} <- SecretStore.get(usage.secret_id),
          :ok <- check_active(secret) do
       AuditLog.record_system(%{
         action: "secret.resolved",
         resource_type: "secret",
         resource_id: secret.id,
-        metadata: %{version: secret.version, usage_id: usage_id}
+        metadata: %{version: secret.version, resource_kind: resource_kind, resource_id: resource_id, slot: slot}
       })
 
       {:ok, secret.encrypted_value, secret.version}
+    else
+      {:error, :not_found} = err ->
+        AuditLog.record_system(%{
+          action: "secret.resolve_denied",
+          resource_type: resource_kind,
+          resource_id: resource_id,
+          metadata: %{slot: slot, reason: "not_found"}
+        })
+
+        err
+
+      {:error, :disabled} = err ->
+        AuditLog.record_system(%{
+          action: "secret.resolve_denied",
+          resource_type: resource_kind,
+          resource_id: resource_id,
+          metadata: %{slot: slot, reason: "disabled"}
+        })
+
+        err
+
+      {:error, :expired} = err ->
+        AuditLog.record_system(%{
+          action: "secret.resolve_denied",
+          resource_type: resource_kind,
+          resource_id: resource_id,
+          metadata: %{slot: slot, reason: "expired"}
+        })
+
+        err
     end
   end
 

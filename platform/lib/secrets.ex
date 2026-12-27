@@ -8,8 +8,9 @@ defmodule Contexla.Platform.Secrets do
 
   ## Authorization
   - Management (create/update/assign/disable/delete) requires admin role.
-  - `resolve_for_use/1` is called by domain execution paths that have already
-    verified the usage belongs to their resource.
+  - `resolve_for_use/3` is called by domain execution paths at execution time.
+    Callers supply the resource identity they are executing for; no opaque UUID
+    is accepted from outside the domain.
   - No "read secret value" operation is exposed to Applications, Tools, Agents,
     or MCP clients.
 
@@ -53,7 +54,7 @@ defmodule Contexla.Platform.Secrets do
   defdelegate unassign(ctx, resource_kind, resource_id, slot), to: Usages
   defdelegate unassign_resource(resource_kind, resource_id), to: Usages
   defdelegate list_usages(ctx, secret_id), to: Usages, as: :list_for_secret
-  defdelegate resolve_for_use(usage_id), to: Usages
+  defdelegate resolve_for_use(resource_kind, resource_id, slot), to: Usages
 
   # ── Picker support (admin UI) ───────────────────────────────────────────────
 

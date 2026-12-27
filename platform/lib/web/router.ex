@@ -185,6 +185,9 @@ defmodule Contexla.Platform.Web.Router do
       live "/browsing/scenarios", Browsing.ScenariosLive, :index
       live "/browsing/scenarios/new", Browsing.ScenariosLive, :new
       live "/browsing/scenarios/:id/edit", Browsing.ScenariosLive, :edit
+      live "/secrets", Secrets.SecretsLive, :index
+      live "/secrets/new", Secrets.SecretsLive, :new
+      live "/secrets/:id/edit", Secrets.SecretsLive, :edit
     end
 
     get "/operations/support-bundle", SupportBundleController, :download
