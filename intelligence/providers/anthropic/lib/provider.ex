@@ -6,6 +6,10 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
   Configuration:
     config :contexla_intelligence_provider_anthropic, api_key: "sk-ant-..."
   or via ANTHROPIC_API_KEY environment variable (set in runtime.exs).
+
+  When the platform passes `api_key:` in opts (resolved from Secrets by Runner),
+  that key is used exclusively. The env-key path is the opt-in fallback when no
+  managed Secret is assigned (`api_key:` absent from opts).
   """
 
   @behaviour Contexla.Intelligence.Providers.Sdk.Provider
@@ -37,7 +41,7 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
 
   @impl true
   def complete(messages, opts) do
-    with {:ok, api_key} <- fetch_api_key() do
+    with {:ok, api_key} <- resolve_api_key(opts) do
       body = build_request(messages, opts)
 
       case Req.post(@api_url,
@@ -64,7 +68,7 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
 
   @impl true
   def stream(messages, opts, chunk_fn) do
-    with {:ok, api_key} <- fetch_api_key() do
+    with {:ok, api_key} <- resolve_api_key(opts) do
       body = build_request(messages, opts) |> Map.put("stream", true)
       full_text = Agent.start_link(fn -> "" end) |> elem(1)
 
@@ -118,6 +122,19 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
         {:error, reason} ->
           {:error, {:request_failed, reason}}
       end
+    end
+  end
+
+  # Uses the api_key passed by Runner (resolved from Secrets) when present.
+  # Falls back to env key only when no managed Secret is assigned (key absent from opts).
+  # This ensures an assigned but disabled/expired Secret blocks the call rather
+  # than silently falling back to the env key — that gate is enforced by Runner
+  # before this function is reached.
+  defp resolve_api_key(opts) do
+    case Keyword.get(opts, :api_key) do
+      nil -> fetch_api_key()
+      key when is_binary(key) and key != "" -> {:ok, key}
+      _ -> {:error, :api_key_not_configured}
     end
   end
 

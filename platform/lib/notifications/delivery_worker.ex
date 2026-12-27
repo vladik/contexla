@@ -3,6 +3,7 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
 
   require Logger
 
+  alias Contexla.Platform.{Secrets}
   alias Contexla.Platform.Notifications.{Notifier, Recipient, Recipients}
 
   @impl true
@@ -19,22 +20,39 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
         :ok
 
       %Recipient{channel: channel, address: address} = recipient ->
-        signing_secret = recipient.signing_secret && recipient.signing_secret["secret"]
+        case resolve_signing_secret(recipient.id) do
+          {:ok, raw_hex} ->
+            case Notifier.deliver(channel, address, subject, body, metadata, raw_hex) do
+              :ok ->
+                :ok
 
-        case Notifier.deliver(channel, address, subject, body, metadata, signing_secret) do
-          :ok ->
-            :ok
+              {:error, reason} ->
+                Logger.error("notification delivery failed",
+                  recipient_id: recipient.id,
+                  channel: channel,
+                  address: address,
+                  reason: reason
+                )
+
+                {:error, reason}
+            end
 
           {:error, reason} ->
-            Logger.error("notification delivery failed",
+            Logger.error("notification signing_secret resolution failed",
               recipient_id: recipient.id,
-              channel: channel,
-              address: address,
               reason: reason
             )
 
-            {:error, reason}
+            {:error, {:credential_resolution_failed, reason}}
         end
+    end
+  end
+
+  defp resolve_signing_secret(recipient_id) do
+    case Secrets.resolve_for_use("notification_recipient", recipient_id, "signing_secret") do
+      {:ok, %{"secret" => raw_hex}, _} -> {:ok, raw_hex}
+      {:error, :not_found} -> {:ok, nil}
+      {:error, reason} -> {:error, reason}
     end
   end
 end

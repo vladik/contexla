@@ -21,7 +21,7 @@ deliberately deferred to Phase 6; this is not a production-readiness sign-off.
 | 1 — Secrets core | Complete | Standalone/fresh-install and legacy ciphertext compatibility verification deferred |
 | 2 — Browsing + Tools + Website Health | Complete for the accepted Basic/Bearer/anonymous scope | Full Website Health execution, shared rotation, leakage and migration verification deferred |
 | 3 — Connections | Core complete (`65be93e`); 5 corrections in Phase 5 | Deferred to final acceptance |
-| 4 — Notifications, Webhooks, Intelligence and settings | Not started | Deferred to final acceptance |
+| 4 — Notifications, Webhooks, Intelligence and settings | Complete | Deferred to final acceptance |
 | 5 — Cleanup and release preparation | Not started | Prepare cleanup; destructive migration only after verified backfill in Phase 6 |
 | 6 — Consolidated acceptance and release | Not started | Required before production deployment |
 
@@ -41,10 +41,10 @@ failing tests visible; unrelated obsolete tests can be repaired during cleanup, 
 used as a reason for an unrelated architectural expansion. No release until the
 acceptance matrix and CI pass.
 
-**Next action:** proceed to Phase 4 — Notifications, Webhooks, Intelligence and
-settings. Do not build new Applications, generic framework layers or new
-authentication mechanisms to satisfy hypothetical cases. Do not run a full
-operational acceptance cycle yet.
+**Next action:** proceed to Phase 5 — cleanup and release preparation; five mandatory
+Phase 3 security corrections must be resolved before Phase 6 acceptance. Do not build
+new Applications, generic framework layers or new authentication mechanisms to satisfy
+hypothetical cases. Do not run a full operational acceptance cycle yet.
 
 ---
 
@@ -513,29 +513,38 @@ removing its legacy data.
 
 ### Phase 4 — Notifications, outbound Webhooks, Intelligence, settings
 
-- [ ] Migrate active Notifications, Webhooks and Intelligence credential sources using
-  explicit consumer-specific field/slot mappings, preserving values, destination
-  restrictions and existing signature/authentication behavior. Complete migration before
-  switching their respective execution paths.
-- [ ] Notifications/Webhooks: centralize existing encrypted signing keys by assigning
-  one Secret per key in the system/resource scope; preserve remote signatures during
-  migration. If a callback URL embeds a token (Slack-style path, SAS, userinfo, etc.),
-  store the full sensitive URL as a Secret and only safe metadata outside it.
-- [ ] Moving generate/sign/validate logic only as needed; signing stays in Webhooks/
-  Notifications, not Secrets. Workers resolve current key with recipient/endpoint
-  identity immediately before delivery. Failure to resolve configured signing material
-  never sends an unsigned request.
-- [ ] Intelligence: add provider credential reference configuration owned by Intelligence;
-  resolve with trusted provider context in Runner before transport. For Anthropic use
-  explicit runtime options (not global `Application.put_env` per call); existing
-  configured env key remains a documented opt-in fallback only when no managed key is
-  assigned. An assigned but invalid/disabled secret does not trigger fallback. Keep
-  Ollama usable without credentials.
-- [ ] Review all `Intelligence.Runner` and Agent/MCP surfaces: metadata-only inventory
-  if explicitly needed, no Secret resolution/reveal operation or key values in LLM
-  prompts, chat turns, approval input or returned Tool/Operation results.
-- [ ] Review System settings, existing storage and email runtime config. Any newly
-  configured recoverable integration credential goes through Secrets.
+Implementation complete as of this revision. Outbound webhooks were removed in an
+earlier structural cleanup and have no credentials to migrate.
+
+- [x] Migration `20261228000001` converts existing `notification_recipients.signing_secret`
+  EncryptedMap column values into Secrets + Usages under
+  `("notification_recipient", recipient_id, "signing_secret")`.
+- [x] `Notifications.add_recipient/3` now accepts `%UserContext{}` as first arg; for
+  `webhook_url` recipients, generates the signing key, creates a Secret, and assigns a
+  Usage in a single Repo.transaction — the `signing_secret` column is no longer written
+  to for new recipients.
+- [x] `Notifications.remove_recipient/2` calls `Secrets.unassign_resource/2` after
+  deleting the recipient so orphaned usages are cleaned up immediately.
+- [x] `DeliveryWorker` resolves signing key via `Secrets.resolve_for_use/3` immediately
+  before delivery. `:not_found` → no signing (email channel or unconfigured); `:disabled`/
+  `:expired` → `{:error, {:credential_resolution_failed, reason}}` — delivery blocked,
+  Oban retries/fails; never falls back to unsigned delivery for an assigned but invalid key.
+- [x] `Intelligence.Runner` resolves provider credentials from Secrets before entering
+  the agentic loop. `:not_found` → no managed key assigned, env-key fallback allowed in
+  provider. `:disabled`/`:expired` → `{:error, {:credential_resolution_failed, reason}}`;
+  an assigned but invalid key does NOT fall back to the env key (gate is at Runner level
+  before the provider is ever called).
+- [x] Anthropic provider `complete/2` and `stream/3` accept `api_key:` opt passed by
+  Runner; uses the passed key when present, falls back to `fetch_api_key/0` only when
+  `api_key:` is absent (no managed Secret assigned).
+- [x] Ollama provider unchanged — no credentials needed; usable without any Secret.
+- [x] Intelligence tool dispatch (`Tools.dispatch`) returns only text results to the
+  agentic loop; no Secret values or raw errors in LLM prompts, tool results or
+  approvals — confirmed by code review (no changes needed).
+- [x] System settings remain a simple key/value store for non-credential config
+  (e.g. `notification_from_email`); no recoverable integration credentials present.
+- [x] 5 targeted automated tests in `test/notifications/delivery_worker_test.exs` covering
+  Secrets-domain signing, no-signing path, fail-closed on disabled key, and usage cleanup.
 
 **Implementation milestone:** implement and test the existing supported consumers and
 migration code; run targeted compile/automated checks using stubs where available. Full

@@ -7,6 +7,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
   is implemented once here.
   """
 
+  alias Contexla.Platform.{Secrets}
   alias Contexla.Platform.Intelligence
   alias Contexla.Platform.Intelligence.{ContextAssembler, Tools}
 
@@ -48,19 +49,26 @@ defmodule Contexla.Platform.Intelligence.Runner do
       system = build_system(ctx, opts)
       tool_specs = build_tool_specs(ctx, Keyword.get(opts, :tools, :none))
 
-      loop(messages, provider, system, tool_specs, model, ctx, max_turns, on_tool_call)
+      case resolve_credential_opts(provider) do
+        {:ok, cred_opts} ->
+          loop(messages, provider, system, tool_specs, model, ctx, max_turns, on_tool_call, cred_opts)
+
+        {:error, _} = err ->
+          err
+      end
     end
   end
 
   # --- Loop ---
 
-  defp loop(_messages, _provider, _system, _tool_specs, _model, _scope, 0, _on_tool_call) do
+  defp loop(_messages, _provider, _system, _tool_specs, _model, _scope, 0, _on_tool_call, _cred_opts) do
     {:error, :max_turns}
   end
 
-  defp loop(messages, provider, system, tool_specs, model, ctx, turns_left, on_tool_call) do
+  defp loop(messages, provider, system, tool_specs, model, ctx, turns_left, on_tool_call, cred_opts) do
     call_opts =
       [model: model, system: system]
+      |> Keyword.merge(cred_opts)
       |> then(fn opts ->
         if tool_specs != [], do: Keyword.put(opts, :tool_specs, tool_specs), else: opts
       end)
@@ -76,7 +84,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
           model,
           ctx,
           turns_left - 1,
-          on_tool_call
+          on_tool_call,
+          cred_opts
         )
 
       {:error, reason} ->
@@ -93,7 +102,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
          model,
          ctx,
          turns_left,
-         on_tool_call
+         on_tool_call,
+         cred_opts
        )
        when is_list(blocks) do
     tool_use_blocks = Enum.filter(blocks, &(block_type(&1) == "tool_use"))
@@ -123,7 +133,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
 
     user_msg = %{role: :user, content: tool_results}
     new_messages = messages ++ [assistant_msg, user_msg]
-    loop(new_messages, provider, system, tool_specs, model, ctx, turns_left, on_tool_call)
+    loop(new_messages, provider, system, tool_specs, model, ctx, turns_left, on_tool_call, cred_opts)
   end
 
   defp handle_completion(
@@ -135,9 +145,23 @@ defmodule Contexla.Platform.Intelligence.Runner do
          _model,
          _scope,
          _turns_left,
-         _on_tool_call
+         _on_tool_call,
+         _cred_opts
        ) do
     {:ok, extract_text(content)}
+  end
+
+  # --- Credentials ---
+
+  # Resolves managed provider credentials from Secrets if assigned.
+  # :not_found → no managed key assigned; env-key fallback allowed in provider.
+  # :disabled/:expired → hard error; assigned but invalid key must NOT trigger fallback.
+  defp resolve_credential_opts(provider) do
+    case Secrets.resolve_for_use("intelligence_provider", provider.key, "api_key") do
+      {:ok, payload, _} -> {:ok, [api_key: payload["api_key"]]}
+      {:error, :not_found} -> {:ok, []}
+      {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
+    end
   end
 
   # --- Helpers ---
