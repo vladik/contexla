@@ -24,12 +24,12 @@ defmodule Contexla.Platform.Connections do
   sessions for the affected connection.
   """
 
-  alias Contexla.Platform.{Repo, Secrets, AuditLog}
+  alias Contexla.Platform.{Repo, Secrets, AuditLog, BundleRegistry}
   alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Connections.Connection
   alias Contexla.Platform.Connections.ConnectionStore
   alias Contexla.Platform.Connections.Gateway.{Guard, Sessions}
-  alias Contexla.Platform.Secrets.{Secret, Usage}
+  alias Contexla.Platform.Secrets.{Secret, SecretStore, Usage}
 
   @oauth_token_fields ~w(access_token refresh_token token_expires_at token_scope)
   @oauth_client_fields ~w(oauth2_client_secret)
@@ -48,76 +48,80 @@ defmodule Contexla.Platform.Connections do
   def create_connection(%UserContext{} = ctx, attrs) do
     {cred_input, conn_attrs} = extract_credential_input(attrs)
 
-    changeset = %Connection{} |> Connection.changeset(conn_attrs)
+    with :ok <- validate_credential_secret_payload(cred_input, conn_attrs) do
+      changeset = %Connection{} |> Connection.changeset(conn_attrs)
 
-    Repo.transaction(fn ->
-      connection =
-        case ConnectionStore.insert(changeset) do
-          {:ok, conn} -> conn
-          {:error, cs} -> Repo.rollback(cs)
-        end
-
-      case assign_credentials(ctx, connection, cred_input) do
-        :ok -> :ok
-        {:error, reason} -> Repo.rollback(reason)
-      end
-
-      _ =
-        AuditLog.record(ctx, %{
-          action: "connection.created",
-          resource_type: "connection",
-          resource_id: connection.id,
-          metadata: %{"connector_key" => connection.connector_key}
-        })
-
-      connection
-    end)
-  end
-
-  def update_connection(%UserContext{} = ctx, %Connection{} = connection, attrs) do
-    {cred_input, conn_attrs} = extract_credential_input(attrs)
-
-    changeset = connection |> Connection.changeset(conn_attrs)
-
-    result =
       Repo.transaction(fn ->
-        updated =
-          case ConnectionStore.update(changeset) do
+        connection =
+          case ConnectionStore.insert(changeset) do
             {:ok, conn} -> conn
             {:error, cs} -> Repo.rollback(cs)
           end
 
-        case assign_credentials(ctx, updated, cred_input) do
+        case assign_credentials(ctx, connection, cred_input) do
           :ok -> :ok
           {:error, reason} -> Repo.rollback(reason)
         end
 
         _ =
           AuditLog.record(ctx, %{
-            action: "connection.updated",
+            action: "connection.created",
             resource_type: "connection",
-            resource_id: updated.id,
-            metadata: %{"connector_key" => updated.connector_key}
+            resource_id: connection.id,
+            metadata: %{"connector_key" => connection.connector_key}
           })
 
-        updated
+        connection
       end)
+    end
+  end
 
-    case result do
-      {:ok, updated} ->
-        Sessions.close(updated.id)
-        Guard.reset(updated.id)
+  def update_connection(%UserContext{} = ctx, %Connection{} = connection, attrs) do
+    {cred_input, conn_attrs} = extract_credential_input(attrs)
 
-        Phoenix.PubSub.broadcast(
-          Contexla.PubSub,
-          "connection_sessions",
-          {:close_session, updated.id}
-        )
+    with :ok <- validate_credential_secret_payload(cred_input, conn_attrs) do
+      changeset = connection |> Connection.changeset(conn_attrs)
 
-        {:ok, updated}
+      result =
+        Repo.transaction(fn ->
+          updated =
+            case ConnectionStore.update(changeset) do
+              {:ok, conn} -> conn
+              {:error, cs} -> Repo.rollback(cs)
+            end
 
-      {:error, _} = error ->
-        error
+          case assign_credentials(ctx, updated, cred_input) do
+            :ok -> :ok
+            {:error, reason} -> Repo.rollback(reason)
+          end
+
+          _ =
+            AuditLog.record(ctx, %{
+              action: "connection.updated",
+              resource_type: "connection",
+              resource_id: updated.id,
+              metadata: %{"connector_key" => updated.connector_key}
+            })
+
+          updated
+        end)
+
+      case result do
+        {:ok, updated} ->
+          Sessions.close(updated.id)
+          Guard.reset(updated.id)
+
+          Phoenix.PubSub.broadcast(
+            Contexla.PubSub,
+            "connection_sessions",
+            {:close_session, updated.id}
+          )
+
+          {:ok, updated}
+
+        {:error, _} = error ->
+          error
+      end
     end
   end
 
@@ -169,7 +173,8 @@ defmodule Contexla.Platform.Connections do
 
   Returns `{:ok, token_map}` or `{:error, reason}`.
   """
-  def store_oauth_tokens(connection_id, tokens, pre_call_version \\ nil) when is_map(tokens) do
+  def store_oauth_tokens(connection_id, tokens, pre_call_version \\ nil, pre_call_secret_id \\ nil)
+      when is_map(tokens) do
     token_fields =
       tokens
       |> Map.take(@oauth_token_fields)
@@ -181,7 +186,7 @@ defmodule Contexla.Platform.Connections do
           # Use the caller-supplied pre-call version for CAS when available;
           # fall back to the just-read version otherwise.
           cas_version = pre_call_version || current_version
-          do_replace_oauth_tokens(connection_id, token_fields, cas_version)
+          do_replace_oauth_tokens(connection_id, token_fields, cas_version, pre_call_secret_id)
 
         {:error, :not_found} ->
           if pre_call_version != nil do
@@ -348,26 +353,41 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
-  defp do_replace_oauth_tokens(connection_id, token_fields, expected_version) do
-    case Secrets.system_replace_for_use(
-           "connection",
-           connection_id,
-           "oauth_tokens",
-           token_fields,
-           expected_version
-         ) do
-      {:ok, _new_version} ->
-        {:ok, token_fields}
+  defp do_replace_oauth_tokens(connection_id, token_fields, expected_version, expected_secret_id) do
+    with :ok <- verify_token_slot_identity(connection_id, expected_secret_id) do
+      case Secrets.system_replace_for_use(
+             "connection",
+             connection_id,
+             "oauth_tokens",
+             token_fields,
+             expected_version
+           ) do
+        {:ok, _new_version} ->
+          {:ok, token_fields}
 
-      {:error, reason} when reason in [:version_mismatch, :version_conflict] ->
-        # A concurrent refresh already wrote new tokens — return what's there now
-        case Secrets.resolve_for_use("connection", connection_id, "oauth_tokens") do
-          {:ok, latest, _} -> {:ok, latest}
-          error -> error
-        end
+        {:error, reason} when reason in [:version_mismatch, :version_conflict] ->
+          # A concurrent refresh already wrote new tokens — return what's there now
+          case Secrets.resolve_for_use("connection", connection_id, "oauth_tokens") do
+            {:ok, latest, _} -> {:ok, latest}
+            error -> error
+          end
 
-      {:error, reason} ->
-        {:error, reason}
+        {:error, reason} ->
+          {:error, reason}
+      end
+    end
+  end
+
+  # Guards CAS writes against slot reassignment between pre-call read and write.
+  # When the slot was reassigned to a new Secret, the secret_id changes even if
+  # the version number collides — writing would corrupt the wrong Secret.
+  defp verify_token_slot_identity(_connection_id, nil), do: :ok
+
+  defp verify_token_slot_identity(connection_id, expected_secret_id) do
+    case Secrets.get_usage_for_slot("connection", connection_id, "oauth_tokens") do
+      {:ok, %{secret_id: ^expected_secret_id}} -> :ok
+      {:ok, _} -> {:error, :token_slot_identity_mismatch}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -411,4 +431,47 @@ defmodule Contexla.Platform.Connections do
       {:error, _} = err -> err
     end
   end
+
+  # Validates that an explicitly assigned credential Secret contains all required
+  # credential fields for the target connector. Runs before the transaction so
+  # the user gets an early error rather than a confusing connection failure at
+  # first use.
+  defp validate_credential_secret_payload({:assign_existing, "credentials", secret_id}, conn_attrs) do
+    connector_key =
+      Map.get(conn_attrs, "connector_key") || Map.get(conn_attrs, :connector_key)
+
+    if is_binary(connector_key) and connector_key != "" do
+      required =
+        BundleRegistry.settings_fields(connector_key)
+        |> Enum.filter(&(&1.required and credential_field?(&1)))
+        |> Enum.map(&to_string(&1.key))
+
+      if required == [] do
+        :ok
+      else
+        case SecretStore.get(secret_id) do
+          {:ok, secret} ->
+            payload = secret.encrypted_value || %{}
+            missing = Enum.filter(required, &blank_credential_value?(Map.get(payload, &1)))
+            if missing == [], do: :ok, else: {:error, {:missing_credential_fields, missing}}
+
+          {:error, :not_found} ->
+            {:error, {:secret_not_found, secret_id}}
+        end
+      end
+    else
+      :ok
+    end
+  end
+
+  defp validate_credential_secret_payload(_, _), do: :ok
+
+  defp credential_field?(%{store: :credentials}), do: true
+  defp credential_field?(%{secret: true}), do: true
+  defp credential_field?(_), do: false
+
+  defp blank_credential_value?(nil), do: true
+  defp blank_credential_value?(""), do: true
+  defp blank_credential_value?([]), do: true
+  defp blank_credential_value?(_), do: false
 end

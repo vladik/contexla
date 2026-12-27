@@ -2,8 +2,6 @@ defmodule Contexla.Platform.Identity.ApiToken do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Identity.User
-
   @hash_algorithm :sha256
   @rand_size 32
   @prefix "ctx_"
@@ -12,32 +10,32 @@ defmodule Contexla.Platform.Identity.ApiToken do
   @foreign_key_type :binary_id
 
   schema "api_tokens" do
-    field :token, :binary
     field :name, :string
-    field :prefix, :string
+    field :token_hash, :string
+    field :token_prefix, :string
+    field :scope, :string, default: "platform"
+    field :instance_id, :binary_id
     field :last_used_at, :utc_datetime
-    field :expires_at, :utc_datetime
-    field :revoked_at, :utc_datetime
-    belongs_to :user, User
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
 
-  def build(user, name, opts \\ []) do
+  def build(name, opts \\ []) do
     raw_bytes = :crypto.strong_rand_bytes(@rand_size)
-    hashed = :crypto.hash(@hash_algorithm, raw_bytes)
+    hashed = :crypto.hash(@hash_algorithm, raw_bytes) |> Base.encode16(case: :lower)
     encoded = Base.url_encode64(raw_bytes, padding: false)
     raw_token = @prefix <> encoded
-    prefix = String.slice(raw_token, 0, 8)
+    token_prefix = String.slice(raw_token, 0, 8)
 
-    expires_at = Keyword.get(opts, :expires_at)
+    scope = Keyword.get(opts, :scope, "platform")
+    instance_id = Keyword.get(opts, :instance_id)
 
     record = %__MODULE__{
-      token: hashed,
       name: name,
-      prefix: prefix,
-      expires_at: expires_at,
-      user_id: user.id
+      token_hash: hashed,
+      token_prefix: token_prefix,
+      scope: scope,
+      instance_id: instance_id
     }
 
     {raw_token, record}
@@ -45,8 +43,11 @@ defmodule Contexla.Platform.Identity.ApiToken do
 
   def hash_token(@prefix <> encoded) do
     case Base.url_decode64(encoded, padding: false) do
-      {:ok, decoded} -> {:ok, :crypto.hash(@hash_algorithm, decoded)}
-      :error -> :error
+      {:ok, decoded} ->
+        {:ok, :crypto.hash(@hash_algorithm, decoded) |> Base.encode16(case: :lower)}
+
+      :error ->
+        :error
     end
   end
 
@@ -54,7 +55,7 @@ defmodule Contexla.Platform.Identity.ApiToken do
 
   def changeset(token, attrs) do
     token
-    |> cast(attrs, [:name, :expires_at, :revoked_at, :last_used_at])
+    |> cast(attrs, [:name, :last_used_at])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 100)
   end

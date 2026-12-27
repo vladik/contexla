@@ -325,8 +325,8 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  # Verifies actor and instance both exist when provided.
-  # nil means system/background — allowed without a matching record.
+  # Verifies actor and instance both exist when provided, and that the actor
+  # is a member of the instance when both are supplied. nil means system/background.
   defp verify_actor_context(nil, nil), do: :ok
 
   defp verify_actor_context(nil, instance_id) when is_binary(instance_id) do
@@ -337,8 +337,21 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   defp verify_actor_context(actor_id, instance_id) when is_binary(actor_id) do
-    with :ok <- if(Repo.get(User, actor_id), do: :ok, else: {:error, :actor_not_found}) do
-      verify_actor_context(nil, instance_id)
+    case Repo.get(User, actor_id) do
+      nil ->
+        {:error, :actor_not_found}
+
+      user ->
+        if is_binary(instance_id) do
+          ctx = UserContext.for_user(user)
+
+          case Applications.fetch_instance(ctx, instance_id) do
+            {:ok, _} -> :ok
+            {:error, _} -> {:error, :instance_access_denied}
+          end
+        else
+          :ok
+        end
     end
   end
 

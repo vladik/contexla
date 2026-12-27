@@ -26,6 +26,8 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
   def init({connection, connector_module, health_check_interval_ms}) do
     case connector_module.open_connection(connection) do
       {:ok, state} ->
+        {open_secret_id, open_version} = snapshot_credentials_identity(connection)
+
         if function_exported?(connector_module, :check_connection, 1) do
           Process.send_after(self(), :check_health, health_check_interval_ms)
         end
@@ -35,7 +37,9 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
            connector_module: connector_module,
            connection: connection,
            state: state,
-           health_check_interval_ms: health_check_interval_ms
+           health_check_interval_ms: health_check_interval_ms,
+           cred_secret_id: open_secret_id,
+           cred_version: open_version
          }}
 
       {:error, reason} ->
@@ -53,7 +57,7 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
   def handle_info(:check_health, data) do
     case data.connector_module.check_connection(data.state) do
       :ok ->
-        case verify_credentials(data.connection) do
+        case verify_credentials(data.connection, data.cred_secret_id, data.cred_version) do
           :ok ->
             Process.send_after(self(), :check_health, data.health_check_interval_ms)
             {:noreply, data}
@@ -73,7 +77,7 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
 
         # Verify credentials are still valid before reconnecting — revoked or
         # disabled credentials should stop the session, not silently reconnect.
-        case verify_credentials(data.connection) do
+        case verify_credentials(data.connection, data.cred_secret_id, data.cred_version) do
           :ok ->
             case data.connector_module.open_connection(data.connection) do
               {:ok, new_state} ->
@@ -98,16 +102,44 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
     end
   end
 
-  # Checks that the credentials slot is still valid before attempting a reconnect.
-  # :not_found means anonymous (no slot assigned), which is fine.
-  # Any other error means the secret was disabled/expired — stop the session.
-  defp verify_credentials(%{id: nil}), do: :ok
+  # Snapshots the credentials identity (secret_id + version) at session-open time
+  # so health checks can detect rotation or reassignment.
+  defp snapshot_credentials_identity(%{id: nil}), do: {nil, nil}
 
-  defp verify_credentials(connection) do
-    case Secrets.resolve_for_use("connection", connection.id, "credentials") do
-      {:ok, _, _} -> :ok
-      {:error, :not_found} -> :ok
-      {:error, reason} -> {:error, reason}
+  defp snapshot_credentials_identity(connection) do
+    with {:ok, usage} <- Secrets.get_usage_for_slot("connection", connection.id, "credentials"),
+         {:ok, _, version} <- Secrets.resolve_for_use("connection", connection.id, "credentials") do
+      {usage.secret_id, version}
+    else
+      _ -> {nil, nil}
+    end
+  end
+
+  # Checks that the credentials slot is still valid and unchanged from open time.
+  # :not_found is anonymous (no slot assigned); allowed when open_secret_id was nil.
+  # Version or identity changes mean the secret was rotated — stop the session.
+  defp verify_credentials(%{id: nil}, _secret_id, _version), do: :ok
+
+  defp verify_credentials(connection, expected_secret_id, expected_version) do
+    case Secrets.get_usage_for_slot("connection", connection.id, "credentials") do
+      {:ok, %{secret_id: ^expected_secret_id}} ->
+        case Secrets.resolve_for_use("connection", connection.id, "credentials") do
+          {:ok, _, ^expected_version} -> :ok
+          {:ok, _, _} -> {:error, :credentials_rotated}
+          {:error, reason} -> {:error, reason}
+        end
+
+      {:ok, _} ->
+        {:error, :credentials_identity_changed}
+
+      {:error, :not_found} when is_nil(expected_secret_id) ->
+        :ok
+
+      {:error, :not_found} ->
+        {:error, :credentials_removed}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 

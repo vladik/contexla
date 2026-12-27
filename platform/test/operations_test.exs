@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Test.OperationsTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
   alias Contexla.Platform.Operations
-  alias Contexla.Platform.Operations.Database.Run
+  alias Contexla.Platform.Operations.Run
   alias Contexla.Platform.Applications
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures

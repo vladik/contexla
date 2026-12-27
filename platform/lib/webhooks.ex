@@ -49,10 +49,13 @@ defmodule Contexla.Platform.Webhooks do
     prefix = String.slice(raw_secret, 0, 8)
     url = attrs["url"]
 
+    # Strip url and signing_secret: both are stored exclusively in Secrets.
+    # The signing_prefix (first 8 chars) remains for display/identification only.
     full_attrs =
-      Map.merge(attrs, %{
+      attrs
+      |> Map.drop(["url", "signing_secret"])
+      |> Map.merge(%{
         "application_instance_id" => instance_id,
-        "signing_secret" => %{"secret" => raw_secret},
         "signing_prefix" => prefix
       })
 
@@ -106,13 +109,22 @@ defmodule Contexla.Platform.Webhooks do
         {:error, :not_found}
 
       endpoint ->
-        case Endpoints.delete(endpoint) do
-          {:ok, deleted} ->
-            _ = Secrets.unassign_resource("webhook_endpoint", id)
-            {:ok, deleted}
+        Repo.transaction(fn ->
+          deleted =
+            case Endpoints.delete(endpoint) do
+              {:ok, d} -> d
+              {:error, cs} -> Repo.rollback(cs)
+            end
 
-          error ->
-            error
+          case Secrets.unassign_resource("webhook_endpoint", id) do
+            :ok -> deleted
+            {:error, reason} -> Repo.rollback({:secrets_cleanup_failed, reason})
+          end
+        end)
+        |> case do
+          {:ok, deleted} -> {:ok, deleted}
+          {:error, {:secrets_cleanup_failed, reason}} -> {:error, reason}
+          {:error, _} = err -> err
         end
     end
   end

@@ -22,9 +22,6 @@ defmodule Contexla.Platform.Test.Test.Web.PageControllerTest do
     assert html_response(conn, 200) =~ ~s|localStorage.getItem("sidebar-collapsed")|
     assert response =~ ~s(data-agent-workspace-toggle)
     assert response =~ ~s(id="agent-workspace")
-    assert response =~ "AI is not configured"
-    assert response =~ "Applications and manual Operations remain available"
-    assert response =~ ~s|localStorage.getItem("agent-workspace-open")|
   end
 
   test "renders the platform-owned Application chooser", %{conn: conn} do

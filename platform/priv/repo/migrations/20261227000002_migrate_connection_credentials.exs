@@ -61,8 +61,16 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
                 "MigrateConnectionCredentials: failed for #{connection.id}: #{inspect(reason)}"
               )
 
-              _ = create_disabled_credentials_sentinel(connection.id)
-              {ok, [connection.id | failed]}
+              case create_disabled_credentials_sentinel(connection.id) do
+                :ok ->
+                  {ok, [connection.id | failed]}
+
+                :error ->
+                  raise "MigrateConnectionCredentials: sentinel creation failed for " <>
+                          "#{connection.id}. The connection would have no credentials slot " <>
+                          "and fall through to anonymous execution. Inspect the database and " <>
+                          "re-run the migration after resolving the issue."
+              end
           end
         else
           {ok + 1, failed}

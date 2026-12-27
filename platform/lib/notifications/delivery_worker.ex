@@ -68,7 +68,7 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
     end
   end
 
-  defp resolve_delivery_address(recipient_id, "webhook_url", fallback_address) do
+  defp resolve_delivery_address(recipient_id, "webhook_url", _fallback_address) do
     case Secrets.resolve_for_use("notification_recipient", recipient_id, "address") do
       {:ok, %{"url" => url}, _} when is_binary(url) and url != "" ->
         {:ok, url}
@@ -77,7 +77,7 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
         {:error, :malformed_address_secret}
 
       {:error, :not_found} ->
-        {:ok, fallback_address}
+        {:error, :delivery_url_not_configured}
 
       {:error, reason} ->
         {:error, reason}

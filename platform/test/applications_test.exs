@@ -2,8 +2,9 @@ defmodule Contexla.Platform.Test.ApplicationsTest do
   use Contexla.Platform.Test.Support.DataCase, async: true
 
   alias Contexla.Platform.Applications
-  alias Contexla.Platform.Applications.Database.Instance
+  alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.AuditLog
+  alias Contexla.Platform.Repo
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
@@ -57,7 +58,7 @@ defmodule Contexla.Platform.Test.ApplicationsTest do
              })
   end
 
-  test "refuses to run an Instance against a different installed Application version", %{
+  test "heals an Instance whose stored version diverges from the installed version", %{
     scope: scope
   } do
     {:ok, instance} =
@@ -71,8 +72,8 @@ defmodule Contexla.Platform.Test.ApplicationsTest do
     |> Ecto.Changeset.change(application_version: "0.9.0")
     |> Repo.update!()
 
-    assert {:error, {:application_version_mismatch, %{pinned: "0.9.0", installed: "1.0.0"}}} =
-             Applications.fetch_instance(scope, instance.id)
+    assert {:ok, healed} = Applications.fetch_instance(scope, instance.id)
+    assert healed.application_version == "1.0.0"
   end
 
   test "updates Instance identity and uses an icon override in navigation", %{scope: scope} do

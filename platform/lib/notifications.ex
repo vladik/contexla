@@ -19,7 +19,10 @@ defmodule Contexla.Platform.Notifications do
 
     Repo.transaction(fn ->
       Enum.each(recipients, fn recipient ->
-        _ = Secrets.unassign_resource("notification_recipient", recipient.id)
+        case Secrets.unassign_resource("notification_recipient", recipient.id) do
+          :ok -> :ok
+          {:error, reason} -> Repo.rollback({:secrets_cleanup_failed, reason})
+        end
       end)
 
       case Groups.delete(group) do
@@ -29,6 +32,7 @@ defmodule Contexla.Platform.Notifications do
     end)
     |> case do
       {:ok, deleted} -> {:ok, deleted}
+      {:error, {:secrets_cleanup_failed, reason}} -> {:error, reason}
       {:error, _} = err -> err
     end
   end
@@ -52,7 +56,14 @@ defmodule Contexla.Platform.Notifications do
     prefix = String.slice(raw_secret, 0, 8)
     url = attrs["address"]
 
-    recipient_attrs = Map.merge(attrs, %{"group_id" => group_id, "signing_prefix" => prefix})
+    # Store a non-routable placeholder in the address column: the real URL may
+    # contain embedded tokens and is stored exclusively in Secrets. The delivery
+    # worker reads only from Secrets; the column value is never used at delivery
+    # time. The column will be dropped in Phase 6 schema cleanup.
+    recipient_attrs =
+      attrs
+      |> Map.put("address", "https://secured.local/#{prefix}")
+      |> Map.merge(%{"group_id" => group_id, "signing_prefix" => prefix})
 
     result =
       Repo.transaction(fn ->

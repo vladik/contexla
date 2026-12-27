@@ -4,10 +4,16 @@ defmodule Contexla.Platform.Scheduling.Cron do
   @doc "Returns true when the 5-field cron expression fires at the given UTC datetime."
   @spec matches?(String.t(), DateTime.t()) :: boolean()
   def matches?(expression, %DateTime{} = dt) do
-    with {:ok, expr} <- Crontab.CronExpression.Parser.parse(expression) do
-      Crontab.DateChecker.matches_date?(expr, DateTime.to_naive(dt))
+    # Enforce exactly 5 fields — the crontab library accepts 4- and 6-field variants
+    # (seconds precision, etc.) that we do not support.
+    if String.split(expression) |> length() == 5 do
+      with {:ok, expr} <- Crontab.CronExpression.Parser.parse(expression) do
+        Crontab.DateChecker.matches_date?(expr, DateTime.to_naive(dt))
+      else
+        _ -> false
+      end
     else
-      _ -> false
+      false
     end
   end
 

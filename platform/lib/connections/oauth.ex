@@ -150,7 +150,11 @@ defmodule Contexla.Platform.Connections.OAuth do
         {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
       end
 
-    with {:ok, slot_tokens, pre_call_version} <- token_slot do
+    with {:ok, slot_tokens, pre_call_version} <- token_slot,
+         {:ok, pre_call_usage} <-
+           Secrets.get_usage_for_slot("connection", connection.id, "oauth_tokens") do
+      pre_call_secret_id = pre_call_usage.secret_id
+
       body = %{
         "grant_type" => "refresh_token",
         "refresh_token" => slot_tokens["refresh_token"] || creds["refresh_token"],
@@ -165,7 +169,7 @@ defmodule Contexla.Platform.Connections.OAuth do
       case Req.post(opts) do
         {:ok, %Req.Response{status: 200, body: body}} ->
           tokens = decode_token_response(body, slot_tokens)
-          store_tokens(connection, tokens, pre_call_version)
+          store_tokens(connection, tokens, pre_call_version, pre_call_secret_id)
 
         {:ok, %Req.Response{body: %{"error" => "invalid_grant"}}} ->
           # Concurrent refresh may have already succeeded — re-read token state from Secrets
@@ -252,8 +256,8 @@ defmodule Contexla.Platform.Connections.OAuth do
     |> Map.reject(fn {_, v} -> is_nil(v) end)
   end
 
-  defp store_tokens(connection, tokens, pre_call_version \\ nil) do
-    case Connections.store_oauth_tokens(connection.id, tokens, pre_call_version) do
+  defp store_tokens(connection, tokens, pre_call_version \\ nil, pre_call_secret_id \\ nil) do
+    case Connections.store_oauth_tokens(connection.id, tokens, pre_call_version, pre_call_secret_id) do
       {:ok, stored_tokens} ->
         {:ok,
          %{connection | credentials: Map.merge(connection.credentials || %{}, stored_tokens)}}

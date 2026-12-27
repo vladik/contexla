@@ -88,16 +88,13 @@ defmodule Contexla.Platform.Webhooks.DeliveryWorker do
     end
   end
 
-  defp resolve_delivery_url(endpoint_id, fallback_url) do
+  defp resolve_delivery_url(endpoint_id, _fallback_url) do
     case Secrets.resolve_for_use("webhook_endpoint", endpoint_id, "url") do
       {:ok, %{"url" => url}, _} when is_binary(url) and url != "" ->
         {:ok, url}
 
       {:ok, _, _} ->
         {:error, :malformed_url_secret}
-
-      {:error, :not_found} when is_binary(fallback_url) and fallback_url != "" ->
-        {:ok, fallback_url}
 
       {:error, :not_found} ->
         {:error, :delivery_url_not_configured}

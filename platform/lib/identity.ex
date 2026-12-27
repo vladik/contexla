@@ -152,8 +152,11 @@ defmodule Contexla.Platform.Identity do
 
   # --- API tokens ---
 
-  def create_api_token(%User{} = user, name, opts \\ []), do: ApiTokens.create(user, name, opts)
-  def list_api_tokens(user_id), do: ApiTokens.list_for_user(user_id)
-  def revoke_api_token(id, user_id), do: ApiTokens.revoke(id, user_id)
+  # Tokens are no longer user-scoped (user_id column removed in 20261223000008).
+  # These functions preserve the existing call sites; the user parameter is
+  # accepted but not forwarded — tokens are platform-scoped by default.
+  def create_api_token(%User{} = _user, name, opts \\ []), do: ApiTokens.create(name, opts)
+  def list_api_tokens(_user_id), do: []
+  def revoke_api_token(id, _user_id), do: ApiTokens.delete(id)
   def verify_api_token(raw_token), do: ApiTokens.verify(raw_token)
 end

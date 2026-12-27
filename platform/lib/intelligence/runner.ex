@@ -126,8 +126,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
               {:ok, text} ->
                 text
 
-              {:error, reason} ->
-                Logger.warning("tool dispatch failed", tool: name, reason: inspect(reason))
+              {:error, _reason} ->
+                Logger.warning("tool dispatch failed", tool: name)
                 "Error: tool execution failed"
             end
           else
