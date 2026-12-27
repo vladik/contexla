@@ -151,6 +151,33 @@ function buildAuthHeaders(auth) {
 //   - Credentials are injected per-request via the route handler, only on allowed-origin
 //     requests. setExtraHTTPHeaders is not used — that API sends auth on every request
 //     including cross-origin redirects that may leave the authorized origin set.
+// Returns true when the given URL's origin is in the allow-list (or when no restriction is set).
+// Fails closed: returns false on URL parse errors when origins are restricted.
+function originAllowed(url, hasOrigins, ownOrigin, authorizedOrigins) {
+  if (!hasOrigins) return true;
+  try {
+    const origin = new URL(url).origin;
+    return origin === ownOrigin || authorizedOrigins.some(o => {
+      try { return new URL(o).origin === origin; } catch (_) { return false; }
+    });
+  } catch (_) {
+    return false;
+  }
+}
+
+// Applies security controls to a browser context via context.route() (not page.route()).
+// context.route() covers service worker and popup requests that page.route() misses.
+//
+// When authorized_origins is set:
+//   - Requests to non-listed origins are aborted. URL parse failures fail closed.
+//   - The page's own origin is always allowed so same-origin assets load normally.
+// When auth is configured:
+//   - The full redirect chain is traversed inside this handler via route.fetch()
+//     with maxRedirects: 0 so every hop is validated and credentials are injected.
+//     Only the final non-redirect response is fulfilled back to the browser.
+//   - route.continue({ headers }) and route.fulfill({ redirect_response }) are NOT
+//     used: Playwright #34994 confirms the handler is not reliably invoked again for
+//     redirect-following requests, so either approach would leak credentials.
 async function applySecurityControls(context, params) {
   const authHeaders = buildAuthHeaders(params.auth);
   const hasOrigins = !!(params.authorized_origins && params.authorized_origins.length > 0);
@@ -160,42 +187,61 @@ async function applySecurityControls(context, params) {
   let ownOrigin = '';
   try { ownOrigin = new URL(params.url || '').origin; } catch (_) {}
 
-  await context.route('**/*', route => {
-    const reqUrl = route.request().url();
-    let allowed = !hasOrigins;
+  const origins = params.authorized_origins || [];
 
-    if (!allowed) {
-      try {
-        const reqOrigin = new URL(reqUrl).origin;
-        allowed = reqOrigin === ownOrigin || params.authorized_origins.some(o => {
-          try { return new URL(o).origin === reqOrigin; } catch (_) { return false; }
-        });
-      } catch (_) {
-        allowed = false; // fail closed on URL parse error when origins are restricted
-      }
+  await context.route('**/*', async route => {
+    const reqUrl = route.request().url();
+
+    // Non-HTTP(S) URLs (data:, blob:, etc.) cannot carry cross-origin credentials
+    // and cannot be fetched via route.fetch(). Allow them through unconditionally.
+    if (!reqUrl.startsWith('http://') && !reqUrl.startsWith('https://')) {
+      return route.continue();
     }
 
-    if (!allowed) return route.abort('blockedbyclient');
+    if (!originAllowed(reqUrl, hasOrigins, ownOrigin, origins)) {
+      return route.abort('blockedbyclient');
+    }
 
     if (authHeaders) {
-      // Playwright documents that header overrides from route.continue({ headers }) can
-      // carry over to redirected requests. Abort any cross-origin redirect when auth is
-      // active so credentials never reach a destination outside the originating origin.
-      // Same-origin redirects are safe: they go through the handler again with the same
-      // origin check, and the allowed origin set is already validated by DispatchWorker.
-      const redirectedFrom = route.request().redirectedFrom();
-      if (redirectedFrom) {
+      // Traverse the full redirect chain in this handler. route.fulfill() with a
+      // 3xx response causes Playwright to follow the redirect without invoking the
+      // handler again (Playwright #34994), so we must resolve every hop here and
+      // fulfill only the final non-redirect response. Auth headers are injected on
+      // every hop; each redirect destination is validated before following it.
+      const baseHeaders = { ...route.request().headers(), ...authHeaders };
+      let fetchUrl = reqUrl;
+      let response;
+      let remainingRedirects = 20;
+
+      for (;;) {
         try {
-          const fromOrigin = new URL(redirectedFrom.url()).origin;
-          const toOrigin = new URL(reqUrl).origin;
-          if (fromOrigin !== toOrigin) return route.abort('blockedbyclient');
+          response = await route.fetch({ maxRedirects: 0, url: fetchUrl, headers: baseHeaders });
         } catch (_) {
-          return route.abort('blockedbyclient'); // fail closed on parse error
+          return route.abort('connectionfailed');
         }
+
+        const status = response.status();
+        if (status < 300 || status >= 400) break;
+        if (remainingRedirects-- === 0) return route.abort('blockedbyclient');
+
+        const location = response.headers()['location'];
+        if (!location) break;
+
+        let destUrl;
+        try { destUrl = new URL(location, fetchUrl).href; } catch (_) {
+          return route.abort('blockedbyclient');
+        }
+
+        if (!originAllowed(destUrl, hasOrigins, ownOrigin, origins)) {
+          return route.abort('blockedbyclient');
+        }
+
+        fetchUrl = destUrl;
       }
-      const headers = { ...route.request().headers(), ...authHeaders };
-      return route.continue({ headers });
+
+      return route.fulfill({ response });
     }
+
     return route.continue();
   });
 }
