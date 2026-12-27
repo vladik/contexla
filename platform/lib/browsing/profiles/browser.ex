@@ -23,7 +23,8 @@ defmodule Contexla.Platform.Browsing.Profiles.Browser do
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_inclusion(:preset, ["desktop", "mobile", "tablet"],
-      message: "must be desktop, mobile, tablet, or nil")
+      message: "must be desktop, mobile, tablet, or nil"
+    )
     |> unique_constraint(:name)
   end
 end

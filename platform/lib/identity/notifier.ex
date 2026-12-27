@@ -44,7 +44,10 @@ defmodule Contexla.Platform.Identity.Notifier do
   defp from_address do
     case System.get_setting("notification_from_email") do
       nil ->
-        Logger.warning("notification_from_email not configured — password reset email may not deliver")
+        Logger.warning(
+          "notification_from_email not configured — password reset email may not deliver"
+        )
+
         "noreply@example.com"
 
       address ->

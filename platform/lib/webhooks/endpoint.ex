@@ -18,15 +18,22 @@ defmodule Contexla.Platform.Webhooks.Endpoint do
     field :enabled, :boolean, default: true
     field :application_instance_id, :binary_id
 
-    has_many :deliveries, Contexla.Platform.Webhooks.Delivery,
-      foreign_key: :endpoint_id
+    has_many :deliveries, Contexla.Platform.Webhooks.Delivery, foreign_key: :endpoint_id
 
     timestamps(type: :utc_datetime)
   end
 
   def changeset(endpoint, attrs) do
     endpoint
-    |> cast(attrs, [:name, :url, :signing_secret, :signing_prefix, :events, :enabled, :application_instance_id])
+    |> cast(attrs, [
+      :name,
+      :url,
+      :signing_secret,
+      :signing_prefix,
+      :events,
+      :enabled,
+      :application_instance_id
+    ])
     |> validate_required([:url, :events, :application_instance_id])
     |> validate_format(:url, ~r/^https?:\/\/.+/, message: "must be a valid HTTP or HTTPS URL")
     |> validate_length(:events, min: 1, message: "must select at least one event")
@@ -36,7 +43,10 @@ defmodule Contexla.Platform.Webhooks.Endpoint do
   defp validate_events(changeset) do
     validate_change(changeset, :events, fn _, events ->
       invalid = events -- @supported_events
-      if invalid == [], do: [], else: [events: "unsupported event types: #{Enum.join(invalid, ", ")}"]
+
+      if invalid == [],
+        do: [],
+        else: [events: "unsupported event types: #{Enum.join(invalid, ", ")}"]
     end)
   end
 end

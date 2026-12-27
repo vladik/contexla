@@ -104,17 +104,32 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="browser-profiles-header" icon="hero-device-phone-mobile">
             Browser Profiles
             <:subtitle>Device and viewport configurations for browser-based execution</:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate="/browsing/browser-profiles/new">
+              <UIButton.button
+                :if={@live_action == :index}
+                variant="primary"
+                size="sm"
+                navigate="/browsing/browser-profiles/new"
+              >
                 <.icon name="hero-plus" class="size-4" /> New profile
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate="/browsing/browser-profiles">
+              <UIButton.button
+                :if={@live_action != :index}
+                variant="ghost"
+                size="sm"
+                navigate="/browsing/browser-profiles"
+              >
                 <.icon name="hero-arrow-left" class="size-4" /> All profiles
               </UIButton.button>
             </:actions>
@@ -124,7 +139,10 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
         <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
-          <div :if={@profiles == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
+          <div
+            :if={@profiles == []}
+            class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted"
+          >
             No browser profiles yet. Create one to define device and viewport settings.
           </div>
 
@@ -133,17 +151,30 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
                   <span class="font-medium text-text">{profile.name}</span>
-                  <span :if={profile.preset} class="rounded bg-surface-raised px-1.5 py-0.5 text-xs text-text-muted">{profile.preset}</span>
+                  <span
+                    :if={profile.preset}
+                    class="rounded bg-surface-raised px-1.5 py-0.5 text-xs text-text-muted"
+                  >{profile.preset}</span>
                 </div>
                 <div class="mt-0.5 text-xs text-text-muted">
                   {viewport_summary(profile)}
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button variant="ghost" size="xs" navigate={"/browsing/browser-profiles/#{profile.id}/edit"}>
+                <UIButton.button
+                  variant="ghost"
+                  size="xs"
+                  navigate={"/browsing/browser-profiles/#{profile.id}/edit"}
+                >
                   Edit
                 </UIButton.button>
-                <UIButton.button variant="ghost" size="xs" phx-click="delete" phx-value-id={profile.id} data-confirm="Delete this browser profile?">
+                <UIButton.button
+                  variant="ghost"
+                  size="xs"
+                  phx-click="delete"
+                  phx-value-id={profile.id}
+                  data-confirm="Delete this browser profile?"
+                >
                   Delete
                 </UIButton.button>
               </div>
@@ -159,47 +190,83 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
             </div>
             <div>
               <label class="mb-1 block text-xs font-medium text-text-muted">Preset</label>
-              <.input type="select" field={@form[:preset]}
-                options={[{"None (custom)", ""}, {"Desktop", "desktop"}, {"Mobile", "mobile"}, {"Tablet", "tablet"}]} />
+              <.input
+                type="select"
+                field={@form[:preset]}
+                options={[
+                  {"None (custom)", ""},
+                  {"Desktop", "desktop"},
+                  {"Mobile", "mobile"},
+                  {"Tablet", "tablet"}
+                ]}
+              />
             </div>
             <fieldset class="rounded-lg border border-border p-4">
               <legend class="px-1 text-xs font-medium text-text-muted">Viewport</legend>
               <div class="grid grid-cols-2 gap-3">
                 <div>
                   <label class="mb-1 block text-xs text-text-muted">Width (px)</label>
-                  <input type="number" name="browser[config][viewport_width]" value={get_in(@form.data.config, ["viewport_width"])} placeholder="1280"
-                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />
+                  <input
+                    type="number"
+                    name="browser[config][viewport_width]"
+                    value={get_in(@form.data.config, ["viewport_width"])}
+                    placeholder="1280"
+                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
                 </div>
                 <div>
                   <label class="mb-1 block text-xs text-text-muted">Height (px)</label>
-                  <input type="number" name="browser[config][viewport_height]" value={get_in(@form.data.config, ["viewport_height"])} placeholder="800"
-                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />
+                  <input
+                    type="number"
+                    name="browser[config][viewport_height]"
+                    value={get_in(@form.data.config, ["viewport_height"])}
+                    placeholder="800"
+                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
                 </div>
               </div>
               <div class="mt-3 grid grid-cols-2 gap-3">
                 <div>
                   <label class="mb-1 block text-xs text-text-muted">User Agent</label>
-                  <input type="text" name="browser[config][user_agent]" value={get_in(@form.data.config, ["user_agent"])} placeholder="Leave blank to use browser default"
-                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />
+                  <input
+                    type="text"
+                    name="browser[config][user_agent]"
+                    value={get_in(@form.data.config, ["user_agent"])}
+                    placeholder="Leave blank to use browser default"
+                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
                 </div>
                 <div>
                   <label class="mb-1 block text-xs text-text-muted">Locale</label>
-                  <input type="text" name="browser[config][locale]" value={get_in(@form.data.config, ["locale"])} placeholder="e.g. en-US"
-                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />
+                  <input
+                    type="text"
+                    name="browser[config][locale]"
+                    value={get_in(@form.data.config, ["locale"])}
+                    placeholder="e.g. en-US"
+                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
                 </div>
               </div>
               <div class="mt-3 flex items-center gap-3">
                 <label class="flex items-center gap-2 text-sm text-text-muted">
-                  <input type="checkbox" name="browser[config][touch]" value="true"
+                  <input
+                    type="checkbox"
+                    name="browser[config][touch]"
+                    value="true"
                     checked={get_in(@form.data.config, ["touch"]) == true}
-                    class="rounded border-border" />
-                  Touch enabled
+                    class="rounded border-border"
+                  /> Touch enabled
                 </label>
               </div>
             </fieldset>
             <div class="flex gap-2">
               <UIButton.button type="submit" variant="primary" size="sm">Save profile</UIButton.button>
-              <UIButton.button type="button" variant="ghost" size="sm" navigate="/browsing/browser-profiles">Cancel</UIButton.button>
+              <UIButton.button
+                type="button"
+                variant="ghost"
+                size="sm"
+                navigate="/browsing/browser-profiles"
+              >Cancel</UIButton.button>
             </div>
           </.form>
         </div>

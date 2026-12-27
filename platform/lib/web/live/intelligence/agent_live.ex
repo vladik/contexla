@@ -63,7 +63,8 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     {:noreply, socket |> assign(:sessions, sessions)}
   end
 
-  def handle_event("send", %{"content" => content}, socket) when content == "" or content == "\n" do
+  def handle_event("send", %{"content" => content}, socket)
+      when content == "" or content == "\n" do
     {:noreply, socket}
   end
 
@@ -155,7 +156,11 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     if socket.assigns.session && socket.assigns.session.id == session_id &&
          socket.assigns.pending do
       {:ok, turn} =
-        Sessions.append_turn(session_id, "assistant", "The request timed out. Please try a more specific question.")
+        Sessions.append_turn(
+          session_id,
+          "assistant",
+          "The request timed out. Please try a more specific question."
+        )
 
       {:noreply,
        socket
@@ -192,7 +197,12 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <div class="flex h-full overflow-hidden">
         <%!-- Sessions sidebar --%>
         <aside class="hidden w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex">
@@ -252,7 +262,10 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
           </div>
 
           <%!-- Welcome / no session --%>
-          <div :if={@provider && is_nil(@session)} class="flex flex-1 flex-col items-center justify-center gap-4 p-6">
+          <div
+            :if={@provider && is_nil(@session)}
+            class="flex flex-1 flex-col items-center justify-center gap-4 p-6"
+          >
             <span class="grid size-12 place-items-center rounded-2xl bg-primary-subtle text-primary">
               <.icon name="hero-sparkles" class="size-6" />
             </span>
@@ -287,7 +300,10 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
                       <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
                     </div>
                     <div :if={@tool_steps != []} class="space-y-0.5">
-                      <div :for={step <- @tool_steps} class="flex items-center gap-1.5 text-xs text-text-muted">
+                      <div
+                        :for={step <- @tool_steps}
+                        class="flex items-center gap-1.5 text-xs text-text-muted"
+                      >
                         <.icon name="hero-wrench-screwdriver" class="size-3 shrink-0 text-primary" />
                         <code class="font-mono">{step}</code>
                       </div>

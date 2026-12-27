@@ -16,12 +16,23 @@ defmodule Contexla.Platform.Tools.Invocation do
     field :application_instance_id, :binary_id
     field :input, :map, default: %{}
     field :output, :map
+
     field :status, Ecto.Enum,
       values: [:pending, :running, :succeeded, :failed],
       default: :pending
+
     field :execution_status, Ecto.Enum,
-      values: [:completed, :queue_timeout, :target_timeout, :worker_crashed,
-               :credential_error, :worker_unavailable, :cancelled, :request_blocked]
+      values: [
+        :completed,
+        :queue_timeout,
+        :target_timeout,
+        :worker_crashed,
+        :credential_error,
+        :worker_unavailable,
+        :cancelled,
+        :request_blocked
+      ]
+
     field :queue_timeout_seconds, :integer
     field :worker_node, :string
     field :location_tag, :string
@@ -34,8 +45,14 @@ defmodule Contexla.Platform.Tools.Invocation do
 
   def create_changeset(inv, attrs) do
     inv
-    |> cast(attrs, [:tool_id, :tool_version, :actor_user_id, :application_instance_id, :input,
-                    :queue_timeout_seconds])
+    |> cast(attrs, [
+      :tool_id,
+      :tool_version,
+      :actor_user_id,
+      :application_instance_id,
+      :input,
+      :queue_timeout_seconds
+    ])
     |> validate_required([:tool_id, :tool_version, :application_instance_id, :input])
     |> put_change(:status, :pending)
   end
@@ -44,8 +61,16 @@ defmodule Contexla.Platform.Tools.Invocation do
     inv
     |> cast(
       Map.put(extra, :status, status),
-      [:status, :output, :error, :started_at, :completed_at,
-       :execution_status, :worker_node, :location_tag]
+      [
+        :status,
+        :output,
+        :error,
+        :started_at,
+        :completed_at,
+        :execution_status,
+        :worker_node,
+        :location_tag
+      ]
     )
     |> validate_required([:status])
   end

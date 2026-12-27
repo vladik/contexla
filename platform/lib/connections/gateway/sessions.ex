@@ -53,7 +53,11 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
   def handle_call({:get_or_open, connection, definition}, _from, state) do
     case Map.get(state.sessions, connection.id) do
       pid when is_pid(pid) ->
-        case (try do {:ok, Session.get_state(pid)} catch :exit, _ -> :dead end) do
+        case (try do
+                {:ok, Session.get_state(pid)}
+              catch
+                :exit, _ -> :dead
+              end) do
           {:ok, connector_state} ->
             {:reply, {:ok, connector_state}, state}
 
@@ -103,7 +107,10 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
       if Map.get(state.sessions, connection_id) == pid and not is_nil(conn_def) do
         {connection, definition} = conn_def
         backoff = backoff_ms(0)
-        entry = {:backing_off, 0, System.monotonic_time(:millisecond) + backoff, connection, definition}
+
+        entry =
+          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff, connection, definition}
+
         sessions = Map.put(state.sessions, connection_id, entry)
         Process.send_after(self(), {:retry_session, connection_id}, backoff)
         Guard.mark_unavailable(connection_id, :session_crashed)
@@ -158,7 +165,9 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
         sessions = Map.put(state.sessions, connection.id, pid)
         monitors = Map.put(state.monitors, ref, connection.id)
         pid_info = Map.put(state.pid_info, pid, {connection, definition})
-        {:reply, {:ok, connector_state}, %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
+
+        {:reply, {:ok, connector_state},
+         %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
 
       {:error, reason} ->
         Logger.warning("Session open failed for #{connection.id}: #{inspect(reason)}")

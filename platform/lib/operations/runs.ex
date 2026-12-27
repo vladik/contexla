@@ -37,7 +37,7 @@ defmodule Contexla.Platform.Operations.Runs do
 
     base =
       Run
-      |> order_by([run], [desc: run.started_at, desc: run.id])
+      |> order_by([run], desc: run.started_at, desc: run.id)
       |> limit(^(limit + 1))
       |> preload(:application_instance)
 

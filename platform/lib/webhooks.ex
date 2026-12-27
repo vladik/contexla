@@ -19,7 +19,14 @@ defmodule Contexla.Platform.Webhooks do
   """
 
   alias Contexla.Platform.Execution.Queue
-  alias Contexla.Platform.Webhooks.{Deliveries, DeliveryWorker, DispatchWorker, Endpoint, Endpoints}
+
+  alias Contexla.Platform.Webhooks.{
+    Deliveries,
+    DeliveryWorker,
+    DispatchWorker,
+    Endpoint,
+    Endpoints
+  }
 
   @supported_events ~w(operation.completed operation.failed)
 
@@ -67,7 +74,8 @@ defmodule Contexla.Platform.Webhooks do
     end
   end
 
-  def list_deliveries(endpoint_id, limit \\ 50), do: Deliveries.list_for_endpoint(endpoint_id, limit)
+  def list_deliveries(endpoint_id, limit \\ 50),
+    do: Deliveries.list_for_endpoint(endpoint_id, limit)
 
   @doc """
   Dispatches an event to all enabled endpoints on an instance that subscribe to it.

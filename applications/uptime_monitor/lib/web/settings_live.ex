@@ -25,7 +25,11 @@ defmodule Contexla.Applications.UptimeMonitor.Web.SettingsLive do
   end
 
   @impl true
-  def handle_event("add_target", %{"name" => name, "connection_id" => cid, "path" => path}, socket) do
+  def handle_event(
+        "add_target",
+        %{"name" => name, "connection_id" => cid, "path" => path},
+        socket
+      ) do
     instance = socket.assigns.instance
 
     case Runtime.invoke_operation(
@@ -61,9 +65,14 @@ defmodule Contexla.Applications.UptimeMonitor.Web.SettingsLive do
            %{"target_id" => target_id},
            approved: true
          ) do
-      {:ok, _, _inv} -> {:noreply, socket |> load_targets() |> put_flash(:info, "Target removed.")}
-      {:error, reason, _inv} -> {:noreply, put_flash(socket, :error, "Remove failed: #{inspect(reason)}")}
-      {:error, reason} -> {:noreply, put_flash(socket, :error, "Error: #{inspect(reason)}")}
+      {:ok, _, _inv} ->
+        {:noreply, socket |> load_targets() |> put_flash(:info, "Target removed.")}
+
+      {:error, reason, _inv} ->
+        {:noreply, put_flash(socket, :error, "Remove failed: #{inspect(reason)}")}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(reason)}")}
     end
   end
 

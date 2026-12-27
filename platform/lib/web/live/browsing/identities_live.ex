@@ -64,13 +64,17 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
 
   @impl true
   def handle_event("validate", %{"identity" => attrs} = params, socket) do
-    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+    attrs =
+      Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+
     cs = Identity.changeset(socket.assigns.editing, attrs)
     {:noreply, assign(socket, :form, to_form(%{cs | action: :validate}))}
   end
 
   def handle_event("save", %{"identity" => attrs} = params, socket) do
-    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+    attrs =
+      Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+
     identity = socket.assigns.editing
 
     result =
@@ -118,17 +122,32 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="identities-header" icon="hero-identification">
             Identities
             <:subtitle>Authentication credentials for browser-based executions</:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate="/browsing/identities/new">
+              <UIButton.button
+                :if={@live_action == :index}
+                variant="primary"
+                size="sm"
+                navigate="/browsing/identities/new"
+              >
                 <.icon name="hero-plus" class="size-4" /> New identity
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate="/browsing/identities">
+              <UIButton.button
+                :if={@live_action != :index}
+                variant="ghost"
+                size="sm"
+                navigate="/browsing/identities"
+              >
                 <.icon name="hero-arrow-left" class="size-4" /> All identities
               </UIButton.button>
             </:actions>
@@ -138,25 +157,37 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
         <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
-          <div :if={@identities == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
+          <div
+            :if={@identities == []}
+            class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted"
+          >
             No identities yet. Create one to authenticate browser-based executions.
           </div>
 
           <div :if={@identities != []} class="divide-y divide-border rounded-lg border border-border">
-            <div :for={identity <- @identities} class="flex items-center justify-between gap-3 px-4 py-3">
+            <div
+              :for={identity <- @identities}
+              class="flex items-center justify-between gap-3 px-4 py-3"
+            >
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
                   <span class="font-medium text-text">{identity.name}</span>
-                  <span class={["rounded px-1.5 py-0.5 text-xs",
+                  <span class={[
+                    "rounded px-1.5 py-0.5 text-xs",
                     if(identity.mode == :trusted,
                       do: "bg-amber-100 text-amber-700",
-                      else: "bg-surface-raised text-text-muted")]}>
+                      else: "bg-surface-raised text-text-muted"
+                    )
+                  ]}>
                     {identity.mode}
                   </span>
-                  <span class={["rounded px-1.5 py-0.5 text-xs",
+                  <span class={[
+                    "rounded px-1.5 py-0.5 text-xs",
                     if(identity.access_mode == :shared,
                       do: "bg-green-50 text-green-700",
-                      else: "bg-surface-raised text-text-muted")]}>
+                      else: "bg-surface-raised text-text-muted"
+                    )
+                  ]}>
                     {identity.access_mode}
                   </span>
                 </div>
@@ -165,10 +196,20 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button variant="ghost" size="xs" navigate={"/browsing/identities/#{identity.id}/edit"}>
+                <UIButton.button
+                  variant="ghost"
+                  size="xs"
+                  navigate={"/browsing/identities/#{identity.id}/edit"}
+                >
                   Edit
                 </UIButton.button>
-                <UIButton.button variant="ghost" size="xs" phx-click="delete" phx-value-id={identity.id} data-confirm="Delete this identity?">
+                <UIButton.button
+                  variant="ghost"
+                  size="xs"
+                  phx-click="delete"
+                  phx-value-id={identity.id}
+                  data-confirm="Delete this identity?"
+                >
                   Delete
                 </UIButton.button>
               </div>
@@ -184,8 +225,14 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
             </div>
             <div>
               <label class="mb-1 block text-xs font-medium text-text-muted">Mode</label>
-              <.input type="select" field={@form[:mode]}
-                options={[{"Visitor (normal public experience)", "visitor"}, {"Trusted (authenticated channel)", "trusted"}]} />
+              <.input
+                type="select"
+                field={@form[:mode]}
+                options={[
+                  {"Visitor (normal public experience)", "visitor"},
+                  {"Trusted (authenticated channel)", "trusted"}
+                ]}
+              />
             </div>
             <BrowsingComponents.access_control form={@form} instances={@instances} />
             <fieldset class="rounded-lg border border-border p-4">
@@ -197,37 +244,55 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
               <div class="space-y-3">
                 <div>
                   <label class="mb-1 block text-xs text-text-muted">Bearer token</label>
-                  <input type="password" name="identity[config][bearer_token_ref]"
+                  <input
+                    type="password"
+                    name="identity[config][bearer_token_ref]"
                     value=""
-                    placeholder={credential_placeholder(get_in(@form.data.config || %{}, ["bearer_token_ref"]))}
+                    placeholder={
+                      credential_placeholder(get_in(@form.data.config || %{}, ["bearer_token_ref"]))
+                    }
                     autocomplete="new-password"
-                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />
+                    class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                   <div>
                     <label class="mb-1 block text-xs text-text-muted">Basic auth username</label>
-                    <input type="text" name="identity[config][basic_auth][username]"
+                    <input
+                      type="text"
+                      name="identity[config][basic_auth][username]"
                       value={get_in(@form.data.config || %{}, ["basic_auth", "username"])}
                       placeholder="username"
-                      class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />
+                      class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
                   </div>
                   <div>
                     <label class="mb-1 block text-xs text-text-muted">Password</label>
-                    <input type="password" name="identity[config][basic_auth][password_ref]"
+                    <input
+                      type="password"
+                      name="identity[config][basic_auth][password_ref]"
                       value=""
-                      placeholder={credential_placeholder(get_in(@form.data.config || %{}, ["basic_auth", "password_ref"]))}
+                      placeholder={
+                        credential_placeholder(
+                          get_in(@form.data.config || %{}, ["basic_auth", "password_ref"])
+                        )
+                      }
                       autocomplete="new-password"
-                      class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />
+                      class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
                   </div>
                 </div>
                 <div>
                   <label class="mb-1 block text-xs text-text-muted">Authorized origins</label>
-                  <textarea name="identity[config][authorized_origins]"
+                  <textarea
+                    name="identity[config][authorized_origins]"
                     rows="2"
                     placeholder={"https://staging.example.com:443\nhttps://api.example.com:443"}
                     class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary"
                   >{(get_in(@form.data.config || %{}, ["authorized_origins"]) || []) |> Enum.join("\n")}</textarea>
-                  <p class="mt-1 text-xs text-text-muted">One origin per line. Format: scheme + hostname + port (e.g. https://example.com:443).</p>
+                  <p class="mt-1 text-xs text-text-muted">
+                    One origin per line. Format: scheme + hostname + port (e.g. https://example.com:443).
+                  </p>
                 </div>
               </div>
             </fieldset>
@@ -251,8 +316,9 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
   defp identity_method_summary(%{"bearer_token_ref" => ref}) when is_binary(ref) and ref != "",
     do: "Bearer token"
 
-  defp identity_method_summary(%{"basic_auth" => %{"username" => u}}) when is_binary(u) and u != "",
-    do: "Basic auth — #{u}"
+  defp identity_method_summary(%{"basic_auth" => %{"username" => u}})
+       when is_binary(u) and u != "",
+       do: "Basic auth — #{u}"
 
   defp identity_method_summary(_), do: "No credentials configured"
 

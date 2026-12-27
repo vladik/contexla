@@ -171,7 +171,12 @@ defmodule Contexla.Platform.Credentials do
   """
   @spec update_authorization_for_resource(String.t(), binary(), [binary()], atom()) ::
           {non_neg_integer(), nil}
-  def update_authorization_for_resource(resource_type, resource_id, authorized_instance_ids, access_mode) do
+  def update_authorization_for_resource(
+        resource_type,
+        resource_id,
+        authorized_instance_ids,
+        access_mode
+      ) do
     from(c in Credential,
       where: c.resource_type == ^resource_type and c.resource_id == ^resource_id
     )
@@ -184,7 +189,9 @@ defmodule Contexla.Platform.Credentials do
   @spec purge_expired() :: {non_neg_integer(), nil}
   def purge_expired do
     now = DateTime.utc_now(:second)
-    from(c in Credential, where: not is_nil(c.expires_at) and c.expires_at < ^now) |> Repo.delete_all()
+
+    from(c in Credential, where: not is_nil(c.expires_at) and c.expires_at < ^now)
+    |> Repo.delete_all()
   end
 
   # ── Private helpers ──────────────────────────────────────────────────────────
@@ -218,7 +225,10 @@ defmodule Contexla.Platform.Credentials do
     {:error, :unauthorized}
   end
 
-  defp check_authorization(%{access_mode: :restricted, authorized_instance_ids: ids} = cred, instance_id) do
+  defp check_authorization(
+         %{access_mode: :restricted, authorized_instance_ids: ids} = cred,
+         instance_id
+       ) do
     if instance_id in ids, do: extract_value(cred), else: {:error, :unauthorized}
   end
 

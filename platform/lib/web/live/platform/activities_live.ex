@@ -83,7 +83,12 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
       run ->
         case Operations.enqueue_rerun(run.application_instance_id, run.operation_id, run.input) do
           {:ok, _job} ->
-            {:noreply, socket |> put_flash(:info, "Re-run enqueued") |> assign(:cursor, nil) |> assign(:operation_runs, []) |> load_activity()}
+            {:noreply,
+             socket
+             |> put_flash(:info, "Re-run enqueued")
+             |> assign(:cursor, nil)
+             |> assign(:operation_runs, [])
+             |> load_activity()}
 
           {:error, reason} ->
             {:noreply, put_flash(socket, :error, "Could not enqueue re-run: #{inspect(reason)}")}
@@ -94,6 +99,7 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
   @impl true
   def handle_info(:refresh, socket) do
     schedule_refresh()
+
     {:noreply,
      socket
      |> assign(:cursor, nil)
@@ -201,12 +207,19 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface>
         <:header>
           <.header id="activities-header" icon="hero-queue-list">
             Activity Log
-            <:subtitle>Recent Operation Runs and Connection Activity across your installation</:subtitle>
+            <:subtitle>
+              Recent Operation Runs and Connection Activity across your installation
+            </:subtitle>
             <:actions>
               <UIButton.button phx-click="refresh" size="sm">
                 <.icon name="hero-arrow-path" class="size-4" /> Refresh
@@ -223,7 +236,14 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
           >
             <div class="mb-3 flex flex-wrap gap-1">
               <button
-                :for={{label, value} <- [{"All", ""}, {"Running", "running"}, {"Succeeded", "succeeded"}, {"Failed", "failed"}]}
+                :for={
+                  {label, value} <- [
+                    {"All", ""},
+                    {"Running", "running"},
+                    {"Succeeded", "succeeded"},
+                    {"Failed", "failed"}
+                  ]
+                }
                 phx-click="filter_status"
                 phx-value-status={value}
                 class={"rounded-full px-3 py-1 text-xs font-medium transition-colors #{if status_active?(@filter_status, value), do: "bg-primary text-white", else: "bg-surface-raised text-text-muted hover:text-text"}"}
@@ -309,10 +329,19 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
                 class="flex items-center justify-between gap-4 py-2.5 text-sm"
               >
                 <div class="flex min-w-0 items-center gap-2">
-                  <span class={["inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium", event_type_class(event.event_type)]}>
+                  <span class={[
+                    "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
+                    event_type_class(event.event_type)
+                  ]}>
                     {event.event_type}
                   </span>
-                  <span :if={event.outcome} class={["inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium", outcome_class(event.outcome)]}>
+                  <span
+                    :if={event.outcome}
+                    class={[
+                      "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
+                      outcome_class(event.outcome)
+                    ]}
+                  >
                     {event.outcome}
                   </span>
                   <span class="truncate text-xs text-text-muted">{event.connector_key}</span>
@@ -320,8 +349,9 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
                 </div>
                 <div class="shrink-0 text-end text-xs text-text-muted">
                   <span :if={event.duration_ms}>
-                    {if event.duration_ms < 1000, do: "#{event.duration_ms}ms", else: "#{Float.round(event.duration_ms / 1000, 1)}s"}
-                    ·
+                    {if event.duration_ms < 1000,
+                      do: "#{event.duration_ms}ms",
+                      else: "#{Float.round(event.duration_ms / 1000, 1)}s"} ·
                   </span>
                   <span>{format_time(event.inserted_at)}</span>
                 </div>

@@ -65,7 +65,8 @@ defmodule Contexla.Platform.Operations do
     triggers_input_mapping = Keyword.get(opts, :triggers_input_mapping)
 
     with {:ok, instance} <- Applications.fetch_instance_by_id(instance_id),
-         {:ok, {entry, definition}} <- BundleRegistry.fetch_application_entry(instance.application_id),
+         {:ok, {entry, definition}} <-
+           BundleRegistry.fetch_application_entry(instance.application_id),
          operation when not is_nil(operation) <-
            Enum.find(definition.operations, &(&1.id == operation_id)),
          true <- function_exported?(entry, :execute_operation, 3),
@@ -91,7 +92,8 @@ defmodule Contexla.Platform.Operations do
     approved? = Keyword.get(opts, :approved, false)
 
     with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
-         {:ok, {entry, definition}} <- BundleRegistry.fetch_application_entry(instance.application_id),
+         {:ok, {entry, definition}} <-
+           BundleRegistry.fetch_application_entry(instance.application_id),
          operation when not is_nil(operation) <-
            Enum.find(definition.operations, &(&1.id == operation_id)),
          :ok <- allow_transport(operation, transport),
@@ -275,17 +277,28 @@ defmodule Contexla.Platform.Operations do
     if completed.notification_group_id do
       subject = "Operation #{status}: #{completed.operation_id}"
       body = "Run #{completed.id} completed with status #{status}."
-      Task.start(fn -> Notifications.notify(completed.notification_group_id, subject, body, %{run_id: completed.id}) end)
+
+      Task.start(fn ->
+        Notifications.notify(completed.notification_group_id, subject, body, %{
+          run_id: completed.id
+        })
+      end)
     end
 
     if status == :succeeded and completed.triggers_operation_id do
       mapping = completed.triggers_input_mapping || %{}
       downstream_input = apply_input_mapping(output || %{}, mapping)
-      Task.start(fn -> enqueue_rerun(instance_id, completed.triggers_operation_id, downstream_input) end)
+
+      Task.start(fn ->
+        enqueue_rerun(instance_id, completed.triggers_operation_id, downstream_input)
+      end)
     end
 
     event_type = if status == :succeeded, do: "operation.completed", else: "operation.failed"
-    Task.start(fn -> Webhooks.dispatch_event(instance_id, event_type, %{run_id: completed.id}) end)
+
+    Task.start(fn ->
+      Webhooks.dispatch_event(instance_id, event_type, %{run_id: completed.id})
+    end)
 
     completed
   end

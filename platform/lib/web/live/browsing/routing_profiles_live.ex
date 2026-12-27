@@ -64,13 +64,17 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
 
   @impl true
   def handle_event("validate", %{"routing" => attrs} = params, socket) do
-    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+    attrs =
+      Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+
     cs = Routing.changeset(socket.assigns.editing, attrs)
     {:noreply, assign(socket, :form, to_form(%{cs | action: :validate}))}
   end
 
   def handle_event("save", %{"routing" => attrs} = params, socket) do
-    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+    attrs =
+      Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+
     result =
       case socket.assigns.editing do
         %Routing{id: nil} -> Browsing.create_routing_profile(attrs)
@@ -107,17 +111,34 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="routing-profiles-header" icon="hero-arrows-right-left">
             Routing Profiles
-            <:subtitle>Backend discovery and affinity configuration for load-balanced targets</:subtitle>
+            <:subtitle>
+              Backend discovery and affinity configuration for load-balanced targets
+            </:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate="/browsing/routing-profiles/new">
+              <UIButton.button
+                :if={@live_action == :index}
+                variant="primary"
+                size="sm"
+                navigate="/browsing/routing-profiles/new"
+              >
                 <.icon name="hero-plus" class="size-4" /> New routing profile
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate="/browsing/routing-profiles">
+              <UIButton.button
+                :if={@live_action != :index}
+                variant="ghost"
+                size="sm"
+                navigate="/browsing/routing-profiles"
+              >
                 <.icon name="hero-arrow-left" class="size-4" /> All routing profiles
               </UIButton.button>
             </:actions>
@@ -127,7 +148,10 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
         <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
-          <div :if={@profiles == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
+          <div
+            :if={@profiles == []}
+            class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted"
+          >
             No routing profiles yet. Create one to configure backend discovery and affinity strategies.
           </div>
 
@@ -136,19 +160,32 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
                   <span class="font-medium text-text">{profile.name}</span>
-                  <span class={["rounded px-1.5 py-0.5 text-xs",
+                  <span class={[
+                    "rounded px-1.5 py-0.5 text-xs",
                     if(profile.access_mode == :shared,
                       do: "bg-green-50 text-green-700",
-                      else: "bg-surface-raised text-text-muted")]}>
+                      else: "bg-surface-raised text-text-muted"
+                    )
+                  ]}>
                     {profile.access_mode}
                   </span>
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button variant="ghost" size="xs" navigate={"/browsing/routing-profiles/#{profile.id}/edit"}>
+                <UIButton.button
+                  variant="ghost"
+                  size="xs"
+                  navigate={"/browsing/routing-profiles/#{profile.id}/edit"}
+                >
                   Edit
                 </UIButton.button>
-                <UIButton.button variant="ghost" size="xs" phx-click="delete" phx-value-id={profile.id} data-confirm="Delete this routing profile?">
+                <UIButton.button
+                  variant="ghost"
+                  size="xs"
+                  phx-click="delete"
+                  phx-value-id={profile.id}
+                  data-confirm="Delete this routing profile?"
+                >
                   Delete
                 </UIButton.button>
               </div>
@@ -165,7 +202,12 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
             <BrowsingComponents.access_control form={@form} instances={@instances} />
             <div class="flex gap-2">
               <UIButton.button type="submit" variant="primary" size="sm">Save routing profile</UIButton.button>
-              <UIButton.button type="button" variant="ghost" size="sm" navigate="/browsing/routing-profiles">Cancel</UIButton.button>
+              <UIButton.button
+                type="button"
+                variant="ghost"
+                size="sm"
+                navigate="/browsing/routing-profiles"
+              >Cancel</UIButton.button>
             </div>
           </.form>
         </div>

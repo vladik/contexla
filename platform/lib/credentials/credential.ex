@@ -32,7 +32,15 @@ defmodule Contexla.Platform.Credentials.Credential do
 
   def changeset(cred, attrs) do
     cred
-    |> cast(attrs, [:resource_type, :resource_id, :key, :value, :expires_at, :access_mode, :authorized_instance_ids])
+    |> cast(attrs, [
+      :resource_type,
+      :resource_id,
+      :key,
+      :value,
+      :expires_at,
+      :access_mode,
+      :authorized_instance_ids
+    ])
     |> validate_required([:resource_type, :key, :value])
     |> validate_length(:resource_type, min: 1, max: 100)
     |> validate_length(:key, min: 1, max: 100)

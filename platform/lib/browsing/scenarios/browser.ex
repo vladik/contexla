@@ -29,8 +29,14 @@ defmodule Contexla.Platform.Browsing.Scenarios.Browser do
 
   def changeset(scenario, attrs) do
     scenario
-    |> cast(attrs, [:name, :description, :steps, :variables, :access_mode,
-                    :authorized_instance_ids])
+    |> cast(attrs, [
+      :name,
+      :description,
+      :steps,
+      :variables,
+      :access_mode,
+      :authorized_instance_ids
+    ])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
     |> unique_constraint(:name)
@@ -38,8 +44,14 @@ defmodule Contexla.Platform.Browsing.Scenarios.Browser do
 
   def update_changeset(scenario, attrs) do
     scenario
-    |> cast(attrs, [:name, :description, :steps, :variables, :access_mode,
-                    :authorized_instance_ids])
+    |> cast(attrs, [
+      :name,
+      :description,
+      :steps,
+      :variables,
+      :access_mode,
+      :authorized_instance_ids
+    ])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
     |> unique_constraint(:name)

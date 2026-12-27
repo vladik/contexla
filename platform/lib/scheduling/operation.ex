@@ -50,5 +50,4 @@ defmodule Contexla.Platform.Scheduling.Operation do
       end
     end)
   end
-
 end

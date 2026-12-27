@@ -22,7 +22,11 @@ defmodule Contexla.Platform.Connections.OAuth.StateStore do
   @doc "Stores a state entry. `state_param` must be a unique random string."
   @spec put(String.t(), String.t(), String.t(), String.t()) :: :ok
   def put(state_param, connection_id, connector_key, user_id) do
-    :ets.insert(@table, {state_param, connection_id, connector_key, user_id, System.os_time(:second)})
+    :ets.insert(
+      @table,
+      {state_param, connection_id, connector_key, user_id, System.os_time(:second)}
+    )
+
     :ok
   end
 

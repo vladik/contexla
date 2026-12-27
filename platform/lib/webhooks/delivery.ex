@@ -24,8 +24,16 @@ defmodule Contexla.Platform.Webhooks.Delivery do
 
   def changeset(delivery, attrs) do
     delivery
-    |> cast(attrs, [:endpoint_id, :event_type, :operation_run_id, :status, :attempt_count, :response_status, :error, :attempted_at])
+    |> cast(attrs, [
+      :endpoint_id,
+      :event_type,
+      :operation_run_id,
+      :status,
+      :attempt_count,
+      :response_status,
+      :error,
+      :attempted_at
+    ])
     |> validate_required([:endpoint_id, :event_type])
   end
-
 end

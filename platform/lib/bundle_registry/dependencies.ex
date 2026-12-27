@@ -20,6 +20,7 @@ defmodule Contexla.Platform.BundleRegistry.Dependencies do
     status = if match?({_, 0}, result), do: :ok, else: :missing
     %{name: name, check: check_cmd, install_hint: Map.get(req, :install_hint), status: status}
   rescue
-    _ -> %{name: name, check: check_cmd, install_hint: Map.get(req, :install_hint), status: :missing}
+    _ ->
+      %{name: name, check: check_cmd, install_hint: Map.get(req, :install_hint), status: :missing}
   end
 end

@@ -43,7 +43,10 @@ defmodule Contexla.Platform.Web.Identity.ForgotPasswordLive do
                   </p>
                 </div>
 
-                <div :if={@submitted} class="rounded-xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-700 dark:bg-emerald-950">
+                <div
+                  :if={@submitted}
+                  class="rounded-xl border border-emerald-300 bg-emerald-50 p-4 dark:border-emerald-700 dark:bg-emerald-950"
+                >
                   <p class="text-sm font-medium text-emerald-800 dark:text-emerald-200">
                     If that email address is registered, you'll receive a reset link shortly.
                   </p>
@@ -74,7 +77,8 @@ defmodule Contexla.Platform.Web.Identity.ForgotPasswordLive do
                 </.form>
 
                 <p class="mt-6 text-sm text-text-muted">
-                  Remembered it? <a href={~p"/users/log-in"} class="font-medium text-primary hover:underline">Back to log in</a>
+                  Remembered it?
+                  <a href={~p"/users/log-in"} class="font-medium text-primary hover:underline">Back to log in</a>
                 </p>
               </div>
             </div>
@@ -83,8 +87,10 @@ defmodule Contexla.Platform.Web.Identity.ForgotPasswordLive do
           </section>
 
           <aside class="relative hidden min-h-dvh overflow-hidden bg-[#0f1330] lg:block">
-            <div class="absolute -right-28 -top-36 size-[420px] rounded-full bg-[#885cf6]/30 blur-3xl"></div>
-            <div class="absolute -bottom-40 -left-32 size-[440px] rounded-full bg-[#ff6a4d]/20 blur-3xl"></div>
+            <div class="absolute -right-28 -top-36 size-[420px] rounded-full bg-[#885cf6]/30 blur-3xl">
+            </div>
+            <div class="absolute -bottom-40 -left-32 size-[440px] rounded-full bg-[#ff6a4d]/20 blur-3xl">
+            </div>
           </aside>
         </div>
       </main>

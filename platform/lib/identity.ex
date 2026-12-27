@@ -35,7 +35,14 @@ defmodule Contexla.Platform.Identity do
   authenticated user is present before the function runs.
   """
 
-  alias Contexla.Platform.Identity.{ApiTokens, Notifier, PasswordResets, User, SessionTokens, Users}
+  alias Contexla.Platform.Identity.{
+    ApiTokens,
+    Notifier,
+    PasswordResets,
+    User,
+    SessionTokens,
+    Users
+  }
 
   # --- User management (admin) ---
 

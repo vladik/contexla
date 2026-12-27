@@ -4,7 +4,10 @@ defmodule Contexla.Platform.Repo.Migrations.CreateConnectionEvents do
   def change do
     create table(:connection_events, primary_key: false) do
       add :id, :binary_id, primary_key: true
-      add :connection_id, references(:connections, type: :binary_id, on_delete: :delete_all), null: false
+
+      add :connection_id, references(:connections, type: :binary_id, on_delete: :delete_all),
+        null: false
+
       add :connector_key, :string, null: false
       add :event_type, :string, null: false
       add :outcome, :string

@@ -67,7 +67,8 @@ defmodule Contexla.Platform.Execution.Workflows do
     end
   end
 
-  @spec step_completed(binary()) :: {:ok, WorkflowRun.t(), :done | :in_progress} | {:error, term()}
+  @spec step_completed(binary()) ::
+          {:ok, WorkflowRun.t(), :done | :in_progress} | {:error, term()}
   def step_completed(run_id) do
     case from(r in WorkflowRun, where: r.id == ^run_id)
          |> Repo.update_all([inc: [jobs_completed: 1]], returning: true) do
@@ -104,7 +105,13 @@ defmodule Contexla.Platform.Execution.Workflows do
     {_count, runs} =
       from(r in WorkflowRun, where: r.id == ^run_id and r.status == :running)
       |> Repo.update_all(
-        [set: [status: :failed, error: to_string(reason), completed_at: DateTime.utc_now(:second)]],
+        [
+          set: [
+            status: :failed,
+            error: to_string(reason),
+            completed_at: DateTime.utc_now(:second)
+          ]
+        ],
         returning: true
       )
 

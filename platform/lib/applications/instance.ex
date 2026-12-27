@@ -76,5 +76,4 @@ defmodule Contexla.Platform.Applications.Instance do
       _icon -> changeset
     end
   end
-
 end

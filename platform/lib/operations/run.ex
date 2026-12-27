@@ -72,5 +72,4 @@ defmodule Contexla.Platform.Operations.Run do
     |> cast(attrs, [:status, :output, :error, :run_id, :completed_at])
     |> validate_required([:status, :completed_at])
   end
-
 end

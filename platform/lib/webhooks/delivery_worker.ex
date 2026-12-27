@@ -80,7 +80,14 @@ defmodule Contexla.Platform.Webhooks.DeliveryWorker do
     }
   end
 
-  defp mark_delivery(delivery, status, response_status, error, attempted_at \\ nil, attempts \\ nil) do
+  defp mark_delivery(
+         delivery,
+         status,
+         response_status,
+         error,
+         attempted_at \\ nil,
+         attempts \\ nil
+       ) do
     Deliveries.update(delivery, %{
       status: status,
       response_status: response_status,

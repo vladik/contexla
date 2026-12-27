@@ -62,17 +62,32 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="notifications-header" icon="hero-bell">
             Notifications
             <:subtitle>Manage notification groups and their recipients</:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate={~p"/notifications/new"}>
+              <UIButton.button
+                :if={@live_action == :index}
+                variant="primary"
+                size="sm"
+                navigate={~p"/notifications/new"}
+              >
                 <.icon name="hero-plus" class="size-4" /> New notification group
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} variant="primary" size="sm" navigate={~p"/notifications"}>
+              <UIButton.button
+                :if={@live_action != :index}
+                variant="primary"
+                size="sm"
+                navigate={~p"/notifications"}
+              >
                 <.icon name="hero-arrow-left" class="size-4" /> All notification groups
               </UIButton.button>
             </:actions>
@@ -102,7 +117,11 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
         <:footer>
           <UIButton.button
             variant="danger"
-            phx-click={JS.push("delete_group", value: %{"id" => @selected_group.id}) |> JS.hide(to: "#confirm-delete-group") |> JS.pop_focus()}
+            phx-click={
+              JS.push("delete_group", value: %{"id" => @selected_group.id})
+              |> JS.hide(to: "#confirm-delete-group")
+              |> JS.pop_focus()
+            }
           >
             Delete
           </UIButton.button>
@@ -188,9 +207,18 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
       </div>
 
       <form phx-submit="update_group">
-        <.form_section title="Group details" description="Update the name and description for this group.">
+        <.form_section
+          title="Group details"
+          description="Update the name and description for this group."
+        >
           <.input name="name" type="text" label="Name" value={@group.name} required />
-          <.input name="description" type="text" label="Description" value={@group.description || ""} placeholder="Optional" />
+          <.input
+            name="description"
+            type="text"
+            label="Description"
+            value={@group.description || ""}
+            placeholder="Optional"
+          />
           <:actions>
             <UIButton.button type="submit" variant="primary" size="sm">Save changes</UIButton.button>
           </:actions>
@@ -213,7 +241,9 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
               type={if @recipient_channel == "email", do: "email", else: "url"}
               label={if @recipient_channel == "email", do: "Email address", else: "Webhook URL"}
               value={@recipient_address}
-              placeholder={if @recipient_channel == "email", do: "someone@example.com", else: "https://..."}
+              placeholder={
+                if @recipient_channel == "email", do: "someone@example.com", else: "https://..."
+              }
               required
             />
           </div>
@@ -223,13 +253,21 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
         </.form_section>
       </form>
 
-      <div :if={@new_webhook_secret} class="rounded-xl border border-warning bg-warning/10 px-4 py-3 text-sm">
+      <div
+        :if={@new_webhook_secret}
+        class="rounded-xl border border-warning bg-warning/10 px-4 py-3 text-sm"
+      >
         <p class="font-semibold text-text">Signing secret — copy it now</p>
-        <p class="mt-0.5 text-xs text-text-muted">This is shown once. Share it with the webhook recipient to enable HMAC-SHA256 signature verification.</p>
+        <p class="mt-0.5 text-xs text-text-muted">
+          This is shown once. Share it with the webhook recipient to enable HMAC-SHA256 signature verification.
+        </p>
         <code class="mt-2 block break-all font-mono text-xs text-text">{@new_webhook_secret}</code>
       </div>
 
-      <.form_section title="Recipients" description="Channels that receive notifications from this group.">
+      <.form_section
+        title="Recipients"
+        description="Channels that receive notifications from this group."
+      >
         <div :if={@recipients == []} class="text-sm text-text-muted">No recipients yet.</div>
         <div :if={@recipients != []} class="divide-y divide-border rounded-xl border border-border">
           <div :for={r <- @recipients} class="flex items-center justify-between gap-3 px-4 py-3">

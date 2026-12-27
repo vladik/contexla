@@ -19,8 +19,13 @@ defmodule Contexla.Platform.Connections.Subscription do
 
   def changeset(subscription, attrs) do
     subscription
-    |> cast(attrs, [:connection_id, :application_instance_id, :operation_id, :enabled, :notification_group_id])
+    |> cast(attrs, [
+      :connection_id,
+      :application_instance_id,
+      :operation_id,
+      :enabled,
+      :notification_group_id
+    ])
     |> validate_required([:connection_id, :application_instance_id, :operation_id])
   end
-
 end

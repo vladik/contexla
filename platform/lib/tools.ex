@@ -28,19 +28,19 @@ defmodule Contexla.Platform.Tools do
   end
 
   def complete(id, {:ok, output}) when is_map(output) do
-    Invocations.mark_completed_if_running(id, [
+    Invocations.mark_completed_if_running(id,
       status: :succeeded,
       output: output,
       execution_status: :completed
-    ])
+    )
   end
 
   def complete(id, {:error, reason}) do
-    Invocations.mark_completed_if_running(id, [
+    Invocations.mark_completed_if_running(id,
       status: :failed,
       error: %{"reason" => inspect(reason)},
       execution_status: execution_status_for(reason)
-    ])
+    )
   end
 
   @doc """
@@ -51,6 +51,10 @@ defmodule Contexla.Platform.Tools do
 
   @doc "Expires all pending invocations past their queue_timeout_seconds."
   def expire_timed_out, do: Invocations.expire_timed_out()
+
+  @doc "Marks running invocations stuck for longer than `threshold_seconds` (default 1800) as failed. Recovers from unexpected worker node crashes."
+  def expire_abandoned(threshold_seconds \\ 1800),
+    do: Invocations.expire_abandoned(threshold_seconds)
 
   defp execution_status_for({:exit, :timeout}), do: :target_timeout
   defp execution_status_for(%{"reason" => "credential_resolution_failed"}), do: :credential_error

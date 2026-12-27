@@ -38,9 +38,10 @@ defmodule Contexla.Platform.Tools.Invocations do
       from(i in Invocation,
         where:
           i.id == ^inv.id and
-          i.status == :pending and
-          (is_nil(i.queue_timeout_seconds) or
-            i.inserted_at >= fragment("? - ? * INTERVAL '1 second'", ^now, i.queue_timeout_seconds))
+            i.status == :pending and
+            (is_nil(i.queue_timeout_seconds) or
+               i.inserted_at >=
+                 fragment("? - ? * INTERVAL '1 second'", ^now, i.queue_timeout_seconds))
       )
       |> Repo.update_all(
         set: [
@@ -52,8 +53,14 @@ defmodule Contexla.Platform.Tools.Invocations do
       )
 
     if count == 1 do
-      {:ok, %{inv | status: :running, started_at: now,
-                    worker_node: opts[:worker_node], location_tag: opts[:location_tag]}}
+      {:ok,
+       %{
+         inv
+         | status: :running,
+           started_at: now,
+           worker_node: opts[:worker_node],
+           location_tag: opts[:location_tag]
+       }}
     else
       {:error, :not_pending}
     end
@@ -88,7 +95,38 @@ defmodule Contexla.Platform.Tools.Invocations do
     |> Repo.update_all(
       set: [status: :pending, started_at: nil, worker_node: nil, location_tag: nil]
     )
+
     :ok
+  end
+
+  @doc """
+  Marks running invocations that have been executing for longer than
+  `threshold_seconds` as failed with execution_status `:worker_crashed`.
+
+  Handles the case where a worker node terminated unexpectedly mid-execution,
+  leaving the invocation stuck in :running. Safe to run concurrently — the
+  conditional WHERE on `status = :running` ensures each row is updated at most once.
+
+  Returns the number of invocations expired.
+  """
+  def expire_abandoned(threshold_seconds \\ 1800) do
+    now = DateTime.utc_now(:second)
+    cutoff = DateTime.add(now, -threshold_seconds, :second)
+
+    {count, _} =
+      from(i in Invocation,
+        where: i.status == :running and i.started_at < ^cutoff
+      )
+      |> Repo.update_all(
+        set: [
+          status: :failed,
+          execution_status: :worker_crashed,
+          completed_at: now,
+          error: %{"reason" => "abandoned_execution"}
+        ]
+      )
+
+    count
   end
 
   @doc """
@@ -105,8 +143,8 @@ defmodule Contexla.Platform.Tools.Invocations do
       from(i in Invocation,
         where:
           i.status == :pending and
-          not is_nil(i.queue_timeout_seconds) and
-          i.inserted_at < fragment("? - ? * INTERVAL '1 second'", ^now, i.queue_timeout_seconds)
+            not is_nil(i.queue_timeout_seconds) and
+            i.inserted_at < fragment("? - ? * INTERVAL '1 second'", ^now, i.queue_timeout_seconds)
       )
       |> Repo.update_all(
         set: [

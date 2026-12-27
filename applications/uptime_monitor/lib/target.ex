@@ -7,11 +7,11 @@ defmodule Contexla.Applications.UptimeMonitor.Target do
   @foreign_key_type :binary_id
 
   schema "targets" do
-    field :application_instance_id, :binary_id
-    field :name, :string
-    field :connection_id, :string
-    field :path, :string
-    field :enabled, :boolean, default: true
+    field(:application_instance_id, :binary_id)
+    field(:name, :string)
+    field(:connection_id, :string)
+    field(:path, :string)
+    field(:enabled, :boolean, default: true)
     timestamps(type: :utc_datetime, updated_at: false)
   end
 

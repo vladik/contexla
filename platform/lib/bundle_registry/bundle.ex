@@ -31,7 +31,6 @@ defmodule Contexla.Platform.BundleRegistry.Bundle do
          {:ok, manifest} <- Jason.decode(manifest_bytes),
          :ok <- verify_checksums(files),
          :ok <- maybe_extract(files, install_dir) do
-
       application = manifest["otpApplication"]
       version = manifest["version"]
       ebin = Path.join([install_dir, "lib", "#{application}-#{version}", "ebin"])
@@ -99,7 +98,9 @@ defmodule Contexla.Platform.BundleRegistry.Bundle do
       :ok
     else
       case extract_files(files, dir) do
-        :ok -> :ok
+        :ok ->
+          :ok
+
         error ->
           File.rm_rf(dir)
           error

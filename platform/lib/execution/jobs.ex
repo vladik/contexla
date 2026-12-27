@@ -49,8 +49,11 @@ defmodule Contexla.Platform.Execution.Jobs do
                "worker" => job.worker
              }
            }) do
-        {:ok, _} -> :ok
-        {:error, reason} -> Logger.warning("Execution.Jobs: failed to record discard — #{inspect(reason)}")
+        {:ok, _} ->
+          :ok
+
+        {:error, reason} ->
+          Logger.warning("Execution.Jobs: failed to record discard — #{inspect(reason)}")
       end
     end
 

@@ -34,7 +34,9 @@ defmodule Mix.Tasks.Contexla.Admin.ResetPassword do
 
     case Contexla.Platform.Identity.reset_password_by_email(email, password) do
       {:ok, user} ->
-        Mix.shell().info("Password reset for #{user.email}. User must change password on next login.")
+        Mix.shell().info(
+          "Password reset for #{user.email}. User must change password on next login."
+        )
 
       {:error, :user_not_found} ->
         Mix.raise("No user found with email #{email}")

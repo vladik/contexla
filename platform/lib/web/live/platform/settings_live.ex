@@ -23,7 +23,10 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
        System.get_setting("allow_user_instance_creation") == "true"
      )
      |> assign(:retention_runs_days, System.get_setting("retention_runs_days") || "90")
-     |> assign(:retention_deliveries_days, System.get_setting("retention_deliveries_days") || "30")
+     |> assign(
+       :retention_deliveries_days,
+       System.get_setting("retention_deliveries_days") || "30"
+     )
      |> assign(:retention_events_days, System.get_setting("retention_events_days") || "30")
      |> assign(:notification_from_email, System.get_setting("notification_from_email") || "")
      |> assign(:data_dir, DataDir.path())
@@ -35,6 +38,7 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
   def handle_event("save_retention", params, socket) do
     Enum.each(@retention_keys, fn key ->
       value = Map.get(params, key, "")
+
       case Integer.parse(value) do
         {n, ""} when n > 0 -> System.set_setting(key, to_string(n))
         _ -> :ok
@@ -44,7 +48,10 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
     {:noreply,
      socket
      |> assign(:retention_runs_days, System.get_setting("retention_runs_days") || "90")
-     |> assign(:retention_deliveries_days, System.get_setting("retention_deliveries_days") || "30")
+     |> assign(
+       :retention_deliveries_days,
+       System.get_setting("retention_deliveries_days") || "30"
+     )
      |> assign(:retention_events_days, System.get_setting("retention_events_days") || "30")
      |> put_flash(:success, "Retention settings saved.")}
   end
@@ -70,7 +77,12 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="platform-settings-header" icon="hero-cog-6-tooth">
@@ -81,7 +93,10 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
 
         <div class="mx-auto max-w-2xl space-y-5">
           <%!-- Deployment info --%>
-          <.form_section title="Deployment" description="Summary of this installation's configuration.">
+          <.form_section
+            title="Deployment"
+            description="Summary of this installation's configuration."
+          >
             <dl class="space-y-3 text-sm">
               <div class="flex items-center justify-between gap-4">
                 <dt class="text-text-muted">Tenancy model</dt>
@@ -166,7 +181,9 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
               <div class="flex items-center justify-between gap-4">
                 <div>
                   <p class="text-sm font-medium text-text">From address</p>
-                  <p class="mt-0.5 text-xs text-text-muted">Used as the sender for all notification emails.</p>
+                  <p class="mt-0.5 text-xs text-text-muted">
+                    Used as the sender for all notification emails.
+                  </p>
                 </div>
                 <input
                   type="email"
@@ -218,7 +235,9 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
               </div>
               <div :if={@encryption_key_source == :env_var}>
                 <dt class="mb-1 text-xs font-medium text-text-muted">Encryption key</dt>
-                <dd class="text-xs text-text-muted">Managed via environment variable — not shown here.</dd>
+                <dd class="text-xs text-text-muted">
+                  Managed via environment variable — not shown here.
+                </dd>
               </div>
             </dl>
           </.form_section>
@@ -232,7 +251,9 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
               <div>
                 <p class="text-sm font-medium text-text">{@current_user_context.user.email}</p>
                 <p class="mt-0.5 text-xs text-text-muted">
-                  {if @current_user_context.is_owner, do: "Installation owner", else: @current_user_context.user.role}
+                  {if @current_user_context.is_owner,
+                    do: "Installation owner",
+                    else: @current_user_context.user.role}
                 </p>
               </div>
               <div class="flex flex-wrap gap-2">

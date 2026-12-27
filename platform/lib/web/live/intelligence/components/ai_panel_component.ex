@@ -87,7 +87,10 @@ defmodule Contexla.Platform.Web.Intelligence.AiPanelComponent do
     ~H"""
     <div class="flex min-h-0 flex-1 flex-col" id={"ai-panel-#{@id}"}>
       <%!-- Welcome state --%>
-      <div :if={@messages == [] && !@pending} class="flex flex-1 items-center justify-center p-6 text-center">
+      <div
+        :if={@messages == [] && !@pending}
+        class="flex flex-1 items-center justify-center p-6 text-center"
+      >
         <div class="max-w-56">
           <p class="text-xs leading-5 text-text-muted">
             Ask questions, run operations, or get help with what you're working on.

@@ -24,6 +24,12 @@ defmodule Contexla.Platform.Tools.QueueTimeoutSweeper do
       Logger.info("QueueTimeoutSweeper: expired #{expired} pending invocations")
     end
 
+    abandoned = Tools.expire_abandoned()
+
+    if abandoned > 0 do
+      Logger.info("QueueTimeoutSweeper: recovered #{abandoned} abandoned running invocations")
+    end
+
     :ok
   end
 end

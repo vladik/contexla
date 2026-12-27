@@ -106,7 +106,14 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   @impl true
   def handle_event("toggle_schedule", %{"id" => id, "enabled" => enabled}, socket) do
     instance = socket.assigns.instance
-    Scheduling.toggle_operation(socket.assigns.current_user_context, id, instance.id, enabled == "true")
+
+    Scheduling.toggle_operation(
+      socket.assigns.current_user_context,
+      id,
+      instance.id,
+      enabled == "true"
+    )
+
     {:noreply, assign(socket, :schedules, Scheduling.list_operations(instance.id))}
   end
 
@@ -136,13 +143,18 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
     Webhooks.delete_endpoint(id, instance.id)
 
     selected =
-      if socket.assigns.selected_endpoint_id == id, do: nil, else: socket.assigns.selected_endpoint_id
+      if socket.assigns.selected_endpoint_id == id,
+        do: nil,
+        else: socket.assigns.selected_endpoint_id
 
     {:noreply,
      socket
      |> assign(:outbound_endpoints, Webhooks.list_endpoints(instance.id))
      |> assign(:selected_endpoint_id, selected)
-     |> assign(:endpoint_deliveries, if(selected, do: socket.assigns.endpoint_deliveries, else: []))
+     |> assign(
+       :endpoint_deliveries,
+       if(selected, do: socket.assigns.endpoint_deliveries, else: [])
+     )
      |> assign(:new_endpoint_secret, nil)}
   end
 
@@ -220,7 +232,12 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.application_frame
         id="instance-settings-header"
         icon="hero-cog-6-tooth"
@@ -253,25 +270,43 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
             No schedules configured.
           </div>
 
-          <div :if={@schedules != []} class="mb-4 divide-y divide-border rounded-xl border border-border">
+          <div
+            :if={@schedules != []}
+            class="mb-4 divide-y divide-border rounded-xl border border-border"
+          >
             <div
               :for={sched <- @schedules}
               class="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
             >
               <div class="min-w-0">
-                <span class={["inline-block rounded-full px-2 py-0.5 text-xs font-medium mr-2", if(sched.enabled, do: "bg-primary-subtle text-primary", else: "bg-surface-raised text-text-muted")]}>
+                <span class={[
+                  "inline-block rounded-full px-2 py-0.5 text-xs font-medium mr-2",
+                  if(sched.enabled,
+                    do: "bg-primary-subtle text-primary",
+                    else: "bg-surface-raised text-text-muted"
+                  )
+                ]}>
                   {if sched.enabled, do: "enabled", else: "disabled"}
                 </span>
                 <span class="font-mono text-xs">{sched.cron_expression}</span>
                 <span class="ml-2 text-text-muted">→</span>
                 <span class="ml-2 text-text">{sched.operation_id}</span>
-                <span :if={sched.max_attempts != 3} class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">
+                <span
+                  :if={sched.max_attempts != 3}
+                  class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted"
+                >
                   {sched.max_attempts} attempts
                 </span>
-                <span :if={sched.max_concurrent} class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">
+                <span
+                  :if={sched.max_concurrent}
+                  class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted"
+                >
                   max {sched.max_concurrent} concurrent
                 </span>
-                <span :if={sched.triggers_operation_id} class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">
+                <span
+                  :if={sched.triggers_operation_id}
+                  class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted"
+                >
                   → {sched.triggers_operation_id}
                 </span>
               </div>
@@ -391,24 +426,45 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
           description="Register HTTP endpoints to receive events when operations complete or fail."
           icon="hero-arrow-up-right"
         >
-          <div :if={@new_endpoint_secret} class="mb-4 flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-700 dark:bg-emerald-950">
+          <div
+            :if={@new_endpoint_secret}
+            class="mb-4 flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-700 dark:bg-emerald-950"
+          >
             <.icon name="hero-check-circle" class="mt-0.5 size-5 shrink-0 text-emerald-600" />
             <div class="min-w-0 flex-1">
-              <p class="text-sm font-medium text-emerald-800 dark:text-emerald-200">Signing secret — copy it now, it won't be shown again.</p>
+              <p class="text-sm font-medium text-emerald-800 dark:text-emerald-200">
+                Signing secret — copy it now, it won't be shown again.
+              </p>
               <code class="mt-1 block break-all rounded bg-emerald-100 px-2 py-1 font-mono text-xs text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100">{@new_endpoint_secret}</code>
-              <p class="mt-1 text-xs text-emerald-700 dark:text-emerald-300">Decode the hex string to bytes, then compute <code>HMAC-SHA256(key, body)</code> to verify <code>X-Contexla-Signature: sha256=&lt;hex&gt;</code> on incoming requests.</p>
+              <p class="mt-1 text-xs text-emerald-700 dark:text-emerald-300">
+                Decode the hex string to bytes, then compute <code>HMAC-SHA256(key, body)</code>
+                to verify <code>X-Contexla-Signature: sha256=&lt;hex&gt;</code> on incoming requests.
+              </p>
             </div>
-            <button phx-click="dismiss_endpoint_secret" class="shrink-0 text-emerald-600 hover:text-emerald-800">
+            <button
+              phx-click="dismiss_endpoint_secret"
+              class="shrink-0 text-emerald-600 hover:text-emerald-800"
+            >
               <.icon name="hero-x-mark" class="size-4" />
             </button>
           </div>
 
-          <div :if={@outbound_endpoints != []} class="mb-4 divide-y divide-border rounded-xl border border-border">
+          <div
+            :if={@outbound_endpoints != []}
+            class="mb-4 divide-y divide-border rounded-xl border border-border"
+          >
             <div :for={ep <- @outbound_endpoints} class="flex items-center gap-3 px-3 py-2.5 text-sm">
-              <button phx-click="select_endpoint" phx-value-id={ep.id} class="min-w-0 flex-1 text-left">
+              <button
+                phx-click="select_endpoint"
+                phx-value-id={ep.id}
+                class="min-w-0 flex-1 text-left"
+              >
                 <span class={"block truncate font-mono text-xs #{if @selected_endpoint_id == ep.id, do: "text-primary font-medium", else: "text-text"}"}>{ep.url}</span>
                 <div class="mt-0.5 flex flex-wrap gap-1">
-                  <span :for={ev <- ep.events} class="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">{ev}</span>
+                  <span
+                    :for={ev <- ep.events}
+                    class="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted"
+                  >{ev}</span>
                 </div>
               </button>
               <select
@@ -420,21 +476,36 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
                 <option value="true" selected={ep.enabled}>Enabled</option>
                 <option value="false" selected={not ep.enabled}>Disabled</option>
               </select>
-              <button phx-click="delete_endpoint" phx-value-id={ep.id} class="shrink-0 text-red-600 hover:text-red-700">
+              <button
+                phx-click="delete_endpoint"
+                phx-value-id={ep.id}
+                class="shrink-0 text-red-600 hover:text-red-700"
+              >
                 <.icon name="hero-trash" class="size-4" />
               </button>
             </div>
           </div>
-          <p :if={@outbound_endpoints == []} class="mb-4 text-sm text-text-muted">No endpoints configured.</p>
+          <p :if={@outbound_endpoints == []} class="mb-4 text-sm text-text-muted">
+            No endpoints configured.
+          </p>
 
           <div :if={@selected_endpoint_id} class="mb-4">
-            <p class="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">Recent deliveries</p>
-            <div :if={@endpoint_deliveries != []} class="divide-y divide-border rounded-xl border border-border">
+            <p class="mb-2 text-xs font-medium uppercase tracking-wide text-text-muted">
+              Recent deliveries
+            </p>
+            <div
+              :if={@endpoint_deliveries != []}
+              class="divide-y divide-border rounded-xl border border-border"
+            >
               <div :for={d <- @endpoint_deliveries} class="flex items-center gap-3 px-3 py-2 text-xs">
                 <span class={"size-2 shrink-0 rounded-full #{case d.status do "delivered" -> "bg-emerald-500"; "failed" -> "bg-red-500"; _ -> "bg-amber-400" end}"} />
                 <span class="flex-1 truncate text-text-muted">{d.event_type}</span>
                 <span :if={d.response_status} class="text-text-muted">HTTP {d.response_status}</span>
-                <button phx-click="redeliver_delivery" phx-value-id={d.id} class="font-medium text-primary hover:underline">Redeliver</button>
+                <button
+                  phx-click="redeliver_delivery"
+                  phx-value-id={d.id}
+                  class="font-medium text-primary hover:underline"
+                >Redeliver</button>
               </div>
             </div>
             <p :if={@endpoint_deliveries == []} class="text-xs text-text-muted">No deliveries yet.</p>
@@ -443,13 +514,20 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
           <form phx-submit="add_endpoint" class="flex flex-wrap items-end gap-3">
             <div class="flex-1">
               <label class="mb-1.5 block text-sm font-medium text-text-muted">URL</label>
-              <input type="url" name="url" placeholder="https://..." required class="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none" />
+              <input
+                type="url"
+                name="url"
+                placeholder="https://..."
+                required
+                class="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
+              />
             </div>
             <div>
               <label class="mb-1.5 block text-sm font-medium text-text-muted">Events</label>
               <div class="flex gap-3">
                 <label class="flex items-center gap-1.5 text-sm">
-                  <input type="checkbox" name="events[]" value="operation.completed" checked /> Completed
+                  <input type="checkbox" name="events[]" value="operation.completed" checked />
+                  Completed
                 </label>
                 <label class="flex items-center gap-1.5 text-sm">
                   <input type="checkbox" name="events[]" value="operation.failed" /> Failed

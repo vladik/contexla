@@ -66,13 +66,17 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
 
   @impl true
   def handle_event("validate", %{"session" => attrs} = params, socket) do
-    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+    attrs =
+      Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+
     cs = Session.changeset(socket.assigns.editing, attrs)
     {:noreply, assign(socket, :form, to_form(%{cs | action: :validate}))}
   end
 
   def handle_event("save", %{"session" => attrs} = params, socket) do
-    attrs = Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+    attrs =
+      Map.put(attrs, "authorized_instance_ids", Map.get(params, "authorized_instance_ids", []))
+
     result =
       case socket.assigns.editing do
         %Session{id: nil} -> Browsing.create_session_profile(attrs)
@@ -109,17 +113,32 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="session-profiles-header" icon="hero-user-circle">
             Session Profiles
             <:subtitle>Reusable visitor state: identity, scenario, cookies, and storage</:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate="/browsing/session-profiles/new">
+              <UIButton.button
+                :if={@live_action == :index}
+                variant="primary"
+                size="sm"
+                navigate="/browsing/session-profiles/new"
+              >
                 <.icon name="hero-plus" class="size-4" /> New session profile
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} variant="ghost" size="sm" navigate="/browsing/session-profiles">
+              <UIButton.button
+                :if={@live_action != :index}
+                variant="ghost"
+                size="sm"
+                navigate="/browsing/session-profiles"
+              >
                 <.icon name="hero-arrow-left" class="size-4" /> All session profiles
               </UIButton.button>
             </:actions>
@@ -129,7 +148,10 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
         <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
-          <div :if={@sessions == []} class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted">
+          <div
+            :if={@sessions == []}
+            class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted"
+          >
             No session profiles yet. Create one to compose an identity and scenario into reusable visitor state.
           </div>
 
@@ -138,10 +160,13 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
                   <span class="font-medium text-text">{session.name}</span>
-                  <span class={["rounded px-1.5 py-0.5 text-xs",
+                  <span class={[
+                    "rounded px-1.5 py-0.5 text-xs",
                     if(session.access_mode == :shared,
                       do: "bg-green-50 text-green-700",
-                      else: "bg-surface-raised text-text-muted")]}>
+                      else: "bg-surface-raised text-text-muted"
+                    )
+                  ]}>
                     {session.access_mode}
                   </span>
                 </div>
@@ -150,10 +175,20 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button variant="ghost" size="xs" navigate={"/browsing/session-profiles/#{session.id}/edit"}>
+                <UIButton.button
+                  variant="ghost"
+                  size="xs"
+                  navigate={"/browsing/session-profiles/#{session.id}/edit"}
+                >
                   Edit
                 </UIButton.button>
-                <UIButton.button variant="ghost" size="xs" phx-click="delete" phx-value-id={session.id} data-confirm="Delete this session profile?">
+                <UIButton.button
+                  variant="ghost"
+                  size="xs"
+                  phx-click="delete"
+                  phx-value-id={session.id}
+                  data-confirm="Delete this session profile?"
+                >
                   Delete
                 </UIButton.button>
               </div>
@@ -169,20 +204,35 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
             </div>
             <div>
               <label class="mb-1 block text-xs font-medium text-text-muted">Identity</label>
-              <.input type="select" field={@form[:identity_id]}
-                options={[{"None", ""} | @identity_options]} />
-              <p class="mt-1 text-xs text-text-muted">Authentication credentials to use for this session.</p>
+              <.input
+                type="select"
+                field={@form[:identity_id]}
+                options={[{"None", ""} | @identity_options]}
+              />
+              <p class="mt-1 text-xs text-text-muted">
+                Authentication credentials to use for this session.
+              </p>
             </div>
             <div>
               <label class="mb-1 block text-xs font-medium text-text-muted">Login scenario</label>
-              <.input type="select" field={@form[:browser_scenario_id]}
-                options={[{"None", ""} | @scenario_options]} />
-              <p class="mt-1 text-xs text-text-muted">Browser scenario to run to establish session state (e.g. login flow).</p>
+              <.input
+                type="select"
+                field={@form[:browser_scenario_id]}
+                options={[{"None", ""} | @scenario_options]}
+              />
+              <p class="mt-1 text-xs text-text-muted">
+                Browser scenario to run to establish session state (e.g. login flow).
+              </p>
             </div>
             <BrowsingComponents.access_control form={@form} instances={@instances} />
             <div class="flex gap-2">
               <UIButton.button type="submit" variant="primary" size="sm">Save session profile</UIButton.button>
-              <UIButton.button type="button" variant="ghost" size="sm" navigate="/browsing/session-profiles">Cancel</UIButton.button>
+              <UIButton.button
+                type="button"
+                variant="ghost"
+                size="sm"
+                navigate="/browsing/session-profiles"
+              >Cancel</UIButton.button>
             </div>
           </.form>
         </div>

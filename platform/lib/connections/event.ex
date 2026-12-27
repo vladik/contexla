@@ -39,5 +39,4 @@ defmodule Contexla.Platform.Connections.Event do
     |> validate_inclusion(:event_type, @valid_event_types)
     |> foreign_key_constraint(:connection_id)
   end
-
 end

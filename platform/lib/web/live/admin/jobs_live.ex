@@ -57,12 +57,19 @@ defmodule Contexla.Platform.Web.Admin.JobsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface>
         <:header>
           <.header id="jobs-header" icon="hero-queue-list">
             Job Queue
-            <:subtitle>Inspect and recover failed background jobs without touching the database</:subtitle>
+            <:subtitle>
+              Inspect and recover failed background jobs without touching the database
+            </:subtitle>
           </.header>
         </:header>
 

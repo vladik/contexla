@@ -8,7 +8,10 @@ defmodule Contexla.Platform.Repo.Migrations.CreateBackgroundWorkflowRuns do
       add :status, :string, null: false, default: "running"
       add :jobs_total, :integer
       add :jobs_completed, :integer, null: false, default: 0
-      add :application_instance_id, references(:application_instances, type: :binary_id, on_delete: :nilify_all)
+
+      add :application_instance_id,
+          references(:application_instances, type: :binary_id, on_delete: :nilify_all)
+
       add :metadata, :map, default: %{}
       add :error, :text
       add :started_at, :utc_datetime, null: false

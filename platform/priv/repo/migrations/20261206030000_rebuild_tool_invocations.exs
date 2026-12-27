@@ -13,7 +13,11 @@ defmodule Contexla.Platform.Repo.Migrations.RebuildToolInvocations do
       add :tool_id, :string, null: false
       add :tool_version, :string, null: false
       add :actor_user_id, references(:users, type: :binary_id, on_delete: :nilify_all)
-      add :application_instance_id, references(:application_instances, type: :binary_id, on_delete: :delete_all), null: false
+
+      add :application_instance_id,
+          references(:application_instances, type: :binary_id, on_delete: :delete_all),
+          null: false
+
       add :input, :map, null: false, default: %{}
       add :output, :map
       add :status, :string, null: false, default: "pending"

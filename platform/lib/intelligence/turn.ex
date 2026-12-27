@@ -20,5 +20,4 @@ defmodule Contexla.Platform.Intelligence.Turn do
     |> validate_required([:agent_session_id, :role, :content])
     |> validate_inclusion(:role, ["user", "assistant"])
   end
-
 end

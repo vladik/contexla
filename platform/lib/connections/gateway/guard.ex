@@ -78,8 +78,8 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
   defp put_row(r) do
     :ets.insert(
       @table,
-      {r.id, r.circuit, r.failure_count, r.last_failure_at, r.rate_count,
-       r.rate_window_start, r.slot_count, r.session_ok, r.failure_threshold}
+      {r.id, r.circuit, r.failure_count, r.last_failure_at, r.rate_count, r.rate_window_start,
+       r.slot_count, r.session_ok, r.failure_threshold}
     )
   end
 
@@ -191,8 +191,7 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
       put_row(updated)
       ref = Process.monitor(caller)
 
-      {:reply, :ok,
-       %{state | ref_pids: Map.put(state.ref_pids, ref, {caller, connection_id})}}
+      {:reply, :ok, %{state | ref_pids: Map.put(state.ref_pids, ref, {caller, connection_id})}}
     else
       {:error, reason} = err ->
         emit_telemetry(reason, connection_id)
@@ -213,6 +212,7 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
 
   def handle_cast({:reset, connection_id}, state) do
     :ets.delete(@table, connection_id)
+
     {removed, remaining} =
       Enum.split_with(state.ref_pids, fn {_, {_, cid}} -> cid == connection_id end)
 
@@ -249,8 +249,7 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
       failure_threshold:
         parse_int(settings["failure_threshold"]) || definition.failure_threshold ||
           @default_failure_threshold,
-      max_concurrency:
-        parse_int(settings["max_concurrency"]) || definition.max_concurrency,
+      max_concurrency: parse_int(settings["max_concurrency"]) || definition.max_concurrency,
       rate_limit_per_minute:
         parse_int(settings["rate_limit_per_minute"]) || definition.rate_limit_per_minute
     }
@@ -328,11 +327,12 @@ defmodule Contexla.Platform.Connections.Gateway.Guard do
       emit_telemetry(:circuit_open, row.id)
     end
 
-    %{row |
-      slot_count: max(sc - 1, 0),
-      failure_count: new_fc,
-      circuit: new_circuit,
-      last_failure_at: if(opening_now, do: now, else: row.last_failure_at)
+    %{
+      row
+      | slot_count: max(sc - 1, 0),
+        failure_count: new_fc,
+        circuit: new_circuit,
+        last_failure_at: if(opening_now, do: now, else: row.last_failure_at)
     }
   end
 

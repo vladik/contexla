@@ -30,7 +30,10 @@ defmodule Contexla.Platform.Types.EctoEncryptedMap do
   def dump(map) when is_map(map) do
     iv = :crypto.strong_rand_bytes(12)
     plaintext = Jason.encode!(map)
-    {ciphertext, tag} = :crypto.crypto_one_time_aead(:aes_256_gcm, key(), iv, plaintext, @aad, true)
+
+    {ciphertext, tag} =
+      :crypto.crypto_one_time_aead(:aes_256_gcm, key(), iv, plaintext, @aad, true)
+
     {:ok, Base.encode64(iv <> tag <> ciphertext)}
   end
 

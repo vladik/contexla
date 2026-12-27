@@ -151,7 +151,8 @@ defmodule Contexla.Platform.Test.Browsing.IdentityCredentialsTest do
 
       bearer_ref = get_in(identity.config, ["bearer_token_ref"])
 
-      {:ok, updated} = Browsing.update_identity_profile(identity, %{"name" => unique_name("Renamed")})
+      {:ok, updated} =
+        Browsing.update_identity_profile(identity, %{"name" => unique_name("Renamed")})
 
       assert get_in(updated.config, ["bearer_token_ref"]) == bearer_ref
       assert get_in(updated.config, ["headers"]) == %{"X-Env" => "staging"}

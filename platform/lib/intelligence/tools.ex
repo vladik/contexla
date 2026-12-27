@@ -28,11 +28,21 @@ defmodule Contexla.Platform.Intelligence.Tools do
   @spec dispatch(UserContext.t(), String.t(), map()) :: {:ok, String.t()} | {:error, String.t()}
   def dispatch(%UserContext{} = ctx, name, input) do
     case name do
-      "contexla.list_instances" -> list_instances(ctx)
-      "contexla.list_connections" -> list_connections()
-      "contexla.get_invocation" -> get_invocation(Map.get(input, "invocation_id"))
-      "contexla.get_approval" -> get_approval(Map.get(input, "request_id"))
-      "contexla.get_operation_run" -> get_operation_run(ctx, Map.get(input, "run_id"))
+      "contexla.list_instances" ->
+        list_instances(ctx)
+
+      "contexla.list_connections" ->
+        list_connections()
+
+      "contexla.get_invocation" ->
+        get_invocation(Map.get(input, "invocation_id"))
+
+      "contexla.get_approval" ->
+        get_approval(Map.get(input, "request_id"))
+
+      "contexla.get_operation_run" ->
+        get_operation_run(ctx, Map.get(input, "run_id"))
+
       _ ->
         case parse_name(name) do
           {:tool, tool_id, op} -> invoke_tool_package(ctx, tool_id, op, input)
@@ -145,7 +155,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp tool_package_specs do
     BundleRegistry.tools()
     |> Enum.flat_map(fn definition ->
-      tool_description = if definition.description != "", do: definition.description, else: definition.name
+      tool_description =
+        if definition.description != "", do: definition.description, else: definition.name
 
       Enum.map(definition.operations, fn op_name ->
         op_schema = Map.get(definition.operation_schemas, op_name, %{})
@@ -223,7 +234,11 @@ defmodule Contexla.Platform.Intelligence.Tools do
           "completed_at=#{inv.completed_at}"
         ]
 
-        parts = if inv.output, do: parts ++ ["output=#{Jason.encode!(inv.output, pretty: true)}"], else: parts
+        parts =
+          if inv.output,
+            do: parts ++ ["output=#{Jason.encode!(inv.output, pretty: true)}"],
+            else: parts
+
         parts = if inv.error, do: parts ++ ["error=#{Jason.encode!(inv.error)}"], else: parts
         {:ok, Enum.join(parts, "\n")}
 
@@ -260,7 +275,11 @@ defmodule Contexla.Platform.Intelligence.Tools do
           "completed_at=#{run.completed_at}"
         ]
 
-        parts = if run.output, do: parts ++ ["output=#{Jason.encode!(run.output, pretty: true)}"], else: parts
+        parts =
+          if run.output,
+            do: parts ++ ["output=#{Jason.encode!(run.output, pretty: true)}"],
+            else: parts
+
         parts = if run.error, do: parts ++ ["error=#{Jason.encode!(run.error)}"], else: parts
         {:ok, Enum.join(parts, "\n")}
 

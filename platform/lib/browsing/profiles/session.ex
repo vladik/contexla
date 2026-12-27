@@ -28,8 +28,14 @@ defmodule Contexla.Platform.Browsing.Profiles.Session do
 
   def changeset(session, attrs) do
     session
-    |> cast(attrs, [:name, :identity_id, :browser_scenario_id, :access_mode,
-                    :authorized_instance_ids, :config])
+    |> cast(attrs, [
+      :name,
+      :identity_id,
+      :browser_scenario_id,
+      :access_mode,
+      :authorized_instance_ids,
+      :config
+    ])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
     |> unique_constraint(:name)

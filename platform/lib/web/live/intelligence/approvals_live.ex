@@ -56,7 +56,12 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={@flash}>
         <:header>
           <.header id="approvals-header" icon="hero-check-circle">
@@ -68,7 +73,10 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
         <%!-- Pending --%>
         <div class="mb-8">
           <h2 class="mb-3 text-sm font-semibold text-text">
-            Pending <span class="ml-1 rounded-full bg-primary-subtle px-2 py-0.5 text-xs font-medium text-primary">{length(@pending)}</span>
+            Pending
+            <span class="ml-1 rounded-full bg-primary-subtle px-2 py-0.5 text-xs font-medium text-primary">{length(
+              @pending
+            )}</span>
           </h2>
 
           <.empty_state
@@ -109,9 +117,12 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
         <div class="flex items-center gap-2">
           <span class={[
             "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-            @req.status == "pending" && "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-            @req.status == "approved" && "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
-            @req.status == "rejected" && "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+            @req.status == "pending" &&
+              "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+            @req.status == "approved" &&
+              "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
+            @req.status == "rejected" &&
+              "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
           ]}>
             {@req.status}
           </span>
@@ -120,7 +131,10 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
         <p class="mt-1 text-xs text-text-muted">
           Requested {@req.inserted_at |> Calendar.strftime("%b %d, %Y at %H:%M UTC")}
         </p>
-        <div :if={@req.input != %{}} class="mt-2 max-h-24 overflow-y-auto rounded-lg bg-surface-raised p-2">
+        <div
+          :if={@req.input != %{}}
+          class="mt-2 max-h-24 overflow-y-auto rounded-lg bg-surface-raised p-2"
+        >
           <code class="whitespace-pre-wrap font-mono text-[11px] text-text-muted">
             {Jason.encode!(@req.input, pretty: true)}
           </code>

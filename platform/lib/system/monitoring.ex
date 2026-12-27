@@ -49,8 +49,7 @@ defmodule Contexla.Platform.System.Monitoring do
          },
          counts: snapshot.counts,
          packages: support_packages(snapshot.packages),
-         operation_runs:
-           Enum.map(snapshot.operation_runs, &support_operation_run/1),
+         operation_runs: Enum.map(snapshot.operation_runs, &support_operation_run/1),
          jobs: Enum.map(snapshot.jobs, &support_job/1),
          audit_entries: Enum.map(snapshot.audit_entries, &support_audit_entry/1)
        }}

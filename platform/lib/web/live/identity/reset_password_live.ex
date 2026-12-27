@@ -97,8 +97,10 @@ defmodule Contexla.Platform.Web.Identity.ResetPasswordLive do
           </section>
 
           <aside class="relative hidden min-h-dvh overflow-hidden bg-[#0f1330] lg:block">
-            <div class="absolute -right-28 -top-36 size-[420px] rounded-full bg-[#885cf6]/30 blur-3xl"></div>
-            <div class="absolute -bottom-40 -left-32 size-[440px] rounded-full bg-[#ff6a4d]/20 blur-3xl"></div>
+            <div class="absolute -right-28 -top-36 size-[420px] rounded-full bg-[#885cf6]/30 blur-3xl">
+            </div>
+            <div class="absolute -bottom-40 -left-32 size-[440px] rounded-full bg-[#ff6a4d]/20 blur-3xl">
+            </div>
           </aside>
         </div>
       </main>

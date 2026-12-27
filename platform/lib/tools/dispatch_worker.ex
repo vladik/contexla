@@ -30,13 +30,16 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
         queue: job_queue
       }) do
     instance_id = Map.get(args, "instance_id")
+
     with {:ok, inv} <- Tools.fetch_by_id(inv_id),
          {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
-         {:ok, inv} <- Tools.mark_running(inv,
-           worker_node: to_string(node()),
-           location_tag: extract_location_tag(job_queue, definition.queue_name)
-         ),
-         {:ok, execution_input, resolved_refs} <- resolve_all_refs(inv.input, inv.application_instance_id) do
+         {:ok, inv} <-
+           Tools.mark_running(inv,
+             worker_node: to_string(node()),
+             location_tag: extract_location_tag(job_queue, definition.queue_name)
+           ),
+         {:ok, execution_input, resolved_refs} <-
+           resolve_all_refs(inv.input, inv.application_instance_id) do
       Enum.each(resolved_refs, fn ref ->
         AuditLog.record_system(%{
           action: "credential.access.resolved",
@@ -102,11 +105,15 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
           application_instance_id: instance_id
         })
 
-        Tools.complete(inv_id, {:error, %{
-          "reason" => "credential_resolution_failed",
-          "ref" => ref,
-          "detail" => to_string(reason)
-        }})
+        Tools.complete(
+          inv_id,
+          {:error,
+           %{
+             "reason" => "credential_resolution_failed",
+             "ref" => ref,
+             "detail" => to_string(reason)
+           }}
+        )
 
         # Discard rather than retry — the credential won't become accessible on
         # the next attempt (not_found, expired, and unauthorized don't self-heal).
@@ -123,6 +130,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   # node location (if exactly one is set) so the invocation's location_tag is populated.
   defp extract_location_tag(job_queue, base_queue_name) do
     prefix = to_string(base_queue_name) <> "_"
+
     if String.starts_with?(job_queue, prefix) do
       String.replace_leading(job_queue, prefix, "")
     else
@@ -139,6 +147,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
   # Uses throw to propagate failures and Process to collect successful resolves.
   defp resolve_all_refs(input, instance_id) do
     Process.put({__MODULE__, :resolved_refs}, [])
+
     try do
       resolved = do_resolve(input, instance_id)
       refs = Process.get({__MODULE__, :resolved_refs}, [])
@@ -165,6 +174,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
           refs = Process.get({__MODULE__, :resolved_refs}, [])
           Process.put({__MODULE__, :resolved_refs}, [value | refs])
           actual
+
         {:error, reason} ->
           throw({:credential_error, value, reason})
       end

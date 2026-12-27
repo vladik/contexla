@@ -60,7 +60,7 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestApplication do
           kind: :settings,
           label: "Test settings"
         }
-      ],
+      ]
     }
   end
 
@@ -139,4 +139,3 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestSurfaceLive do
     """
   end
 end
-

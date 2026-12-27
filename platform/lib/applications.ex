@@ -45,8 +45,11 @@ defmodule Contexla.Platform.Applications do
     instance = Instances.get!(id)
 
     case ensure_compatible(instance) do
-      {:ok, compatible} -> compatible
-      {:error, reason} -> raise ArgumentError, "incompatible Application Instance: #{inspect(reason)}"
+      {:ok, compatible} ->
+        compatible
+
+      {:error, reason} ->
+        raise ArgumentError, "incompatible Application Instance: #{inspect(reason)}"
     end
   end
 

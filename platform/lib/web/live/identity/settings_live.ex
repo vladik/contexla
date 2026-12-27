@@ -22,7 +22,12 @@ defmodule Contexla.Platform.Web.Identity.SettingsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="account-settings-header" icon="hero-user-circle">
@@ -75,7 +80,12 @@ defmodule Contexla.Platform.Web.Identity.SettingsLive do
                 />
               </div>
               <:actions>
-                <UIButton.button type="submit" variant="primary" size="sm" phx-disable-with="Saving...">Save password</UIButton.button>
+                <UIButton.button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  phx-disable-with="Saving..."
+                >Save password</UIButton.button>
               </:actions>
             </.form_section>
           </.form>
@@ -90,7 +100,10 @@ defmodule Contexla.Platform.Web.Identity.SettingsLive do
               :if={@new_token_value}
               class="flex items-start gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3 dark:border-emerald-700 dark:bg-emerald-950"
             >
-              <.icon name="hero-check-circle" class="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <.icon
+                name="hero-check-circle"
+                class="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400"
+              />
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium text-emerald-800 dark:text-emerald-200">
                   Token created — copy it now, it won't be shown again.
@@ -99,13 +112,19 @@ defmodule Contexla.Platform.Web.Identity.SettingsLive do
                   {@new_token_value}
                 </code>
               </div>
-              <button phx-click="dismiss_token" class="shrink-0 text-emerald-600 hover:text-emerald-800 dark:text-emerald-400">
+              <button
+                phx-click="dismiss_token"
+                class="shrink-0 text-emerald-600 hover:text-emerald-800 dark:text-emerald-400"
+              >
                 <.icon name="hero-x-mark" class="size-4" />
               </button>
             </div>
 
             <%!-- Token list --%>
-            <div :if={@api_tokens != []} class="divide-y divide-border rounded-xl border border-border">
+            <div
+              :if={@api_tokens != []}
+              class="divide-y divide-border rounded-xl border border-border"
+            >
               <div
                 :for={t <- @api_tokens}
                 class="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
@@ -120,7 +139,12 @@ defmodule Contexla.Platform.Web.Identity.SettingsLive do
                   <span :if={t.last_used_at}>Used {Calendar.strftime(t.last_used_at, "%Y-%m-%d")}</span>
                   <span :if={is_nil(t.last_used_at)}>Never used</span>
                   <span :if={t.expires_at}>Expires {Calendar.strftime(t.expires_at, "%Y-%m-%d")}</span>
-                  <UIButton.button phx-click="revoke_token" phx-value-id={t.id} variant="danger-ghost" size="sm">
+                  <UIButton.button
+                    phx-click="revoke_token"
+                    phx-value-id={t.id}
+                    variant="danger-ghost"
+                    size="sm"
+                  >
                     Revoke
                   </UIButton.button>
                 </div>

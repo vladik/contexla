@@ -141,7 +141,8 @@ defmodule Contexla.Platform.Test.CredentialsTest do
       count =
         Repo.aggregate(
           from(c in Credential,
-            where: c.resource_type == "test" and c.resource_id == ^resource_id and c.key == "other_key"
+            where:
+              c.resource_type == "test" and c.resource_id == ^resource_id and c.key == "other_key"
           ),
           :count
         )

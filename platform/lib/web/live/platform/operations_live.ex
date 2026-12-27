@@ -36,7 +36,12 @@ defmodule Contexla.Platform.Web.Platform.OperationsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface>
         <:header>
           <.header id="operations-header" icon="hero-command-line">

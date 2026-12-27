@@ -12,8 +12,8 @@ defmodule Contexla.Platform.Repo.Migrations.AddExecutionFieldsToToolInvocations 
     # Partial index for the QueueTimeoutSweeper — only scans pending rows that
     # have a timeout configured, keeping the sweep query fast even on large tables.
     create index(:tool_invocations, [:inserted_at],
-      where: "status = 'pending' AND queue_timeout_seconds IS NOT NULL",
-      name: :tool_invocations_pending_timeout_idx
-    )
+             where: "status = 'pending' AND queue_timeout_seconds IS NOT NULL",
+             name: :tool_invocations_pending_timeout_idx
+           )
   end
 end

@@ -43,5 +43,4 @@ defmodule Contexla.Platform.AuditLog.Entry do
     |> foreign_key_constraint(:actor_user_id)
     |> foreign_key_constraint(:application_instance_id)
   end
-
 end

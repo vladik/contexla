@@ -31,7 +31,9 @@ defmodule Contexla.Platform.Web.Identity.LoginLive do
               <div class="mx-auto w-full max-w-[430px]">
                 <div class="home-auth-intro mb-9">
                   <p class="home-auth-eyebrow mb-3 text-sm font-semibold text-[#5842f6]">
-                    {if @current_user_context, do: "Security check", else: "Your content operations platform"}
+                    {if @current_user_context,
+                      do: "Security check",
+                      else: "Your content operations platform"}
                   </p>
                   <h1 class="home-auth-title font-display text-[2.45rem] leading-[1.08] font-semibold tracking-[-0.04em] sm:text-5xl">
                     {if @current_user_context, do: "Confirm it's you", else: "Welcome to Contexla"}
@@ -83,7 +85,10 @@ defmodule Contexla.Platform.Web.Identity.LoginLive do
                 </.form>
 
                 <p class="mt-6 text-sm text-text-muted">
-                  <a href={~p"/users/forgot-password"} class="font-medium text-primary hover:underline">Forgot your password?</a>
+                  <a
+                    href={~p"/users/forgot-password"}
+                    class="font-medium text-primary hover:underline"
+                  >Forgot your password?</a>
                 </p>
               </div>
             </div>

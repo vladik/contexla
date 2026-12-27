@@ -103,10 +103,11 @@ defmodule Contexla.Platform.Connections.Gateway do
     result = do_read_all(normalize_params(params), connection, max_pages)
     duration_ms = System.monotonic_time(:millisecond) - t0
 
-    pages = case result do
-      {:ok, %{pages: n}} -> n
-      _ -> 0
-    end
+    pages =
+      case result do
+        {:ok, %{pages: n}} -> n
+        _ -> 0
+      end
 
     _ =
       ConnectionEvents.record(%{
@@ -127,12 +128,22 @@ defmodule Contexla.Platform.Connections.Gateway do
       {:ok, definition} ->
         if function_exported?(definition.entry_module, :fetch_page, 3) do
           with {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
-               :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
+               :ok <-
+                 Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
             result =
               try do
                 with {:ok, state} <- Sessions.get_or_open(connection, definition) do
                   effective_state = if is_nil(state), do: connection, else: state
-                  accumulate_pages(definition.entry_module, params, :first, effective_state, [], 0, max_pages)
+
+                  accumulate_pages(
+                    definition.entry_module,
+                    params,
+                    :first,
+                    effective_state,
+                    [],
+                    0,
+                    max_pages
+                  )
                 end
               rescue
                 e -> {:error, {:connector_exception, Exception.message(e)}}
@@ -144,7 +155,8 @@ defmodule Contexla.Platform.Connections.Gateway do
         else
           case do_read(params, connection) do
             {:ok, r} ->
-              {:ok, %{items: List.wrap(r.data), pages: 1, fetched_at: r.fetched_at, truncated: false}}
+              {:ok,
+               %{items: List.wrap(r.data), pages: 1, fetched_at: r.fetched_at, truncated: false}}
 
             error ->
               error
@@ -159,17 +171,34 @@ defmodule Contexla.Platform.Connections.Gateway do
   defp accumulate_pages(_mod, _params, _cursor, _state, acc, page_count, max_pages)
        when page_count >= max_pages do
     items = acc |> Enum.reverse() |> List.flatten()
-    {:ok, %{items: items, pages: page_count, fetched_at: DateTime.utc_now(:second), truncated: true}}
+
+    {:ok,
+     %{items: items, pages: page_count, fetched_at: DateTime.utc_now(:second), truncated: true}}
   end
 
   defp accumulate_pages(mod, params, cursor, state, acc, page_count, max_pages) do
     case mod.fetch_page(params, cursor, state) do
       {:ok, %{items: items, next_cursor: :done}} ->
         all = [items | acc] |> Enum.reverse() |> List.flatten()
-        {:ok, %{items: all, pages: page_count + 1, fetched_at: DateTime.utc_now(:second), truncated: false}}
+
+        {:ok,
+         %{
+           items: all,
+           pages: page_count + 1,
+           fetched_at: DateTime.utc_now(:second),
+           truncated: false
+         }}
 
       {:ok, %{items: items, next_cursor: next_cursor}} ->
-        accumulate_pages(mod, params, next_cursor, state, [items | acc], page_count + 1, max_pages)
+        accumulate_pages(
+          mod,
+          params,
+          next_cursor,
+          state,
+          [items | acc],
+          page_count + 1,
+          max_pages
+        )
 
       {:error, _} = error ->
         error
@@ -269,7 +298,6 @@ defmodule Contexla.Platform.Connections.Gateway do
         {:error, {:unknown_connector, connection.connector_key}}
     end
   end
-
 
   @doc "Tests connectivity for a connection without opening a persistent session."
   @spec test_connection(Connection.t()) :: :ok | {:error, term()}

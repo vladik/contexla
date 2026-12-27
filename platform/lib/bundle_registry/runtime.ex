@@ -17,8 +17,12 @@ defmodule Contexla.Platform.BundleRegistry.Runtime do
   @spec this_node_roles() :: :all | [String.t()]
   def this_node_roles do
     case System.get_env("CONTEXLA_NODE_ROLES") do
-      nil -> :all
-      "" -> :all
+      nil ->
+        :all
+
+      "" ->
+        :all
+
       value ->
         roles = value |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
         if roles == [], do: :all, else: roles
@@ -251,5 +255,7 @@ defmodule Contexla.Platform.BundleRegistry.Runtime do
 
   defp node_eligible?(_required_roles, :all), do: true
   defp node_eligible?([], _node_roles), do: true
-  defp node_eligible?(required_roles, node_roles), do: Enum.any?(required_roles, &(&1 in node_roles))
+
+  defp node_eligible?(required_roles, node_roles),
+    do: Enum.any?(required_roles, &(&1 in node_roles))
 end

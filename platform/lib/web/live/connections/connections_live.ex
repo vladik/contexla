@@ -59,7 +59,10 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           socket
           |> assign(:conn_connector_key, connection.connector_key)
           |> assign(:conn_field_values, initial_field_values(connection))
-          |> assign(:conn_manifest_defaults, BundleRegistry.connector_manifest_defaults(connection.connector_key))
+          |> assign(
+            :conn_manifest_defaults,
+            BundleRegistry.connector_manifest_defaults(connection.connector_key)
+          )
           |> assign(:conn_editing, connection)
           |> assign(:conn_form, to_form(Connection.changeset(connection, %{})))
           |> assign(:conn_supports_receive, connector_supports_receive?(connection.connector_key))
@@ -100,7 +103,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   end
 
   def handle_event("add_kv_row", %{"field" => field_key}, socket) do
-    entries = Map.update(socket.assigns.conn_kv_entries, field_key, [{"", ""}], &(&1 ++ [{"", ""}]))
+    entries =
+      Map.update(socket.assigns.conn_kv_entries, field_key, [{"", ""}], &(&1 ++ [{"", ""}]))
+
     {:noreply, assign(socket, :conn_kv_entries, entries)}
   end
 
@@ -114,7 +119,10 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
     connector_key = socket.assigns.conn_connector_key
     params = normalize_kv_params(params, connector_key)
     params = fill_absent_multi_select(params, connector_key)
-    params = maybe_merge_credentials(socket.assigns.live_action, socket.assigns.conn_editing, params)
+
+    params =
+      maybe_merge_credentials(socket.assigns.live_action, socket.assigns.conn_editing, params)
+
     ctx = socket.assigns.current_user_context
 
     with :ok <- validate_required_connector_fields(socket.assigns.conn_connector_key, params) do
@@ -140,7 +148,8 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
       end
     else
       {:error, missing} ->
-        {:noreply, put_flash(socket, :error, "Required fields missing: #{Enum.join(missing, ", ")}")}
+        {:noreply,
+         put_flash(socket, :error, "Required fields missing: #{Enum.join(missing, ", ")}")}
     end
   end
 
@@ -183,7 +192,8 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
 
     result =
       with {:ok, definition} <- BundleRegistry.fetch_connector(connector_key),
-           {:ok, auth_url} <- OAuth.build_authorization_url(connection, definition, redirect_uri, user_id) do
+           {:ok, auth_url} <-
+             OAuth.build_authorization_url(connection, definition, redirect_uri, user_id) do
         {:ok, auth_url}
       end
 
@@ -210,17 +220,34 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="connections-page-header" icon="hero-link">
             Connections
-            <:subtitle>Configured access to external systems, shared across all Application Instances</:subtitle>
+            <:subtitle>
+              Configured access to external systems, shared across all Application Instances
+            </:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} navigate={~p"/connections/new"} variant="primary" size="sm">
+              <UIButton.button
+                :if={@live_action == :index}
+                navigate={~p"/connections/new"}
+                variant="primary"
+                size="sm"
+              >
                 <.icon name="hero-plus" class="size-4" /> New connection
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} navigate={~p"/connections"} variant="primary" size="sm">
+              <UIButton.button
+                :if={@live_action != :index}
+                navigate={~p"/connections"}
+                variant="primary"
+                size="sm"
+              >
                 <.icon name="hero-arrow-left" class="size-4" /> All connections
               </UIButton.button>
             </:actions>
@@ -292,7 +319,10 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   defp new_view(assigns) do
     ~H"""
     <div id="conn-new-panel" phx-hook="OAuthPopup" class="space-y-5">
-      <.form_section title="System type" description="Choose the type of external system to connect to.">
+      <.form_section
+        title="System type"
+        description="Choose the type of external system to connect to."
+      >
         <form phx-change="set_conn_connector">
           <select
             name="connector_key"
@@ -324,7 +354,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           title="Configuration"
           description="Configure the connector-specific settings and credentials."
         >
-          <div :for={{section, fields} <- grouped_visible_fields(@conn_connector_key, @conn_field_values)}>
+          <div :for={
+            {section, fields} <- grouped_visible_fields(@conn_connector_key, @conn_field_values)
+          }>
             <div :if={section != nil} class="flex items-center gap-3 pb-1 pt-2 first:pt-0">
               <p class="shrink-0 text-xs font-semibold uppercase tracking-wide text-text-muted">
                 {section_label(section)}
@@ -344,27 +376,63 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                 <option
                   :for={{opt_label, opt_value} <- field.options}
                   value={opt_value}
-                  selected={field_current_value(field, @conn_editing, @conn_field_values) == opt_value}
+                  selected={
+                    field_current_value(field, @conn_editing, @conn_field_values) == opt_value
+                  }
                 >
                   {opt_label}
                 </option>
               </select>
               <div :if={field.type == :oauth2} class="mt-1">
-                <UIButton.button type="button" phx-click="oauth2_authorize" variant="soft" size="sm" disabled={true}>
+                <UIButton.button
+                  type="button"
+                  phx-click="oauth2_authorize"
+                  variant="soft"
+                  size="sm"
+                  disabled={true}
+                >
                   Authorize access
                 </UIButton.button>
                 <p class="mt-1 text-xs text-text-muted">Save the connection first, then authorize.</p>
               </div>
               <div :if={field.type == :key_value_list} class="space-y-2">
                 <div
-                  :for={{{pair_k, pair_v}, i} <- Enum.with_index(Map.get(@conn_kv_entries, to_string(field.key), [{"", ""}]))}
+                  :for={
+                    {{pair_k, pair_v}, i} <-
+                      Enum.with_index(Map.get(@conn_kv_entries, to_string(field.key), [{"", ""}]))
+                  }
                   class="flex items-center gap-2"
                 >
-                  <input type="text" name={"connection[#{field_store(field)}][#{field.key}][#{i}][key]"} value={pair_k} placeholder="Name" phx-debounce="300" class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50" />
-                  <input type="text" name={"connection[#{field_store(field)}][#{field.key}][#{i}][value]"} value={pair_v} placeholder="Value" phx-debounce="300" class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50" />
-                  <button type="button" phx-click="remove_kv_row" phx-value-field={field.key} phx-value-index={i} class="shrink-0 text-text-muted hover:text-danger"><.icon name="hero-x-mark" class="size-4" /></button>
+                  <input
+                    type="text"
+                    name={"connection[#{field_store(field)}][#{field.key}][#{i}][key]"}
+                    value={pair_k}
+                    placeholder="Name"
+                    phx-debounce="300"
+                    class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                  <input
+                    type="text"
+                    name={"connection[#{field_store(field)}][#{field.key}][#{i}][value]"}
+                    value={pair_v}
+                    placeholder="Value"
+                    phx-debounce="300"
+                    class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                  <button
+                    type="button"
+                    phx-click="remove_kv_row"
+                    phx-value-field={field.key}
+                    phx-value-index={i}
+                    class="shrink-0 text-text-muted hover:text-danger"
+                  ><.icon name="hero-x-mark" class="size-4" /></button>
                 </div>
-                <button type="button" phx-click="add_kv_row" phx-value-field={field.key} class="text-xs text-primary hover:underline">+ Add row</button>
+                <button
+                  type="button"
+                  phx-click="add_kv_row"
+                  phx-value-field={field.key}
+                  class="text-xs text-primary hover:underline"
+                >+ Add row</button>
               </div>
               <div :if={field.type == :multi_select} class="space-y-1.5">
                 <label
@@ -375,7 +443,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                     type="checkbox"
                     name={"connection[#{field_store(field)}][#{field.key}][]"}
                     value={opt_value}
-                    checked={opt_value in field_current_value(field, @conn_editing, @conn_field_values)}
+                    checked={
+                      opt_value in field_current_value(field, @conn_editing, @conn_field_values)
+                    }
                     class="rounded border-border text-primary focus:ring-primary/50"
                   />
                   {opt_label}
@@ -393,7 +463,11 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                 :if={field.type not in [:select, :oauth2, :key_value_list, :multi_select, :ssh_key]}
                 type={conn_input_type(field.type)}
                 name={conn_field_name(field)}
-                value={if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}
+                value={
+                  if field.secret,
+                    do: "",
+                    else: field_current_value(field, @conn_editing, @conn_field_values)
+                }
                 placeholder={conn_field_placeholder(field, :new)}
                 autocomplete={if field.secret, do: "off", else: "on"}
                 class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
@@ -436,7 +510,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                 type="number"
                 name="connection[settings][rate_limit_per_minute]"
                 value={settings_value(@conn_editing, "rate_limit_per_minute")}
-                placeholder={placeholder_int(@conn_manifest_defaults[:rate_limit_per_minute], "unlimited")}
+                placeholder={
+                  placeholder_int(@conn_manifest_defaults[:rate_limit_per_minute], "unlimited")
+                }
                 min="1"
                 class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
@@ -484,7 +560,10 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
         </div>
       </div>
 
-      <.form_section title="System type" description="Choose the type of external system to connect to.">
+      <.form_section
+        title="System type"
+        description="Choose the type of external system to connect to."
+      >
         <form phx-change="set_conn_connector">
           <select
             name="connector_key"
@@ -516,7 +595,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           title="Configuration"
           description="Configure the connector-specific settings and credentials."
         >
-          <div :for={{section, fields} <- grouped_visible_fields(@conn_connector_key, @conn_field_values)}>
+          <div :for={
+            {section, fields} <- grouped_visible_fields(@conn_connector_key, @conn_field_values)
+          }>
             <div :if={section != nil} class="flex items-center gap-3 pb-1 pt-2 first:pt-0">
               <p class="shrink-0 text-xs font-semibold uppercase tracking-wide text-text-muted">
                 {section_label(section)}
@@ -536,7 +617,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                 <option
                   :for={{opt_label, opt_value} <- field.options}
                   value={opt_value}
-                  selected={field_current_value(field, @conn_editing, @conn_field_values) == opt_value}
+                  selected={
+                    field_current_value(field, @conn_editing, @conn_field_values) == opt_value
+                  }
                 >
                   {opt_label}
                 </option>
@@ -546,7 +629,12 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                   <span class="text-sm text-green-600">
                     <.icon name="hero-check-circle" class="inline size-4" /> Connected
                   </span>
-                  <UIButton.button type="button" phx-click="oauth2_authorize" variant="ghost" size="sm">
+                  <UIButton.button
+                    type="button"
+                    phx-click="oauth2_authorize"
+                    variant="ghost"
+                    size="sm"
+                  >
                     Re-authorize
                   </UIButton.button>
                 </div>
@@ -558,14 +646,42 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
               </div>
               <div :if={field.type == :key_value_list} class="space-y-2">
                 <div
-                  :for={{{pair_k, pair_v}, i} <- Enum.with_index(Map.get(@conn_kv_entries, to_string(field.key), [{"", ""}]))}
+                  :for={
+                    {{pair_k, pair_v}, i} <-
+                      Enum.with_index(Map.get(@conn_kv_entries, to_string(field.key), [{"", ""}]))
+                  }
                   class="flex items-center gap-2"
                 >
-                  <input type="text" name={"connection[#{field_store(field)}][#{field.key}][#{i}][key]"} value={pair_k} placeholder="Name" phx-debounce="300" class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50" />
-                  <input type="text" name={"connection[#{field_store(field)}][#{field.key}][#{i}][value]"} value={pair_v} placeholder="Value" phx-debounce="300" class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50" />
-                  <button type="button" phx-click="remove_kv_row" phx-value-field={field.key} phx-value-index={i} class="shrink-0 text-text-muted hover:text-danger"><.icon name="hero-x-mark" class="size-4" /></button>
+                  <input
+                    type="text"
+                    name={"connection[#{field_store(field)}][#{field.key}][#{i}][key]"}
+                    value={pair_k}
+                    placeholder="Name"
+                    phx-debounce="300"
+                    class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                  <input
+                    type="text"
+                    name={"connection[#{field_store(field)}][#{field.key}][#{i}][value]"}
+                    value={pair_v}
+                    placeholder="Value"
+                    phx-debounce="300"
+                    class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  />
+                  <button
+                    type="button"
+                    phx-click="remove_kv_row"
+                    phx-value-field={field.key}
+                    phx-value-index={i}
+                    class="shrink-0 text-text-muted hover:text-danger"
+                  ><.icon name="hero-x-mark" class="size-4" /></button>
                 </div>
-                <button type="button" phx-click="add_kv_row" phx-value-field={field.key} class="text-xs text-primary hover:underline">+ Add row</button>
+                <button
+                  type="button"
+                  phx-click="add_kv_row"
+                  phx-value-field={field.key}
+                  class="text-xs text-primary hover:underline"
+                >+ Add row</button>
               </div>
               <div :if={field.type == :multi_select} class="space-y-1.5">
                 <label
@@ -576,7 +692,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                     type="checkbox"
                     name={"connection[#{field_store(field)}][#{field.key}][]"}
                     value={opt_value}
-                    checked={opt_value in field_current_value(field, @conn_editing, @conn_field_values)}
+                    checked={
+                      opt_value in field_current_value(field, @conn_editing, @conn_field_values)
+                    }
                     class="rounded border-border text-primary focus:ring-primary/50"
                   />
                   {opt_label}
@@ -594,7 +712,11 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                 :if={field.type not in [:select, :oauth2, :key_value_list, :multi_select, :ssh_key]}
                 type={conn_input_type(field.type)}
                 name={conn_field_name(field)}
-                value={if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}
+                value={
+                  if field.secret,
+                    do: "",
+                    else: field_current_value(field, @conn_editing, @conn_field_values)
+                }
                 placeholder={conn_field_placeholder(field, :edit)}
                 autocomplete={if field.secret, do: "off", else: "on"}
                 class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
@@ -637,7 +759,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                 type="number"
                 name="connection[settings][rate_limit_per_minute]"
                 value={settings_value(@conn_editing, "rate_limit_per_minute")}
-                placeholder={placeholder_int(@conn_manifest_defaults[:rate_limit_per_minute], "unlimited")}
+                placeholder={
+                  placeholder_int(@conn_manifest_defaults[:rate_limit_per_minute], "unlimited")
+                }
                 min="1"
                 class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
               />
@@ -706,7 +830,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           <.health_dot health={@health} />
         </div>
         <p class="mt-0.5 truncate text-xs text-text-muted">
-          {connector_label(@conn.connector_key)}{if e = @conn.settings["endpoint"], do: " · #{e}", else: ""}
+          {connector_label(@conn.connector_key)}{if e = @conn.settings["endpoint"],
+            do: " · #{e}",
+            else: ""}
         </p>
       </div>
       <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
@@ -953,7 +1079,9 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
             _ -> 0
           end
         end)
-        |> Enum.map(fn {_, pair} -> %{"key" => pair["key"] || "", "value" => pair["value"] || ""} end)
+        |> Enum.map(fn {_, pair} ->
+          %{"key" => pair["key"] || "", "value" => pair["value"] || ""}
+        end)
         |> Enum.reject(fn %{"key" => k} -> k == "" end)
 
       update_in(acc, [store], &Map.put(&1 || %{}, key, list))
@@ -976,7 +1104,10 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
     case BundleRegistry.fetch_connector(connector_key) do
       {:ok, definition} ->
         mod = definition.entry_module
-        if function_exported?(mod, :default_field_values, 0), do: mod.default_field_values(), else: %{}
+
+        if function_exported?(mod, :default_field_values, 0),
+          do: mod.default_field_values(),
+          else: %{}
 
       _ ->
         %{}

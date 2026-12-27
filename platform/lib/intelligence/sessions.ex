@@ -7,7 +7,8 @@ defmodule Contexla.Platform.Intelligence.Sessions do
   alias Contexla.Platform.Identity.{UserContext, User}
   alias Contexla.Platform.Intelligence.{Session, Turn, Turns}
 
-  @spec create_session(UserContext.t(), map()) :: {:ok, Session.t()} | {:error, Ecto.Changeset.t()}
+  @spec create_session(UserContext.t(), map()) ::
+          {:ok, Session.t()} | {:error, Ecto.Changeset.t()}
   def create_session(%UserContext{user: %User{} = user}, attrs) do
     %Session{}
     |> Session.changeset(Map.merge(attrs, %{user_id: user.id}))

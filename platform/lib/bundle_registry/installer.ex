@@ -58,7 +58,10 @@ defmodule Contexla.Platform.BundleRegistry.Installer do
     if app_registrations != [] do
       existing = Application.get_env(:contexla, :application_packages, [])
       Application.put_env(:contexla, :application_packages, existing ++ app_registrations)
-      Logger.info("BundleRegistry installer: registered #{length(app_registrations)} application(s)")
+
+      Logger.info(
+        "BundleRegistry installer: registered #{length(app_registrations)} application(s)"
+      )
     end
 
     if tool_registrations != [] do
@@ -70,7 +73,10 @@ defmodule Contexla.Platform.BundleRegistry.Installer do
     if connector_registrations != [] do
       existing = Application.get_env(:contexla, :connector_packages, [])
       Application.put_env(:contexla, :connector_packages, existing ++ connector_registrations)
-      Logger.info("BundleRegistry installer: registered #{length(connector_registrations)} connector(s)")
+
+      Logger.info(
+        "BundleRegistry installer: registered #{length(connector_registrations)} connector(s)"
+      )
     end
   end
 
@@ -83,12 +89,14 @@ defmodule Contexla.Platform.BundleRegistry.Installer do
         Logger.warning(
           "BundleRegistry installer: #{Path.basename(bundle_path)} has type #{other}, expected #{expected_type} — skipped"
         )
+
         []
 
       {:error, reason} ->
         Logger.error(
           "BundleRegistry installer: failed to install #{Path.basename(bundle_path)}: #{inspect(reason)}"
         )
+
         []
     end
   end

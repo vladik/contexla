@@ -155,17 +155,22 @@ defmodule Contexla.Platform.Applications.Services do
 
   def update_schedule(actor_id, instance_id, schedule_id, attrs) do
     with {:ok, ctx} <- ctx(actor_id),
-      do: Scheduling.update_operation(ctx, schedule_id, instance_id, attrs)
+         do: Scheduling.update_operation(ctx, schedule_id, instance_id, attrs)
   end
 
   def delete_schedule(actor_id, instance_id, schedule_id) do
     with {:ok, ctx} <- ctx(actor_id),
-      do: Scheduling.delete_operation(ctx, schedule_id, instance_id)
+         do: Scheduling.delete_operation(ctx, schedule_id, instance_id)
   end
 
   def create_maintenance_window(actor_id, instance_id, resource_id, attrs) do
     with {:ok, ctx} <- ctx(actor_id),
-      do: Scheduling.create_maintenance_window(ctx, instance_id, Map.put(attrs, :resource_id, resource_id))
+         do:
+           Scheduling.create_maintenance_window(
+             ctx,
+             instance_id,
+             Map.put(attrs, :resource_id, resource_id)
+           )
   end
 
   def list_maintenance_windows(instance_id, resource_id) do
@@ -174,7 +179,7 @@ defmodule Contexla.Platform.Applications.Services do
 
   def delete_maintenance_window(actor_id, instance_id, window_id) do
     with {:ok, ctx} <- ctx(actor_id),
-      do: Scheduling.delete_maintenance_window(ctx, window_id, instance_id)
+         do: Scheduling.delete_maintenance_window(ctx, window_id, instance_id)
   end
 
   def in_maintenance?(instance_id, resource_id) do

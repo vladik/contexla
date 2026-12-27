@@ -9,8 +9,7 @@ defmodule Contexla.Platform.Notifications.Group do
     field :name, :string
     field :description, :string
 
-    has_many :recipients, Contexla.Platform.Notifications.Recipient,
-      foreign_key: :group_id
+    has_many :recipients, Contexla.Platform.Notifications.Recipient, foreign_key: :group_id
 
     timestamps(type: :utc_datetime)
   end

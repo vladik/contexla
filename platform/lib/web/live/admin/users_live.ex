@@ -60,17 +60,32 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_user_context={@current_user_context} current_path={@current_path} instances={@navigation_instances}>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="admin-users-header" icon="hero-users">
             Users
             <:subtitle>Manage platform user accounts</:subtitle>
             <:actions>
-              <UIButton.button :if={@live_action == :index} variant="primary" size="sm" navigate={~p"/admin/users/new"}>
+              <UIButton.button
+                :if={@live_action == :index}
+                variant="primary"
+                size="sm"
+                navigate={~p"/admin/users/new"}
+              >
                 <.icon name="hero-plus" class="size-4" /> New user
               </UIButton.button>
-              <UIButton.button :if={@live_action != :index} variant="primary" size="sm" navigate={~p"/admin/users"}>
+              <UIButton.button
+                :if={@live_action != :index}
+                variant="primary"
+                size="sm"
+                navigate={~p"/admin/users"}
+              >
                 <.icon name="hero-arrow-left" class="size-4" /> All users
               </UIButton.button>
             </:actions>
@@ -93,14 +108,20 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
       </.surface>
 
       <%!-- Deactivate confirmation --%>
-      <UIModal.modal :if={@selected_user && !@selected_user.deactivated_at} id="confirm-deactivate" size="sm">
+      <UIModal.modal
+        :if={@selected_user && !@selected_user.deactivated_at}
+        id="confirm-deactivate"
+        size="sm"
+      >
         <:header>Deactivate user</:header>
         Deactivate <strong class="text-text">{@selected_user.name || @selected_user.email}</strong>?
         This signs them out immediately and blocks logins until reactivated.
         <:footer>
           <UIButton.button
             variant="danger"
-            phx-click={JS.push("deactivate_user") |> JS.hide(to: "#confirm-deactivate") |> JS.pop_focus()}
+            phx-click={
+              JS.push("deactivate_user") |> JS.hide(to: "#confirm-deactivate") |> JS.pop_focus()
+            }
           >
             Deactivate
           </UIButton.button>
@@ -109,14 +130,18 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
       </UIModal.modal>
 
       <%!-- Reactivate confirmation --%>
-      <UIModal.modal :if={@selected_user && @selected_user.deactivated_at} id="confirm-reactivate" size="sm">
+      <UIModal.modal
+        :if={@selected_user && @selected_user.deactivated_at}
+        id="confirm-reactivate"
+        size="sm"
+      >
         <:header>Reactivate user</:header>
         Reactivate <strong class="text-text">{@selected_user.name || @selected_user.email}</strong>?
         This restores their access to the platform.
         <:footer>
-          <UIButton.button
-            phx-click={JS.push("reactivate_user") |> JS.hide(to: "#confirm-reactivate") |> JS.pop_focus()}
-          >
+          <UIButton.button phx-click={
+            JS.push("reactivate_user") |> JS.hide(to: "#confirm-reactivate") |> JS.pop_focus()
+          }>
             Reactivate
           </UIButton.button>
           <UIButton.button variant="soft" phx-click={UIModal.hide_modal("confirm-reactivate")}>Cancel</UIButton.button>
@@ -126,13 +151,16 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
       <%!-- Transfer ownership confirmation --%>
       <UIModal.modal :if={@selected_user} id="confirm-transfer-ownership" size="sm">
         <:header>Transfer ownership</:header>
-        Transfer installation ownership to
-        <strong class="text-text">{@selected_user.name || @selected_user.email}</strong>?
+        Transfer installation ownership to <strong class="text-text">{@selected_user.name || @selected_user.email}</strong>?
         You will become a regular admin and cannot undo this yourself.
         <:footer>
           <UIButton.button
             variant="danger"
-            phx-click={JS.push("transfer_ownership") |> JS.hide(to: "#confirm-transfer-ownership") |> JS.pop_focus()}
+            phx-click={
+              JS.push("transfer_ownership")
+              |> JS.hide(to: "#confirm-transfer-ownership")
+              |> JS.pop_focus()
+            }
           >
             Transfer
           </UIButton.button>
@@ -177,10 +205,15 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
               <.badge variant={role_badge_variant(user.role)}>{user.role}</.badge>
               <.badge :if={user.is_owner} variant="warning">owner</.badge>
               <.badge :if={user.deactivated_at} variant="danger">deactivated</.badge>
-              <.badge :if={!user.deactivated_at && user.must_change_password} variant="warning">must change password</.badge>
+              <.badge :if={!user.deactivated_at && user.must_change_password} variant="warning">
+                must change password
+              </.badge>
             </div>
             <p class="mt-0.5 truncate text-xs text-text-muted">
-              {if user.name, do: "#{user.name} · "}joined {Calendar.strftime(user.inserted_at, "%Y-%m-%d")}
+              {if user.name, do: "#{user.name} · "}joined {Calendar.strftime(
+                user.inserted_at,
+                "%Y-%m-%d"
+              )}
             </p>
           </div>
           <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
@@ -197,7 +230,10 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
   defp new_view(assigns) do
     ~H"""
     <.form for={@form} phx-submit="create_user">
-      <.form_section title="User details" description="The user will be required to change their password on first login.">
+      <.form_section
+        title="User details"
+        description="The user will be required to change their password on first login."
+      >
         <.input field={@form[:email]} type="email" label="Email" required />
         <.input field={@form[:name]} type="text" label="Full name" placeholder="Optional" />
         <.input
@@ -207,7 +243,12 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
           options={[{"Operator", "operator"}, {"Admin", "admin"}]}
         />
         <.input field={@form[:password]} type="password" label="Temporary password" required />
-        <.input field={@form[:password_confirmation]} type="password" label="Confirm password" required />
+        <.input
+          field={@form[:password_confirmation]}
+          type="password"
+          label="Confirm password"
+          required
+        />
         <:actions>
           <UIButton.button navigate={~p"/admin/users"} variant="ghost" size="sm">Cancel</UIButton.button>
           <UIButton.button type="submit" variant="primary" size="sm">Add user</UIButton.button>
@@ -235,17 +276,25 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
             <.badge variant={role_badge_variant(@user.role)}>{@user.role}</.badge>
             <.badge :if={@user.is_owner} variant="warning">owner</.badge>
             <.badge :if={@user.deactivated_at} variant="danger">deactivated</.badge>
-            <.badge :if={!@user.deactivated_at && @user.must_change_password} variant="warning">must change password</.badge>
+            <.badge :if={!@user.deactivated_at && @user.must_change_password} variant="warning">
+              must change password
+            </.badge>
           </div>
           <p class="mt-0.5 text-xs text-text-muted">
-            {if @user.name, do: "#{@user.name} · "}joined {Calendar.strftime(@user.inserted_at, "%Y-%m-%d")}
+            {if @user.name, do: "#{@user.name} · "}joined {Calendar.strftime(
+              @user.inserted_at,
+              "%Y-%m-%d"
+            )}
           </p>
         </div>
       </div>
 
       <%!-- Profile --%>
       <.form for={@edit_form} phx-submit="update_user">
-        <.form_section title="Profile" description="Update the full name and settings for this account.">
+        <.form_section
+          title="Profile"
+          description="Update the full name and settings for this account."
+        >
           <.input field={@edit_form[:name]} type="text" label="Full name" placeholder="Optional" />
           <.input
             :if={!@user.is_owner && @user.id != @current_user_context.user.id}
@@ -262,9 +311,17 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
 
       <%!-- Password reset --%>
       <.form for={@reset_form} phx-submit="reset_password">
-        <.form_section title="Reset password" description="Set a new temporary password. The user must change it on next login.">
+        <.form_section
+          title="Reset password"
+          description="Set a new temporary password. The user must change it on next login."
+        >
           <.input field={@reset_form[:password]} type="password" label="Temporary password" required />
-          <.input field={@reset_form[:password_confirmation]} type="password" label="Confirm password" required />
+          <.input
+            field={@reset_form[:password_confirmation]}
+            type="password"
+            label="Confirm password"
+            required
+          />
           <:actions>
             <UIButton.button type="submit" variant="primary" size="sm">Set password</UIButton.button>
           </:actions>
@@ -272,7 +329,10 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
       </.form>
 
       <%!-- Access control --%>
-      <div :if={!@user.is_owner && @user.id != @current_user_context.user.id} class="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface px-5 py-4">
+      <div
+        :if={!@user.is_owner && @user.id != @current_user_context.user.id}
+        class="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface px-5 py-4"
+      >
         <div>
           <p class="text-sm font-semibold text-text">
             {if @user.deactivated_at, do: "Reactivate account", else: "Deactivate account"}
@@ -459,7 +519,13 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
 
   defp blank_create_form do
     to_form(
-      %{"name" => "", "email" => "", "password" => "", "password_confirmation" => "", "role" => "operator"},
+      %{
+        "name" => "",
+        "email" => "",
+        "password" => "",
+        "password_confirmation" => "",
+        "role" => "operator"
+      },
       as: "user"
     )
   end

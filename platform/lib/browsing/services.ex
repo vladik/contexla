@@ -99,7 +99,10 @@ defmodule Contexla.Platform.Browsing.Services do
 
   # Browser profiles have no access_mode — always shared.
   defp authorized?(%{access_mode: :shared}, _instance_id), do: true
-  defp authorized?(%{access_mode: :restricted, authorized_instance_ids: []}, _instance_id), do: false
+
+  defp authorized?(%{access_mode: :restricted, authorized_instance_ids: []}, _instance_id),
+    do: false
+
   defp authorized?(%{access_mode: :restricted, authorized_instance_ids: ids}, instance_id),
     do: instance_id in ids
 
@@ -108,6 +111,7 @@ defmodule Contexla.Platform.Browsing.Services do
   end
 
   defp check_identity_authorized(nil, _instance_id), do: :ok
+
   defp check_identity_authorized(identity_id, instance_id) do
     case Browsing.get_identity_profile(identity_id) do
       {:ok, identity} -> require_authorized(identity, instance_id)
@@ -116,6 +120,7 @@ defmodule Contexla.Platform.Browsing.Services do
   end
 
   defp check_scenario_authorized(nil, _instance_id), do: :ok
+
   defp check_scenario_authorized(scenario_id, instance_id) do
     case Browsing.get_browser_scenario(scenario_id) do
       {:ok, scenario} -> require_authorized(scenario, instance_id)
@@ -125,6 +130,7 @@ defmodule Contexla.Platform.Browsing.Services do
 
   # Boolean versions for list filtering (missing referenced resources exclude the session)
   defp identity_accessible?(nil, _instance_id), do: true
+
   defp identity_accessible?(identity_id, instance_id) do
     case Browsing.get_identity_profile(identity_id) do
       {:ok, identity} -> authorized?(identity, instance_id)
@@ -133,6 +139,7 @@ defmodule Contexla.Platform.Browsing.Services do
   end
 
   defp scenario_accessible?(nil, _instance_id), do: true
+
   defp scenario_accessible?(scenario_id, instance_id) do
     case Browsing.get_browser_scenario(scenario_id) do
       {:ok, scenario} -> authorized?(scenario, instance_id)
@@ -148,12 +155,23 @@ defmodule Contexla.Platform.Browsing.Services do
     do: %{id: p.id, name: p.name, mode: p.mode, config: p.config}
 
   defp session_map(s),
-    do: %{id: s.id, name: s.name, identity_id: s.identity_id,
-          browser_scenario_id: s.browser_scenario_id, config: s.config}
+    do: %{
+      id: s.id,
+      name: s.name,
+      identity_id: s.identity_id,
+      browser_scenario_id: s.browser_scenario_id,
+      config: s.config
+    }
 
   defp scenario_map(s),
-    do: %{id: s.id, name: s.name, description: s.description,
-          steps: s.steps, variables: s.variables, version: s.version}
+    do: %{
+      id: s.id,
+      name: s.name,
+      description: s.description,
+      steps: s.steps,
+      variables: s.variables,
+      version: s.version
+    }
 
   defp routing_map(p), do: %{id: p.id, name: p.name, config: p.config}
 end

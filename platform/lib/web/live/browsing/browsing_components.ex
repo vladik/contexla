@@ -45,11 +45,14 @@ defmodule Contexla.Platform.Web.Browsing.BrowsingComponents do
     ~H"""
     <div>
       <label class="mb-1 block text-xs font-medium text-text-muted">Access</label>
-      <.input type="select" field={@form[@access_mode_field]}
+      <.input
+        type="select"
+        field={@form[@access_mode_field]}
         options={[
           {"Shared — available to all applications", "shared"},
           {"Restricted — explicit authorization required", "restricted"}
-        ]} />
+        ]}
+      />
     </div>
     <div>
       <label class="mb-2 block text-xs font-medium text-text-muted">Authorized applications</label>
@@ -63,7 +66,9 @@ defmodule Contexla.Platform.Web.Browsing.BrowsingComponents do
             type="checkbox"
             name="authorized_instance_ids[]"
             value={instance.id}
-            checked={instance.id in (Phoenix.HTML.Form.input_value(@form, @authorized_ids_field) || [])}
+            checked={
+              instance.id in (Phoenix.HTML.Form.input_value(@form, @authorized_ids_field) || [])
+            }
             class="rounded border-border"
           />
           {instance.name}

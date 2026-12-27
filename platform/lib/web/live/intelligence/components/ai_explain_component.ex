@@ -74,7 +74,10 @@ defmodule Contexla.Platform.Web.Intelligence.AiExplainComponent do
     {:noreply,
      socket
      |> assign(:state, :done)
-     |> assign(:explanation, "Could not generate an explanation. Check that an AI provider is configured.")}
+     |> assign(
+       :explanation,
+       "Could not generate an explanation. Check that an AI provider is configured."
+     )}
   end
 
   def handle_async(:explain, {:exit, _reason}, socket) do
@@ -101,7 +104,10 @@ defmodule Contexla.Platform.Web.Intelligence.AiExplainComponent do
         <.icon name="hero-sparkles" class="size-3 animate-pulse text-primary" /> Analyzing...
       </span>
 
-      <div :if={@state == :done && @explanation} class="rounded-lg bg-primary-subtle/40 px-3 py-2 text-xs leading-5 text-text">
+      <div
+        :if={@state == :done && @explanation}
+        class="rounded-lg bg-primary-subtle/40 px-3 py-2 text-xs leading-5 text-text"
+      >
         <span class="mr-1 inline-flex size-3.5 items-center justify-center">
           <.icon name="hero-sparkles" class="size-3 text-primary" />
         </span>{@explanation}

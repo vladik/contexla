@@ -331,7 +331,11 @@ defmodule Contexla.Platform.Web.Layouts do
             aria-label="Breadcrumb"
             class="hidden min-w-0 flex-1 items-center gap-1.5 text-sm md:flex"
           >
-            <a href="/applications" class="shrink-0 text-text-muted transition-colors hover:text-text" aria-label="Home">
+            <a
+              href="/applications"
+              class="shrink-0 text-text-muted transition-colors hover:text-text"
+              aria-label="Home"
+            >
               <.icon name="hero-home" class="size-4" />
             </a>
             <%= for {item, index} <- Enum.with_index(@breadcrumbs) do %>
@@ -436,7 +440,6 @@ defmodule Contexla.Platform.Web.Layouts do
           current_path="/"
           instances={[]}
         />
-
       </div>
     </aside>
     <button

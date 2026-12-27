@@ -485,14 +485,17 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     ca_bundle = Map.get(params, "ca_bundle", "") |> String.trim()
     location_mode_param = Map.get(params, "location_mode", "any")
     location_ids = params |> Map.get("location_ids", []) |> List.wrap() |> Enum.reject(&(&1 == ""))
+    location_params_present = Map.has_key?(params, "location_mode") or Map.has_key?(params, "location_ids")
 
     location_policy =
       cond do
+        not location_params_present ->
+          # Section was hidden (all workers offline) — preserve existing policy.
+          monitor.location_policy || %{"mode" => "any", "locations" => []}
         location_mode_param == "specific" and location_ids != [] ->
           %{"mode" => "specific", "locations" => location_ids}
         location_mode_param == "specific" ->
-          # No locations checked — preserve existing policy rather than silently
-          # resetting to "any" (can happen when configured locations are unavailable).
+          # Specific mode selected but no locations checked (all unavailable).
           monitor.location_policy || %{"mode" => "any", "locations" => []}
         true ->
           %{"mode" => "any", "locations" => []}
@@ -903,7 +906,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                     <input type="hidden" name="page_id" value={sel.id} />
                     <select name="location_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
                       <option value="" selected={"" == (sel.location_id || "")}>Inherit from monitor</option>
-                      <option :for={{loc_label, val} <- @available_locations} value={val} selected={val == sel.location_id}>{loc_label}</option>
+                      <option :for={{loc_label, val} <- page_locations(@available_locations, sel)} value={val} selected={val == sel.location_id}>{loc_label}</option>
                     </select>
                     <.button type="submit" variant="soft" size="sm">Save</.button>
                   </form>
@@ -1125,7 +1128,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                 </select>
               </.form_section>
 
-              <.form_section :if={@available_locations != []} title="Location" description="Choose which regions run this monitor's checks. 'Any' lets the platform pick the best available location.">
+              <.form_section :if={@available_locations != [] or (@monitor != nil and monitor_locations(@monitor) != [])} title="Location" description="Choose which regions run this monitor's checks. 'Any' lets the platform pick the best available location.">
                 <div class="space-y-3">
                   <div class="flex flex-wrap gap-4">
                     <label class="flex cursor-pointer items-center gap-2 text-sm">
@@ -2035,6 +2038,19 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       end)
 
     available_locations ++ unavailable
+  end
+
+  # Same as settings_locations but scoped to a single page's configured location.
+  defp page_locations(available_locations, page) do
+    configured_id = page.location_id
+    available_ids = MapSet.new(available_locations, fn {_, id} -> id end)
+
+    if configured_id && not MapSet.member?(available_ids, configured_id) do
+      label = Map.get(@known_location_labels, configured_id, configured_id) <> " (unavailable)"
+      available_locations ++ [{label, configured_id}]
+    else
+      available_locations
+    end
   end
 
 end

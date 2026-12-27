@@ -53,6 +53,7 @@ defmodule Contexla.Connectors.Webhook.Package do
 
       true ->
         effective_window = window || @default_replay_window_seconds
+
         case extract_timestamp(headers) do
           nil -> :ok
           ts -> verify_age(ts, effective_window)
@@ -67,11 +68,21 @@ defmodule Contexla.Connectors.Webhook.Package do
 
   defp extract_timestamp(headers) do
     Enum.find_value(headers, nil, fn
-      {"webhook-timestamp", ts} -> parse_int(ts)
-      {"svix-timestamp", ts} -> parse_int(ts)
-      {"x-slack-request-timestamp", ts} -> parse_int(ts)
-      {"x-request-timestamp", ts} -> parse_int(ts)
-      {"x-timestamp", ts} -> parse_int(ts)
+      {"webhook-timestamp", ts} ->
+        parse_int(ts)
+
+      {"svix-timestamp", ts} ->
+        parse_int(ts)
+
+      {"x-slack-request-timestamp", ts} ->
+        parse_int(ts)
+
+      {"x-request-timestamp", ts} ->
+        parse_int(ts)
+
+      {"x-timestamp", ts} ->
+        parse_int(ts)
+
       {"stripe-signature", v} ->
         v
         |> String.split(",")

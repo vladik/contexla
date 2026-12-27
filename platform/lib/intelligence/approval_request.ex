@@ -37,5 +37,4 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
     |> validate_required([:requested_by_user_id, :instance_id, :operation_id, :input])
     |> validate_inclusion(:status, ["pending", "approved", "rejected"])
   end
-
 end

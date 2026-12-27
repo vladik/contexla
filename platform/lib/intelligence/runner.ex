@@ -28,11 +28,14 @@ defmodule Contexla.Platform.Intelligence.Runner do
   def run(messages, opts \\ []) do
     provider =
       case Keyword.get(opts, :provider_key) do
-        nil -> Intelligence.default_provider()
-        key -> case Intelligence.fetch_provider(key) do
-          {:ok, p} -> p
-          _ -> Intelligence.default_provider()
-        end
+        nil ->
+          Intelligence.default_provider()
+
+        key ->
+          case Intelligence.fetch_provider(key) do
+            {:ok, p} -> p
+            _ -> Intelligence.default_provider()
+          end
       end
 
     if is_nil(provider) do
@@ -123,7 +126,17 @@ defmodule Contexla.Platform.Intelligence.Runner do
     loop(new_messages, provider, system, tool_specs, model, ctx, turns_left, on_tool_call)
   end
 
-  defp handle_completion(%{content: content}, _messages, _provider, _system, _tool_specs, _model, _scope, _turns_left, _on_tool_call) do
+  defp handle_completion(
+         %{content: content},
+         _messages,
+         _provider,
+         _system,
+         _tool_specs,
+         _model,
+         _scope,
+         _turns_left,
+         _on_tool_call
+       ) do
     {:ok, extract_text(content)}
   end
 
@@ -145,6 +158,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
 
   defp build_tool_specs(_scope, :none), do: []
   defp build_tool_specs(ctx, :all) when not is_nil(ctx), do: Tools.specs(ctx)
+
   defp build_tool_specs(ctx, names) when is_list(names) and not is_nil(ctx) do
     ctx |> Tools.specs() |> Enum.filter(&Enum.member?(names, &1.name))
   end

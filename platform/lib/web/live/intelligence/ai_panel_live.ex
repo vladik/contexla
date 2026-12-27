@@ -58,13 +58,23 @@ defmodule Contexla.Platform.Web.Intelligence.AiPanelLive do
 
   defp agent_context(current_path, instances) do
     case Enum.find(instances, fn inst ->
-      String.starts_with?(current_path, "/applications/#{inst.id}")
-    end) do
+           String.starts_with?(current_path, "/applications/#{inst.id}")
+         end) do
       nil ->
-        %{level: "Platform", title: "Platform", area: "Platform overview", icon: "hero-squares-2x2"}
+        %{
+          level: "Platform",
+          title: "Platform",
+          area: "Platform overview",
+          icon: "hero-squares-2x2"
+        }
 
       instance ->
-        %{level: "Application Instance", title: instance.name, area: "Application", icon: instance.icon}
+        %{
+          level: "Application Instance",
+          title: instance.name,
+          area: "Application",
+          icon: instance.icon
+        }
     end
   end
 end

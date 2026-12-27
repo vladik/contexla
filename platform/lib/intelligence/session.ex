@@ -12,9 +12,11 @@ defmodule Contexla.Platform.Intelligence.Session do
   schema "intelligence_sessions" do
     belongs_to :user, User
     belongs_to :application_instance, Instance
+
     has_many :turns, Turn,
       foreign_key: :agent_session_id,
       preload_order: [asc: :inserted_at]
+
     field :provider_key, :string
     field :model, :string
     field :title, :string
@@ -28,5 +30,4 @@ defmodule Contexla.Platform.Intelligence.Session do
     |> validate_required([:user_id, :provider_key, :model])
     |> validate_inclusion(:status, ["active", "archived"])
   end
-
 end

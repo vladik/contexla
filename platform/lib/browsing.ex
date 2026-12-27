@@ -205,7 +205,11 @@ defmodule Contexla.Platform.Browsing do
       config =
         config
         |> set_config_cred("bearer_token_ref", bearer_cred, existing_bearer)
-        |> set_nested_config_cred(["basic_auth", "password_ref"], password_cred, existing_password)
+        |> set_nested_config_cred(
+          ["basic_auth", "password_ref"],
+          password_cred,
+          existing_password
+        )
 
       cred_inputs = %{"bearer_token" => bearer_cred, "basic_auth_password" => password_cred}
 
@@ -267,11 +271,21 @@ defmodule Contexla.Platform.Browsing do
     config = identity.config || %{}
 
     with {:ok, bearer_ref} <-
-           apply_cred("identity_profile", identity.id, "bearer_token",
-             Map.get(cred_inputs, "bearer_token"), cred_opts),
+           apply_cred(
+             "identity_profile",
+             identity.id,
+             "bearer_token",
+             Map.get(cred_inputs, "bearer_token"),
+             cred_opts
+           ),
          {:ok, password_ref} <-
-           apply_cred("identity_profile", identity.id, "basic_auth_password",
-             Map.get(cred_inputs, "basic_auth_password"), cred_opts) do
+           apply_cred(
+             "identity_profile",
+             identity.id,
+             "basic_auth_password",
+             Map.get(cred_inputs, "basic_auth_password"),
+             cred_opts
+           ) do
       new_config =
         config
         |> put_cred_ref("bearer_token_ref", bearer_ref)
@@ -291,7 +305,9 @@ defmodule Contexla.Platform.Browsing do
 
   defp apply_cred(resource_type, resource_id, key, {:new, value}, opts) do
     case Credentials.replace(resource_type, resource_id, key, value, opts) do
-      {:ok, _} = ok -> ok
+      {:ok, _} = ok ->
+        ok
+
       {:error, reason} ->
         Logger.warning("Browsing: failed to store credential #{key}: #{inspect(reason)}")
         {:error, :credential_store_failed}
@@ -324,11 +340,16 @@ defmodule Contexla.Platform.Browsing do
     |> then(fn c ->
       case Map.get(c, "basic_auth") do
         ba when is_map(ba) ->
-          Map.put(c, "basic_auth",
+          Map.put(
+            c,
+            "basic_auth",
             ba
             |> move_to_string_key(:password_ref, "password_ref")
-            |> move_to_string_key(:username, "username"))
-        _ -> c
+            |> move_to_string_key(:username, "username")
+          )
+
+        _ ->
+          c
       end
     end)
   end

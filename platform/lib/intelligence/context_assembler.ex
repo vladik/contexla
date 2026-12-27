@@ -104,7 +104,9 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
       Enum.map(definitions, fn definition ->
         caps = Enum.map_join(definition.capabilities, ", ", &to_string/1)
         skills = String.trim(definition.skills || "")
-        header = "### #{definition.name} (key: #{definition.connector_key}, capabilities: #{caps})"
+
+        header =
+          "### #{definition.name} (key: #{definition.connector_key}, capabilities: #{caps})"
 
         if skills != "",
           do: "#{header}\n#{skills}",

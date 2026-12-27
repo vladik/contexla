@@ -4,25 +4,44 @@ defmodule Contexla.Platform.Repo.Migrations.BrowsingPlatformLevel do
   def up do
     # Drop old per-instance unique indexes (index names reflect pre-rename table names)
     drop_if_exists index(:browsing_profiles_browser, [:instance_id, :name],
-                     name: :profile_browsers_instance_id_name_index)
+                     name: :profile_browsers_instance_id_name_index
+                   )
+
     drop_if_exists index(:browsing_profiles_browser, [:instance_id],
-                     name: :profile_browsers_instance_id_index)
+                     name: :profile_browsers_instance_id_index
+                   )
+
     drop_if_exists index(:browsing_profiles_identity, [:instance_id, :name],
-                     name: :profile_identities_instance_id_name_index)
+                     name: :profile_identities_instance_id_name_index
+                   )
+
     drop_if_exists index(:browsing_profiles_identity, [:instance_id],
-                     name: :profile_identities_instance_id_index)
+                     name: :profile_identities_instance_id_index
+                   )
+
     drop_if_exists index(:browsing_profiles_routing, [:instance_id, :name],
-                     name: :profile_routings_instance_id_name_index)
+                     name: :profile_routings_instance_id_name_index
+                   )
+
     drop_if_exists index(:browsing_profiles_routing, [:instance_id],
-                     name: :profile_routings_instance_id_index)
+                     name: :profile_routings_instance_id_index
+                   )
+
     drop_if_exists index(:browsing_profiles_session, [:instance_id, :name],
-                     name: :profile_sessions_instance_id_name_index)
+                     name: :profile_sessions_instance_id_name_index
+                   )
+
     drop_if_exists index(:browsing_profiles_session, [:instance_id],
-                     name: :profile_sessions_instance_id_index)
+                     name: :profile_sessions_instance_id_index
+                   )
+
     drop_if_exists index(:browsing_scenarios_browser, [:instance_id, :name],
-                     name: :scenario_browsers_instance_id_name_index)
+                     name: :scenario_browsers_instance_id_name_index
+                   )
+
     drop_if_exists index(:browsing_scenarios_browser, [:instance_id],
-                     name: :scenario_browsers_instance_id_index)
+                     name: :scenario_browsers_instance_id_index
+                   )
 
     # Add authorization columns to tables that require access control
     alter table(:browsing_profiles_identity) do

@@ -27,19 +27,39 @@ defmodule Contexla.Platform.Connections.Events.EventHandler do
     :telemetry.attach_many(@handler_id, @events, &__MODULE__.handle_event/4, nil)
   end
 
-  def handle_event([:contexla, :connection, :circuit_open], _measurements, %{connection_id: id}, _config) do
+  def handle_event(
+        [:contexla, :connection, :circuit_open],
+        _measurements,
+        %{connection_id: id},
+        _config
+      ) do
     record(id, "circuit_open", nil)
   end
 
-  def handle_event([:contexla, :connection, :circuit_close], _measurements, %{connection_id: id}, _config) do
+  def handle_event(
+        [:contexla, :connection, :circuit_close],
+        _measurements,
+        %{connection_id: id},
+        _config
+      ) do
     record(id, "circuit_close", nil)
   end
 
-  def handle_event([:contexla, :connection, :rate_limited], _measurements, %{connection_id: id}, _config) do
+  def handle_event(
+        [:contexla, :connection, :rate_limited],
+        _measurements,
+        %{connection_id: id},
+        _config
+      ) do
     record(id, "rate_limited", "error")
   end
 
-  def handle_event([:contexla, :connection, :at_capacity], _measurements, %{connection_id: id}, _config) do
+  def handle_event(
+        [:contexla, :connection, :at_capacity],
+        _measurements,
+        %{connection_id: id},
+        _config
+      ) do
     record(id, "at_capacity", "error")
   end
 

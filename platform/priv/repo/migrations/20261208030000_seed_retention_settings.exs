@@ -15,6 +15,8 @@ defmodule Contexla.Platform.Repo.Migrations.SeedRetentionSettings do
   end
 
   def down do
-    execute("DELETE FROM platform_settings WHERE key IN ('retention_runs_days', 'retention_deliveries_days', 'retention_events_days')")
+    execute(
+      "DELETE FROM platform_settings WHERE key IN ('retention_runs_days', 'retention_deliveries_days', 'retention_events_days')"
+    )
   end
 end

@@ -16,7 +16,8 @@ defmodule Contexla.Connectors.Http.Package do
   def capabilities, do: [:read, :write]
 
   @impl true
-  def settings_fields, do: Settings.endpoint() ++ Settings.default_headers() ++ Settings.http_auth()
+  def settings_fields,
+    do: Settings.endpoint() ++ Settings.default_headers() ++ Settings.http_auth()
 
   @impl true
   def open_connection(connection) do

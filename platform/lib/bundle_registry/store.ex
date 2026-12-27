@@ -238,7 +238,9 @@ defmodule Contexla.Platform.BundleRegistry.Store do
           if Map.has_key?(connectors, definition.connector_key) do
             {:halt, {:error, {:duplicate_connector_key, definition.connector_key}}}
           else
-            {:cont, {:ok, Map.put(connectors, definition.connector_key, {definition.entry_module, definition})}}
+            {:cont,
+             {:ok,
+              Map.put(connectors, definition.connector_key, {definition.entry_module, definition})}}
           end
 
         {:error, reason} ->
@@ -462,8 +464,12 @@ defmodule Contexla.Platform.BundleRegistry.Store do
   # Returns :all when CONTEXLA_NODE_ROLES is unset/empty; otherwise a list of role strings.
   defp node_roles do
     case System.get_env("CONTEXLA_NODE_ROLES") do
-      nil -> :all
-      "" -> :all
+      nil ->
+        :all
+
+      "" ->
+        :all
+
       value ->
         roles = value |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
         if roles == [], do: :all, else: roles
