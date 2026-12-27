@@ -2,7 +2,6 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Secrets
-  alias Contexla.Platform.Secrets.Secret
 
   @impl true
   def mount(_params, _session, socket) do

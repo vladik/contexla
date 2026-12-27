@@ -435,12 +435,12 @@ platform.
 
 **Group 1 — Migration completeness and removal of live legacy credential reads**
 
-- [ ] Migration `20261227000002` currently selects HTTP fields only; it omits existing
+- [x] Migration `20261227000002` currently selects HTTP fields only; it omits existing
   storage keys `access_key_id`, `secret_access_key`, `sas_token`. Preserve all
   currently declared credential fields and explicitly report/block unknown sensitive
   fields instead of silently dropping them. A failed record must not silently activate
   the new runtime as anonymous.
-- [ ] `Connection` still has a persisted encrypted `credentials` schema field, and
+- [x] `Connection` still has a persisted encrypted `credentials` schema field, and
   `ConnectionStore.list_all/get/get!` load it into ordinary CRUD/UI. Make ordinary
   reads metadata/settings-only via a virtual/transient projection or explicit safe
   select. If making the field virtual, decouple migration `20261227000002` from the
@@ -450,12 +450,12 @@ platform.
 
 **Group 2 — Safe credential assignment, form, and runtime validation**
 
-- [ ] `assign_static_credentials` / `assign_oauth_client` currently call
+- [x] `assign_static_credentials` / `assign_oauth_client` currently call
   `Secrets.replace_for_slot`, globally replacing a shared Secret on ordinary Connection
   edit. Inline new input should create/rebind a new private Secret; blank/unchanged
   fields must keep the existing assignment without discarding required keys; an explicit
   global rotation belongs to Secrets.
-- [ ] `ConnectionsLive` currently renders a raw `credentials_secret_id` text input (not
+- [x] `ConnectionsLive` currently renders a raw `credentials_secret_id` text input (not
   the shared `SecretPicker`) and validates required fields against only form input, not
   the assigned Secret. Reuse existing picker (metadata only), show selected assignment
   and safe auth status, and validate actual selected/effective payload against Connector
@@ -469,21 +469,21 @@ platform.
 
 **Group 3 — Connection execution and target authorization**
 
-- [ ] `Applications.Services.connection_read/write/read_all` still take only a
+- [x] `Applications.Services.connection_read/write/read_all` still take only a
   Connection ID; add the smallest necessary bounded actor/instance context for
   authenticated Application execution and enforce approved Connection use at the actual
   execution boundary.
-- [ ] HTTP connector still accepts arbitrary absolute resource URLs and pagination cursor
+- [x] HTTP connector still accepts arbitrary absolute resource URLs and pagination cursor
   URLs before attaching authentication (`connectors/http/lib/package.ex:125, 166–174`);
   protect credential-bearing URLs using `same_origin?/2` checks. Fail closed for
   unapproved destinations.
 
 **Group 4 — OAuth correctness and token replacement**
 
-- [ ] `OAuth.exchange_code` / `fetch_tokens` and `connected?` still rely on
+- [x] `OAuth.exchange_code` / `fetch_tokens` and `connected?` still rely on
   `connection.credentials` from the legacy CRUD struct; resolve `oauth_client` at the
   trusted exchange boundary. Remove raw provider response-body logging.
-- [ ] `Connections.store_oauth_tokens` currently reads the version after the provider
+- [x] `Connections.store_oauth_tokens` currently reads the version after the provider
   response, so a stale refresh can overwrite a newer token rotation. Read current slot
   identity and version before refreshing; use `Secrets.system_replace_for_use/5` with
   the pre-read `expected_version` as a CAS write. Re-read on conflict; never overwrite
@@ -491,12 +491,12 @@ platform.
 
 **Group 5 — Session consistency and regression tests**
 
-- [ ] PubSub currently runs on Connection update/token storage, not shared Secret
+- [x] PubSub currently runs on Connection update/token storage, not shared Secret
   rotation/disable. Wire metadata-only invalidation to affected Connections after
   committed Secret changes (close and Guard reset on each node), and verify current
   usage identity/version/status at reuse, retry/reconnect and periodic health check. A
   missed event must not allow continued use of stale/revoked credentials.
-- [ ] Add focused automated tests for the actual failures above. Compile and run
+- [x] Add focused automated tests for the actual failures above. Compile and run
   affected package/service tests and SDK contract checks. Keep pre-existing consumer
   behavior (Content Integrity, Content Feeder, Website Health and anonymous Uptime
   Monitor). Full live integration, distributed execution, migration exercise, actual

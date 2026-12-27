@@ -8,8 +8,6 @@ defmodule Contexla.Platform.Connections.OAuth do
   ensure the access token is fresh.
   """
 
-  require Logger
-
   alias Contexla.Platform.{Connections, BundleRegistry, Secrets}
   alias Contexla.Platform.Connections.OAuth.StateStore
 
