@@ -484,6 +484,26 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
         </.form_section>
 
         <.form_section
+          :if={has_credential_fields?(@conn_connector_key)}
+          title="Existing credential Secret"
+          description="Assign a named Secret you have already created. When set, the inline credential fields above are ignored."
+        >
+          <div class="max-w-sm">
+            <label class="mb-1.5 block text-sm font-medium text-text-muted">Secret ID</label>
+            <input
+              type="text"
+              name="connection[credentials_secret_id]"
+              value=""
+              placeholder="Leave blank to use inline credentials"
+              class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+            />
+            <p class="mt-1 text-xs text-text-muted">
+              Binds this connection to a shared Secret (e.g. one created in another integration or the Secrets page).
+            </p>
+          </div>
+        </.form_section>
+
+        <.form_section
           title="Advanced settings"
           description="Override connector defaults. Leave blank to use the connector manifest value."
         >
@@ -733,6 +753,26 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
         </.form_section>
 
         <.form_section
+          :if={has_credential_fields?(@conn_connector_key)}
+          title="Existing credential Secret"
+          description="Assign a named Secret you have already created. When set, the inline credential fields above are ignored."
+        >
+          <div class="max-w-sm">
+            <label class="mb-1.5 block text-sm font-medium text-text-muted">Secret ID</label>
+            <input
+              type="text"
+              name="connection[credentials_secret_id]"
+              value=""
+              placeholder="Leave blank to use inline credentials"
+              class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+            />
+            <p class="mt-1 text-xs text-text-muted">
+              Binds this connection to a shared Secret (e.g. one created in another integration or the Secrets page).
+            </p>
+          </div>
+        </.form_section>
+
+        <.form_section
           title="Advanced settings"
           description="Override connector defaults. Leave blank to use the connector manifest value."
         >
@@ -905,6 +945,11 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   defp field_store(%{store: store}), do: store
   defp field_store(%{secret: true}), do: :credentials
   defp field_store(_), do: :settings
+
+  defp has_credential_fields?(connector_key) do
+    BundleRegistry.settings_fields(connector_key)
+    |> Enum.any?(fn field -> field_store(field) == :credentials end)
+  end
 
   defp conn_field_name(field) do
     namespace = field_store(field)

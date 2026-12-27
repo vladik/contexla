@@ -80,9 +80,14 @@ defmodule Contexla.Connectors.Sdk.Connector do
 
   ## `store`
 
-  Controls which DB column receives the value:
-  - `:settings` — written to `connection.settings` (plain JSON map)
-  - `:credentials` — written to `connection.credentials` (encrypted, never logged)
+  Routes the form value at save time and determines where it is resolved from at dispatch:
+  - `:settings` — persisted in `connection.settings` (plain JSON map, non-sensitive)
+  - `:credentials` — routed to the platform Secrets domain at save time; resolved back
+    into the connection's transient credentials map at dispatch (never persisted in the
+    connections table or returned from CRUD APIs). Form inputs with this store are
+    write-only: inputs are blank on edit with "Leave blank to keep existing" placeholder.
+    At the form layer, an existing named Secret can be assigned instead of providing
+    values inline, by passing `credentials_secret_id` from the connection form.
 
   ## `show_when`
 

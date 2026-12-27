@@ -188,23 +188,38 @@ defmodule Contexla.Platform.Connections do
   defp extract_credential_input(attrs) do
     normalized = for {k, v} <- attrs, into: %{}, do: {to_string(k), v}
 
-    cred_map =
-      case Map.get(normalized, "credentials") do
-        m when is_map(m) -> for {k, v} <- m, into: %{}, do: {to_string(k), v}
-        _ -> %{}
-      end
+    # Explicit Secret rebind takes precedence over inline credential fields
+    case Map.get(normalized, "credentials_secret_id") do
+      id when is_binary(id) and id != "" ->
+        conn_attrs = Map.drop(normalized, ["credentials", "credentials_secret_id"])
+        {{:assign_existing, "credentials", id}, conn_attrs}
 
-    cred_input =
-      cond do
-        Map.get(cred_map, "auth_type") == "none" -> {:clear}
-        map_size(cred_map) > 0 -> {:new_creds, cred_map}
-        true -> {:keep}
-      end
+      _ ->
+        cred_map =
+          case Map.get(normalized, "credentials") do
+            m when is_map(m) -> for {k, v} <- m, into: %{}, do: {to_string(k), v}
+            _ -> %{}
+          end
 
-    {cred_input, Map.delete(normalized, "credentials")}
+        cred_input =
+          cond do
+            Map.get(cred_map, "auth_type") == "none" -> {:clear}
+            map_size(cred_map) > 0 -> {:new_creds, cred_map}
+            true -> {:keep}
+          end
+
+        {cred_input, Map.delete(normalized, "credentials")}
+    end
   end
 
   defp assign_credentials(_ctx, _connection, {:keep}), do: :ok
+
+  defp assign_credentials(ctx, connection, {:assign_existing, slot, secret_id}) do
+    case Secrets.assign(ctx, secret_id, "connection", connection.id, slot) do
+      {:ok, _} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
 
   defp assign_credentials(ctx, connection, {:clear}) do
     with :ok <- clear_slot(ctx, connection.id, "credentials"),
