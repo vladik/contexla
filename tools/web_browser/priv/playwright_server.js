@@ -178,6 +178,21 @@ async function applySecurityControls(context, params) {
     if (!allowed) return route.abort('blockedbyclient');
 
     if (authHeaders) {
+      // Playwright documents that header overrides from route.continue({ headers }) can
+      // carry over to redirected requests. Abort any cross-origin redirect when auth is
+      // active so credentials never reach a destination outside the originating origin.
+      // Same-origin redirects are safe: they go through the handler again with the same
+      // origin check, and the allowed origin set is already validated by DispatchWorker.
+      const redirectedFrom = route.request().redirectedFrom();
+      if (redirectedFrom) {
+        try {
+          const fromOrigin = new URL(redirectedFrom.url()).origin;
+          const toOrigin = new URL(reqUrl).origin;
+          if (fromOrigin !== toOrigin) return route.abort('blockedbyclient');
+        } catch (_) {
+          return route.abort('blockedbyclient'); // fail closed on parse error
+        }
+      }
       const headers = { ...route.request().headers(), ...authHeaders };
       return route.continue({ headers });
     }
@@ -289,6 +304,13 @@ function buildContextOptions(params) {
   // ca_bundle is NOT wired to ignoreHTTPSErrors — a PEM bundle cannot be injected into
   // Chromium's trust store at runtime; callers who need TLS bypass must set this flag explicitly.
   if (params.ignore_tls_errors) opts.ignoreHTTPSErrors = true;
+
+  // Block service workers when security controls are active. context.route() cannot
+  // intercept requests that service workers handle before they reach the network,
+  // so registered workers would bypass origin enforcement and auth isolation entirely.
+  if (params.auth || (params.authorized_origins && params.authorized_origins.length > 0)) {
+    opts.serviceWorkers = 'block';
+  }
 
   return opts;
 }

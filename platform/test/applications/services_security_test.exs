@@ -63,6 +63,17 @@ defmodule Contexla.Platform.Applications.ServicesSecurityTest do
                )
     end
 
+    test "rejects input with an X-Auth-Token header" do
+      assert {:error, :raw_auth_headers_not_permitted} =
+               Services.request_tool(
+                 @dummy_actor,
+                 @dummy_instance,
+                 @tool_id,
+                 @tool_version,
+                 %{"url" => "https://example.com", "headers" => %{"X-Auth-Token" => "tok-secret"}}
+               )
+    end
+
     test "rejects auth header regardless of case" do
       assert {:error, :raw_auth_headers_not_permitted} =
                Services.request_tool(
