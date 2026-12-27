@@ -1,6 +1,6 @@
 # Secrets domain — Phase 3 security hardening
 
-**Status:** Complete (commit `5aae76f`, 2026-12-19; Group 2 auth_options gap closed 2026-12-27)
+**Status:** Complete (commit `5aae76f`, 2026-12-19; Group 2 auth_options gap closed in `f2d0646`; remaining five groups closed in `1716de0`, 2026-12-27)
 
 ## Scope
 

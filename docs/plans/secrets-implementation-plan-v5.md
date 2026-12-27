@@ -6,11 +6,9 @@ Original baseline: `12f944eaf2c55b357bf080bd0cb0feaeef1b58fa`
 Latest reviewed revision: `fe879ca` (main; "Phase 3: credentials_secret_id rebind, SDK
 docs, gateway projection tests, Secret picker UI")
 
-**Status:** Phase 1 and Phase 2 implementation milestones accepted. Phase 3 core
-implementation reviewed; targeted implementation blockers remain before Phase 4.
-Operational verification is deliberately deferred until the consolidated final
-acceptance cycle; this is not a production-readiness sign-off. No repository code
-was modified by this plan revision.
+**Status:** Phase 1 and Phase 2 implementation milestones accepted. Phase 3
+implementation complete (commit `1716de0`, 2026-12-27). Operational verification
+deliberately deferred to Phase 6; this is not a production-readiness sign-off.
 
 ---
 
@@ -21,7 +19,7 @@ was modified by this plan revision.
 | 0 — Baseline and decisions | Accepted for development | Backup/restore, installed-data inventory and clean-release baseline deferred |
 | 1 — Secrets core | Complete | Standalone/fresh-install and legacy ciphertext compatibility verification deferred |
 | 2 — Browsing + Tools + Website Health | Complete for the accepted Basic/Bearer/anonymous scope | Full Website Health execution, shared rotation, leakage and migration verification deferred |
-| 3 — Connections | Core implemented; targeted fixes pending | Deferred to final acceptance |
+| 3 — Connections | Complete (`1716de0`) | Deferred to final acceptance |
 | 4 — Notifications, Webhooks, Intelligence and settings | Not started | Deferred to final acceptance |
 | 5 — Cleanup and release preparation | Not started | Prepare cleanup; destructive migration only after verified backfill in Phase 6 |
 | 6 — Consolidated acceptance and release | Not started | Required before production deployment |
@@ -42,9 +40,9 @@ failing tests visible; unrelated obsolete tests can be repaired during cleanup, 
 used as a reason for an unrelated architectural expansion. No release until the
 acceptance matrix and CI pass.
 
-**Next action:** complete only the outstanding Phase 3 implementation items below,
-then proceed to Phase 4. Do not build new Applications, generic framework layers or
-new authentication mechanisms to satisfy hypothetical cases. Do not run a full
+**Next action:** proceed to Phase 4 — Notifications, Webhooks, Intelligence and
+settings. Do not build new Applications, generic framework layers or new
+authentication mechanisms to satisfy hypothetical cases. Do not run a full
 operational acceptance cycle yet.
 
 ---
@@ -407,7 +405,7 @@ Proceed immediately to Phase 3.**
 
 ---
 
-### Phase 3 — Connections (core implemented; targeted implementation fixes remaining)
+### Phase 3 — Connections (implementation complete)
 
 Reviewed commits `ab6d622`, `5cd0a9e` and `fe879ca` together. The overall direction is
 accepted. The following distinguishes code that exists from still-unfulfilled original
@@ -502,8 +500,8 @@ platform.
   Monitor). Full live integration, distributed execution, migration exercise, actual
   provider and application smoke tests remain in Phase 6.
 
-**Implementation milestone:** after the five targeted groups above are corrected, mark
-Phase 3 implementation complete and proceed to Phase 4.
+**Implementation milestone: complete as of `1716de0` (2026-12-27). All five groups
+corrected. Proceed to Phase 4.**
 
 **Phase 3 — deferred to Phase 6:** Connection CRUD, read/pagination/write/test/health/
 signed receive, Connection-authenticated Website Health, shared Secrets and cross-node
