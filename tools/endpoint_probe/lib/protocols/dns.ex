@@ -20,28 +20,32 @@ defmodule Contexla.Tools.EndpointProbe.Protocols.Dns do
       {:ok, dns_msg} ->
         answers = :inet_dns.msg(dns_msg, :anlist)
         records = Enum.map(answers, &format_record/1)
-        ttl = case records do
-          [] -> nil
-          _ -> :inet_dns.rr(hd(answers), :ttl)
-        end
 
-        {:ok, %{
-          "hostname" => hostname,
-          "record_type" => record_type,
-          "records" => records,
-          "count" => length(records),
-          "ttl_seconds" => ttl
-        }}
+        ttl =
+          case records do
+            [] -> nil
+            _ -> :inet_dns.rr(hd(answers), :ttl)
+          end
+
+        {:ok,
+         %{
+           "hostname" => hostname,
+           "record_type" => record_type,
+           "records" => records,
+           "count" => length(records),
+           "ttl_seconds" => ttl
+         }}
 
       {:error, :nxdomain} ->
-        {:ok, %{
-          "hostname" => hostname,
-          "record_type" => record_type,
-          "records" => [],
-          "count" => 0,
-          "ttl_seconds" => nil,
-          "nxdomain" => true
-        }}
+        {:ok,
+         %{
+           "hostname" => hostname,
+           "record_type" => record_type,
+           "records" => [],
+           "count" => 0,
+           "ttl_seconds" => nil,
+           "nxdomain" => true
+         }}
 
       {:error, reason} ->
         {:error, %{"reason" => format_error(reason)}}

@@ -27,7 +27,9 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
 
   def add(monitor_id, instance_id, attrs) do
     %Page{}
-    |> Page.changeset(Map.merge(attrs, %{"monitor_id" => monitor_id, "instance_id" => instance_id}))
+    |> Page.changeset(
+      Map.merge(attrs, %{"monitor_id" => monitor_id, "instance_id" => instance_id})
+    )
     |> Runtime.repo!().insert()
   end
 
@@ -153,18 +155,21 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
   """
   def set_content_baselines(page_id, instance_id, baselines) do
     case get(page_id, instance_id) do
-      {:error, :not_found} = err -> err
+      {:error, :not_found} = err ->
+        err
+
       {:ok, page} ->
         updated_checks =
           Enum.map(page.checks || [], fn check ->
             type = check["type"]
             selector = check["selector"]
 
-            match = Enum.find(baselines, fn b ->
-              to_string(b[:type] || b["type"]) == type and
-                (type != "content_region" or
-                   to_string(b[:selector] || b["selector"] || "") == (selector || ""))
-            end)
+            match =
+              Enum.find(baselines, fn b ->
+                to_string(b[:type] || b["type"]) == type and
+                  (type != "content_region" or
+                     to_string(b[:selector] || b["selector"] || "") == (selector || ""))
+              end)
 
             case match do
               %{baseline_hash: hash} = m ->

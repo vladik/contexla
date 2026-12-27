@@ -69,7 +69,10 @@ defmodule Contexla.Applications.WebsiteHealth.Monitors do
     |> Runtime.repo!().all()
     |> Enum.reduce(%{}, fn {monitor_id, state, count}, acc ->
       key = state || :unknown
-      Map.update(acc, monitor_id, %{key => count}, fn m -> Map.update(m, key, count, &(&1 + count)) end)
+
+      Map.update(acc, monitor_id, %{key => count}, fn m ->
+        Map.update(m, key, count, &(&1 + count))
+      end)
     end)
   end
 

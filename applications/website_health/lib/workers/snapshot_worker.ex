@@ -39,7 +39,17 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     if Runs.step_status(run_id, step_key) in ["done", "failed"] do
       :ok
     else
-      poll_invocation(inv_id, run_id, instance_id, actor_id, page_id, browser_profile_id, requested_location, wf_run_id, args)
+      poll_invocation(
+        inv_id,
+        run_id,
+        instance_id,
+        actor_id,
+        page_id,
+        browser_profile_id,
+        requested_location,
+        wf_run_id,
+        args
+      )
     end
   end
 
@@ -76,8 +86,21 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         case load_session(session_profile_id, effective_identity_id, instance_id) do
           {:error, reason} when reason in [:unauthorized, :not_found] ->
             Runs.update_step(run_id, step_key, :failed)
-            save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
-              {:error, "browsing_config_error:#{reason}"}, args, wf_run_id, requested_location, nil)
+
+            save_result(
+              run_id,
+              instance_id,
+              actor_id,
+              page_id,
+              monitor_id,
+              browser_profile_id,
+              {:error, "browsing_config_error:#{reason}"},
+              args,
+              wf_run_id,
+              requested_location,
+              nil
+            )
+
             :ok
 
           {:ok, {identity_config, scenario_steps, session_config, scenario_id}} ->
@@ -100,17 +123,33 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             tool_opts =
               [queue_timeout_seconds: @queue_timeout_seconds]
               |> then(fn opts ->
-                if requested_location, do: Keyword.put(opts, :location, requested_location), else: opts
+                if requested_location,
+                  do: Keyword.put(opts, :location, requested_location),
+                  else: opts
               end)
 
-            case Runtime.request_tool(actor_id, instance_id, @tool_id, @tool_version, input, tool_opts) do
+            case Runtime.request_tool(
+                   actor_id,
+                   instance_id,
+                   @tool_id,
+                   @tool_version,
+                   input,
+                   tool_opts
+                 ) do
               {:ok, invocation} ->
                 content_checks =
                   Enum.filter(all_checks, fn c ->
-                    c["type"] in ["link_set_changed", "content_hash", "content_region",
-                                  "accessibility_critical",
-                                  "lcp_ms", "cls", "inp_ms", "tbt_ms",
-                                  "visual_regression"]
+                    c["type"] in [
+                      "link_set_changed",
+                      "content_hash",
+                      "content_region",
+                      "accessibility_critical",
+                      "lcp_ms",
+                      "cls",
+                      "inp_ms",
+                      "tbt_ms",
+                      "visual_regression"
+                    ]
                   end)
 
                 new_args =
@@ -120,25 +159,61 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
                   |> Map.put("r_identity_id", effective_identity_id)
                   |> Map.put("r_scenario_id", scenario_id)
                   |> then(fn a ->
-                    if content_checks == [], do: a, else: Map.put(a, "content_change_checks", content_checks)
+                    if content_checks == [],
+                      do: a,
+                      else: Map.put(a, "content_change_checks", content_checks)
                   end)
+
                 Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
                 :ok
 
               {:error, :location_unavailable} ->
-                save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
-                  {:error, :worker_unavailable}, args, wf_run_id, requested_location, nil)
+                save_result(
+                  run_id,
+                  instance_id,
+                  actor_id,
+                  page_id,
+                  monitor_id,
+                  browser_profile_id,
+                  {:error, :worker_unavailable},
+                  args,
+                  wf_run_id,
+                  requested_location,
+                  nil
+                )
 
               {:error, reason} ->
                 Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
-                save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
-                  {:error, inspect(reason)}, args, wf_run_id, requested_location, nil)
+
+                save_result(
+                  run_id,
+                  instance_id,
+                  actor_id,
+                  page_id,
+                  monitor_id,
+                  browser_profile_id,
+                  {:error, inspect(reason)},
+                  args,
+                  wf_run_id,
+                  requested_location,
+                  nil
+                )
             end
         end
     end
   end
 
-  defp poll_invocation(inv_id, run_id, instance_id, actor_id, page_id, browser_profile_id, requested_location, wf_run_id, args) do
+  defp poll_invocation(
+         inv_id,
+         run_id,
+         instance_id,
+         actor_id,
+         page_id,
+         browser_profile_id,
+         requested_location,
+         wf_run_id,
+         args
+       ) do
     monitor_id = Map.get(args, "monitor_id")
     content_checks = Map.get(args, "content_change_checks", [])
 
@@ -159,13 +234,36 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
           Pages.set_content_baselines(page_id, instance_id, baselines_to_set)
         end
 
-        save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
-          {:ok, output}, args, wf_run_id, requested_location, Map.get(inv, :location_tag))
+        save_result(
+          run_id,
+          instance_id,
+          actor_id,
+          page_id,
+          monitor_id,
+          browser_profile_id,
+          {:ok, output},
+          args,
+          wf_run_id,
+          requested_location,
+          Map.get(inv, :location_tag)
+        )
 
       {:ok, %{status: status} = inv} when status in [:failed, :timed_out, :cancelled] ->
         error_reason = inv.execution_status || status
-        save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
-          {:error, error_reason}, args, wf_run_id, requested_location, Map.get(inv, :location_tag))
+
+        save_result(
+          run_id,
+          instance_id,
+          actor_id,
+          page_id,
+          monitor_id,
+          browser_profile_id,
+          {:error, error_reason},
+          args,
+          wf_run_id,
+          requested_location,
+          Map.get(inv, :location_tag)
+        )
 
       {:ok, _} ->
         Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
@@ -173,13 +271,27 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
       {:error, reason} ->
         Logger.warning("SnapshotWorker: get_tool_invocation failed: #{inspect(reason)}")
-        save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id,
-          {:error, inspect(reason)}, args, wf_run_id, requested_location, nil)
+
+        save_result(
+          run_id,
+          instance_id,
+          actor_id,
+          page_id,
+          monitor_id,
+          browser_profile_id,
+          {:error, inspect(reason)},
+          args,
+          wf_run_id,
+          requested_location,
+          nil
+        )
     end
   end
 
   defp build_url("", path), do: path
-  defp build_url(base, path), do: String.trim_trailing(base, "/") <> "/" <> String.trim_leading(path, "/")
+
+  defp build_url(base, path),
+    do: String.trim_trailing(base, "/") <> "/" <> String.trim_leading(path, "/")
 
   defp maybe_put_assertions(input, checks) when is_list(checks) and checks != [] do
     Map.put(input, "assertions", checks)
@@ -220,12 +332,16 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     case Browsing.get_session_profile(instance_id, session_profile_id) do
       {:ok, session} ->
         identity_id = session.identity_id || fallback_identity_id
+
         with {:ok, identity_config} <- load_identity_config(identity_id, instance_id),
-             {:ok, scenario_steps} <- load_scenario_steps(session.browser_scenario_id, instance_id) do
-          {:ok, {identity_config, scenario_steps, session.config || %{}, session.browser_scenario_id}}
+             {:ok, scenario_steps} <-
+               load_scenario_steps(session.browser_scenario_id, instance_id) do
+          {:ok,
+           {identity_config, scenario_steps, session.config || %{}, session.browser_scenario_id}}
         end
 
-      {:error, _} = err -> err
+      {:error, _} = err ->
+        err
     end
   end
 
@@ -248,6 +364,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   end
 
   defp maybe_put_identity(input, config) when map_size(config) == 0, do: input
+
   defp maybe_put_identity(input, config) do
     input
     |> then(fn i ->
@@ -266,21 +383,27 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       case {Map.get(config, "basic_auth"), Map.get(config, "bearer_token_ref")} do
         {%{"username" => u, "password_ref" => pr}, _} ->
           Map.put(i, "auth", %{"type" => "basic", "username" => u, "password" => pr})
+
         {_, ref} when is_binary(ref) ->
           Map.put(i, "auth", %{"type" => "bearer", "token" => ref})
-        _ -> i
+
+        _ ->
+          i
       end
     end)
     |> then(fn i ->
       case Map.get(config, "authorized_origins") do
         origins when is_list(origins) and length(origins) > 0 ->
           Map.put(i, "authorized_origins", origins)
-        _ -> i
+
+        _ ->
+          i
       end
     end)
   end
 
   defp maybe_put_session_config(input, config) when map_size(config) == 0, do: input
+
   defp maybe_put_session_config(input, config) do
     input
     |> then(fn i ->
@@ -288,7 +411,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
         c when is_list(c) and length(c) > 0 ->
           existing = Map.get(i, "cookies") || []
           Map.put(i, "cookies", existing ++ c)
-        _ -> i
+
+        _ ->
+          i
       end
     end)
     |> then(fn i ->
@@ -306,12 +431,14 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   end
 
   defp maybe_put_scenario(input, []), do: input
+
   defp maybe_put_scenario(input, steps) do
     Map.put(input, "scenario", %{"steps" => steps})
   end
 
   defp maybe_put_execution_config(input, args) do
     config = Map.get(args, "execution_config") || %{}
+
     input
     |> then(fn i ->
       case Map.get(config, "proxy_url") do
@@ -394,15 +521,29 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   end
 
   defp coerce_integer(v) when is_integer(v), do: v
+
   defp coerce_integer(v) when is_binary(v) do
     case Integer.parse(v) do
       {i, ""} -> i
       _ -> nil
     end
   end
+
   defp coerce_integer(_), do: nil
 
-  defp save_result(run_id, instance_id, actor_id, page_id, monitor_id, browser_profile_id, result, args, wf_run_id, requested_location, actual_location) do
+  defp save_result(
+         run_id,
+         instance_id,
+         actor_id,
+         page_id,
+         monitor_id,
+         browser_profile_id,
+         result,
+         args,
+         wf_run_id,
+         requested_location,
+         actual_location
+       ) do
     {health_verdict, response_time_ms, evidence} = extract_metrics(result)
     step_key = "#{page_id}:#{browser_profile_id || "default"}:#{requested_location || "any"}"
     step_status = if health_verdict == :healthy, do: :done, else: :failed
@@ -485,10 +626,13 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
               {results, [%{type: "link_set_changed", baseline_hash: link_hash} | baselines]}
             else
               passed = link_hash == baseline
+
               result =
                 %{"type" => "link_set_changed", "passed" => passed, "current_hash" => link_hash}
                 |> then(fn r ->
-                  if passed, do: r, else: Map.merge(r, %{"baseline_hash" => baseline, "links" => links})
+                  if passed,
+                    do: r,
+                    else: Map.merge(r, %{"baseline_hash" => baseline, "links" => links})
                 end)
 
               {[result | results], baselines}
@@ -503,15 +647,28 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
               accessibility ->
                 case Map.get(accessibility, "violations") do
                   violations when is_list(violations) ->
-                    critical = Enum.filter(violations, fn v -> Map.get(v, "impact") == "critical" end)
+                    critical =
+                      Enum.filter(violations, fn v -> Map.get(v, "impact") == "critical" end)
+
                     passed = critical == []
 
                     result =
-                      %{"type" => "accessibility_critical", "passed" => passed, "critical_count" => length(critical)}
+                      %{
+                        "type" => "accessibility_critical",
+                        "passed" => passed,
+                        "critical_count" => length(critical)
+                      }
                       |> then(fn r ->
                         if passed,
                           do: r,
-                          else: Map.put(r, "violations", Enum.map(critical, fn v -> Map.take(v, ["id", "description", "impact"]) end))
+                          else:
+                            Map.put(
+                              r,
+                              "violations",
+                              Enum.map(critical, fn v ->
+                                Map.take(v, ["id", "description", "impact"])
+                              end)
+                            )
                       end)
 
                     {[result | results], baselines}
@@ -524,12 +681,14 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
           t when t in ["lcp_ms", "cls", "inp_ms", "tbt_ms"] ->
             threshold = check["threshold"]
-            perf = Map.get(output, "performance") || get_in(output, ["captures", "performance"]) || %{}
+
+            perf =
+              Map.get(output, "performance") || get_in(output, ["captures", "performance"]) || %{}
 
             metric =
               case t do
                 "lcp_ms" -> Map.get(perf, "lcp_ms")
-                "cls"    -> Map.get(perf, "cls")
+                "cls" -> Map.get(perf, "cls")
                 "inp_ms" -> Map.get(perf, "inp_ms") || Map.get(perf, "fid_ms")
                 "tbt_ms" -> Map.get(perf, "tbt_ms")
               end
@@ -537,7 +696,13 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             passed =
               if is_number(metric) and is_number(threshold), do: metric <= threshold, else: nil
 
-            result = %{"type" => t, "passed" => passed, "value" => metric, "threshold" => threshold}
+            result = %{
+              "type" => t,
+              "passed" => passed,
+              "value" => metric,
+              "threshold" => threshold
+            }
+
             {[result | results], baselines}
 
           "visual_regression" ->
@@ -586,7 +751,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       baseline_hash = check["baseline_hash"]
 
       if is_nil(baseline_hash) do
-        baseline_path = "wh/#{storage_ctx.monitor_id}/#{storage_ctx.page_id}/#{storage_ctx.browser_profile_id}/baseline.png"
+        baseline_path =
+          "wh/#{storage_ctx.monitor_id}/#{storage_ctx.page_id}/#{storage_ctx.browser_profile_id}/baseline.png"
+
         new_baseline =
           %{type: "visual_regression", baseline_hash: current_hash}
           |> then(fn b ->
@@ -606,7 +773,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             if passed do
               r
             else
-              artifact_path = "wh/#{storage_ctx.monitor_id}/#{storage_ctx.page_id}/#{storage_ctx.run_id}/#{storage_ctx.browser_profile_id}.png"
+              artifact_path =
+                "wh/#{storage_ctx.monitor_id}/#{storage_ctx.page_id}/#{storage_ctx.run_id}/#{storage_ctx.browser_profile_id}.png"
+
               r
               |> Map.put("baseline_hash", baseline_hash)
               |> then(fn r2 ->
@@ -670,7 +839,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     assertion_results = Map.get(output, "assertion_results") || []
     captures = Map.get(output, "captures") || %{}
     step_results = Map.get(output, "step_results") || []
-    has_assertion_failures = Enum.any?(assertion_results, fn r -> Map.get(r, "passed") == false end)
+
+    has_assertion_failures =
+      Enum.any?(assertion_results, fn r -> Map.get(r, "passed") == false end)
+
     has_null_assertions = Enum.any?(assertion_results, fn r -> is_nil(Map.get(r, "passed")) end)
     has_step_failures = Enum.any?(step_results, fn r -> Map.get(r, "passed") == false end)
     is_partial = Map.get(output, "partial", false)

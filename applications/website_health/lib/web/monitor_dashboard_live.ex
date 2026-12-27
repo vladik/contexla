@@ -2,7 +2,15 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime, Browsing}
-  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, Reports, Runs, HealthIssues, ScheduledOperations}
+
+  alias Contexla.Applications.WebsiteHealth.{
+    Monitors,
+    Pages,
+    Reports,
+    Runs,
+    HealthIssues,
+    ScheduledOperations
+  }
 
   @poll_interval 2_000
 
@@ -76,9 +84,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     browser_locs = Runtime.list_available_locations("com.contexla.tool.web-browser")
     probe_locs = Runtime.list_available_locations("com.contexla.tool.endpoint-probe")
     available_location_ids = Enum.uniq(browser_locs ++ probe_locs)
-    available_locations = Enum.map(available_location_ids, fn loc ->
-      {Map.get(@known_location_labels, loc, loc), loc}
-    end)
+
+    available_locations =
+      Enum.map(available_location_ids, fn loc ->
+        {Map.get(@known_location_labels, loc, loc), loc}
+      end)
 
     socket =
       socket
@@ -143,7 +153,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
     if Phoenix.LiveView.connected?(socket) do
       Runtime.subscribe("website_health:#{instance.id}")
-      if run_active?(socket.assigns[:latest_run]), do: Process.send_after(self(), :poll, @poll_interval)
+
+      if run_active?(socket.assigns[:latest_run]),
+        do: Process.send_after(self(), :poll, @poll_interval)
     end
 
     {:ok, socket}
@@ -165,14 +177,24 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     instance = socket.assigns.instance
     monitor = socket.assigns.monitor
 
-    case Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.run_monitor", %{"monitor_id" => monitor.id}, approved: true) do
+    case Runtime.invoke_operation(
+           instance.actor_id,
+           instance.id,
+           "website_health.run_monitor",
+           %{"monitor_id" => monitor.id}, approved: true) do
       {:ok, _, _} ->
         socket = socket |> load_state() |> put_flash(:info, "Run queued.")
-        if run_active?(socket.assigns.latest_run), do: Process.send_after(self(), :poll, @poll_interval)
+
+        if run_active?(socket.assigns.latest_run),
+          do: Process.send_after(self(), :poll, @poll_interval)
+
         {:noreply, socket}
 
-      {:error, reason, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(reason)}")}
-      {:error, reason}    -> {:noreply, put_flash(socket, :error, "Could not start: #{inspect(reason)}")}
+      {:error, reason, _} ->
+        {:noreply, put_flash(socket, :error, "Failed: #{inspect(reason)}")}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, "Could not start: #{inspect(reason)}")}
     end
   end
 
@@ -194,34 +216,83 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     base = %{"name" => name, "path" => path, "monitor_id" => monitor.id}
     attrs = if url == "", do: base, else: Map.put(base, "url", url)
 
-    case Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.add_page", attrs, approved: true) do
+    case Runtime.invoke_operation(
+           instance.actor_id,
+           instance.id,
+           "website_health.add_page",
+           attrs, approved: true) do
       {:ok, %{"page_id" => page_id}, _} ->
-        {:noreply, socket |> assign(:add_page_form_open, false) |> assign(:selected_page_id, page_id) |> load_state() |> put_flash(:info, "Page added.")}
+        {:noreply,
+         socket
+         |> assign(:add_page_form_open, false)
+         |> assign(:selected_page_id, page_id)
+         |> load_state()
+         |> put_flash(:info, "Page added.")}
+
       {:ok, _, _} ->
-        {:noreply, socket |> assign(:add_page_form_open, false) |> load_state() |> put_flash(:info, "Page added.")}
-      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+        {:noreply,
+         socket
+         |> assign(:add_page_form_open, false)
+         |> load_state()
+         |> put_flash(:info, "Page added.")}
+
+      {:error, r, _} ->
+        {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+
+      {:error, r} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
   def handle_event("remove_page", %{"id" => page_id}, socket) do
     instance = socket.assigns.instance
-    case Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.remove_page", %{"page_id" => page_id}, approved: true) do
+
+    case Runtime.invoke_operation(
+           instance.actor_id,
+           instance.id,
+           "website_health.remove_page",
+           %{"page_id" => page_id}, approved: true) do
       {:ok, _, _} ->
-        selected = if socket.assigns.selected_page_id == page_id, do: nil, else: socket.assigns.selected_page_id
-        {:noreply, socket |> assign(:selected_page_id, selected) |> load_state() |> put_flash(:info, "Page removed.")}
-      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+        selected =
+          if socket.assigns.selected_page_id == page_id,
+            do: nil,
+            else: socket.assigns.selected_page_id
+
+        {:noreply,
+         socket
+         |> assign(:selected_page_id, selected)
+         |> load_state()
+         |> put_flash(:info, "Page removed.")}
+
+      {:error, r, _} ->
+        {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+
+      {:error, r} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
   def handle_event("import_sitemap", _params, socket) do
     instance = socket.assigns.instance
     monitor = socket.assigns.monitor
-    case Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.import_sitemap", %{"monitor_id" => monitor.id}, approved: true) do
-      {:ok, _, _}    -> {:noreply, socket |> assign(:sitemap_importing, true) |> assign(:sitemap_entries, nil) |> put_flash(:info, "Fetching sitemap…")}
-      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Import failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+
+    case Runtime.invoke_operation(
+           instance.actor_id,
+           instance.id,
+           "website_health.import_sitemap",
+           %{"monitor_id" => monitor.id}, approved: true) do
+      {:ok, _, _} ->
+        {:noreply,
+         socket
+         |> assign(:sitemap_importing, true)
+         |> assign(:sitemap_entries, nil)
+         |> put_flash(:info, "Fetching sitemap…")}
+
+      {:error, r, _} ->
+        {:noreply, put_flash(socket, :error, "Import failed: #{inspect(r)}")}
+
+      {:error, r} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
@@ -230,6 +301,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       Enum.map(socket.assigns.sitemap_entries || [], fn e ->
         if e["path"] == path, do: Map.update!(e, "selected", &(!&1)), else: e
       end)
+
     {:noreply, assign(socket, :sitemap_entries, entries)}
   end
 
@@ -241,7 +313,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     count =
       Enum.reduce(selected, 0, fn entry, acc ->
         case Runtime.invoke_operation(
-               instance.actor_id, instance.id, "website_health.add_page",
+               instance.actor_id,
+               instance.id,
+               "website_health.add_page",
                %{"monitor_id" => monitor.id, "name" => entry["name"], "path" => entry["path"]},
                approved: true
              ) do
@@ -267,12 +341,14 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     instance = socket.assigns.instance
     page = Enum.find(socket.assigns.pages, &(&1.id == page_id))
     rule = build_rule(params)
+
     if rule do
       new_rules = (page.checks || []) ++ [rule]
+
       case invoke_update_check(instance, page_id, %{"checks" => new_rules}) do
         {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Check added.")}
         {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-        {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+        {:error, r} -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
       end
     else
       {:noreply, put_flash(socket, :error, "Invalid check parameters.")}
@@ -283,10 +359,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     instance = socket.assigns.instance
     page = Enum.find(socket.assigns.pages, &(&1.id == page_id))
     new_rules = List.delete_at(page.checks || [], String.to_integer(index_str))
+
     case invoke_update_check(instance, page_id, %{"checks" => new_rules}) do
-      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Check removed.")}
+      {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Check removed.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+      {:error, r} -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
@@ -299,14 +376,20 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     instance = socket.assigns.instance
     monitor = socket.assigns.monitor
     rule = build_rule(params)
+
     if rule do
       new_rules = (monitor.global_checks || []) ++ [rule]
+
       case invoke_update_monitor(instance, monitor.id, %{"global_checks" => new_rules}) do
         {:ok, _, _} ->
           {:ok, fresh} = Monitors.get(monitor.id, instance.id)
           {:noreply, socket |> assign(:monitor, fresh) |> put_flash(:info, "Check added.")}
-        {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-        {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+
+        {:error, r, _} ->
+          {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+
+        {:error, r} ->
+          {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
       end
     else
       {:noreply, put_flash(socket, :error, "Invalid check parameters.")}
@@ -317,12 +400,17 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     instance = socket.assigns.instance
     monitor = socket.assigns.monitor
     new_rules = List.delete_at(monitor.global_checks || [], String.to_integer(index_str))
+
     case invoke_update_monitor(instance, monitor.id, %{"global_checks" => new_rules}) do
       {:ok, _, _} ->
         {:ok, fresh} = Monitors.get(monitor.id, instance.id)
         {:noreply, socket |> assign(:monitor, fresh) |> put_flash(:info, "Check removed.")}
-      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+
+      {:error, r, _} ->
+        {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+
+      {:error, r} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
@@ -331,10 +419,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     page = Enum.find(socket.assigns.pages, &(&1.id == page_id))
     rules = preset_rules(preset)
     new_checks = (page.checks || []) ++ rules
+
     case invoke_update_check(instance, page_id, %{"checks" => new_checks}) do
-      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Preset applied.")}
+      {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Preset applied.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+      {:error, r} -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
@@ -343,16 +432,25 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     monitor = socket.assigns.monitor
     rules = preset_rules(preset)
     new_checks = (monitor.global_checks || []) ++ rules
+
     case invoke_update_monitor(instance, monitor.id, %{"global_checks" => new_checks}) do
       {:ok, _, _} ->
         {:ok, fresh} = Monitors.get(monitor.id, instance.id)
         {:noreply, socket |> assign(:monitor, fresh) |> put_flash(:info, "Preset applied.")}
-      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+
+      {:error, r, _} ->
+        {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+
+      {:error, r} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
-  def handle_event("accept_content_change", %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash} = params, socket) do
+  def handle_event(
+        "accept_content_change",
+        %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash} = params,
+        socket
+      ) do
     instance = socket.assigns.instance
     selector = Map.get(params, "selector", "")
     selector = if selector == "", do: nil, else: selector
@@ -363,7 +461,11 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     input = if selector, do: Map.put(input, "selector", selector), else: input
     input = if new_key, do: Map.put(input, "new_key", new_key), else: input
 
-    case Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.accept_content_change", input, approved: true) do
+    case Runtime.invoke_operation(
+           instance.actor_id,
+           instance.id,
+           "website_health.accept_content_change",
+           input, approved: true) do
       {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Baseline updated.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
       {:error, r} -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
@@ -372,30 +474,51 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   def handle_event("save_location", %{"page_id" => page_id, "location_id" => location_id}, socket) do
     instance = socket.assigns.instance
+
     case invoke_update_check(instance, page_id, %{"location_id" => location_id}) do
-      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Location saved.")}
+      {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Location saved.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+      {:error, r} -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
-  def handle_event("save_page_identity", %{"page_id" => page_id, "identity_id" => identity_id}, socket) do
+  def handle_event(
+        "save_page_identity",
+        %{"page_id" => page_id, "identity_id" => identity_id},
+        socket
+      ) do
     instance = socket.assigns.instance
     id = if identity_id == "", do: nil, else: identity_id
+
     case invoke_update_check(instance, page_id, %{"identity_id" => id}) do
-      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Access profile saved.")}
-      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+      {:ok, _, _} ->
+        {:noreply, socket |> load_state() |> put_flash(:info, "Access profile saved.")}
+
+      {:error, r, _} ->
+        {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+
+      {:error, r} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
-  def handle_event("save_page_session", %{"page_id" => page_id, "session_profile_id" => sid}, socket) do
+  def handle_event(
+        "save_page_session",
+        %{"page_id" => page_id, "session_profile_id" => sid},
+        socket
+      ) do
     instance = socket.assigns.instance
     id = if sid == "", do: nil, else: sid
+
     case invoke_update_check(instance, page_id, %{"session_profile_id" => id}) do
-      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Session profile saved.")}
-      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+      {:ok, _, _} ->
+        {:noreply, socket |> load_state() |> put_flash(:info, "Session profile saved.")}
+
+      {:error, r, _} ->
+        {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+
+      {:error, r} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
@@ -404,6 +527,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     enabled = params["enabled"] == "true"
     max_depth = String.to_integer(params["max_depth"] || "2")
     max_urls = String.to_integer(params["max_urls"] || "100")
+
     exclude_patterns =
       (params["exclude_patterns"] || "")
       |> String.split("\n")
@@ -418,9 +542,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     }
 
     case invoke_update_check(instance, page_id, %{"crawl_config" => crawl_config}) do
-      {:ok, _, _}    -> {:noreply, socket |> load_state() |> put_flash(:info, "Crawl config saved.")}
+      {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Crawl config saved.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+      {:error, r} -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
@@ -432,17 +556,29 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
     result =
       if cron == "" do
-        Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.delete_schedule", %{"monitor_id" => monitor.id}, approved: true)
+        Runtime.invoke_operation(
+          instance.actor_id,
+          instance.id,
+          "website_health.delete_schedule",
+          %{"monitor_id" => monitor.id}, approved: true)
       else
-        Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.update_schedule", %{"monitor_id" => monitor.id, "cron_expression" => cron}, approved: true)
+        Runtime.invoke_operation(
+          instance.actor_id,
+          instance.id,
+          "website_health.update_schedule",
+          %{"monitor_id" => monitor.id, "cron_expression" => cron}, approved: true)
       end
 
     case result do
       {:ok, _, _} ->
         msg = if cron == "", do: "Schedule disabled.", else: "Schedule saved."
         {:noreply, socket |> assign(:interval, interval) |> put_flash(:info, msg)}
-      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+
+      {:error, r, _} ->
+        {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+
+      {:error, r} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
@@ -453,21 +589,28 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
     if cron == "" do
       ScheduledOperations.delete_by_operation(monitor.id, "crawl")
-      {:noreply, socket |> assign(:crawl_interval, interval) |> put_flash(:info, "Crawl schedule disabled.")}
+
+      {:noreply,
+       socket |> assign(:crawl_interval, interval) |> put_flash(:info, "Crawl schedule disabled.")}
     else
       case ScheduledOperations.upsert(monitor.id, instance.id, "crawl", %{
-        cron_expression: cron,
-        enabled: true
-      }) do
+             cron_expression: cron,
+             enabled: true
+           }) do
         {:ok, _} ->
-          {:noreply, socket |> assign(:crawl_interval, interval) |> put_flash(:info, "Crawl schedule saved.")}
+          {:noreply,
+           socket
+           |> assign(:crawl_interval, interval)
+           |> put_flash(:info, "Crawl schedule saved.")}
+
         {:error, reason} ->
           {:noreply, put_flash(socket, :error, "Failed: #{inspect(reason)}")}
       end
     end
   end
 
-  def handle_event("update_location_mode", %{"mode" => mode}, socket) when mode in ~w[any specific] do
+  def handle_event("update_location_mode", %{"mode" => mode}, socket)
+      when mode in ~w[any specific] do
     {:noreply, assign(socket, :location_mode, mode)}
   end
 
@@ -484,19 +627,26 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     network_layer = Map.get(params, "network_layer", "")
     ca_bundle = Map.get(params, "ca_bundle", "") |> String.trim()
     location_mode_param = Map.get(params, "location_mode", "any")
-    location_ids = params |> Map.get("location_ids", []) |> List.wrap() |> Enum.reject(&(&1 == ""))
-    location_params_present = Map.has_key?(params, "location_mode") or Map.has_key?(params, "location_ids")
+
+    location_ids =
+      params |> Map.get("location_ids", []) |> List.wrap() |> Enum.reject(&(&1 == ""))
+
+    location_params_present =
+      Map.has_key?(params, "location_mode") or Map.has_key?(params, "location_ids")
 
     location_policy =
       cond do
         not location_params_present ->
           # Section was hidden (all workers offline) — preserve existing policy.
           monitor.location_policy || %{"mode" => "any", "locations" => []}
+
         location_mode_param == "specific" and location_ids != [] ->
           %{"mode" => "specific", "locations" => location_ids}
+
         location_mode_param == "specific" ->
           # Specific mode selected but no locations checked (all unavailable).
           monitor.location_policy || %{"mode" => "any", "locations" => []}
+
         true ->
           %{"mode" => "any", "locations" => []}
       end
@@ -511,22 +661,36 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     attrs = %{
       "base_url" => Map.get(params, "base_url", monitor.base_url || ""),
       "connection_id" => if(connection_id == "", do: nil, else: connection_id),
-      "screenshot_storage_connection_id" => if(screenshot_storage_connection_id == "", do: nil, else: screenshot_storage_connection_id),
+      "screenshot_storage_connection_id" =>
+        if(screenshot_storage_connection_id == "",
+          do: nil,
+          else: screenshot_storage_connection_id
+        ),
       "identity_id" => if(identity_id == "", do: nil, else: identity_id),
       "session_profile_id" => if(session_profile_id == "", do: nil, else: session_profile_id),
       "execution_config" => execution_config,
-      "notification_policy" => Map.merge(monitor.notification_policy || %{}, %{
-        "group_id" => if(notification_group_id == "", do: nil, else: notification_group_id)
-      }),
+      "notification_policy" =>
+        Map.merge(monitor.notification_policy || %{}, %{
+          "group_id" => if(notification_group_id == "", do: nil, else: notification_group_id)
+        }),
       "location_policy" => location_policy
     }
 
     case invoke_update_monitor(instance, monitor.id, attrs) do
       {:ok, _, _} ->
         {:ok, fresh} = Monitors.get(monitor.id, instance.id)
-        {:noreply, socket |> assign(:monitor, fresh) |> assign(:location_mode, location_mode(fresh)) |> put_flash(:info, "Settings saved.")}
-      {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
-      {:error, r}    -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
+
+        {:noreply,
+         socket
+         |> assign(:monitor, fresh)
+         |> assign(:location_mode, location_mode(fresh))
+         |> put_flash(:info, "Settings saved.")}
+
+      {:error, r, _} ->
+        {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
+
+      {:error, r} ->
+        {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
     end
   end
 
@@ -539,13 +703,20 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   def handle_info(:poll, socket) do
     socket = load_state(socket)
-    if run_active?(socket.assigns.latest_run), do: Process.send_after(self(), :poll, @poll_interval)
+
+    if run_active?(socket.assigns.latest_run),
+      do: Process.send_after(self(), :poll, @poll_interval)
+
     {:noreply, socket}
   end
 
   def handle_info({:sitemap_discovered, _mid, entries}, socket) do
     entries_with_selection = Enum.map(entries, fn e -> Map.put(e, "selected", true) end)
-    {:noreply, socket |> assign(:sitemap_importing, false) |> assign(:sitemap_entries, entries_with_selection)}
+
+    {:noreply,
+     socket
+     |> assign(:sitemap_importing, false)
+     |> assign(:sitemap_entries, entries_with_selection)}
   end
 
   def handle_info({:sitemap_error, _mid, msg}, socket) do
@@ -1194,14 +1365,14 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   # ── Shared check table component ──────────────────────────────────────────
 
-  attr :rules, :list, required: true
-  attr :remove_event, :string, required: true
-  attr :remove_extra, :map, required: true
-  attr :add_event, :string, required: true
-  attr :type_change_event, :string, required: true
-  attr :selected_type, :string, required: true
-  attr :rule_types, :list, required: true
-  attr :extra_hidden, :map, required: true
+  attr(:rules, :list, required: true)
+  attr(:remove_event, :string, required: true)
+  attr(:remove_extra, :map, required: true)
+  attr(:add_event, :string, required: true)
+  attr(:type_change_event, :string, required: true)
+  attr(:selected_type, :string, required: true)
+  attr(:rule_types, :list, required: true)
+  attr(:extra_hidden, :map, required: true)
 
   defp check_table(assigns) do
     ~H"""
@@ -1257,7 +1428,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     ~H|<input type="text" name="selector" placeholder="#ad-banner, .cookie-popup" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
   end
 
-  defp check_value_input(%{type: t} = assigns) when t in ~w[element_visible element_hidden element_enabled] do
+  defp check_value_input(%{type: t} = assigns)
+       when t in ~w[element_visible element_hidden element_enabled] do
     ~H|<input type="text" name="selector" placeholder="#main-content" class="w-full rounded border border-border bg-surface px-2 py-1.5 font-mono text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-primary" />|
   end
 
@@ -1453,27 +1625,53 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     |> Enum.reduce(%{images: 0, pdfs: 0, failed_requests: 0}, fn cr, acc ->
       assertion_results = get_in(cr.evidence, ["assertion_results"]) || []
 
-      images = if Enum.any?(assertion_results, &(&1["type"] == "broken_images" and &1["passed"] == false)), do: 1, else: 0
-      pdfs = if Enum.any?(assertion_results, &(&1["type"] == "broken_pdfs" and &1["passed"] == false)), do: 1, else: 0
-      failed_reqs = case get_in(cr.evidence, ["failed_network_requests"]) do
-        reqs when is_list(reqs) -> length(reqs)
-        _ -> 0
-      end
+      images =
+        if Enum.any?(
+             assertion_results,
+             &(&1["type"] == "broken_images" and &1["passed"] == false)
+           ), do: 1, else: 0
 
-      %{images: acc.images + images, pdfs: acc.pdfs + pdfs, failed_requests: acc.failed_requests + failed_reqs}
+      pdfs =
+        if Enum.any?(assertion_results, &(&1["type"] == "broken_pdfs" and &1["passed"] == false)),
+          do: 1,
+          else: 0
+
+      failed_reqs =
+        case get_in(cr.evidence, ["failed_network_requests"]) do
+          reqs when is_list(reqs) -> length(reqs)
+          _ -> 0
+        end
+
+      %{
+        images: acc.images + images,
+        pdfs: acc.pdfs + pdfs,
+        failed_requests: acc.failed_requests + failed_reqs
+      }
     end)
   end
 
   defp invoke_update_check(instance, page_id, attrs) do
-    Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.update_check", Map.put(attrs, "page_id", page_id), approved: true)
+    Runtime.invoke_operation(
+      instance.actor_id,
+      instance.id,
+      "website_health.update_check",
+      Map.put(attrs, "page_id", page_id), approved: true)
   end
 
   defp invoke_update_monitor(instance, monitor_id, attrs) do
-    Runtime.invoke_operation(instance.actor_id, instance.id, "website_health.update_monitor", Map.put(attrs, "monitor_id", monitor_id), approved: true)
+    Runtime.invoke_operation(
+      instance.actor_id,
+      instance.id,
+      "website_health.update_monitor",
+      Map.put(attrs, "monitor_id", monitor_id), approved: true)
   end
 
-  defp failing_pages(pages), do: Enum.filter(pages, fn p -> p.health_state in [:failed, :degraded] end)
-  defp failing_count(pages), do: Enum.count(pages, fn p -> p.health_state in [:failed, :degraded] end)
+  defp failing_pages(pages),
+    do: Enum.filter(pages, fn p -> p.health_state in [:failed, :degraded] end)
+
+  defp failing_count(pages),
+    do: Enum.count(pages, fn p -> p.health_state in [:failed, :degraded] end)
+
   defp avg_response(latest) do
     times = latest |> Map.values() |> Enum.map(& &1.response_time_ms) |> Enum.reject(&is_nil/1)
     if times == [], do: "—", else: "#{round(Enum.sum(times) / length(times))} ms"
@@ -1537,7 +1735,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp probe_label("check_domain_expiry"), do: "Domain expiry"
   defp probe_label(op), do: op
 
-  defp probe_verdict_label("inspect_certificate", %{ssl_expiry_date: date, health_verdict: verdict})
+  defp probe_verdict_label("inspect_certificate", %{
+         ssl_expiry_date: date,
+         health_verdict: verdict
+       })
        when not is_nil(date) do
     days = DateTime.diff(date, DateTime.utc_now(:second), :day)
 
@@ -1554,8 +1755,13 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp probe_verdict_label("resolve_dns", _), do: "No records"
 
   defp probe_verdict_label("check_domain_expiry", %{health_verdict: :healthy}), do: "Registered"
-  defp probe_verdict_label("check_domain_expiry", %{health_verdict: :degraded}), do: "Expiring soon"
-  defp probe_verdict_label("check_domain_expiry", %{health_verdict: :failed}), do: "Expired / unregistered"
+
+  defp probe_verdict_label("check_domain_expiry", %{health_verdict: :degraded}),
+    do: "Expiring soon"
+
+  defp probe_verdict_label("check_domain_expiry", %{health_verdict: :failed}),
+    do: "Expired / unregistered"
+
   defp probe_verdict_label("check_domain_expiry", _), do: "—"
   defp probe_verdict_label(_, _), do: "—"
 
@@ -1566,7 +1772,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         %{evidence: %{"assertion_results" => results}} when is_list(results) ->
           results
           |> Enum.filter(fn r ->
-            r["type"] in ["link_set_changed", "content_hash", "content_region", "visual_regression"] and
+            r["type"] in [
+              "link_set_changed",
+              "content_hash",
+              "content_region",
+              "visual_regression"
+            ] and
               r["passed"] == false
           end)
           |> Enum.map(fn r ->
@@ -1588,7 +1799,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp content_check_label("link_set_changed", _), do: "Link set changed"
   defp content_check_label("content_hash", _), do: "Page content changed"
-  defp content_check_label("content_region", selector) when is_binary(selector) and selector != "", do: "Region changed: #{selector}"
+
+  defp content_check_label("content_region", selector)
+       when is_binary(selector) and selector != "", do: "Region changed: #{selector}"
+
   defp content_check_label("content_region", _), do: "DOM region changed"
   defp content_check_label("visual_regression", _), do: "Visual layout changed"
   defp content_check_label(type, _), do: type
@@ -1620,7 +1834,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
               case get_in(cr.evidence, ["domain_expiry_date"]) do
                 str when is_binary(str) ->
                   with {:ok, d} <- Date.from_iso8601(str), do: Date.diff(d, today)
-                _ -> nil
+
+                _ ->
+                  nil
               end
 
             label =
@@ -1694,21 +1910,28 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
           _ -> "Check failed"
         end
 
-      true -> "Check failed"
+      true ->
+        "Check failed"
     end
   end
+
   defp failure_detail(_), do: "Check failed"
 
   defp format_duration(0), do: "None"
   defp format_duration(secs) when secs < 60, do: "< 1 min"
   defp format_duration(secs) when secs < 3600, do: "#{div(secs, 60)}m"
-  defp format_duration(secs) when secs < 86400, do: "#{div(secs, 3600)}h #{div(rem(secs, 3600), 60)}m"
+
+  defp format_duration(secs) when secs < 86400,
+    do: "#{div(secs, 3600)}h #{div(rem(secs, 3600), 60)}m"
+
   defp format_duration(secs), do: "#{div(secs, 86400)}d"
 
   defp run_active?(nil), do: false
   defp run_active?(%{status: status}), do: status in [:queued, :running]
 
-  defp progress_pct(%{jobs_total: t, jobs_completed: d}) when is_integer(t) and t > 0, do: round(d / t * 100)
+  defp progress_pct(%{jobs_total: t, jobs_completed: d}) when is_integer(t) and t > 0,
+    do: round(d / t * 100)
+
   defp progress_pct(_), do: 0
 
   defp schedule_cron([%{cron_expression: cron} | _]), do: cron
@@ -1734,7 +1957,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp inner_tab_cls(current, tab) do
     base = "pb-2 text-sm font-medium border-b-2 "
-    if current == tab, do: base <> "border-primary text-primary", else: base <> "border-transparent text-text-muted hover:text-text"
+
+    if current == tab,
+      do: base <> "border-primary text-primary",
+      else: base <> "border-transparent text-text-muted hover:text-text"
   end
 
   defp build_rule(%{"type" => "selector_exists", "selector" => s}) when s != "",
@@ -1745,25 +1971,32 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp build_rule(%{"type" => t, "selector" => s})
        when t in ~w[element_visible element_hidden element_enabled] and s != "",
-    do: %{"type" => t, "selector" => s}
+       do: %{"type" => t, "selector" => s}
 
-  defp build_rule(%{"type" => "element_attribute", "selector" => s, "attribute" => attr, "value" => val})
+  defp build_rule(%{
+         "type" => "element_attribute",
+         "selector" => s,
+         "attribute" => attr,
+         "value" => val
+       })
        when s != "" and attr != "",
-    do: %{"type" => "element_attribute", "selector" => s, "attribute" => attr, "value" => val}
+       do: %{"type" => "element_attribute", "selector" => s, "attribute" => attr, "value" => val}
 
   defp build_rule(%{"type" => "element_text", "selector" => s, "operator" => op, "text" => t})
        when s != "" and t != "",
-    do: %{"type" => "element_text", "selector" => s, "operator" => op, "text" => t}
+       do: %{"type" => "element_text", "selector" => s, "operator" => op, "text" => t}
 
-  defp build_rule(%{"type" => "element_count", "selector" => s, "operator" => op, "count" => c}) when s != "" do
+  defp build_rule(%{"type" => "element_count", "selector" => s, "operator" => op, "count" => c})
+       when s != "" do
     case Integer.parse(c) do
       {n, ""} -> %{"type" => "element_count", "selector" => s, "operator" => op, "value" => n}
       _ -> nil
     end
   end
 
-  defp build_rule(%{"type" => "text_contains", "selector" => s, "text" => t}) when s != "" and t != "",
-    do: %{"type" => "text_contains", "selector" => s, "text" => t}
+  defp build_rule(%{"type" => "text_contains", "selector" => s, "text" => t})
+       when s != "" and t != "",
+       do: %{"type" => "text_contains", "selector" => s, "text" => t}
 
   defp build_rule(%{"type" => "text_excludes", "text" => t}) when t != "",
     do: %{"type" => "text_excludes", "text" => t}
@@ -1775,9 +2008,13 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
        when t in ~w[no_js_errors no_error_page horizontal_overflow
                     no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent
                     accessibility_critical visual_regression],
-    do: %{"type" => t}
+       do: %{"type" => t}
 
-  defp build_rule(%{"type" => "network_response", "url_pattern" => pat, "expected_status" => code})
+  defp build_rule(%{
+         "type" => "network_response",
+         "url_pattern" => pat,
+         "expected_status" => code
+       })
        when pat != "" do
     case Integer.parse(code) do
       {n, ""} -> %{"type" => "network_response", "url_pattern" => pat, "expected_status" => n}
@@ -1902,20 +2139,63 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp check_value_label(%{"type" => "selector_exists", "selector" => s}), do: s
   defp check_value_label(%{"type" => "selector_not_exists", "selector" => s}), do: s
-  defp check_value_label(%{"type" => t, "selector" => s}) when t in ~w[element_visible element_hidden element_enabled], do: s
-  defp check_value_label(%{"type" => "element_attribute", "selector" => s, "attribute" => attr, "value" => v}), do: "#{s}[#{attr}=#{v}]"
-  defp check_value_label(%{"type" => "element_text", "selector" => s, "operator" => op, "text" => t}), do: "#{s} #{op} \"#{t}\""
-  defp check_value_label(%{"type" => "element_count", "selector" => s, "operator" => op, "value" => v}), do: "#{s} #{op} #{v}"
-  defp check_value_label(%{"type" => "text_contains", "selector" => s, "text" => t}), do: "#{s} → \"#{t}\""
+
+  defp check_value_label(%{"type" => t, "selector" => s})
+       when t in ~w[element_visible element_hidden element_enabled], do: s
+
+  defp check_value_label(%{
+         "type" => "element_attribute",
+         "selector" => s,
+         "attribute" => attr,
+         "value" => v
+       }), do: "#{s}[#{attr}=#{v}]"
+
+  defp check_value_label(%{
+         "type" => "element_text",
+         "selector" => s,
+         "operator" => op,
+         "text" => t
+       }), do: "#{s} #{op} \"#{t}\""
+
+  defp check_value_label(%{
+         "type" => "element_count",
+         "selector" => s,
+         "operator" => op,
+         "value" => v
+       }), do: "#{s} #{op} #{v}"
+
+  defp check_value_label(%{"type" => "text_contains", "selector" => s, "text" => t}),
+    do: "#{s} → \"#{t}\""
+
   defp check_value_label(%{"type" => "text_excludes", "text" => t}), do: "\"#{t}\""
   defp check_value_label(%{"type" => "wait_for_selector", "selector" => s}), do: s
-  defp check_value_label(%{"type" => t, "threshold" => n}) when t in ~w[lcp_ms inp_ms tbt_ms], do: "< #{n} ms"
+
+  defp check_value_label(%{"type" => t, "threshold" => n}) when t in ~w[lcp_ms inp_ms tbt_ms],
+    do: "< #{n} ms"
+
   defp check_value_label(%{"type" => "cls", "threshold" => n}), do: "≤ #{n}"
-  defp check_value_label(%{"type" => "visual_regression", "baseline_hash" => _}), do: "baseline set"
+
+  defp check_value_label(%{"type" => "visual_regression", "baseline_hash" => _}),
+    do: "baseline set"
+
   defp check_value_label(%{"type" => "visual_regression"}), do: "no baseline (auto-capture)"
-  defp check_value_label(%{"type" => t}) when t in ~w[no_js_errors no_error_page horizontal_overflow no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent accessibility_critical], do: "—"
-  defp check_value_label(%{"type" => "network_response", "url_pattern" => p, "expected_status" => c}), do: "#{p} → #{c}"
-  defp check_value_label(%{"type" => "response_time_component", "url_pattern" => p, "threshold" => t}), do: "#{p} < #{t} ms"
+
+  defp check_value_label(%{"type" => t})
+       when t in ~w[no_js_errors no_error_page horizontal_overflow no_mixed_content broken_images broken_pdfs no_failed_requests noindex_absent accessibility_critical],
+       do: "—"
+
+  defp check_value_label(%{
+         "type" => "network_response",
+         "url_pattern" => p,
+         "expected_status" => c
+       }), do: "#{p} → #{c}"
+
+  defp check_value_label(%{
+         "type" => "response_time_component",
+         "url_pattern" => p,
+         "threshold" => t
+       }), do: "#{p} < #{t} ms"
+
   defp check_value_label(%{"type" => "http_status", "expected" => c}), do: to_string(c)
   defp check_value_label(%{"type" => "response_time_ms", "threshold" => t}), do: "< #{t} ms"
   defp check_value_label(%{"type" => "page_load_time", "threshold" => t}), do: "< #{t} ms"
@@ -1923,14 +2203,25 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp check_value_label(%{"type" => "canonical_url"}), do: "any"
   defp check_value_label(%{"type" => "robots_txt_allows", "path" => path}), do: path
   defp check_value_label(%{"type" => "robots_txt_allows"}), do: "current path"
-  defp check_value_label(%{"type" => "content_freshness", "max_age_hours" => h}), do: "< #{h}h old"
-  defp check_value_label(%{"type" => "link_set_changed", "baseline_hash" => _}), do: "baseline set"
+
+  defp check_value_label(%{"type" => "content_freshness", "max_age_hours" => h}),
+    do: "< #{h}h old"
+
+  defp check_value_label(%{"type" => "link_set_changed", "baseline_hash" => _}),
+    do: "baseline set"
+
   defp check_value_label(%{"type" => "link_set_changed"}), do: "no baseline (auto-capture)"
   defp check_value_label(%{"type" => "content_hash", "baseline_hash" => _}), do: "baseline set"
   defp check_value_label(%{"type" => "content_hash"}), do: "no baseline (auto-capture)"
-  defp check_value_label(%{"type" => "content_region", "selector" => s, "baseline_hash" => _}), do: "#{s} · baseline set"
+
+  defp check_value_label(%{"type" => "content_region", "selector" => s, "baseline_hash" => _}),
+    do: "#{s} · baseline set"
+
   defp check_value_label(%{"type" => "content_region", "selector" => s}), do: s
-  defp check_value_label(%{"type" => "custom_js", "script" => s}), do: if(String.length(s) > 40, do: String.slice(s, 0, 40) <> "…", else: s)
+
+  defp check_value_label(%{"type" => "custom_js", "script" => s}),
+    do: if(String.length(s) > 40, do: String.slice(s, 0, 40) <> "…", else: s)
+
   defp check_value_label(_), do: "—"
 
   defp rule_type_label("selector_exists"), do: "Selector exists"
@@ -1972,30 +2263,40 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp rule_type_label("custom_js"), do: "Custom JS"
   defp rule_type_label(t), do: t
 
-  defp preset_rules("basic"), do: [
-    %{"type" => "http_status", "expected" => 200},
-    %{"type" => "no_js_errors"},
-    %{"type" => "no_error_page"}
-  ]
-  defp preset_rules("seo"), do: [
-    %{"type" => "noindex_absent"},
-    %{"type" => "canonical_url"},
-    %{"type" => "robots_txt_allows"}
-  ]
-  defp preset_rules("performance"), do: [
-    %{"type" => "page_load_time", "threshold" => 3000},
-    %{"type" => "response_time_ms", "threshold" => 2000}
-  ]
-  defp preset_rules("content"), do: [
-    %{"type" => "no_mixed_content"},
-    %{"type" => "broken_images"},
-    %{"type" => "no_js_errors"}
-  ]
-  defp preset_rules("ecommerce"), do: [
-    %{"type" => "selector_exists", "selector" => ".price, [data-price]"},
-    %{"type" => "no_error_page"},
-    %{"type" => "broken_images"}
-  ]
+  defp preset_rules("basic"),
+    do: [
+      %{"type" => "http_status", "expected" => 200},
+      %{"type" => "no_js_errors"},
+      %{"type" => "no_error_page"}
+    ]
+
+  defp preset_rules("seo"),
+    do: [
+      %{"type" => "noindex_absent"},
+      %{"type" => "canonical_url"},
+      %{"type" => "robots_txt_allows"}
+    ]
+
+  defp preset_rules("performance"),
+    do: [
+      %{"type" => "page_load_time", "threshold" => 3000},
+      %{"type" => "response_time_ms", "threshold" => 2000}
+    ]
+
+  defp preset_rules("content"),
+    do: [
+      %{"type" => "no_mixed_content"},
+      %{"type" => "broken_images"},
+      %{"type" => "no_js_errors"}
+    ]
+
+  defp preset_rules("ecommerce"),
+    do: [
+      %{"type" => "selector_exists", "selector" => ".price, [data-price]"},
+      %{"type" => "no_error_page"},
+      %{"type" => "broken_images"}
+    ]
+
   defp preset_rules(_), do: []
 
   defp run_dot(:succeeded), do: "bg-emerald-500"
@@ -2026,6 +2327,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   # Returns available_locations plus any configured locations that are no longer
   # available, so users can see and retain previously configured but offline locations.
   defp settings_locations(available_locations, nil), do: available_locations
+
   defp settings_locations(available_locations, monitor) do
     available_ids = MapSet.new(available_locations, fn {_, id} -> id end)
     configured = monitor_locations(monitor)
@@ -2052,5 +2354,4 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       available_locations
     end
   end
-
 end

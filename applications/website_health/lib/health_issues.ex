@@ -51,7 +51,9 @@ defmodule Contexla.Applications.WebsiteHealth.HealthIssues do
           |> Map.put_new(:confirmed_at, attrs[:last_failed_at] || DateTime.utc_now(:second))
           |> ensure_slot_in_context()
 
-        case %HealthIssue{} |> HealthIssue.open_changeset(open_attrs) |> repo.insert(on_conflict: :nothing) do
+        case %HealthIssue{}
+             |> HealthIssue.open_changeset(open_attrs)
+             |> repo.insert(on_conflict: :nothing) do
           {:ok, %HealthIssue{id: nil}} ->
             # Race: another process opened it simultaneously. Fetch and update.
             case find_open(monitor_id, fingerprint) do

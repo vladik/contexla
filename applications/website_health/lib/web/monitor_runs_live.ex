@@ -29,7 +29,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
           |> assign(:breadcrumbs, [
             %{label: "Applications", href: "/applications"},
             %{label: instance.name, href: "/applications/#{instance.id}"},
-            %{label: monitor.name, href: "/applications/#{instance.id}/monitor?monitor_id=#{monitor.id}"},
+            %{
+              label: monitor.name,
+              href: "/applications/#{instance.id}/monitor?monitor_id=#{monitor.id}"
+            },
             %{label: "Runs", href: nil}
           ])
           |> load_state(monitor, run_id)
@@ -235,7 +238,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
 
   defp sort_checks(checks) do
     Enum.sort_by(checks, fn c ->
-      {if(c.health_verdict in [:failed, :unknown], do: 0, else: 1), c.page_id, c.browser_profile_id || ""}
+      {if(c.health_verdict in [:failed, :unknown], do: 0, else: 1), c.page_id,
+       c.browser_profile_id || ""}
     end)
   end
 
@@ -268,6 +272,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
   end
 
   defp perf_summary(perf) when map_size(perf) == 0, do: ""
+
   defp perf_summary(perf) do
     parts =
       [
@@ -276,6 +281,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
         perf["cls"] && "CLS #{perf["cls"]}"
       ]
       |> Enum.reject(&is_nil/1)
+
     Enum.join(parts, " · ")
   end
 

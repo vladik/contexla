@@ -26,14 +26,14 @@ jobs:
         include:
           - name: Application SDK
             path: applications/sdk
-          - name: Digital Estate Assessment
-            path: applications/digital_estate_assessment
-            package: true
           - name: Content Integrity Monitor
             path: applications/content_integrity_monitor
             package: true
           - name: Uptime Monitor
             path: applications/uptime_monitor
+            package: true
+          - name: Website Health
+            path: applications/website_health
             package: true
           - name: Tool SDK
             path: tools/sdk
@@ -43,22 +43,20 @@ jobs:
           - name: Web Browser Tool
             path: tools/web_browser
             tool: true
+          - name: Endpoint Probe Tool
+            path: tools/endpoint_probe
+            tool: true
+          - name: Web Crawler Tool
+            path: tools/web_crawler
+            tool: true
           - name: Connector SDK
             path: connectors/sdk
           - name: HTTP Connector
             path: connectors/http
             connector: true
-          - name: File Connector
-            path: connectors/file
-            connector: true
           - name: Webhook Connector
             path: connectors/webhook
             connector: true
-          - name: GitHub Connector
-            path: connectors/github
-            connector: true
-          - name: Shared UI
-            path: ui/contexla_ui
     defaults:
       run:
         working-directory: ${{ matrix.path }}

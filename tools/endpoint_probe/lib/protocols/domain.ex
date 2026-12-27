@@ -32,13 +32,14 @@ defmodule Contexla.Tools.EndpointProbe.Protocols.Domain do
         parse_rdap(domain, body)
 
       {:ok, %{status: 404}} ->
-        {:ok, %{
-          "domain" => domain,
-          "available" => true,
-          "expiry_date" => nil,
-          "days_until_expiry" => nil,
-          "registrar" => nil
-        }}
+        {:ok,
+         %{
+           "domain" => domain,
+           "available" => true,
+           "expiry_date" => nil,
+           "days_until_expiry" => nil,
+           "registrar" => nil
+         }}
 
       {:ok, %{status: status}} ->
         {:error, %{"reason" => "rdap_error", "status_code" => status}}
@@ -61,20 +62,27 @@ defmodule Contexla.Tools.EndpointProbe.Protocols.Domain do
         dt -> DateTime.diff(dt, DateTime.utc_now(), :second) |> div(86_400)
       end
 
-    {:ok, %{
-      "domain" => domain,
-      "available" => false,
-      "expiry_date" => if(expiry_date, do: DateTime.to_iso8601(expiry_date), else: nil),
-      "days_until_expiry" => days_until_expiry,
-      "registrar" => registrar
-    }}
+    {:ok,
+     %{
+       "domain" => domain,
+       "available" => false,
+       "expiry_date" => if(expiry_date, do: DateTime.to_iso8601(expiry_date), else: nil),
+       "days_until_expiry" => days_until_expiry,
+       "registrar" => registrar
+     }}
   rescue
     e -> {:error, %{"reason" => "rdap_parse_error: #{Exception.message(e)}"}}
   end
 
   defp parse_rdap(domain, _body) do
-    {:ok, %{"domain" => domain, "available" => nil, "expiry_date" => nil,
-            "days_until_expiry" => nil, "registrar" => nil}}
+    {:ok,
+     %{
+       "domain" => domain,
+       "available" => nil,
+       "expiry_date" => nil,
+       "days_until_expiry" => nil,
+       "registrar" => nil
+     }}
   end
 
   defp extract_event_date(%{"events" => events}, action) when is_list(events) do

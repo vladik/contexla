@@ -15,16 +15,24 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
   require Logger
 
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.WebsiteHealth.{CheckResult, Monitors, Pages, HealthSlots, HealthIssues}
+
+  alias Contexla.Applications.WebsiteHealth.{
+    CheckResult,
+    Monitors,
+    Pages,
+    HealthSlots,
+    HealthIssues
+  }
 
   @impl true
   def perform(%Job{
-        args: %{
-          "check_result_id" => cr_id,
-          "instance_id" => instance_id,
-          "actor_id" => actor_id,
-          "monitor_id" => monitor_id
-        } = args
+        args:
+          %{
+            "check_result_id" => cr_id,
+            "instance_id" => instance_id,
+            "actor_id" => actor_id,
+            "monitor_id" => monitor_id
+          } = args
       }) do
     page_id = args["page_id"]
     operation = args["operation"]
@@ -54,7 +62,16 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
         recompute_aggregates(monitor_id, page_id)
 
         if updated_slot.active do
-          process_issues(updated_slot.health_state, check_result, slot.id, monitor_id, instance_id, page_id, operation, actor_id)
+          process_issues(
+            updated_slot.health_state,
+            check_result,
+            slot.id,
+            monitor_id,
+            instance_id,
+            page_id,
+            operation,
+            actor_id
+          )
         end
       end
 
@@ -101,10 +118,27 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
   # Distinguish two cases where slot_state is :unknown:
   #   - Actual execution failure: check verdict was :unknown (tool couldn't run) → open infra issue
   #   - Pending threshold: slot is new or below failure_threshold → no issue yet
-  defp process_issues(slot_state, check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id) do
+  defp process_issues(
+         slot_state,
+         check_result,
+         slot_id,
+         monitor_id,
+         instance_id,
+         page_id,
+         operation,
+         actor_id
+       ) do
     case {slot_state, check_result.health_verdict} do
       {:unknown, :unknown} ->
-        open_infrastructure_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id)
+        open_infrastructure_issue(
+          check_result,
+          slot_id,
+          monitor_id,
+          instance_id,
+          page_id,
+          operation,
+          actor_id
+        )
 
       {:unknown, _} ->
         # Slot state is :unknown but verdict was not an execution failure —
@@ -112,7 +146,16 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
         :ok
 
       {state, _} when state in [:failed, :degraded] ->
-        open_operation_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, state, actor_id)
+        open_operation_issue(
+          check_result,
+          slot_id,
+          monitor_id,
+          instance_id,
+          page_id,
+          operation,
+          state,
+          actor_id
+        )
 
       {:healthy, _} ->
         recover_issues(monitor_id, page_id, operation, slot_id, actor_id)
@@ -121,8 +164,18 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
     :ok
   end
 
-  defp open_infrastructure_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, actor_id) do
-    fingerprint = HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "infrastructure", nil)
+  defp open_infrastructure_issue(
+         check_result,
+         slot_id,
+         monitor_id,
+         instance_id,
+         page_id,
+         operation,
+         actor_id
+       ) do
+    fingerprint =
+      HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "infrastructure", nil)
+
     now = check_result.checked_at || DateTime.utc_now(:second)
 
     attrs = %{
@@ -137,7 +190,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
       context: %{
         "schema_version" => 1,
         "contributing_slot_ids" => [slot_id],
-        "failure_reason" => get_in(check_result.evidence, ["failure_reason"]) || "infrastructure_failure",
+        "failure_reason" =>
+          get_in(check_result.evidence, ["failure_reason"]) || "infrastructure_failure",
         "sample_check_result_id" => check_result.id
       }
     }
@@ -151,10 +205,27 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
     end
   end
 
-  defp open_operation_issue(check_result, slot_id, monitor_id, instance_id, page_id, operation, verdict, actor_id) do
+  defp open_operation_issue(
+         check_result,
+         slot_id,
+         monitor_id,
+         instance_id,
+         page_id,
+         operation,
+         verdict,
+         actor_id
+       ) do
     # For endpoint checks without explicit assertion_results, treat the probe verdict
     # as a single assertion keyed by operation name.
-    fingerprint = HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "#{operation}_result", operation)
+    fingerprint =
+      HealthIssues.compute_fingerprint(
+        monitor_id,
+        page_id,
+        operation,
+        "#{operation}_result",
+        operation
+      )
+
     now = check_result.checked_at || DateTime.utc_now(:second)
 
     category =
@@ -194,7 +265,13 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
   defp recover_issues(monitor_id, page_id, operation, slot_id, actor_id) do
     # Attempt recovery of both the operation issue and the infrastructure issue
     op_fingerprint =
-      HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "#{operation}_result", operation)
+      HealthIssues.compute_fingerprint(
+        monitor_id,
+        page_id,
+        operation,
+        "#{operation}_result",
+        operation
+      )
 
     infra_fingerprint =
       HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "infrastructure", nil)

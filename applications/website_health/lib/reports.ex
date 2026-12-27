@@ -39,7 +39,8 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
                  r.checked_at >= ^since and
                  r.operation in @availability_operations and
                  r.health_verdict != :unknown and
-                 (is_nil(r.execution_status) or r.execution_status not in @infra_execution_statuses),
+                 (is_nil(r.execution_status) or
+                    r.execution_status not in @infra_execution_statuses),
              select: %{
                total: count(r.id),
                healthy: filter(count(r.id), r.health_verdict == :healthy)
@@ -176,7 +177,9 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
         case get_in(row.evidence, ["domain_expiry_date"]) do
           str when is_binary(str) ->
             with {:ok, d} <- Date.from_iso8601(str), do: Date.diff(d, today)
-          _ -> nil
+
+          _ ->
+            nil
         end
 
       row |> Map.put(:days_remaining, days) |> Map.delete(:evidence)

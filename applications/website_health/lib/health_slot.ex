@@ -17,41 +17,43 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlot do
   # not as recovered — the UI distinguishes the two.
 
   schema "health_slots" do
-    field :monitor_id, :binary_id
-    field :page_id, :binary_id
-    field :instance_id, :binary_id
+    field(:monitor_id, :binary_id)
+    field(:page_id, :binary_id)
+    field(:instance_id, :binary_id)
 
-    field :operation, :string
+    field(:operation, :string)
 
-    field :browser_profile_id, :binary_id
-    field :session_profile_id, :binary_id
-    field :scenario_id, :binary_id
-    field :identity_id, :binary_id
-    field :location_id, :string
-    field :backend_identity, :string
+    field(:browser_profile_id, :binary_id)
+    field(:session_profile_id, :binary_id)
+    field(:scenario_id, :binary_id)
+    field(:identity_id, :binary_id)
+    field(:location_id, :string)
+    field(:backend_identity, :string)
 
-    field :health_state, Ecto.Enum,
-      values: [:healthy, :degraded, :failed, :unknown], default: :unknown
+    field(:health_state, Ecto.Enum,
+      values: [:healthy, :degraded, :failed, :unknown],
+      default: :unknown
+    )
 
     # Preserved through unknown transitions.
     # Unknown freshness does not erase last known failure state.
-    field :last_confirmed_verdict, Ecto.Enum, values: [:healthy, :degraded, :failed]
+    field(:last_confirmed_verdict, Ecto.Enum, values: [:healthy, :degraded, :failed])
 
-    field :consecutive_failures, :integer, default: 0
-    field :consecutive_successes, :integer, default: 0
+    field(:consecutive_failures, :integer, default: 0)
+    field(:consecutive_successes, :integer, default: 0)
 
-    field :last_check_result_id, :binary_id
-    field :execution_cycle_id, :string
+    field(:last_check_result_id, :binary_id)
+    field(:execution_cycle_id, :string)
 
-    field :last_checked_at, :utc_datetime
-    field :last_healthy_at, :utc_datetime
-    field :last_failed_at, :utc_datetime
+    field(:last_checked_at, :utc_datetime)
+    field(:last_healthy_at, :utc_datetime)
+    field(:last_failed_at, :utc_datetime)
     # Becomes unknown when now() > stale_after (missed schedule detection)
-    field :stale_after, :utc_datetime
+    field(:stale_after, :utc_datetime)
 
-    field :active, :boolean, default: true
-    field :deactivated_at, :utc_datetime
-    field :deactivation_reason, :string
+    field(:active, :boolean, default: true)
+    field(:deactivated_at, :utc_datetime)
+    field(:deactivation_reason, :string)
 
     timestamps(type: :utc_datetime)
   end
@@ -59,14 +61,29 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlot do
   def changeset(slot, attrs) do
     slot
     |> cast(attrs, [
-      :monitor_id, :page_id, :instance_id, :operation,
-      :browser_profile_id, :session_profile_id, :scenario_id,
-      :identity_id, :location_id, :backend_identity,
-      :health_state, :last_confirmed_verdict,
-      :consecutive_failures, :consecutive_successes,
-      :last_check_result_id, :execution_cycle_id,
-      :last_checked_at, :last_healthy_at, :last_failed_at, :stale_after,
-      :active, :deactivated_at, :deactivation_reason
+      :monitor_id,
+      :page_id,
+      :instance_id,
+      :operation,
+      :browser_profile_id,
+      :session_profile_id,
+      :scenario_id,
+      :identity_id,
+      :location_id,
+      :backend_identity,
+      :health_state,
+      :last_confirmed_verdict,
+      :consecutive_failures,
+      :consecutive_successes,
+      :last_check_result_id,
+      :execution_cycle_id,
+      :last_checked_at,
+      :last_healthy_at,
+      :last_failed_at,
+      :stale_after,
+      :active,
+      :deactivated_at,
+      :deactivation_reason
     ])
     |> validate_required([:monitor_id, :instance_id, :operation])
   end

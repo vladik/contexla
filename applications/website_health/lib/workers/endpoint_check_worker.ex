@@ -56,13 +56,23 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
   def perform(%Job{args: args}) do
     base = extract_base(args)
     input = build_tool_input(base)
+
     tool_opts =
       [queue_timeout_seconds: @queue_timeout_seconds]
       |> then(fn opts ->
-        if base[:requested_location], do: Keyword.put(opts, :location, base[:requested_location]), else: opts
+        if base[:requested_location],
+          do: Keyword.put(opts, :location, base[:requested_location]),
+          else: opts
       end)
 
-    case Runtime.request_tool(base.actor_id, base.instance_id, @tool_id, @tool_version, input, tool_opts) do
+    case Runtime.request_tool(
+           base.actor_id,
+           base.instance_id,
+           @tool_id,
+           @tool_version,
+           input,
+           tool_opts
+         ) do
       {:ok, invocation} ->
         new_args = Map.put(args, "invocation_id", invocation.id)
         Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
@@ -141,7 +151,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
     {:failed, nil, "Domain is not registered"}
   end
 
-  defp interpret_result("check_domain_expiry", {:ok, %{"available" => false, "days_until_expiry" => days}}) do
+  defp interpret_result(
+         "check_domain_expiry",
+         {:ok, %{"available" => false, "days_until_expiry" => days}}
+       ) do
     verdict =
       cond do
         is_nil(days) -> :healthy
@@ -258,9 +271,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
   defp map_execution_status({:error, :worker_unavailable}), do: "worker_unavailable"
   defp map_execution_status({:error, :request_failed}), do: "worker_unavailable"
   defp map_execution_status({:error, :invocation_lookup_failed}), do: "worker_crashed"
+
   defp map_execution_status({:error, s})
        when s in [:queue_timeout, :target_timeout, :worker_crashed, :credential_error],
        do: to_string(s)
+
   defp map_execution_status({:error, _}), do: "worker_crashed"
 
   defp build_evidence(_op, {:ok, output}) do

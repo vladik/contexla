@@ -84,7 +84,9 @@ defmodule Contexla.Applications.WebsiteHealth.Runs do
 
   def mark_succeeded(run_id, summary \\ %{}) do
     case Runtime.repo!().get(Run, run_id) do
-      nil -> {:error, :not_found}
+      nil ->
+        {:error, :not_found}
+
       run ->
         run
         |> Run.status_changeset(%{
@@ -98,7 +100,9 @@ defmodule Contexla.Applications.WebsiteHealth.Runs do
 
   def mark_failed(run_id, error) do
     case Runtime.repo!().get(Run, run_id) do
-      nil -> {:error, :not_found}
+      nil ->
+        {:error, :not_found}
+
       run ->
         run
         |> Run.status_changeset(%{

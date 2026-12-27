@@ -14,7 +14,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SitemapWorker do
     base_url = String.trim(monitor.base_url || "")
 
     if base_url == "" do
-      Runtime.broadcast("website_health:#{instance_id}", {:sitemap_error, monitor_id, "Monitor has no base URL configured"})
+      Runtime.broadcast(
+        "website_health:#{instance_id}",
+        {:sitemap_error, monitor_id, "Monitor has no base URL configured"}
+      )
+
       {:error, :no_base_url}
     else
       fetch_and_discover(monitor_id, instance_id, base_url)
@@ -36,9 +40,15 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SitemapWorker do
           |> Enum.map(fn path -> %{"path" => path, "name" => path_to_name(path)} end)
 
         if new_entries == [] do
-          Runtime.broadcast("website_health:#{instance_id}", {:sitemap_error, monitor_id, "No new pages found in sitemap"})
+          Runtime.broadcast(
+            "website_health:#{instance_id}",
+            {:sitemap_error, monitor_id, "No new pages found in sitemap"}
+          )
         else
-          Runtime.broadcast("website_health:#{instance_id}", {:sitemap_discovered, monitor_id, new_entries})
+          Runtime.broadcast(
+            "website_health:#{instance_id}",
+            {:sitemap_discovered, monitor_id, new_entries}
+          )
         end
 
         :ok
@@ -50,7 +60,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SitemapWorker do
 
       {:error, reason} ->
         Logger.error("SitemapWorker fetch failed for #{sitemap_url}: #{inspect(reason)}")
-        Runtime.broadcast("website_health:#{instance_id}", {:sitemap_error, monitor_id, "Could not fetch sitemap"})
+
+        Runtime.broadcast(
+          "website_health:#{instance_id}",
+          {:sitemap_error, monitor_id, "Could not fetch sitemap"}
+        )
+
         {:error, reason}
     end
   end
@@ -88,8 +103,15 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SitemapWorker do
     |> Enum.reject(&(&1 == ""))
     |> List.last()
     |> then(fn
-      nil -> path
-      segment -> segment |> String.split(".") |> hd() |> String.replace(~r/[-_]/, " ") |> String.capitalize()
+      nil ->
+        path
+
+      segment ->
+        segment
+        |> String.split(".")
+        |> hd()
+        |> String.replace(~r/[-_]/, " ")
+        |> String.capitalize()
     end)
   end
 end

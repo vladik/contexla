@@ -10,8 +10,13 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
 
   # Nullable dimension fields — used to build exact-match queries with IS NULL support
   @nullable_dims [
-    :page_id, :browser_profile_id, :session_profile_id,
-    :scenario_id, :identity_id, :location_id, :backend_identity
+    :page_id,
+    :browser_profile_id,
+    :session_profile_id,
+    :scenario_id,
+    :identity_id,
+    :location_id,
+    :backend_identity
   ]
 
   # --- Slot lifecycle ---
@@ -164,7 +169,9 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
       {0, []}
     else
       ids = Enum.map(stale_pairs, fn {id, _} -> id end)
-      page_ids = stale_pairs |> Enum.map(fn {_, pid} -> pid end) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+
+      page_ids =
+        stale_pairs |> Enum.map(fn {_, pid} -> pid end) |> Enum.reject(&is_nil/1) |> Enum.uniq()
 
       {count, _} =
         from(s in HealthSlot, where: s.id in ^ids)

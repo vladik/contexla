@@ -10,7 +10,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   alias Contexla.Applications.WebsiteHealth.Workers.{EndpointCheckWorker, SnapshotWorker}
 
   @impl true
-  def perform(%Job{args: %{"instance_id" => instance_id, "actor_id" => actor_id, "monitor_id" => monitor_id}}) do
+  def perform(%Job{
+        args: %{"instance_id" => instance_id, "actor_id" => actor_id, "monitor_id" => monitor_id}
+      }) do
     monitor = Monitors.get!(monitor_id)
     pages = Pages.list_for_monitor(monitor_id)
     browser_profile_ids = monitor.browser_profile_ids || []
@@ -24,7 +26,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   end
 
   defp build_url("", path), do: path
-  defp build_url(base, path), do: String.trim_trailing(base, "/") <> "/" <> String.trim_leading(path, "/")
+
+  defp build_url(base, path),
+    do: String.trim_trailing(base, "/") <> "/" <> String.trim_leading(path, "/")
 
   # Returns the list of requested locations for a page × monitor combination:
   #   - Page-level location_id overrides everything (single-element list).
@@ -36,8 +40,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
         [page.location_id]
 
       is_map(monitor.location_policy) and
-          monitor.location_policy["mode"] == "specific" and
-          is_list(monitor.location_policy["locations"]) and
+        monitor.location_policy["mode"] == "specific" and
+        is_list(monitor.location_policy["locations"]) and
           monitor.location_policy["locations"] != [] ->
         monitor.location_policy["locations"]
 
@@ -217,5 +221,4 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
     parts = String.split(hostname, ".")
     if length(parts) >= 2, do: parts |> Enum.take(-2) |> Enum.join("."), else: hostname
   end
-
 end

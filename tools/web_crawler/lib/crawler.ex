@@ -50,7 +50,8 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
     pages = crawl_bfs([{seed, 0}], MapSet.new([seed]), [], opts)
     elapsed = System.monotonic_time(:millisecond) - started_at
 
-    {:ok, %{"pages" => pages, "summary" => build_summary(pages, elapsed, length(pages) >= max_urls)}}
+    {:ok,
+     %{"pages" => pages, "summary" => build_summary(pages, elapsed, length(pages) >= max_urls)}}
   end
 
   # BFS: process the frontier in batches of `concurrency` size
@@ -58,6 +59,7 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
 
   defp crawl_bfs(frontier, visited, results, opts) do
     remaining = opts.max_urls - length(results)
+
     if remaining <= 0 do
       Enum.reverse(results)
     else
@@ -67,9 +69,10 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
       batch_results =
         batch
         |> Task.async_stream(fn {url, depth} -> fetch_page(url, depth, opts) end,
-           max_concurrency: opts.concurrency,
-           timeout: opts.timeout_ms + 2_000,
-           on_timeout: :kill_task)
+          max_concurrency: opts.concurrency,
+          timeout: opts.timeout_ms + 2_000,
+          on_timeout: :kill_task
+        )
         |> Enum.map(fn
           {:ok, result} -> result
           {:exit, :timeout} -> nil
@@ -152,6 +155,7 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
 
       {:error, reason} ->
         elapsed = System.monotonic_time(:millisecond) - started
+
         %{
           "url" => url,
           "final_url" => url,
@@ -197,7 +201,12 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
         type = if link_origin == opts.origin, do: "internal", else: "external"
 
         if abs_url && valid_http_url?(abs_url) && (type == "internal" || opts.follow_external) do
-          %{"url" => abs_url, "text" => String.slice(text, 0, 200), "type" => type, "rel" => rel || ""}
+          %{
+            "url" => abs_url,
+            "text" => String.slice(text, 0, 200),
+            "type" => type,
+            "rel" => rel || ""
+          }
         else
           nil
         end
@@ -206,9 +215,12 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
       |> Enum.uniq_by(& &1["url"])
 
     resources =
-      (Floki.find(doc, "img[src]") |> Enum.map(fn n -> {Floki.attribute(n, "src") |> List.first(), "image"} end)) ++
-      (Floki.find(doc, "script[src]") |> Enum.map(fn n -> {Floki.attribute(n, "src") |> List.first(), "script"} end)) ++
-      (Floki.find(doc, "link[href][rel~=stylesheet]") |> Enum.map(fn n -> {Floki.attribute(n, "href") |> List.first(), "stylesheet"} end))
+      ((Floki.find(doc, "img[src]")
+        |> Enum.map(fn n -> {Floki.attribute(n, "src") |> List.first(), "image"} end)) ++
+         (Floki.find(doc, "script[src]")
+          |> Enum.map(fn n -> {Floki.attribute(n, "src") |> List.first(), "script"} end)) ++
+         (Floki.find(doc, "link[href][rel~=stylesheet]")
+          |> Enum.map(fn n -> {Floki.attribute(n, "href") |> List.first(), "stylesheet"} end)))
       |> Enum.map(fn {src, type} -> {resolve_url(to_string(src || ""), page_url), type} end)
       |> Enum.filter(fn {url, _} -> url && valid_http_url?(url) end)
       |> Enum.map(fn {url, type} -> %{"url" => url, "resource_type" => type} end)
@@ -220,13 +232,32 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
 
   defp check_resources(resources, opts) do
     resources
-    |> Task.async_stream(fn %{"url" => url, "resource_type" => type} ->
-      case Req.head(url, headers: opts.headers, receive_timeout: opts.timeout_ms, redirect: true) do
-        {:ok, %Req.Response{status: status}} when status in 200..299 -> nil
-        {:ok, %Req.Response{status: status}} -> %{"url" => url, "resource_type" => type, "status_code" => status, "error" => nil}
-        {:error, reason} -> %{"url" => url, "resource_type" => type, "status_code" => nil, "error" => inspect(reason)}
-      end
-    end, max_concurrency: opts.concurrency, timeout: opts.timeout_ms + 2_000, on_timeout: :kill_task)
+    |> Task.async_stream(
+      fn %{"url" => url, "resource_type" => type} ->
+        case Req.head(url,
+               headers: opts.headers,
+               receive_timeout: opts.timeout_ms,
+               redirect: true
+             ) do
+          {:ok, %Req.Response{status: status}} when status in 200..299 ->
+            nil
+
+          {:ok, %Req.Response{status: status}} ->
+            %{"url" => url, "resource_type" => type, "status_code" => status, "error" => nil}
+
+          {:error, reason} ->
+            %{
+              "url" => url,
+              "resource_type" => type,
+              "status_code" => nil,
+              "error" => inspect(reason)
+            }
+        end
+      end,
+      max_concurrency: opts.concurrency,
+      timeout: opts.timeout_ms + 2_000,
+      on_timeout: :kill_task
+    )
     |> Enum.flat_map(fn
       {:ok, nil} -> []
       {:ok, result} -> [result]
@@ -237,15 +268,29 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
   defp build_summary(pages, elapsed_ms, truncated) do
     total = length(pages)
     ok = Enum.count(pages, fn p -> (p["status_code"] || 0) in 200..299 end)
-    err = Enum.count(pages, fn p -> status = p["status_code"]; is_nil(status) or status >= 400 end)
+
+    err =
+      Enum.count(pages, fn p ->
+        status = p["status_code"]
+        is_nil(status) or status >= 400
+      end)
+
     redir = Enum.count(pages, fn p -> (p["status_code"] || 0) in 300..399 end)
     pdfs = Enum.count(pages, fn p -> String.contains?(p["content_type"] || "", "pdf") end)
-    ext_links = pages |> Enum.flat_map(fn p -> p["discovered_links"] || [] end) |> Enum.count(fn l -> l["type"] == "external" end)
-    broken = pages |> Enum.flat_map(fn p -> p["discovered_links"] || [] end)
-             |> Enum.count(fn l ->
-               l["type"] == "internal" and
-               Enum.any?(pages, fn p -> p["url"] == l["url"] and (p["status_code"] || 0) >= 400 end)
-             end)
+
+    ext_links =
+      pages
+      |> Enum.flat_map(fn p -> p["discovered_links"] || [] end)
+      |> Enum.count(fn l -> l["type"] == "external" end)
+
+    broken =
+      pages
+      |> Enum.flat_map(fn p -> p["discovered_links"] || [] end)
+      |> Enum.count(fn l ->
+        l["type"] == "internal" and
+          Enum.any?(pages, fn p -> p["url"] == l["url"] and (p["status_code"] || 0) >= 400 end)
+      end)
+
     failed_res = pages |> Enum.flat_map(fn p -> p["failed_resources"] || [] end) |> length()
 
     %{
@@ -267,9 +312,12 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
   defp resolve_url("javascript:" <> _, _base), do: nil
   defp resolve_url("mailto:" <> _, _base), do: nil
   defp resolve_url("tel:" <> _, _base), do: nil
+
   defp resolve_url(href, base) do
     case URI.parse(href) do
-      %URI{scheme: s} when s in ["http", "https"] -> href
+      %URI{scheme: s} when s in ["http", "https"] ->
+        href
+
       relative ->
         base_uri = URI.parse(base)
         URI.merge(base_uri, relative) |> URI.to_string()
@@ -282,6 +330,7 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
     default_port = if s == "https", do: 443, else: 80
     if p && p != default_port, do: "#{s}://#{h}:#{p}", else: "#{s}://#{h}"
   end
+
   defp uri_origin(_), do: nil
 
   defp valid_http_url?(url) do
@@ -294,10 +343,12 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
   defp html?(content_type) when is_binary(content_type) do
     Enum.any?(@html_content_types, fn ct -> String.contains?(content_type, ct) end)
   end
+
   defp html?(_), do: false
 
   defp get_content_type(headers) do
-    get_header(headers, "content-type") |> then(fn ct ->
+    get_header(headers, "content-type")
+    |> then(fn ct ->
       if ct, do: ct |> String.split(";") |> List.first() |> String.trim(), else: nil
     end)
   end
@@ -307,6 +358,7 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
       if String.downcase(k) == name, do: v
     end)
   end
+
   defp get_header(_, _), do: nil
 
   defp excluded?(url, patterns) do

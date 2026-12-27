@@ -66,16 +66,17 @@ defmodule Contexla.Tools.EndpointProbe.Protocols.Certificate do
     serial = Integer.to_string(tbs.serialNumber)
     sans = extract_sans(tbs.extensions)
 
-    {:ok, %{
-      "subject" => subject,
-      "issuer" => issuer,
-      "not_before" => DateTime.to_iso8601(not_before),
-      "not_after" => DateTime.to_iso8601(not_after),
-      "days_until_expiry" => days_until_expiry,
-      "serial" => serial,
-      "sans" => sans,
-      "chain_length" => 1
-    }}
+    {:ok,
+     %{
+       "subject" => subject,
+       "issuer" => issuer,
+       "not_before" => DateTime.to_iso8601(not_before),
+       "not_after" => DateTime.to_iso8601(not_after),
+       "days_until_expiry" => days_until_expiry,
+       "serial" => serial,
+       "sans" => sans,
+       "chain_length" => 1
+     }}
   rescue
     e -> {:error, %{"reason" => "certificate parse error: #{Exception.message(e)}"}}
   end
@@ -107,12 +108,19 @@ defmodule Contexla.Tools.EndpointProbe.Protocols.Certificate do
 
   defp decode_time({:utcTime, time_str}) do
     # UTCTime: YYMMDDHHMMSSZ
-    [year2, month, day, hour, min, sec] = Enum.map(
-      [binary_slice(time_str, 0, 2), binary_slice(time_str, 2, 2),
-       binary_slice(time_str, 4, 2), binary_slice(time_str, 6, 2),
-       binary_slice(time_str, 8, 2), binary_slice(time_str, 10, 2)],
-      &String.to_integer/1
-    )
+    [year2, month, day, hour, min, sec] =
+      Enum.map(
+        [
+          binary_slice(time_str, 0, 2),
+          binary_slice(time_str, 2, 2),
+          binary_slice(time_str, 4, 2),
+          binary_slice(time_str, 6, 2),
+          binary_slice(time_str, 8, 2),
+          binary_slice(time_str, 10, 2)
+        ],
+        &String.to_integer/1
+      )
+
     year = if year2 >= 50, do: 1900 + year2, else: 2000 + year2
     {:ok, dt} = DateTime.new(Date.new!(year, month, day), Time.new!(hour, min, sec), "Etc/UTC")
     dt
@@ -120,12 +128,19 @@ defmodule Contexla.Tools.EndpointProbe.Protocols.Certificate do
 
   defp decode_time({:generalTime, time_str}) do
     # GeneralizedTime: YYYYMMDDHHMMSSZ
-    [year, month, day, hour, min, sec] = Enum.map(
-      [binary_slice(time_str, 0, 4), binary_slice(time_str, 4, 2),
-       binary_slice(time_str, 6, 2), binary_slice(time_str, 8, 2),
-       binary_slice(time_str, 10, 2), binary_slice(time_str, 12, 2)],
-      &String.to_integer/1
-    )
+    [year, month, day, hour, min, sec] =
+      Enum.map(
+        [
+          binary_slice(time_str, 0, 4),
+          binary_slice(time_str, 4, 2),
+          binary_slice(time_str, 6, 2),
+          binary_slice(time_str, 8, 2),
+          binary_slice(time_str, 10, 2),
+          binary_slice(time_str, 12, 2)
+        ],
+        &String.to_integer/1
+      )
+
     {:ok, dt} = DateTime.new(Date.new!(year, month, day), Time.new!(hour, min, sec), "Etc/UTC")
     dt
   end
@@ -139,6 +154,7 @@ defmodule Contexla.Tools.EndpointProbe.Protocols.Certificate do
     Enum.flat_map(extensions, fn
       {:Extension, {2, 5, 29, 17}, _critical, sans_data} ->
         parse_san_data(sans_data)
+
       _ ->
         []
     end)
@@ -158,9 +174,11 @@ defmodule Contexla.Tools.EndpointProbe.Protocols.Certificate do
   defp parse_san_data(_), do: []
 
   defp format_ip(<<a, b, c, d>>), do: "#{a}.#{b}.#{c}.#{d}"
+
   defp format_ip(ip) when is_list(ip) and length(ip) == 4 do
     ip |> Enum.map(&to_string/1) |> Enum.join(".")
   end
+
   defp format_ip(ip), do: inspect(ip)
 
   defp format_alert(alert) when is_tuple(alert), do: elem(alert, 1) |> inspect()

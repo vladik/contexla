@@ -85,7 +85,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
             |> load_state()
             |> put_flash(:info, "Monitor created.")
 
-          {:noreply, push_navigate(socket, to: "/applications/#{instance.id}/monitor?monitor_id=#{monitor_id}")}
+          {:noreply,
+           push_navigate(socket,
+             to: "/applications/#{instance.id}/monitor?monitor_id=#{monitor_id}"
+           )}
 
         {:error, reason, _} ->
           {:noreply, put_flash(socket, :error, "Failed: #{inspect(reason)}")}

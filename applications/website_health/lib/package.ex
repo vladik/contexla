@@ -4,7 +4,15 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   use Contexla.Applications.Sdk.Manifest
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.WebsiteHealth.{Monitors, Pages, ScheduledOperations, HealthSlots, HealthIssues}
+
+  alias Contexla.Applications.WebsiteHealth.{
+    Monitors,
+    Pages,
+    ScheduledOperations,
+    HealthSlots,
+    HealthIssues
+  }
+
   alias Contexla.Applications.WebsiteHealth.Workers.{InstanceRunWorker, RunWorker}
 
   @impl true
@@ -41,10 +49,20 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   def execute_operation("website_health.create_monitor", %Instance{} = instance, params) do
     attrs =
       params
-      |> Map.take(["name", "base_url", "connection_id",
-                   "browser_profile_ids", "identity_id", "routing_profile_id",
-                   "global_checks", "health_policy", "execution_config",
-                   "notification_policy", "location_policy", "retry_policy"])
+      |> Map.take([
+        "name",
+        "base_url",
+        "connection_id",
+        "browser_profile_ids",
+        "identity_id",
+        "routing_profile_id",
+        "global_checks",
+        "health_policy",
+        "execution_config",
+        "notification_policy",
+        "location_policy",
+        "retry_policy"
+      ])
 
     case Monitors.create(instance.id, attrs) do
       {:ok, monitor} -> {:ok, %{"monitor_id" => monitor.id, "name" => monitor.name}}
@@ -52,14 +70,29 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  def execute_operation("website_health.update_monitor", %Instance{} = instance, %{"monitor_id" => monitor_id} = params) do
+  def execute_operation(
+        "website_health.update_monitor",
+        %Instance{} = instance,
+        %{"monitor_id" => monitor_id} = params
+      ) do
     with {:ok, monitor} <- Monitors.get(monitor_id, instance.id) do
       attrs =
         params
-        |> Map.take(["name", "base_url", "connection_id",
-                     "browser_profile_ids", "identity_id", "session_profile_id", "routing_profile_id",
-                     "global_checks", "health_policy", "execution_config",
-                     "notification_policy", "location_policy", "retry_policy"])
+        |> Map.take([
+          "name",
+          "base_url",
+          "connection_id",
+          "browser_profile_ids",
+          "identity_id",
+          "session_profile_id",
+          "routing_profile_id",
+          "global_checks",
+          "health_policy",
+          "execution_config",
+          "notification_policy",
+          "location_policy",
+          "retry_policy"
+        ])
 
       case Monitors.update(monitor, attrs) do
         {:ok, _} -> {:ok, %{"updated" => true}}
@@ -68,12 +101,15 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  def execute_operation("website_health.delete_monitor", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+  def execute_operation("website_health.delete_monitor", %Instance{} = instance, %{
+        "monitor_id" => monitor_id
+      }) do
     deactivate_monitor_slots(monitor_id)
 
     ScheduledOperations.delete_for_monitor(monitor_id)
 
     schedules = Runtime.list_schedules(monitor_id, instance.id)
+
     Enum.each(schedules, fn s -> Runtime.delete_schedule(instance.actor_id, instance.id, s.id) end)
 
     case Monitors.delete(monitor_id, instance.id) do
@@ -82,7 +118,9 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  def execute_operation("website_health.run_monitor", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+  def execute_operation("website_health.run_monitor", %Instance{} = instance, %{
+        "monitor_id" => monitor_id
+      }) do
     Runtime.enqueue(RunWorker, %{
       "instance_id" => instance.id,
       "actor_id" => instance.actor_id,
@@ -96,8 +134,13 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   # Return a clear error rather than silently falling through to :unsupported_operation.
   def execute_operation("website_health.run_monitor", _instance, params) do
     require Logger
-    Logger.error("website_health.run_monitor called without monitor_id — delete and recreate the schedule. Params: #{inspect(params)}")
-    {:error, {:missing_monitor_id, "schedule is missing monitor_id in args — recreate the schedule"}}
+
+    Logger.error(
+      "website_health.run_monitor called without monitor_id — delete and recreate the schedule. Params: #{inspect(params)}"
+    )
+
+    {:error,
+     {:missing_monitor_id, "schedule is missing monitor_id in args — recreate the schedule"}}
   end
 
   def execute_operation("website_health.run_all_monitors", %Instance{} = instance, _input) do
@@ -109,7 +152,9 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     {:ok, %{"queued" => true}}
   end
 
-  def execute_operation("website_health.import_sitemap", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+  def execute_operation("website_health.import_sitemap", %Instance{} = instance, %{
+        "monitor_id" => monitor_id
+      }) do
     alias Contexla.Applications.WebsiteHealth.Workers.SitemapWorker
 
     Runtime.enqueue(SitemapWorker, %{
@@ -145,7 +190,9 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  def execute_operation("website_health.propose_checks", %Instance{} = instance, %{"page_id" => page_id}) do
+  def execute_operation("website_health.propose_checks", %Instance{} = instance, %{
+        "page_id" => page_id
+      }) do
     alias Contexla.Applications.WebsiteHealth.Workers.ProposeChecksWorker
 
     Runtime.enqueue(ProposeChecksWorker, %{
@@ -225,9 +272,13 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  def execute_operation("website_health.delete_schedule", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+  def execute_operation("website_health.delete_schedule", %Instance{} = instance, %{
+        "monitor_id" => monitor_id
+      }) do
     schedules = Runtime.list_schedules(monitor_id, instance.id)
+
     Enum.each(schedules, fn s -> Runtime.delete_schedule(instance.actor_id, instance.id, s.id) end)
+
     {:ok, %{"deleted" => true}}
   end
 
@@ -249,7 +300,8 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
               "page_id" => page.id,
               "name" => page.name,
               "path" => page.path,
-              "health_verdict" => if(result, do: to_string(result.health_verdict), else: "unknown"),
+              "health_verdict" =>
+                if(result, do: to_string(result.health_verdict), else: "unknown"),
               "response_time_ms" => result && result.response_time_ms,
               "last_checked_at" => result && result.checked_at
             }
@@ -283,21 +335,27 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  def execute_operation("website_health.pause_monitor_operations", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+  def execute_operation("website_health.pause_monitor_operations", %Instance{} = instance, %{
+        "monitor_id" => monitor_id
+      }) do
     with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
       ScheduledOperations.pause(monitor_id)
       {:ok, %{"paused" => true}}
     end
   end
 
-  def execute_operation("website_health.resume_monitor_operations", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+  def execute_operation("website_health.resume_monitor_operations", %Instance{} = instance, %{
+        "monitor_id" => monitor_id
+      }) do
     with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
       ScheduledOperations.resume(monitor_id)
       {:ok, %{"resumed" => true}}
     end
   end
 
-  def execute_operation("website_health.get_health_issues", %Instance{} = instance, %{"monitor_id" => monitor_id}) do
+  def execute_operation("website_health.get_health_issues", %Instance{} = instance, %{
+        "monitor_id" => monitor_id
+      }) do
     with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
       issues =
         HealthIssues.list_open_for_monitor(monitor_id)
@@ -317,8 +375,11 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  def execute_operation("website_health.accept_content_change", %Instance{} = instance,
-        %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash} = params) do
+  def execute_operation(
+        "website_health.accept_content_change",
+        %Instance{} = instance,
+        %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash} = params
+      ) do
     selector = Map.get(params, "selector")
     new_key = Map.get(params, "new_key")
     baseline = %{type: check_type, baseline_hash: new_hash, selector: selector}

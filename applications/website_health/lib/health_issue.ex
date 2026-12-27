@@ -24,23 +24,26 @@ defmodule Contexla.Applications.WebsiteHealth.HealthIssue do
   #   failure_reason, sample_check_result_id
 
   schema "health_issues" do
-    field :monitor_id, :binary_id
-    field :instance_id, :binary_id
-    field :health_slot_id, :binary_id
+    field(:monitor_id, :binary_id)
+    field(:instance_id, :binary_id)
+    field(:health_slot_id, :binary_id)
 
-    field :fingerprint, :string
-    field :category, Ecto.Enum,
+    field(:fingerprint, :string)
+
+    field(:category, Ecto.Enum,
       values: [:assertion, :ssl, :network, :dns, :timeout, :worker, :performance]
-    field :severity, Ecto.Enum, values: [:critical, :warning]
-    field :status, Ecto.Enum, values: [:open, :recovered, :configuration_removed], default: :open
-    field :closure_reason, :string
+    )
 
-    field :first_observed_at, :utc_datetime
-    field :confirmed_at, :utc_datetime
-    field :last_failed_at, :utc_datetime
-    field :recovered_at, :utc_datetime
+    field(:severity, Ecto.Enum, values: [:critical, :warning])
+    field(:status, Ecto.Enum, values: [:open, :recovered, :configuration_removed], default: :open)
+    field(:closure_reason, :string)
 
-    field :context, :map, default: %{}
+    field(:first_observed_at, :utc_datetime)
+    field(:confirmed_at, :utc_datetime)
+    field(:last_failed_at, :utc_datetime)
+    field(:recovered_at, :utc_datetime)
+
+    field(:context, :map, default: %{})
 
     timestamps(type: :utc_datetime, updated_at: false)
   end
@@ -48,11 +51,25 @@ defmodule Contexla.Applications.WebsiteHealth.HealthIssue do
   def open_changeset(issue, attrs) do
     issue
     |> cast(attrs, [
-      :monitor_id, :instance_id, :health_slot_id,
-      :fingerprint, :category, :severity,
-      :first_observed_at, :confirmed_at, :last_failed_at, :context
+      :monitor_id,
+      :instance_id,
+      :health_slot_id,
+      :fingerprint,
+      :category,
+      :severity,
+      :first_observed_at,
+      :confirmed_at,
+      :last_failed_at,
+      :context
     ])
-    |> validate_required([:monitor_id, :instance_id, :fingerprint, :category, :severity, :first_observed_at])
+    |> validate_required([
+      :monitor_id,
+      :instance_id,
+      :fingerprint,
+      :category,
+      :severity,
+      :first_observed_at
+    ])
     |> put_change(:status, :open)
   end
 
