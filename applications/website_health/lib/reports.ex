@@ -11,7 +11,14 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
   # Execution statuses that indicate the check tool itself failed to run, not that
   # the website was unavailable. These are excluded from availability calculations
   # so infrastructure flaps do not inflate downtime reporting.
-  @infra_execution_statuses ["worker_unavailable", "queue_timeout"]
+  @infra_execution_statuses [
+    "worker_unavailable",
+    "queue_timeout",
+    "target_timeout",
+    "worker_crashed",
+    "credential_error",
+    "cancelled"
+  ]
 
   @doc """
   Percentage of healthy check results for availability-only operations over a time window.
@@ -31,6 +38,7 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
                r.monitor_id == ^monitor_id and
                  r.checked_at >= ^since and
                  r.operation in @availability_operations and
+                 r.health_verdict != :unknown and
                  (is_nil(r.execution_status) or r.execution_status not in @infra_execution_statuses),
              select: %{
                total: count(r.id),

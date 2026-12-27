@@ -71,6 +71,9 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
           error
 
         {{:error, _} = error, false} ->
+          # Reset to pending so the next Oban attempt can claim it; invocation
+          # stays :running otherwise and mark_running_if_pending discards the retry.
+          Tools.reset_for_retry(inv_id)
           error
       end
     else

@@ -73,8 +73,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     session_profiles = Browsing.list_session_profiles(instance.id)
     browser_scenarios = Browsing.list_browser_scenarios(instance.id)
 
-    raw_locations = Runtime.list_available_locations("com.contexla.tool.web-browser")
-    available_locations = Enum.map(raw_locations, fn loc ->
+    browser_locs = Runtime.list_available_locations("com.contexla.tool.web-browser")
+    probe_locs = Runtime.list_available_locations("com.contexla.tool.endpoint-probe")
+    available_location_ids = Enum.uniq(browser_locs ++ probe_locs)
+    available_locations = Enum.map(available_location_ids, fn loc ->
       {Map.get(@known_location_labels, loc, loc), loc}
     end)
 
@@ -485,10 +487,15 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     location_ids = params |> Map.get("location_ids", []) |> List.wrap() |> Enum.reject(&(&1 == ""))
 
     location_policy =
-      if location_mode_param == "specific" and location_ids != [] do
-        %{"mode" => "specific", "locations" => location_ids}
-      else
-        %{"mode" => "any", "locations" => []}
+      cond do
+        location_mode_param == "specific" and location_ids != [] ->
+          %{"mode" => "specific", "locations" => location_ids}
+        location_mode_param == "specific" ->
+          # No locations checked — preserve existing policy rather than silently
+          # resetting to "any" (can happen when configured locations are unavailable).
+          monitor.location_policy || %{"mode" => "any", "locations" => []}
+        true ->
+          %{"mode" => "any", "locations" => []}
       end
 
     execution_config =
@@ -1147,7 +1154,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                     </label>
                   </div>
                   <div :if={@location_mode == "specific"} class="flex flex-wrap gap-3">
-                    <label :for={{loc_label, val} <- @available_locations} class="flex cursor-pointer items-center gap-1.5 text-sm">
+                    <label :for={{loc_label, val} <- settings_locations(@available_locations, @monitor)} class="flex cursor-pointer items-center gap-1.5 text-sm">
                       <input
                         type="checkbox"
                         name="location_ids[]"
@@ -2011,6 +2018,23 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   defp monitor_locations(monitor) do
     get_in(monitor.location_policy || %{}, ["locations"]) || []
+  end
+
+  # Returns available_locations plus any configured locations that are no longer
+  # available, so users can see and retain previously configured but offline locations.
+  defp settings_locations(available_locations, nil), do: available_locations
+  defp settings_locations(available_locations, monitor) do
+    available_ids = MapSet.new(available_locations, fn {_, id} -> id end)
+    configured = monitor_locations(monitor)
+
+    unavailable =
+      configured
+      |> Enum.reject(&MapSet.member?(available_ids, &1))
+      |> Enum.map(fn id ->
+        {Map.get(@known_location_labels, id, id) <> " (unavailable)", id}
+      end)
+
+    available_locations ++ unavailable
   end
 
 end

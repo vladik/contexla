@@ -501,19 +501,25 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
                 {[result | results], baselines}
 
               accessibility ->
-                violations = Map.get(accessibility, "violations") || []
-                critical = Enum.filter(violations, fn v -> Map.get(v, "impact") == "critical" end)
-                passed = critical == []
+                case Map.get(accessibility, "violations") do
+                  violations when is_list(violations) ->
+                    critical = Enum.filter(violations, fn v -> Map.get(v, "impact") == "critical" end)
+                    passed = critical == []
 
-                result =
-                  %{"type" => "accessibility_critical", "passed" => passed, "critical_count" => length(critical)}
-                  |> then(fn r ->
-                    if passed,
-                      do: r,
-                      else: Map.put(r, "violations", Enum.map(critical, fn v -> Map.take(v, ["id", "description", "impact"]) end))
-                  end)
+                    result =
+                      %{"type" => "accessibility_critical", "passed" => passed, "critical_count" => length(critical)}
+                      |> then(fn r ->
+                        if passed,
+                          do: r,
+                          else: Map.put(r, "violations", Enum.map(critical, fn v -> Map.take(v, ["id", "description", "impact"]) end))
+                      end)
 
-                {[result | results], baselines}
+                    {[result | results], baselines}
+
+                  _ ->
+                    result = %{"type" => "accessibility_critical", "passed" => nil}
+                    {[result | results], baselines}
+                end
             end
 
           t when t in ["lcp_ms", "cls", "inp_ms", "tbt_ms"] ->

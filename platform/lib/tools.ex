@@ -43,6 +43,12 @@ defmodule Contexla.Platform.Tools do
     ])
   end
 
+  @doc """
+  Resets a running invocation back to pending before Oban retries the DispatchWorker job.
+  Idempotent — no-op if the sweeper already finalized the invocation.
+  """
+  def reset_for_retry(id), do: Invocations.reset_to_pending(id)
+
   @doc "Expires all pending invocations past their queue_timeout_seconds."
   def expire_timed_out, do: Invocations.expire_timed_out()
 

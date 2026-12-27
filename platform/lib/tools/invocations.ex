@@ -78,6 +78,20 @@ defmodule Contexla.Platform.Tools.Invocations do
   end
 
   @doc """
+  Resets a running invocation back to pending so Oban can retry the DispatchWorker job.
+
+  Called before the worker returns a retryable error. No-op when the QueueTimeoutSweeper
+  or a concurrent completion has already finalized the invocation.
+  """
+  def reset_to_pending(id) do
+    from(i in Invocation, where: i.id == ^id and i.status == :running)
+    |> Repo.update_all(
+      set: [status: :pending, started_at: nil, worker_node: nil, location_tag: nil]
+    )
+    :ok
+  end
+
+  @doc """
   Marks all pending invocations past their `queue_timeout_seconds` as failed
   with execution_status `:queue_timeout`. Safe to run concurrently on multiple
   nodes — the conditional WHERE ensures each row is updated at most once.
