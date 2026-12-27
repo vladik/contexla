@@ -171,6 +171,11 @@ function originAllowed(url, hasOrigins, ownOrigin, authorizedOrigins) {
 // When authorized_origins is set:
 //   - Requests to non-listed origins are aborted. URL parse failures fail closed.
 //   - The page's own origin is always allowed so same-origin assets load normally.
+//   - Known limitation: origin enforcement is applied only inside the route handler.
+//     Anonymous requests (no auth, origins-only) pass through route.continue() so
+//     Playwright enforces the block; redirect chains for anonymous-but-restricted
+//     sessions are not traversed manually. This gap only affects the rare case of
+//     origins-only enforcement with server-side redirects to unauthorized destinations.
 // When auth is configured:
 //   - The full redirect chain is traversed inside this handler via route.fetch()
 //     with maxRedirects: 0 so every hop is validated and credentials are injected.
@@ -178,6 +183,10 @@ function originAllowed(url, hasOrigins, ownOrigin, authorizedOrigins) {
 //   - route.continue({ headers }) and route.fulfill({ redirect_response }) are NOT
 //     used: Playwright #34994 confirms the handler is not reliably invoked again for
 //     redirect-following requests, so either approach would leak credentials.
+//   - Known limitation: because the browser receives the redirect destination's
+//     response body under the original request URL, relative-URL resolution and
+//     page.url() will reflect the original URL rather than the final destination.
+//     This does not affect absolute-URL assets or the HTTP response status check.
 async function applySecurityControls(context, params) {
   const authHeaders = buildAuthHeaders(params.auth);
   const hasOrigins = !!(params.authorized_origins && params.authorized_origins.length > 0);
