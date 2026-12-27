@@ -14,9 +14,10 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
     username password
     header_name header_value
     param_name param_value
-    oauth2_client_secret
     signing_secret
   )
+
+  @oauth_client_fields ~w(oauth2_client_secret)
 
   @oauth_token_fields ~w(access_token refresh_token token_expires_at token_scope)
 
@@ -48,6 +49,11 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
       |> Map.take(@credential_field_names)
       |> Map.reject(fn {_, v} -> is_nil(v) or v == "" end)
 
+    oauth_client_creds =
+      creds
+      |> Map.take(@oauth_client_fields)
+      |> Map.reject(fn {_, v} -> is_nil(v) or v == "" end)
+
     token_state =
       creds
       |> Map.take(@oauth_token_fields)
@@ -55,10 +61,14 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
 
     result =
       Repo.transaction(fn ->
-        # Only create credentials slot if static creds exist and slot not already migrated
         if map_size(static_creds) > 0 and
              not slot_exists?("connection", connection.id, "credentials") do
           create_credentials_slot(connection, static_creds)
+        end
+
+        if map_size(oauth_client_creds) > 0 and
+             not slot_exists?("connection", connection.id, "oauth_client") do
+          create_oauth_client_slot(connection.id, oauth_client_creds)
         end
 
         if map_size(token_state) > 0 and
@@ -108,6 +118,31 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
            resource_kind: "connection",
            resource_id: connection.id,
            slot: "credentials",
+           created_by_user_id: nil
+         })
+         |> Repo.insert() do
+      {:ok, _} -> :ok
+      {:error, cs} -> Repo.rollback(cs)
+    end
+  end
+
+  defp create_oauth_client_slot(connection_id, creds) do
+    secret_name = "conn-#{connection_id}-oauth-client"
+
+    secret =
+      case %Secret{}
+           |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, creds)
+           |> Repo.insert() do
+        {:ok, s} -> s
+        {:error, cs} -> Repo.rollback(cs)
+      end
+
+    case %Usage{}
+         |> Usage.changeset(%{
+           secret_id: secret.id,
+           resource_kind: "connection",
+           resource_id: connection_id,
+           slot: "oauth_client",
            created_by_user_id: nil
          })
          |> Repo.insert() do

@@ -73,9 +73,12 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   # Populates connection.credentials from Secrets before dispatch.
-  # Merges static credentials and OAuth token state into a single transient map.
-  # Errors (not_found, disabled, expired) produce an empty map rather than
-  # halting dispatch — the connector will fail naturally on missing credentials.
+  # Merges static credentials, OAuth client credentials, and OAuth token state
+  # into a single transient map. Errors produce an empty contribution rather than
+  # halting dispatch — the connector fails naturally on missing credentials.
+  # Connections without an id (unsaved, used in test_connection for :new) pass through unchanged.
+  defp with_credentials(%Connection{id: nil} = connection), do: connection
+
   defp with_credentials(%Connection{} = connection) do
     static =
       case Secrets.resolve_for_use("connection", connection.id, "credentials") do
@@ -83,13 +86,35 @@ defmodule Contexla.Platform.Connections.Gateway do
         {:error, _} -> %{}
       end
 
-    full =
-      case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
-        {:ok, tokens, _} -> Map.merge(static, tokens)
+    with_oauth_client =
+      case Secrets.resolve_for_use("connection", connection.id, "oauth_client") do
+        {:ok, client_creds, _} -> Map.merge(static, client_creds)
         {:error, _} -> static
       end
 
+    full =
+      case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
+        {:ok, tokens, _} -> Map.merge(with_oauth_client, tokens)
+        {:error, _} -> with_oauth_client
+      end
+
     %{connection | credentials: full}
+  end
+
+  # Fail-closed credential resolution for inbound webhooks.
+  # :not_found → no credentials slot configured → pass through (anonymous webhook).
+  # Any other error → credentials exist but are invalid/disabled/expired → reject.
+  defp resolve_webhook_credentials(%Connection{} = connection) do
+    case Secrets.resolve_for_use("connection", connection.id, "credentials") do
+      {:ok, payload, _} ->
+        {:ok, %{connection | credentials: payload}}
+
+      {:error, :not_found} ->
+        {:ok, connection}
+
+      {:error, reason} ->
+        {:error, {:credential_resolution_failed, reason}}
+    end
   end
 
   defp extract_error_code({:ok, _}), do: nil
@@ -309,22 +334,26 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_receive_webhook(request, %Connection{} = connection) do
-    connection = with_credentials(connection)
+    case resolve_webhook_credentials(connection) do
+      {:ok, connection} ->
+        case BundleRegistry.fetch_connector(connection.connector_key) do
+          {:ok, definition} ->
+            if function_exported?(definition.entry_module, :validate_webhook, 2) do
+              try do
+                definition.entry_module.validate_webhook(connection, request)
+              rescue
+                e -> {:error, {:connector_exception, Exception.message(e)}}
+              end
+            else
+              {:error, :not_supported}
+            end
 
-    case BundleRegistry.fetch_connector(connection.connector_key) do
-      {:ok, definition} ->
-        if function_exported?(definition.entry_module, :validate_webhook, 2) do
-          try do
-            definition.entry_module.validate_webhook(connection, request)
-          rescue
-            e -> {:error, {:connector_exception, Exception.message(e)}}
-          end
-        else
-          {:error, :not_supported}
+          {:error, :not_found} ->
+            {:error, {:unknown_connector, connection.connector_key}}
         end
 
-      {:error, :not_found} ->
-        {:error, {:unknown_connector, connection.connector_key}}
+      {:error, _} = err ->
+        err
     end
   end
 

@@ -46,6 +46,7 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
 
   @impl true
   def init(_opts) do
+    Phoenix.PubSub.subscribe(Contexla.PubSub, "connection_sessions")
     {:ok, %{sessions: %{}, monitors: %{}, pid_info: %{}}}
   end
 
@@ -76,17 +77,12 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
 
   @impl true
   def handle_cast({:close, connection_id}, state) do
-    case Map.pop(state.sessions, connection_id) do
-      {nil, sessions} ->
-        {:noreply, %{state | sessions: sessions}}
+    {:noreply, do_close_session(connection_id, state)}
+  end
 
-      {pid, sessions} when is_pid(pid) ->
-        SessionSupervisor.terminate_session(pid)
-        {:noreply, %{state | sessions: sessions}}
-
-      {{:backing_off, _, _, _, _}, sessions} ->
-        {:noreply, %{state | sessions: sessions}}
-    end
+  @impl true
+  def handle_info({:close_session, connection_id}, state) do
+    {:noreply, do_close_session(connection_id, state)}
   end
 
   @impl true
@@ -154,6 +150,16 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
 
       _ ->
         {:noreply, state}
+    end
+  end
+
+  defp do_close_session(connection_id, state) do
+    case Map.pop(state.sessions, connection_id) do
+      {nil, sessions} -> %{state | sessions: sessions}
+      {pid, sessions} when is_pid(pid) ->
+        SessionSupervisor.terminate_session(pid)
+        %{state | sessions: sessions}
+      {{:backing_off, _, _, _, _}, sessions} -> %{state | sessions: sessions}
     end
   end
 

@@ -89,7 +89,7 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
                Secrets.resolve_for_use("connection", conn.id, "credentials")
     end
 
-    test "OAuth client secret stored in credentials slot, not in settings" do
+    test "OAuth client secret stored in oauth_client slot, not credentials or settings" do
       ctx = admin_ctx()
 
       attrs = %{
@@ -104,8 +104,15 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
 
       {:ok, conn} = Connections.create_connection(ctx, attrs)
 
-      assert {:ok, payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
-      assert payload["oauth2_client_secret"] == "s3cr3t-client"
+      # oauth2_client_secret lives in the dedicated oauth_client slot
+      assert {:ok, oauth_payload, _} = Secrets.resolve_for_use("connection", conn.id, "oauth_client")
+      assert oauth_payload["oauth2_client_secret"] == "s3cr3t-client"
+
+      # auth_type goes to the credentials slot; client secret must not bleed in
+      assert {:ok, cred_payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      assert cred_payload["auth_type"] == "oauth2"
+      refute Map.has_key?(cred_payload, "oauth2_client_secret")
+
       # Must not be in settings
       refute (conn.settings || %{})["oauth2_client_secret"]
     end
@@ -208,7 +215,7 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
       refute Map.has_key?(stored, "token_expires_at")
     end
 
-    test "credential slot and oauth_tokens slot are independent" do
+    test "credential, oauth_client, and oauth_tokens slots are independent" do
       ctx = admin_ctx()
       {:ok, conn} = Connections.create_connection(ctx, bearer_attrs())
 
@@ -218,15 +225,19 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
           "token_expires_at" => System.os_time(:second) + 3600
         })
 
-      # Credentials slot unchanged
+      # Credentials slot unchanged — no token fields, no client secret
       assert {:ok, cred_payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
       assert cred_payload["auth_type"] == "bearer"
       refute Map.has_key?(cred_payload, "access_token")
+      refute Map.has_key?(cred_payload, "oauth2_client_secret")
 
       # Token slot only has token fields
       assert {:ok, token_payload, _} = Secrets.resolve_for_use("connection", conn.id, "oauth_tokens")
       assert token_payload["access_token"] == "at-separate"
       refute Map.has_key?(token_payload, "auth_type")
+
+      # No oauth_client slot for a bearer connection
+      assert {:error, :not_found} = Secrets.resolve_for_use("connection", conn.id, "oauth_client")
     end
   end
 

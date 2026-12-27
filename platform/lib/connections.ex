@@ -10,14 +10,18 @@ defmodule Contexla.Platform.Connections do
   ## Credential slots per connection
 
   - `"credentials"` — static auth config: auth_type, token, username, password,
-    header_name/value, param_name/value, oauth2_client_secret, signing_secret.
-    Managed by admins; replaced via `create_connection` / `update_connection`.
+    header_name/value, param_name/value, signing_secret. Managed by admins;
+    replaced via `create_connection` / `update_connection`.
+  - `"oauth_client"` — OAuth2 client credentials: oauth2_client_secret.
+    Admin-managed; may be shared across connections.
   - `"oauth_tokens"` — dynamic token state: access_token, refresh_token,
     token_expires_at, token_scope. Updated by the OAuth runtime via
     `store_oauth_tokens/2`; never touched by admin credential rotation.
 
   Credential updates (including OAuth token exchange) close any open sessions so
-  the next request picks up the fresh credentials.
+  the next request picks up the fresh credentials. Changes are broadcast via
+  `Contexla.PubSub` on `"connection_sessions"` so all nodes invalidate cached
+  sessions for the affected connection.
   """
 
   alias Contexla.Platform.{Repo, Secrets, AuditLog}
@@ -28,6 +32,7 @@ defmodule Contexla.Platform.Connections do
   alias Contexla.Platform.Secrets.{Secret, Usage}
 
   @oauth_token_fields ~w(access_token refresh_token token_expires_at token_scope)
+  @oauth_client_fields ~w(oauth2_client_secret)
 
   def list_connections, do: ConnectionStore.list_all()
 
@@ -102,6 +107,7 @@ defmodule Contexla.Platform.Connections do
       {:ok, updated} ->
         Sessions.close(updated.id)
         Guard.reset(updated.id)
+        Phoenix.PubSub.broadcast(Contexla.PubSub, "connection_sessions", {:close_session, updated.id})
         {:ok, updated}
 
       {:error, _} = error ->
@@ -150,22 +156,31 @@ defmodule Contexla.Platform.Connections do
       |> Map.take(@oauth_token_fields)
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-    case Secrets.resolve_for_use("connection", connection_id, "oauth_tokens") do
-      {:ok, _existing, version} ->
-        do_replace_oauth_tokens(connection_id, token_fields, version)
+    result =
+      case Secrets.resolve_for_use("connection", connection_id, "oauth_tokens") do
+        {:ok, _existing, version} ->
+          do_replace_oauth_tokens(connection_id, token_fields, version)
 
-      {:error, :not_found} ->
-        case create_oauth_token_slot(connection_id, token_fields) do
-          :ok -> {:ok, token_fields}
-          error -> error
-        end
+        {:error, :not_found} ->
+          case create_oauth_token_slot(connection_id, token_fields) do
+            :ok -> {:ok, token_fields}
+            error -> error
+          end
 
-      {:error, :disabled} ->
-        {:error, :token_slot_disabled}
+        {:error, :disabled} ->
+          {:error, :token_slot_disabled}
 
-      {:error, :expired} ->
-        {:error, :token_slot_expired}
+        {:error, :expired} ->
+          {:error, :token_slot_expired}
+      end
+
+    if match?({:ok, _}, result) do
+      Sessions.close(connection_id)
+      Guard.reset(connection_id)
+      Phoenix.PubSub.broadcast(Contexla.PubSub, "connection_sessions", {:close_session, connection_id})
     end
+
+    result
   end
 
   # ── Private ──────────────────────────────────────────────────────────────────
@@ -192,10 +207,9 @@ defmodule Contexla.Platform.Connections do
   defp assign_credentials(_ctx, _connection, {:keep}), do: :ok
 
   defp assign_credentials(ctx, connection, {:clear}) do
-    case Secrets.unassign(ctx, "connection", connection.id, "credentials") do
-      :ok -> :ok
-      {:error, :not_found} -> :ok
-      {:error, reason} -> {:error, reason}
+    with :ok <- clear_slot(ctx, connection.id, "credentials"),
+         :ok <- clear_slot(ctx, connection.id, "oauth_client") do
+      :ok
     end
   end
 
@@ -205,12 +219,18 @@ defmodule Contexla.Platform.Connections do
       |> Map.take(@oauth_token_fields)
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
+    oauth_client_creds =
+      cred_map
+      |> Map.take(@oauth_client_fields)
+      |> Map.reject(fn {_, v} -> is_nil(v) or v == "" end)
+
     static_creds =
       cred_map
-      |> Map.drop(@oauth_token_fields)
+      |> Map.drop(@oauth_token_fields ++ @oauth_client_fields)
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-    with :ok <- assign_static_credentials(ctx, connection, static_creds) do
+    with :ok <- assign_static_credentials(ctx, connection, static_creds),
+         :ok <- assign_oauth_client(ctx, connection, oauth_client_creds) do
       if map_size(token_map) > 0 do
         case store_oauth_tokens(connection.id, token_map) do
           {:ok, _} -> :ok
@@ -219,6 +239,14 @@ defmodule Contexla.Platform.Connections do
       else
         :ok
       end
+    end
+  end
+
+  defp clear_slot(ctx, connection_id, slot) do
+    case Secrets.unassign(ctx, "connection", connection_id, slot) do
+      :ok -> :ok
+      {:error, :not_found} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -246,6 +274,30 @@ defmodule Contexla.Platform.Connections do
     end
   end
 
+  defp assign_oauth_client(_ctx, _connection, creds) when map_size(creds) == 0, do: :ok
+
+  defp assign_oauth_client(ctx, connection, creds) do
+    case Secrets.get_usage_for_slot("connection", connection.id, "oauth_client") do
+      {:ok, _usage} ->
+        case Secrets.replace_for_slot(ctx, "connection", connection.id, "oauth_client", creds) do
+          {:ok, _} ->
+            :ok
+
+          {:error, :version_conflict} ->
+            case Secrets.replace_for_slot(ctx, "connection", connection.id, "oauth_client", creds) do
+              {:ok, _} -> :ok
+              {:error, reason} -> {:error, reason}
+            end
+
+          {:error, reason} ->
+            {:error, reason}
+        end
+
+      {:error, :not_found} ->
+        create_oauth_client_secret(ctx, connection.id, connection.name, creds)
+    end
+  end
+
   defp create_credential_secret(ctx, connection_id, connection_name, payload) do
     suffix = System.unique_integer([:positive, :monotonic])
     secret_name = "conn-#{connection_id}-credentials-#{suffix}"
@@ -257,6 +309,21 @@ defmodule Contexla.Platform.Connections do
              payload
            ),
          {:ok, _} <- Secrets.assign(ctx, meta.id, "connection", connection_id, "credentials") do
+      :ok
+    end
+  end
+
+  defp create_oauth_client_secret(ctx, connection_id, connection_name, payload) do
+    suffix = System.unique_integer([:positive, :monotonic])
+    secret_name = "conn-#{connection_id}-oauth-client-#{suffix}"
+
+    with {:ok, meta} <-
+           Secrets.create(
+             ctx,
+             %{name: secret_name, description: "OAuth client: #{connection_name}"},
+             payload
+           ),
+         {:ok, _} <- Secrets.assign(ctx, meta.id, "connection", connection_id, "oauth_client") do
       :ok
     end
   end

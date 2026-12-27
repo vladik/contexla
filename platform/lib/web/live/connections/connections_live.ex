@@ -5,6 +5,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   alias Contexla.Platform.Connections.Connection
   alias Contexla.Platform.Connections.{Gateway, OAuth}
   alias Contexla.Platform.BundleRegistry
+  alias Contexla.Platform.Secrets
 
   @impl true
   def mount(_params, _session, socket) do
@@ -20,6 +21,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
      |> assign(:conn_supports_receive, false)
      |> assign(:conn_webhook_url, nil)
      |> assign(:conn_kv_entries, %{})
+     |> assign(:conn_oauth_connected, false)
      |> load_connections()}
   end
 
@@ -37,6 +39,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           |> assign(:conn_supports_receive, false)
           |> assign(:conn_webhook_url, nil)
           |> assign(:conn_kv_entries, %{})
+          |> assign(:conn_oauth_connected, false)
 
         :new ->
           socket
@@ -48,6 +51,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           |> assign(:conn_supports_receive, false)
           |> assign(:conn_webhook_url, nil)
           |> assign(:conn_kv_entries, default_kv_entries("http"))
+          |> assign(:conn_oauth_connected, false)
 
         :edit ->
           connection = Connections.get_connection!(params["id"])
@@ -68,6 +72,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
           |> assign(:conn_supports_receive, connector_supports_receive?(connection.connector_key))
           |> assign(:conn_webhook_url, webhook_url(connection.id))
           |> assign(:conn_kv_entries, initial_kv_entries(connection))
+          |> assign(:conn_oauth_connected, conn_oauth_connected?(connection.id))
       end
 
     {:noreply, socket}
@@ -214,6 +219,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
     {:noreply,
      socket
      |> assign(:conn_editing, updated_editing)
+     |> assign(:conn_oauth_connected, conn_oauth_connected?(updated_editing.id))
      |> load_connections()}
   end
 
@@ -625,7 +631,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                 </option>
               </select>
               <div :if={field.type == :oauth2} class="mt-1">
-                <div :if={OAuth.connected?(@conn_editing)} class="flex items-center gap-3">
+                <div :if={@conn_oauth_connected} class="flex items-center gap-3">
                   <span class="text-sm text-green-600">
                     <.icon name="hero-check-circle" class="inline size-4" /> Connected
                   </span>
@@ -638,7 +644,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
                     Re-authorize
                   </UIButton.button>
                 </div>
-                <div :if={not OAuth.connected?(@conn_editing)}>
+                <div :if={not @conn_oauth_connected}>
                   <UIButton.button type="button" phx-click="oauth2_authorize" variant="soft" size="sm">
                     Authorize access
                   </UIButton.button>
@@ -966,14 +972,11 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
 
   defp maybe_merge_credentials(:new, _, params), do: params
 
-  defp maybe_merge_credentials(:edit, existing_conn, params) do
-    existing_creds = existing_conn.credentials || %{}
-    new_creds = params["credentials"] || %{}
-
-    merged =
-      Map.merge(existing_creds, Map.reject(new_creds, fn {_k, v} -> v == "" end))
-
-    Map.put(params, "credentials", merged)
+  defp maybe_merge_credentials(:edit, _existing_conn, params) do
+    # Drop blank values so the domain treats un-filled fields as "keep existing"
+    # rather than overwriting the Secret with empty strings.
+    new_creds = Map.reject(params["credentials"] || %{}, fn {_k, v} -> v == "" end)
+    Map.put(params, "credentials", new_creds)
   end
 
   defp connector_supports_receive?(connector_key) do
@@ -1017,18 +1020,17 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
     fields
     |> Enum.filter(&(&1.type == :key_value_list))
     |> Map.new(fn field ->
-      store_map =
-        if field.store == :credentials,
-          do: connection.credentials || %{},
-          else: connection.settings || %{}
-
       pairs =
-        case store_map[to_string(field.key)] do
-          list when is_list(list) and list != [] ->
-            Enum.map(list, fn item -> {item["key"] || "", item["value"] || ""} end)
+        if field_store(field) == :credentials do
+          [{"", ""}]
+        else
+          case (connection.settings || %{})[to_string(field.key)] do
+            list when is_list(list) and list != [] ->
+              Enum.map(list, fn item -> {item["key"] || "", item["value"] || ""} end)
 
-          _ ->
-            [{"", ""}]
+            _ ->
+              [{"", ""}]
+          end
         end
 
       {to_string(field.key), pairs}
@@ -1116,5 +1118,14 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
 
   defp webhook_url(connection_id) do
     Contexla.Platform.Web.Endpoint.url() <> ~p"/webhooks/#{connection_id}"
+  end
+
+  defp conn_oauth_connected?(nil), do: false
+
+  defp conn_oauth_connected?(id) do
+    case Secrets.resolve_for_use("connection", id, "oauth_tokens") do
+      {:ok, %{"access_token" => token}, _} when is_binary(token) and token != "" -> true
+      _ -> false
+    end
   end
 end
