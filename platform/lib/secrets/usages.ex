@@ -97,15 +97,18 @@ defmodule Contexla.Platform.Secrets.Usages do
              |> Repo.delete_all()
 
            if count > 0 do
-             AuditLog.record_system(%{
-               action: "secret.usages_purged",
-               resource_type: resource_kind,
-               resource_id: resource_id,
-               metadata: %{count: count}
-             })
+             case AuditLog.record_system(%{
+                    action: "secret.usages_purged",
+                    resource_type: resource_kind,
+                    resource_id: resource_id,
+                    metadata: %{count: count}
+                  }) do
+               {:ok, _} -> :ok
+               {:error, reason} -> Repo.rollback({:audit_failed, reason})
+             end
+           else
+             :ok
            end
-
-           :ok
          end) do
       {:ok, :ok} -> :ok
       {:error, _} = err -> err
