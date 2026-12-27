@@ -11,6 +11,9 @@ defmodule Contexla.Platform.Intelligence do
   Each entry must implement `Contexla.Intelligence.Providers.Sdk.Provider`.
   """
 
+  alias Contexla.Platform.Secrets
+  alias Contexla.Platform.Identity.UserContext
+
   @doc "Returns all registered provider modules with their metadata."
   def providers do
     :contexla
@@ -38,5 +41,26 @@ defmodule Contexla.Platform.Intelligence do
   @spec default_provider() :: map() | nil
   def default_provider do
     List.first(providers())
+  end
+
+  # ── Provider credential management ──────────────────────────────────────────
+
+  @doc "Assigns an API key Secret to a provider. Requires admin context."
+  def assign_provider_credential(%UserContext{} = ctx, provider_key, secret_id) do
+    Secrets.assign(ctx, secret_id, "intelligence_provider", provider_key, "api_key")
+  end
+
+  @doc "Removes the API key Secret assignment for a provider. Requires admin context."
+  def unassign_provider_credential(%UserContext{} = ctx, provider_key) do
+    Secrets.unassign(ctx, "intelligence_provider", provider_key, "api_key")
+  end
+
+  @doc "Returns :assigned or :unassigned for a provider's api_key slot."
+  @spec get_provider_credential_status(String.t()) :: :assigned | :unassigned
+  def get_provider_credential_status(provider_key) do
+    case Secrets.get_usage_for_slot("intelligence_provider", provider_key, "api_key") do
+      {:ok, _} -> :assigned
+      {:error, :not_found} -> :unassigned
+    end
   end
 end

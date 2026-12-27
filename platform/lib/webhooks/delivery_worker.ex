@@ -1,6 +1,9 @@
 defmodule Contexla.Platform.Webhooks.DeliveryWorker do
   use Contexla.Platform.Execution.Worker, queue: :default, max_attempts: 5
 
+  require Logger
+
+  alias Contexla.Platform.{Secrets}
   alias Contexla.Platform.Webhooks.{Deliveries, Endpoints}
 
   @impl true
@@ -22,11 +25,11 @@ defmodule Contexla.Platform.Webhooks.DeliveryWorker do
   end
 
   defp attempt_delivery(delivery, endpoint) do
-    raw_secret = endpoint.signing_secret["secret"]
-    payload = build_payload(delivery)
-    body = Jason.encode!(payload)
-
-    with {:ok, key} <- decode_signing_key(raw_secret) do
+    with {:ok, raw_hex} <- resolve_signing_secret(endpoint.id),
+         {:ok, key} <- decode_key(raw_hex),
+         {:ok, url} <- resolve_delivery_url(endpoint.id, endpoint.url) do
+      payload = build_payload(delivery)
+      body = Jason.encode!(payload)
       signature = :crypto.mac(:hmac, :sha256, key, body) |> Base.encode16(case: :lower)
 
       headers = [
@@ -39,7 +42,7 @@ defmodule Contexla.Platform.Webhooks.DeliveryWorker do
       attempts = (delivery.attempt_count || 0) + 1
 
       result =
-        Finch.build(:post, endpoint.url, headers, body)
+        Finch.build(:post, url, headers, body)
         |> Finch.request(Contexla.Platform.Finch, receive_timeout: 10_000)
 
       case result do
@@ -57,18 +60,58 @@ defmodule Contexla.Platform.Webhooks.DeliveryWorker do
           {:error, msg}
       end
     else
-      {:error, :invalid_signing_secret} ->
-        mark_delivery(delivery, "failed", nil, "signing secret unavailable")
+      {:error, reason} ->
+        Logger.error("webhook delivery credential error",
+          delivery_id: delivery.id,
+          endpoint_id: endpoint.id,
+          reason: inspect(reason)
+        )
+
+        mark_delivery(delivery, "failed", nil, "credential error: #{inspect(reason)}")
         :ok
     end
   end
 
-  defp decode_signing_key(nil), do: {:error, :invalid_signing_secret}
+  defp resolve_signing_secret(endpoint_id) do
+    case Secrets.resolve_for_use("webhook_endpoint", endpoint_id, "signing_secret") do
+      {:ok, %{"secret" => raw_hex}, _} when is_binary(raw_hex) and raw_hex != "" ->
+        {:ok, raw_hex}
 
-  defp decode_signing_key(raw) do
-    {:ok, Base.decode16!(raw, case: :lower)}
-  rescue
-    ArgumentError -> {:error, :invalid_signing_secret}
+      {:ok, _, _} ->
+        {:error, :malformed_signing_secret}
+
+      {:error, :not_found} ->
+        {:error, :signing_secret_not_configured}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp resolve_delivery_url(endpoint_id, fallback_url) do
+    case Secrets.resolve_for_use("webhook_endpoint", endpoint_id, "url") do
+      {:ok, %{"url" => url}, _} when is_binary(url) and url != "" ->
+        {:ok, url}
+
+      {:ok, _, _} ->
+        {:error, :malformed_url_secret}
+
+      {:error, :not_found} when is_binary(fallback_url) and fallback_url != "" ->
+        {:ok, fallback_url}
+
+      {:error, :not_found} ->
+        {:error, :delivery_url_not_configured}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp decode_key(raw_hex) do
+    case Base.decode16(raw_hex, case: :lower) do
+      {:ok, key} -> {:ok, key}
+      :error -> {:error, :invalid_signing_key}
+    end
   end
 
   defp build_payload(delivery) do

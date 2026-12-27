@@ -122,7 +122,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
     instance = socket.assigns.instance
     attrs = Map.take(params, ["url", "events"])
 
-    case Webhooks.create_endpoint(instance.id, attrs) do
+    case Webhooks.create_endpoint(socket.assigns.current_user_context, instance.id, attrs) do
       {:ok, raw_secret, _endpoint} ->
         {:noreply,
          socket

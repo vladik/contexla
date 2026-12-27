@@ -7,6 +7,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
   is implemented once here.
   """
 
+  require Logger
+
   alias Contexla.Platform.{Secrets}
   alias Contexla.Platform.Intelligence
   alias Contexla.Platform.Intelligence.{ContextAssembler, Tools}
@@ -121,8 +123,12 @@ defmodule Contexla.Platform.Intelligence.Runner do
         result_text =
           if ctx do
             case Tools.dispatch(ctx, name, input) do
-              {:ok, text} -> text
-              {:error, text} -> "Error: #{text}"
+              {:ok, text} ->
+                text
+
+              {:error, reason} ->
+                Logger.warning("tool dispatch failed", tool: name, reason: inspect(reason))
+                "Error: tool execution failed"
             end
           else
             "Error: tool calls require a ctx"
@@ -156,11 +162,20 @@ defmodule Contexla.Platform.Intelligence.Runner do
   # Resolves managed provider credentials from Secrets if assigned.
   # :not_found → no managed key assigned; env-key fallback allowed in provider.
   # :disabled/:expired → hard error; assigned but invalid key must NOT trigger fallback.
+  # Payload missing api_key field → hard error; prevents nil from silently triggering env fallback.
   defp resolve_credential_opts(provider) do
     case Secrets.resolve_for_use("intelligence_provider", provider.key, "api_key") do
-      {:ok, payload, _} -> {:ok, [api_key: payload["api_key"]]}
-      {:error, :not_found} -> {:ok, []}
-      {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
+      {:ok, %{"api_key" => key}, _} when is_binary(key) and key != "" ->
+        {:ok, [api_key: key]}
+
+      {:ok, _, _} ->
+        {:error, {:credential_resolution_failed, :missing_api_key_field}}
+
+      {:error, :not_found} ->
+        {:ok, []}
+
+      {:error, reason} ->
+        {:error, {:credential_resolution_failed, reason}}
     end
   end
 

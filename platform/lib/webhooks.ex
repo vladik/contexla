@@ -18,7 +18,9 @@ defmodule Contexla.Platform.Webhooks do
   HMAC-SHA256 over the raw request body with the shared secret.
   """
 
+  alias Contexla.Platform.{Repo, Secrets}
   alias Contexla.Platform.Execution.Queue
+  alias Contexla.Platform.Identity.UserContext
 
   alias Contexla.Platform.Webhooks.{
     Deliveries,
@@ -37,13 +39,15 @@ defmodule Contexla.Platform.Webhooks do
   @doc """
   Creates a new webhook endpoint.
 
-  Generates a 32-byte signing secret. Returns `{:ok, raw_secret, endpoint}` where
+  Generates a 32-byte signing secret. Stores both the signing secret and the
+  endpoint URL in the Secrets domain. Returns `{:ok, raw_secret, endpoint}` where
   `raw_secret` is a hex string shown to the user exactly once.
   """
-  def create_endpoint(instance_id, attrs) do
+  def create_endpoint(%UserContext{} = ctx, instance_id, attrs) do
     raw_bytes = :crypto.strong_rand_bytes(32)
     raw_secret = Base.encode16(raw_bytes, case: :lower)
     prefix = String.slice(raw_secret, 0, 8)
+    url = attrs["url"]
 
     full_attrs =
       Map.merge(attrs, %{
@@ -52,9 +56,45 @@ defmodule Contexla.Platform.Webhooks do
         "signing_prefix" => prefix
       })
 
-    case Endpoints.insert(full_attrs) do
-      {:ok, endpoint} -> {:ok, raw_secret, endpoint}
-      {:error, reason} -> {:error, reason}
+    result =
+      Repo.transaction(fn ->
+        endpoint =
+          case Endpoints.insert(full_attrs) do
+            {:ok, e} -> e
+            {:error, cs} -> Repo.rollback({:endpoint_insert_failed, cs})
+          end
+
+        signing_meta =
+          case Secrets.create(ctx, %{name: "webhook-endpoint-#{endpoint.id}-signing"}, %{"secret" => raw_secret}) do
+            {:ok, m} -> m
+            {:error, reason} -> Repo.rollback({:signing_create_failed, reason})
+          end
+
+        case Secrets.assign(ctx, signing_meta.id, "webhook_endpoint", endpoint.id, "signing_secret") do
+          {:ok, _} -> :ok
+          {:error, reason} -> Repo.rollback({:signing_assign_failed, reason})
+        end
+
+        if is_binary(url) and url != "" do
+          url_meta =
+            case Secrets.create(ctx, %{name: "webhook-endpoint-#{endpoint.id}-url"}, %{"url" => url}) do
+              {:ok, m} -> m
+              {:error, reason} -> Repo.rollback({:url_create_failed, reason})
+            end
+
+          case Secrets.assign(ctx, url_meta.id, "webhook_endpoint", endpoint.id, "url") do
+            {:ok, _} -> :ok
+            {:error, reason} -> Repo.rollback({:url_assign_failed, reason})
+          end
+        end
+
+        {raw_secret, endpoint}
+      end)
+
+    case result do
+      {:ok, {raw_secret, endpoint}} -> {:ok, raw_secret, endpoint}
+      {:error, {:endpoint_insert_failed, cs}} -> {:error, cs}
+      {:error, _} = err -> err
     end
   end
 
@@ -62,8 +102,18 @@ defmodule Contexla.Platform.Webhooks do
 
   def delete_endpoint(id, instance_id) do
     case Endpoints.get_by(id, instance_id) do
-      nil -> {:error, :not_found}
-      endpoint -> Endpoints.delete(endpoint)
+      nil ->
+        {:error, :not_found}
+
+      endpoint ->
+        case Endpoints.delete(endpoint) do
+          {:ok, deleted} ->
+            _ = Secrets.unassign_resource("webhook_endpoint", id)
+            {:ok, deleted}
+
+          error ->
+            error
+        end
     end
   end
 

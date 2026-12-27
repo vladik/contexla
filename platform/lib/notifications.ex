@@ -14,7 +14,24 @@ defmodule Contexla.Platform.Notifications do
 
   def update_group(%Group{} = group, attrs), do: Groups.update(group, attrs)
 
-  def delete_group(%Group{} = group), do: Groups.delete(group)
+  def delete_group(%Group{} = group) do
+    recipients = Recipients.list_for_group(group.id)
+
+    Repo.transaction(fn ->
+      Enum.each(recipients, fn recipient ->
+        _ = Secrets.unassign_resource("notification_recipient", recipient.id)
+      end)
+
+      case Groups.delete(group) do
+        {:ok, deleted} -> deleted
+        {:error, cs} -> Repo.rollback(cs)
+      end
+    end)
+    |> case do
+      {:ok, deleted} -> {:ok, deleted}
+      {:error, _} = err -> err
+    end
+  end
 
   def fetch_group(id), do: Groups.get(id)
 
@@ -33,6 +50,7 @@ defmodule Contexla.Platform.Notifications do
     raw_bytes = :crypto.strong_rand_bytes(32)
     raw_secret = Base.encode16(raw_bytes, case: :lower)
     prefix = String.slice(raw_secret, 0, 8)
+    url = attrs["address"]
 
     recipient_attrs = Map.merge(attrs, %{"group_id" => group_id, "signing_prefix" => prefix})
 
@@ -44,18 +62,31 @@ defmodule Contexla.Platform.Notifications do
             {:error, cs} -> Repo.rollback({:recipient_insert_failed, cs})
           end
 
-        secret_name = "notif-recipient-#{recipient.id}-signing"
-
-        secret_meta =
-          case Secrets.create(ctx, %{name: secret_name}, %{"secret" => raw_secret}) do
+        signing_meta =
+          case Secrets.create(ctx, %{name: "notif-recipient-#{recipient.id}-signing"}, %{"secret" => raw_secret}) do
             {:ok, m} -> m
-            {:error, reason} -> Repo.rollback({:secret_create_failed, reason})
+            {:error, reason} -> Repo.rollback({:signing_create_failed, reason})
           end
 
-        case Secrets.assign(ctx, secret_meta.id, "notification_recipient", recipient.id, "signing_secret") do
-          {:ok, _} -> {raw_secret, recipient}
-          {:error, reason} -> Repo.rollback({:usage_assign_failed, reason})
+        case Secrets.assign(ctx, signing_meta.id, "notification_recipient", recipient.id, "signing_secret") do
+          {:ok, _} -> :ok
+          {:error, reason} -> Repo.rollback({:signing_assign_failed, reason})
         end
+
+        if is_binary(url) and url != "" do
+          url_meta =
+            case Secrets.create(ctx, %{name: "notif-recipient-#{recipient.id}-address"}, %{"url" => url}) do
+              {:ok, m} -> m
+              {:error, reason} -> Repo.rollback({:address_create_failed, reason})
+            end
+
+          case Secrets.assign(ctx, url_meta.id, "notification_recipient", recipient.id, "address") do
+            {:ok, _} -> :ok
+            {:error, reason} -> Repo.rollback({:address_assign_failed, reason})
+          end
+        end
+
+        {raw_secret, recipient}
       end)
 
     case result do
@@ -78,13 +109,22 @@ defmodule Contexla.Platform.Notifications do
         {:error, :not_found}
 
       recipient ->
-        case Recipients.delete(recipient) do
-          {:ok, deleted} ->
-            _ = Secrets.unassign_resource("notification_recipient", id)
-            {:ok, deleted}
+        Repo.transaction(fn ->
+          case Recipients.delete(recipient) do
+            {:ok, deleted} ->
+              case Secrets.unassign_resource("notification_recipient", id) do
+                :ok -> deleted
+                {:error, reason} -> Repo.rollback({:secrets_cleanup_failed, reason})
+              end
 
-          error ->
-            error
+            {:error, cs} ->
+              Repo.rollback(cs)
+          end
+        end)
+        |> case do
+          {:ok, deleted} -> {:ok, deleted}
+          {:error, {:secrets_cleanup_failed, reason}} -> {:error, reason}
+          {:error, _} = err -> err
         end
     end
   end

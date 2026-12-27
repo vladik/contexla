@@ -2,6 +2,8 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
+  alias Contexla.Platform.Intelligence
+  alias Contexla.Platform.Secrets
   alias Contexla.Platform.System
   alias Contexla.Platform.System.DataDir
   alias Contexla.Platform.Secrets.EncryptionKey
@@ -31,7 +33,10 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
      |> assign(:notification_from_email, System.get_setting("notification_from_email") || "")
      |> assign(:data_dir, DataDir.path())
      |> assign(:encryption_key, Application.get_env(:contexla, :encryption_key))
-     |> assign(:encryption_key_source, EncryptionKey.source())}
+     |> assign(:encryption_key_source, EncryptionKey.source())
+     |> assign(:intelligence_providers, Intelligence.providers())
+     |> assign(:provider_credential_statuses, load_provider_credential_statuses())
+     |> assign(:secret_picker_options, Secrets.picker_options(socket.assigns.current_user_context))}
   end
 
   @impl true
@@ -72,6 +77,40 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
     new_value = if socket.assigns.allow_user_instance_creation, do: "false", else: "true"
     System.set_setting("allow_user_instance_creation", new_value)
     {:noreply, assign(socket, :allow_user_instance_creation, new_value == "true")}
+  end
+
+  @impl true
+  def handle_event("assign_provider_credential", %{"provider_key" => key, "secret_id" => secret_id}, socket) do
+    case Intelligence.assign_provider_credential(socket.assigns.current_user_context, key, secret_id) do
+      {:ok, _} ->
+        {:noreply,
+         socket
+         |> assign(:provider_credential_statuses, load_provider_credential_statuses())
+         |> put_flash(:success, "Provider credential assigned.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not assign credential.")}
+    end
+  end
+
+  @impl true
+  def handle_event("unassign_provider_credential", %{"provider_key" => key}, socket) do
+    case Intelligence.unassign_provider_credential(socket.assigns.current_user_context, key) do
+      :ok ->
+        {:noreply,
+         socket
+         |> assign(:provider_credential_statuses, load_provider_credential_statuses())
+         |> put_flash(:success, "Provider credential removed.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not remove credential.")}
+    end
+  end
+
+  defp load_provider_credential_statuses do
+    Intelligence.providers()
+    |> Enum.map(fn p -> {p.key, Intelligence.get_provider_credential_status(p.key)} end)
+    |> Enum.into(%{})
   end
 
   @impl true
@@ -240,6 +279,56 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
                 </dd>
               </div>
             </dl>
+          </.form_section>
+
+          <%!-- AI provider credentials --%>
+          <.form_section
+            title="AI provider credentials"
+            description="Assign API key secrets to intelligence providers. Use the Secrets page to create a secret before assigning it here."
+          >
+            <div :if={@intelligence_providers == []} class="text-sm text-text-muted">
+              No intelligence providers are registered.
+            </div>
+            <div :if={@intelligence_providers != []} class="space-y-4">
+              <div
+                :for={provider <- @intelligence_providers}
+                class="flex items-start justify-between gap-4"
+              >
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-text">{provider.label}</p>
+                  <p class="mt-0.5 text-xs text-text-muted">
+                    {if Map.get(@provider_credential_statuses, provider.key) == :assigned,
+                       do: "API key assigned",
+                       else: "No API key assigned — provider will fall back to environment variable"}
+                  </p>
+                </div>
+                <div class="shrink-0">
+                  <%= if Map.get(@provider_credential_statuses, provider.key) == :assigned do %>
+                    <UIButton.button
+                      phx-click="unassign_provider_credential"
+                      phx-value-provider-key={provider.key}
+                      variant="soft"
+                      size="sm"
+                    >
+                      Remove
+                    </UIButton.button>
+                  <% else %>
+                    <form phx-submit="assign_provider_credential" class="flex items-center gap-2">
+                      <input type="hidden" name="provider_key" value={provider.key} />
+                      <select
+                        name="secret_id"
+                        required
+                        class="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:border-primary focus:outline-none"
+                      >
+                        <option value="">Select secret…</option>
+                        <option :for={{name, id} <- @secret_picker_options} value={id}>{name}</option>
+                      </select>
+                      <UIButton.button type="submit" variant="primary" size="sm">Assign</UIButton.button>
+                    </form>
+                  <% end %>
+                </div>
+              </div>
+            </div>
           </.form_section>
 
           <%!-- Administrator account --%>
