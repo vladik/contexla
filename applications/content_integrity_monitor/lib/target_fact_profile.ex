@@ -10,9 +10,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.TargetFactProfile do
 
   schema "integrity_target_fact_profiles" do
     field(:expected, Ecto.Enum, values: [:required, :optional, :excluded], default: :required)
+
     field(:comparison_type, Ecto.Enum,
       values: [:exists, :text, :text_case_insensitive, :text_prefix, :numeric, :date, :regex]
     )
+
     field(:pattern, :string)
     belongs_to(:source, Contexla.Applications.ContentIntegrityMonitor.Source)
     belongs_to(:fact, Contexla.Applications.ContentIntegrityMonitor.Fact)

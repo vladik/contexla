@@ -12,8 +12,6 @@ defmodule Contexla.Tools.WebCrawler.Crawler do
   status_code: nil and error: "...".
   """
 
-  require Logger
-
   @default_max_depth 3
   @default_max_urls 500
   @default_concurrency 5

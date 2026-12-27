@@ -30,5 +30,4 @@ defmodule Contexla.Applications.Sdk.BrowsingServices do
   @callback list_routing_profiles(instance_id :: binary()) :: [map()]
   @callback get_routing_profile(instance_id :: binary(), routing_id :: binary()) ::
               {:ok, map()} | {:error, :not_found | :unauthorized}
-
 end

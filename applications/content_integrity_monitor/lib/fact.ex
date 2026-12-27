@@ -13,7 +13,12 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Fact do
     field(:name, :string)
     field(:description, :string)
     belongs_to(:monitor, Contexla.Applications.ContentIntegrityMonitor.Monitor)
-    has_many(:target_fact_profiles, Contexla.Applications.ContentIntegrityMonitor.TargetFactProfile)
+
+    has_many(
+      :target_fact_profiles,
+      Contexla.Applications.ContentIntegrityMonitor.TargetFactProfile
+    )
+
     timestamps(type: :utc_datetime)
   end
 

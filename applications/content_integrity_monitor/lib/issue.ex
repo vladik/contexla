@@ -10,20 +10,24 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Issue do
 
   schema "integrity_issues" do
     field(:ref_id, :string)
-    field(:kind, Ecto.Enum, values: [
-      :scope_unreachable,
-      :source_unreachable,
-      :target_unreachable,
-      :entity_missing,
-      :fact_missing,
-      :value_mismatch,
-      :format_violation,
-      # legacy kinds kept for backward compatibility
-      :overdue,
-      :mismatch,
-      :missing,
-      :unavailable
-    ])
+
+    field(:kind, Ecto.Enum,
+      values: [
+        :scope_unreachable,
+        :source_unreachable,
+        :target_unreachable,
+        :entity_missing,
+        :fact_missing,
+        :value_mismatch,
+        :format_violation,
+        # legacy kinds kept for backward compatibility
+        :overdue,
+        :mismatch,
+        :missing,
+        :unavailable
+      ]
+    )
+
     field(:status, Ecto.Enum, values: [:open, :acknowledged, :resolved], default: :open)
     field(:summary, :string)
     field(:occurrence_count, :integer, default: 1)
@@ -32,9 +36,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Issue do
     field(:resolved_at, :utc_datetime)
     belongs_to(:monitor, Contexla.Applications.ContentIntegrityMonitor.Monitor)
     belongs_to(:source, Contexla.Applications.ContentIntegrityMonitor.Source)
+
     belongs_to(:target, Contexla.Applications.ContentIntegrityMonitor.Source,
       foreign_key: :target_id
     )
+
     belongs_to(:fact, Contexla.Applications.ContentIntegrityMonitor.Fact, foreign_key: :fact_id)
     belongs_to(:current_observation, Contexla.Applications.ContentIntegrityMonitor.Observation)
     timestamps(type: :utc_datetime)

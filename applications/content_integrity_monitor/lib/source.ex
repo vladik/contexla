@@ -13,7 +13,12 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Source do
     field(:name, :string)
     field(:role, Ecto.Enum, values: [:scope, :source, :target])
     field(:connection_id, :binary_id)
-    field(:fetch_strategy, Ecto.Enum, values: [:fetch_entity, :fetch_all_entities], default: :fetch_entity)
+
+    field(:fetch_strategy, Ecto.Enum,
+      values: [:fetch_entity, :fetch_all_entities],
+      default: :fetch_entity
+    )
+
     field(:url, :string)
     field(:array_path, :string)
     field(:ref_field, :string, default: "id")
@@ -22,9 +27,13 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Source do
     field(:static_refs, :string)
     field(:sort_order, :integer, default: 0)
     belongs_to(:monitor, Contexla.Applications.ContentIntegrityMonitor.Monitor)
-    has_many(:target_fact_profiles, Contexla.Applications.ContentIntegrityMonitor.TargetFactProfile,
+
+    has_many(
+      :target_fact_profiles,
+      Contexla.Applications.ContentIntegrityMonitor.TargetFactProfile,
       foreign_key: :source_id
     )
+
     timestamps(type: :utc_datetime)
   end
 

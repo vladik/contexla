@@ -294,8 +294,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
   end
 
   def handle_event("toggle_target_mapping_json", _params, socket) do
-    {:noreply,
-     assign(socket, target_mapping_json_view: !socket.assigns.target_mapping_json_view)}
+    {:noreply, assign(socket, target_mapping_json_view: !socket.assigns.target_mapping_json_view)}
   end
 
   # -- Scope tab --
@@ -323,7 +322,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
   def handle_event("validate_scope", %{"source" => attrs}, socket) do
     monitor = socket.assigns.selected_monitor
     scope = scope_source(monitor)
-    connection_id = if socket.assigns.scope_is_manual, do: nil, else: socket.assigns.scope_connection_id
+
+    connection_id =
+      if socket.assigns.scope_is_manual, do: nil, else: socket.assigns.scope_connection_id
 
     attrs =
       attrs
@@ -478,7 +479,12 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
         {:noreply,
          socket
          |> put_flash(:info, "Fact deleted.")
-         |> assign(selected_monitor: refreshed, fact_form_state: nil, fact_form: nil, confirm_delete_fact_id: nil)}
+         |> assign(
+           selected_monitor: refreshed,
+           fact_form_state: nil,
+           fact_form: nil,
+           confirm_delete_fact_id: nil
+         )}
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Could not delete fact.")}
@@ -602,7 +608,12 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
         {:noreply,
          socket
          |> put_flash(:info, "Source deleted.")
-         |> assign(selected_monitor: refreshed, source_form_state: nil, source_form: nil, confirm_delete_source_id: nil)}
+         |> assign(
+           selected_monitor: refreshed,
+           source_form_state: nil,
+           source_form: nil,
+           confirm_delete_source_id: nil
+         )}
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Could not delete source.")}
@@ -675,9 +686,15 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
       Enum.map(socket.assigns.target_profile_rows, fn
         {^fact_id, key, name, _exp, _comp, _pat} ->
           exp = if expected, do: String.to_existing_atom(expected), else: :required
-          comp = if comparison_type && comparison_type != "", do: String.to_existing_atom(comparison_type), else: nil
+
+          comp =
+            if comparison_type && comparison_type != "",
+              do: String.to_existing_atom(comparison_type),
+              else: nil
+
           pat = if pattern && pattern != "", do: pattern, else: nil
           {fact_id, key, name, exp, comp, pat}
+
         row ->
           row
       end)
@@ -736,9 +753,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
 
     case result do
       {:ok, saved_source} ->
-        profiles = Enum.map(socket.assigns.target_profile_rows, fn {fact_id, _key, _name, expected, comparison_type, pattern} ->
-          {fact_id, expected, comparison_type, pattern}
-        end)
+        profiles =
+          Enum.map(socket.assigns.target_profile_rows, fn {fact_id, _key, _name, expected,
+                                                           comparison_type, pattern} ->
+            {fact_id, expected, comparison_type, pattern}
+          end)
 
         Monitors.upsert_target_fact_profiles(instance, saved_source.id, profiles)
 
@@ -747,14 +766,18 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
         {:noreply,
          socket
          |> put_flash(:info, "Target saved.")
-         |> assign(selected_monitor: refreshed, target_form_state: nil, target_form: nil, target_profile_rows: [])}
+         |> assign(
+           selected_monitor: refreshed,
+           target_form_state: nil,
+           target_form: nil,
+           target_profile_rows: []
+         )}
 
       {:error, %Ecto.Changeset{} = cs} ->
         {:noreply, assign(socket, target_form: to_form(cs, as: :source))}
 
       {:error, reason} ->
-        {:noreply,
-         put_flash(socket, :error, "Could not save target: #{inspect(reason)}.")}
+        {:noreply, put_flash(socket, :error, "Could not save target: #{inspect(reason)}.")}
     end
   end
 
@@ -767,7 +790,12 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
         {:noreply,
          socket
          |> put_flash(:info, "Target deleted.")
-         |> assign(selected_monitor: refreshed, target_form_state: nil, target_form: nil, confirm_delete_target_id: nil)}
+         |> assign(
+           selected_monitor: refreshed,
+           target_form_state: nil,
+           target_form: nil,
+           confirm_delete_target_id: nil
+         )}
 
       {:error, _} ->
         {:noreply, put_flash(socket, :error, "Could not delete target.")}
@@ -803,7 +831,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
 
     case Monitors.move_source(socket.assigns.instance, id, direction) do
       :ok ->
-        {:ok, refreshed} = Monitors.get_monitor(socket.assigns.instance, socket.assigns.selected_monitor.id)
+        {:ok, refreshed} =
+          Monitors.get_monitor(socket.assigns.instance, socket.assigns.selected_monitor.id)
+
         {:noreply, assign(socket, selected_monitor: refreshed)}
 
       {:error, _} ->
@@ -816,7 +846,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
 
     case Monitors.move_source(socket.assigns.instance, id, direction) do
       :ok ->
-        {:ok, refreshed} = Monitors.get_monitor(socket.assigns.instance, socket.assigns.selected_monitor.id)
+        {:ok, refreshed} =
+          Monitors.get_monitor(socket.assigns.instance, socket.assigns.selected_monitor.id)
+
         {:noreply, assign(socket, selected_monitor: refreshed)}
 
       {:error, _} ->
@@ -2105,7 +2137,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
 
   # -- Private: display helpers --
 
-  defp mapping_placeholder_for("generic_http_html"), do: "e.g. h1.product-name or [data-field=title]"
+  defp mapping_placeholder_for("generic_http_html"),
+    do: "e.g. h1.product-name or [data-field=title]"
+
   defp mapping_placeholder_for("csv"), do: "e.g. ProductName (column header)"
   defp mapping_placeholder_for(_), do: "e.g. data.name or fields.Title.value"
 
@@ -2120,7 +2154,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Web.CollectionLive do
       {"Regex pattern", "regex"}
     ]
   end
-
 
   defp tags_from_monitor(monitor) do
     (monitor.entity_type || "")

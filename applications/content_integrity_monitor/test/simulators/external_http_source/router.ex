@@ -10,9 +10,21 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Test.Simulators.External
   plug(:dispatch)
 
   @programs %{
-    "PN100" => %{name: "Practical Nursing", credential: "Ontario College Advanced Diploma", duration: "3 years"},
-    "PN101" => %{name: "Computer Programming", credential: "Ontario College Diploma", duration: "2 years"},
-    "PN102" => %{name: "Business Administration", credential: "Ontario College Certificate", duration: "1 year"}
+    "PN100" => %{
+      name: "Practical Nursing",
+      credential: "Ontario College Advanced Diploma",
+      duration: "3 years"
+    },
+    "PN101" => %{
+      name: "Computer Programming",
+      credential: "Ontario College Diploma",
+      duration: "2 years"
+    },
+    "PN102" => %{
+      name: "Business Administration",
+      credential: "Ontario College Certificate",
+      duration: "1 year"
+    }
   }
 
   get "/scope/programs" do

@@ -22,8 +22,12 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.ComparisonPolicy do
         pattern = Map.get(context, :pattern)
 
         cond do
-          is_nil(context.value) -> :missing
-          is_nil(pattern) or pattern == "" -> :healthy
+          is_nil(context.value) ->
+            :missing
+
+          is_nil(pattern) or pattern == "" ->
+            :healthy
+
           true ->
             case Regex.compile(pattern) do
               {:ok, re} -> if Regex.match?(re, context.value), do: :healthy, else: :mismatch

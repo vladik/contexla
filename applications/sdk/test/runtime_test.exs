@@ -53,7 +53,8 @@ defmodule Contexla.Applications.Sdk.Test.RuntimeTest do
       do: {:invocation, actor_id, instance_id, invocation_id}
 
     @impl true
-    def create_schedule(actor_id, instance_id, attrs), do: {:schedule, actor_id, instance_id, attrs}
+    def create_schedule(actor_id, instance_id, attrs),
+      do: {:schedule, actor_id, instance_id, attrs}
 
     @impl true
     def list_schedules(instance_id, resource_id), do: [{instance_id, resource_id}]

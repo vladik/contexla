@@ -174,14 +174,14 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
               <div class="flex shrink-0 items-center gap-2">
                 <UIButton.button
                   variant="ghost"
-                  size="xs"
+                  size="sm"
                   navigate={"/browsing/routing-profiles/#{profile.id}/edit"}
                 >
                   Edit
                 </UIButton.button>
                 <UIButton.button
                   variant="ghost"
-                  size="xs"
+                  size="sm"
                   phx-click="delete"
                   phx-value-id={profile.id}
                   data-confirm="Delete this routing profile?"

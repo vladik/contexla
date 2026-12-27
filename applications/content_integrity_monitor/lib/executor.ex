@@ -122,7 +122,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
 
     case discover_entity_ids(scope_source) do
       {:ok, []} ->
-        update_check(scope_check, %{status: :failed, error: Error.map(:empty_collection, "scope_discovery")})
+        update_check(scope_check, %{
+          status: :failed,
+          error: Error.map(:empty_collection, "scope_discovery")
+        })
+
         fail(run, :empty_collection)
 
       {:ok, entity_ids} ->
@@ -309,7 +313,14 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
             normalized_value = ComparisonPolicy.normalize(raw_value, comparison_type)
 
             {authority_value, authority_status} =
-              resolve_authority(primary_sources, evidence, entity_id, run.source_checks, fact, comparison_type)
+              resolve_authority(
+                primary_sources,
+                evidence,
+                entity_id,
+                run.source_checks,
+                fact,
+                comparison_type
+              )
 
             state =
               ComparisonPolicy.evaluate(%{
@@ -571,7 +582,14 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
     end
   end
 
-  defp resolve_authority(primary_sources, evidence, entity_id, source_checks, fact, comparison_type \\ :text) do
+  defp resolve_authority(
+         primary_sources,
+         evidence,
+         entity_id,
+         source_checks,
+         fact,
+         comparison_type \\ :text
+       ) do
     owner =
       Enum.find(primary_sources, fn p ->
         Map.get(p.mappings || %{}, fact.key) not in [nil, ""]

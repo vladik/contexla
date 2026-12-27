@@ -173,8 +173,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
       attrs = Map.put(attrs, "application_instance_id", instance.id)
 
       case %Monitor{} |> Monitor.changeset(attrs) |> repo().insert() do
-        {:ok, monitor} -> {:ok, repo().preload(monitor, [:facts, sources: sorted_sources_query()])}
-        error -> error
+        {:ok, monitor} ->
+          {:ok, repo().preload(monitor, [:facts, sources: sorted_sources_query()])}
+
+        error ->
+          error
       end
     end
   end
@@ -183,8 +186,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
     with :ok <- ensure_instance(instance),
          {:ok, monitor} <- get_monitor(instance, monitor_id) do
       case monitor |> Monitor.changeset(attrs) |> repo().update() do
-        {:ok, updated} -> {:ok, repo().preload(updated, [:facts, sources: sorted_sources_query()])}
-        error -> error
+        {:ok, updated} ->
+          {:ok, repo().preload(updated, [:facts, sources: sorted_sources_query()])}
+
+        error ->
+          error
       end
     end
   end
@@ -247,7 +253,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
 
         monitor ->
           attrs = attrs |> normalize_source_attrs() |> Map.put("monitor_id", monitor.id)
-          role = attrs["role"] |> then(&if is_binary(&1), do: String.to_existing_atom(&1), else: &1)
+
+          role =
+            attrs["role"] |> then(&if is_binary(&1), do: String.to_existing_atom(&1), else: &1)
 
           max_order =
             Source
@@ -260,7 +268,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
           repo().transaction(fn ->
             with {:ok, source} <- %Source{} |> Source.changeset(attrs) |> repo().insert() do
               if source.role == :scope do
-                case monitor |> Monitor.changeset(%{scope_source_id: source.id}) |> repo().update() do
+                case monitor
+                     |> Monitor.changeset(%{scope_source_id: source.id})
+                     |> repo().update() do
                   {:ok, _} -> source
                   {:error, reason} -> repo().rollback(reason)
                 end
@@ -292,7 +302,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
               result =
                 cond do
                   updated.role == :scope ->
-                    monitor |> Monitor.changeset(%{scope_source_id: updated.id}) |> repo().update()
+                    monitor
+                    |> Monitor.changeset(%{scope_source_id: updated.id})
+                    |> repo().update()
 
                   old_role == :scope and monitor.scope_source_id == updated.id ->
                     monitor |> Monitor.changeset(%{scope_source_id: nil}) |> repo().update()
@@ -353,7 +365,8 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
             source_id: target_id,
             fact_id: fact_id,
             expected: expected,
-            comparison_type: if(comparison_type == "" or is_nil(comparison_type), do: nil, else: comparison_type),
+            comparison_type:
+              if(comparison_type == "" or is_nil(comparison_type), do: nil, else: comparison_type),
             pattern: if(pattern == "" or is_nil(pattern), do: nil, else: pattern)
           }
 
@@ -385,7 +398,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
           siblings =
             Source
             |> where([s], s.monitor_id == ^source.monitor_id and s.role == ^source.role)
-            |> order_by([s], [asc: s.sort_order, asc: s.inserted_at])
+            |> order_by([s], asc: s.sort_order, asc: s.inserted_at)
             |> repo().all()
 
           idx = Enum.find_index(siblings, &(&1.id == source.id))
@@ -471,7 +484,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
              |> repo().insert(),
            :ok <-
              insert_all(demo_facts(), fn attrs ->
-               %Fact{} |> Fact.changeset(Map.put(attrs, :monitor_id, monitor.id)) |> repo().insert()
+               %Fact{}
+               |> Fact.changeset(Map.put(attrs, :monitor_id, monitor.id))
+               |> repo().insert()
              end),
            {:ok, scope_source} <-
              %Source{}
@@ -646,7 +661,6 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
         current &&
           authority_observations[{current.run_id, current.fact_id, current.ref_id}]
 
-
       {issue.id,
        %{
          expected: authority && authority.normalized_value,
@@ -729,8 +743,8 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
        %{
          run: run,
          entity_count: run && length(run.summary["entity_ids"] || []),
-         states: run && run.summary["states"] || %{},
-         open_issues: run && run.summary["open_issues"] || 0
+         states: (run && run.summary["states"]) || %{},
+         open_issues: (run && run.summary["open_issues"]) || 0
        }}
     end)
   end

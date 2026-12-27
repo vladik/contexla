@@ -16,10 +16,18 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback invoke_operation(binary(), binary(), binary(), map(), keyword()) :: term()
   @callback enqueue(module(), map(), keyword()) :: {:ok, struct()} | {:error, term()}
 
-  @callback connection_read(connection_id :: binary(), path_template :: String.t(), entity_ref :: String.t() | nil) ::
+  @callback connection_read(
+              connection_id :: binary(),
+              path_template :: String.t(),
+              entity_ref :: String.t() | nil
+            ) ::
               {:ok, map()} | {:error, term()}
 
-  @callback connection_read_all(connection_id :: binary(), path_template :: String.t(), opts :: keyword()) ::
+  @callback connection_read_all(
+              connection_id :: binary(),
+              path_template :: String.t(),
+              opts :: keyword()
+            ) ::
               {:ok,
                %{
                  items: list(),
@@ -34,7 +42,11 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
 
   @callback list_connections() :: [map()]
 
-  @callback connection_write(connection_id :: binary(), path_template :: String.t(), params :: map()) ::
+  @callback connection_write(
+              connection_id :: binary(),
+              path_template :: String.t(),
+              params :: map()
+            ) ::
               {:ok, map()} | {:error, term()}
 
   @callback request_tool(binary(), binary(), binary(), binary(), map(), keyword()) ::
@@ -49,19 +61,37 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback list_schedules(instance_id :: binary(), resource_id :: String.t() | nil) ::
               [struct()]
 
-  @callback update_schedule(actor_id :: binary(), instance_id :: binary(), schedule_id :: binary(), attrs :: map()) ::
+  @callback update_schedule(
+              actor_id :: binary(),
+              instance_id :: binary(),
+              schedule_id :: binary(),
+              attrs :: map()
+            ) ::
               {:ok, struct()} | {:error, term()}
 
-  @callback delete_schedule(actor_id :: binary(), instance_id :: binary(), schedule_id :: binary()) ::
+  @callback delete_schedule(
+              actor_id :: binary(),
+              instance_id :: binary(),
+              schedule_id :: binary()
+            ) ::
               {:ok, struct()} | {:error, term()}
 
-  @callback create_maintenance_window(actor_id :: binary(), instance_id :: binary(), resource_id :: String.t(), attrs :: map()) ::
+  @callback create_maintenance_window(
+              actor_id :: binary(),
+              instance_id :: binary(),
+              resource_id :: String.t(),
+              attrs :: map()
+            ) ::
               {:ok, struct()} | {:error, term()}
 
   @callback list_maintenance_windows(instance_id :: binary(), resource_id :: String.t()) ::
               [struct()]
 
-  @callback delete_maintenance_window(actor_id :: binary(), instance_id :: binary(), window_id :: binary()) ::
+  @callback delete_maintenance_window(
+              actor_id :: binary(),
+              instance_id :: binary(),
+              window_id :: binary()
+            ) ::
               {:ok, struct()} | {:error, term()}
 
   @callback in_maintenance?(instance_id :: binary(), resource_id :: String.t()) :: boolean()

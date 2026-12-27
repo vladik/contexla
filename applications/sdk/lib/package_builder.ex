@@ -28,18 +28,20 @@ defmodule Contexla.Applications.Sdk.PackageBuilder do
     end
   end
 
-  defp validate_manifest(%{
-         "manifestVersion" => @manifest_version,
-         "applicationId" => id,
-         "name" => name,
-         "icon" => icon,
-         "version" => version,
-         "otpApplication" => application,
-         "entryModule" => entry_module,
-         "sdkRequirement" => sdk_requirement,
-         "surfaces" => surfaces,
-         "operations" => operations
-       } = manifest)
+  defp validate_manifest(
+         %{
+           "manifestVersion" => @manifest_version,
+           "applicationId" => id,
+           "name" => name,
+           "icon" => icon,
+           "version" => version,
+           "otpApplication" => application,
+           "entryModule" => entry_module,
+           "sdkRequirement" => sdk_requirement,
+           "surfaces" => surfaces,
+           "operations" => operations
+         } = manifest
+       )
        when is_binary(id) and is_binary(name) and is_binary(version) and
               is_binary(application) and is_binary(entry_module) and is_binary(icon) and
               is_binary(sdk_requirement) and is_list(surfaces) and is_map(operations) do
@@ -134,7 +136,9 @@ defmodule Contexla.Applications.Sdk.PackageBuilder do
   defp valid_surface?(_), do: false
 
   defp valid_queue?(q) when is_map(q),
-    do: is_binary(q["name"]) and q["name"] != "" and is_integer(q["concurrency"]) and q["concurrency"] > 0
+    do:
+      is_binary(q["name"]) and q["name"] != "" and is_integer(q["concurrency"]) and
+        q["concurrency"] > 0
 
   defp valid_queue?(_), do: false
 
@@ -144,9 +148,17 @@ defmodule Contexla.Applications.Sdk.PackageBuilder do
   end
 
   defp surface_roles_valid?(surfaces) do
-    default_instances = Enum.count(surfaces, &(is_map(&1) and &1["role"] == "instance" and &1["default"] == true))
+    default_instances =
+      Enum.count(surfaces, &(is_map(&1) and &1["role"] == "instance" and &1["default"] == true))
+
     new_surfaces = Enum.count(surfaces, &(is_map(&1) and &1["role"] == "new"))
-    settings_surfaces = Enum.count(surfaces, &(is_map(&1) and &1["role"] == "instance" and Map.get(&1, "kind") == "settings"))
+
+    settings_surfaces =
+      Enum.count(
+        surfaces,
+        &(is_map(&1) and &1["role"] == "instance" and Map.get(&1, "kind") == "settings")
+      )
+
     default_instances == 1 and new_surfaces == 1 and settings_surfaces == 1
   end
 

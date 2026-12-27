@@ -138,6 +138,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
           {:ok, map()} | {:error, term()}
   def connection_read(connection_id, path_template, entity_ref \\ nil)
   def connection_read(nil, _path_template, _entity_ref), do: {:error, :no_connection}
+
   def connection_read(connection_id, path_template, entity_ref),
     do: platform().connection_read(connection_id, path_template, entity_ref)
 
@@ -162,6 +163,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
           | {:error, term()}
   def connection_read_all(connection_id, path_template, opts \\ [])
   def connection_read_all(nil, _path_template, _opts), do: {:error, :no_connection}
+
   def connection_read_all(connection_id, path_template, opts),
     do: platform().connection_read_all(connection_id, path_template, opts)
 
@@ -204,6 +206,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @spec connection_write(binary() | nil, String.t(), connection_write_params()) ::
           {:ok, map()} | {:error, term()}
   def connection_write(nil, _path_template, _params), do: {:error, :no_connection}
+
   def connection_write(connection_id, path_template, params),
     do: platform().connection_write(connection_id, path_template, params)
 
@@ -295,6 +298,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @spec notify(binary() | nil, String.t(), String.t(), map()) :: :ok
   def notify(group_id, subject, body, metadata \\ %{})
   def notify(nil, _subject, _body, _metadata), do: :ok
+
   def notify(group_id, subject, body, metadata),
     do: platform().notify(group_id, subject, body, metadata)
 
@@ -378,6 +382,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @spec list_available_locations(binary()) :: [String.t()]
   def list_available_locations(tool_id) do
     svc = platform()
+
     if function_exported?(svc, :list_available_locations, 1),
       do: svc.list_available_locations(tool_id),
       else: []

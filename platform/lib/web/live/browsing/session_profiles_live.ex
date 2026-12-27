@@ -177,14 +177,14 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
               <div class="flex shrink-0 items-center gap-2">
                 <UIButton.button
                   variant="ghost"
-                  size="xs"
+                  size="sm"
                   navigate={"/browsing/session-profiles/#{session.id}/edit"}
                 >
                   Edit
                 </UIButton.button>
                 <UIButton.button
                   variant="ghost"
-                  size="xs"
+                  size="sm"
                   phx-click="delete"
                   phx-value-id={session.id}
                   data-confirm="Delete this session profile?"

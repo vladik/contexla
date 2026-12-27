@@ -181,7 +181,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
            instance.actor_id,
            instance.id,
            "website_health.run_monitor",
-           %{"monitor_id" => monitor.id}, approved: true) do
+           %{"monitor_id" => monitor.id},
+           approved: true
+         ) do
       {:ok, _, _} ->
         socket = socket |> load_state() |> put_flash(:info, "Run queued.")
 
@@ -220,7 +222,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
            instance.actor_id,
            instance.id,
            "website_health.add_page",
-           attrs, approved: true) do
+           attrs,
+           approved: true
+         ) do
       {:ok, %{"page_id" => page_id}, _} ->
         {:noreply,
          socket
@@ -251,7 +255,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
            instance.actor_id,
            instance.id,
            "website_health.remove_page",
-           %{"page_id" => page_id}, approved: true) do
+           %{"page_id" => page_id},
+           approved: true
+         ) do
       {:ok, _, _} ->
         selected =
           if socket.assigns.selected_page_id == page_id,
@@ -280,7 +286,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
            instance.actor_id,
            instance.id,
            "website_health.import_sitemap",
-           %{"monitor_id" => monitor.id}, approved: true) do
+           %{"monitor_id" => monitor.id},
+           approved: true
+         ) do
       {:ok, _, _} ->
         {:noreply,
          socket
@@ -465,7 +473,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
            instance.actor_id,
            instance.id,
            "website_health.accept_content_change",
-           input, approved: true) do
+           input,
+           approved: true
+         ) do
       {:ok, _, _} -> {:noreply, socket |> load_state() |> put_flash(:info, "Baseline updated.")}
       {:error, r, _} -> {:noreply, put_flash(socket, :error, "Failed: #{inspect(r)}")}
       {:error, r} -> {:noreply, put_flash(socket, :error, "Error: #{inspect(r)}")}
@@ -560,13 +570,17 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
           instance.actor_id,
           instance.id,
           "website_health.delete_schedule",
-          %{"monitor_id" => monitor.id}, approved: true)
+          %{"monitor_id" => monitor.id},
+          approved: true
+        )
       else
         Runtime.invoke_operation(
           instance.actor_id,
           instance.id,
           "website_health.update_schedule",
-          %{"monitor_id" => monitor.id, "cron_expression" => cron}, approved: true)
+          %{"monitor_id" => monitor.id, "cron_expression" => cron},
+          approved: true
+        )
       end
 
     case result do
@@ -1655,7 +1669,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       instance.actor_id,
       instance.id,
       "website_health.update_check",
-      Map.put(attrs, "page_id", page_id), approved: true)
+      Map.put(attrs, "page_id", page_id),
+      approved: true
+    )
   end
 
   defp invoke_update_monitor(instance, monitor_id, attrs) do
@@ -1663,7 +1679,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       instance.actor_id,
       instance.id,
       "website_health.update_monitor",
-      Map.put(attrs, "monitor_id", monitor_id), approved: true)
+      Map.put(attrs, "monitor_id", monitor_id),
+      approved: true
+    )
   end
 
   defp failing_pages(pages),
@@ -2148,21 +2166,24 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
          "selector" => s,
          "attribute" => attr,
          "value" => v
-       }), do: "#{s}[#{attr}=#{v}]"
+       }),
+       do: "#{s}[#{attr}=#{v}]"
 
   defp check_value_label(%{
          "type" => "element_text",
          "selector" => s,
          "operator" => op,
          "text" => t
-       }), do: "#{s} #{op} \"#{t}\""
+       }),
+       do: "#{s} #{op} \"#{t}\""
 
   defp check_value_label(%{
          "type" => "element_count",
          "selector" => s,
          "operator" => op,
          "value" => v
-       }), do: "#{s} #{op} #{v}"
+       }),
+       do: "#{s} #{op} #{v}"
 
   defp check_value_label(%{"type" => "text_contains", "selector" => s, "text" => t}),
     do: "#{s} → \"#{t}\""
@@ -2188,13 +2209,15 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
          "type" => "network_response",
          "url_pattern" => p,
          "expected_status" => c
-       }), do: "#{p} → #{c}"
+       }),
+       do: "#{p} → #{c}"
 
   defp check_value_label(%{
          "type" => "response_time_component",
          "url_pattern" => p,
          "threshold" => t
-       }), do: "#{p} < #{t} ms"
+       }),
+       do: "#{p} < #{t} ms"
 
   defp check_value_label(%{"type" => "http_status", "expected" => c}), do: to_string(c)
   defp check_value_label(%{"type" => "response_time_ms", "threshold" => t}), do: "< #{t} ms"

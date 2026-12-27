@@ -14,7 +14,11 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Application do
           [{ExternalHttpSource, [port: @simulator_port]}]
         else
           require Logger
-          Logger.warning("Simulator port #{@simulator_port} already in use — skipping simulator startup.")
+
+          Logger.warning(
+            "Simulator port #{@simulator_port} already in use — skipping simulator startup."
+          )
+
           []
         end
       else

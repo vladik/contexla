@@ -152,5 +152,4 @@ defmodule Contexla.Applications.Sdk.Manifest do
       }
     end)
   end
-
 end
