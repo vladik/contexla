@@ -138,6 +138,85 @@ function applyAuth(page, auth) {
   return Promise.resolve();
 }
 
+// Header names that carry authentication credentials. When identity auth is active these
+// must not be accepted via params.headers — doing so would bypass or supplement the
+// platform-injected credentials and risk forwarding secrets to unintended destinations.
+const AUTH_HEADER_NAMES = new Set([
+  'authorization', 'proxy-authorization', 'x-api-key', 'x-auth-token'
+]);
+
+// Validates that params do not carry raw credentials when identity auth is configured.
+// Called for every page operation. Throws on violation so the caller returns an error.
+function validateInputSecurity(params) {
+  if (!params.auth) return;
+
+  if (params.headers) {
+    const hasAuthHeader = Object.keys(params.headers).some(k => AUTH_HEADER_NAMES.has(k.toLowerCase()));
+    if (hasAuthHeader) {
+      throw new Error(
+        'raw authentication headers (Authorization etc.) are not permitted when identity auth is configured; use an identity profile instead'
+      );
+    }
+  }
+
+  // local_storage and session_storage can carry pre-authenticated browser state.
+  // SnapshotWorker blocks these upstream; this is a defence-in-depth check.
+  if (params.local_storage && Object.keys(params.local_storage).length > 0) {
+    throw new Error('local_storage injection is not permitted in authenticated executions');
+  }
+  if (params.session_storage && Object.keys(params.session_storage).length > 0) {
+    throw new Error('session_storage injection is not permitted in authenticated executions');
+  }
+}
+
+// Validates snapshot-specific inputs that could exfiltrate auth credentials or page state.
+// execute_script captures return arbitrary JS output; custom_js assertions run arbitrary scripts.
+// Both are disallowed when identity auth is active so script authors cannot read auth headers,
+// tokens in memory, or authenticated DOM state and return them through the capture channel.
+function validateSnapshotInputSecurity(params) {
+  if (!params.auth) return;
+
+  for (const capture of (params.captures || [])) {
+    if (capture.operation === 'execute_script') {
+      throw new Error(
+        "capture operation 'execute_script' is not permitted in authenticated executions"
+      );
+    }
+  }
+
+  for (const assertion of (params.assertions || [])) {
+    if (assertion.type === 'custom_js') {
+      throw new Error(
+        "assertion type 'custom_js' is not permitted in authenticated executions"
+      );
+    }
+  }
+}
+
+// Installs a page.route handler that blocks all requests to origins not in the allow-list.
+// Covers navigations, sub-resource fetches, and cross-origin redirects.
+// The page's own origin (derived from params.url) is always allowed so same-origin assets load.
+async function applyOriginEnforcement(page, params) {
+  if (!params.authorized_origins || params.authorized_origins.length === 0) return;
+
+  let ownOrigin;
+  try { ownOrigin = new URL(params.url || '').origin; } catch (_) { ownOrigin = ''; }
+
+  await page.route('**/*', route => {
+    const reqUrl = route.request().url();
+    try {
+      const reqOrigin = new URL(reqUrl).origin;
+      const allowed = reqOrigin === ownOrigin || params.authorized_origins.some(o => {
+        try { return new URL(o).origin === reqOrigin; } catch (_) { return false; }
+      });
+      if (allowed) route.continue();
+      else route.abort('blockedbyclient');
+    } catch (_) {
+      route.continue();
+    }
+  });
+}
+
 // Build Playwright BrowserContext options from request params.
 // Handles: viewport, device, user_agent, dark_mode, proxy, ca_bundle, headers.
 function buildContextOptions(params) {
@@ -572,6 +651,7 @@ async function withPage(params, fn) {
   let partial = false;
   try {
     await applyAuth(page, params.auth);
+    await applyOriginEnforcement(page, params);
 
     // Navigate to URL or render raw HTML directly.
     if (params.html) {
@@ -618,6 +698,7 @@ async function withPage(params, fn) {
 // snapshot: load a page once and run assertions + scenario + captures in one browser context.
 // All inputs and outputs are declared in tool.json. No caller should bypass this operation.
 async function runSnapshot(params) {
+  validateSnapshotInputSecurity(params);
   const onPartialFailure = params.on_partial_failure || 'continue';
 
   const context = await browser.newContext(buildContextOptions(params));
@@ -675,23 +756,8 @@ async function runSnapshot(params) {
     });
 
     // authorized_origins: block requests to undeclared origins; blocked requests land in failedRequests.
-    if (params.authorized_origins && params.authorized_origins.length > 0) {
-      let ownOrigin;
-      try { ownOrigin = new URL(params.url).origin; } catch (_) { ownOrigin = ''; }
-      await page.route('**/*', route => {
-        const reqUrl = route.request().url();
-        try {
-          const reqOrigin = new URL(reqUrl).origin;
-          const allowed = reqOrigin === ownOrigin || params.authorized_origins.some(o => {
-            try { return new URL(o).origin === reqOrigin; } catch (_) { return false; }
-          });
-          if (allowed) route.continue();
-          else route.abort('blockedbyclient');
-        } catch (_) {
-          route.continue();
-        }
-      });
-    }
+    // Covers initial navigations, sub-resource fetches, and cross-origin redirects.
+    await applyOriginEnforcement(page, params);
 
     // Navigate.
     try {
@@ -786,6 +852,8 @@ async function handleRequest({ id, operation, params }) {
   }
 
   try {
+    validateInputSecurity(params);
+
     let result;
 
     switch (operation) {
@@ -993,6 +1061,9 @@ async function handleRequest({ id, operation, params }) {
 
       case 'execute_script': {
         if (!params.script) { replyError(id, 'missing script'); return; }
+        if (params.auth) {
+          throw new Error("operation 'execute_script' is not permitted in authenticated executions");
+        }
         result = await withPage(params, async (page) => {
           const output = await page.evaluate(params.script);
           return { output };
