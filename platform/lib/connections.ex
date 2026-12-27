@@ -107,7 +107,13 @@ defmodule Contexla.Platform.Connections do
       {:ok, updated} ->
         Sessions.close(updated.id)
         Guard.reset(updated.id)
-        Phoenix.PubSub.broadcast(Contexla.PubSub, "connection_sessions", {:close_session, updated.id})
+
+        Phoenix.PubSub.broadcast(
+          Contexla.PubSub,
+          "connection_sessions",
+          {:close_session, updated.id}
+        )
+
         {:ok, updated}
 
       {:error, _} = error ->
@@ -116,9 +122,22 @@ defmodule Contexla.Platform.Connections do
   end
 
   def delete_connection(%UserContext{} = ctx, %Connection{} = connection) do
-    case ConnectionStore.delete(connection) do
-      {:ok, deleted} = result ->
-        _ = Secrets.unassign_resource("connection", deleted.id)
+    result =
+      Repo.transaction(fn ->
+        deleted =
+          case ConnectionStore.delete(connection) do
+            {:ok, d} -> d
+            {:error, cs} -> Repo.rollback(cs)
+          end
+
+        case Secrets.unassign_resource("connection", deleted.id) do
+          :ok -> deleted
+          {:error, reason} -> Repo.rollback(reason)
+        end
+      end)
+
+    case result do
+      {:ok, deleted} ->
         Sessions.close(deleted.id)
         Guard.reset(deleted.id)
 
@@ -130,9 +149,9 @@ defmodule Contexla.Platform.Connections do
             metadata: %{"connector_key" => deleted.connector_key}
           })
 
-        result
+        {:ok, deleted}
 
-      error ->
+      {:error, _} = error ->
         error
     end
   end
@@ -165,9 +184,15 @@ defmodule Contexla.Platform.Connections do
           do_replace_oauth_tokens(connection_id, token_fields, cas_version)
 
         {:error, :not_found} ->
-          case create_oauth_token_slot(connection_id, token_fields) do
-            :ok -> {:ok, token_fields}
-            error -> error
+          if pre_call_version != nil do
+            # Slot existed when refresh started but was removed in the meantime — tokens revoked.
+            # Must not recreate the slot; doing so would bypass the revocation.
+            {:error, :token_slot_revoked}
+          else
+            case create_oauth_token_slot(connection_id, token_fields) do
+              :ok -> {:ok, token_fields}
+              error -> error
+            end
           end
 
         {:error, :disabled} ->
@@ -180,7 +205,12 @@ defmodule Contexla.Platform.Connections do
     if match?({:ok, _}, result) do
       Sessions.close(connection_id)
       Guard.reset(connection_id)
-      Phoenix.PubSub.broadcast(Contexla.PubSub, "connection_sessions", {:close_session, connection_id})
+
+      Phoenix.PubSub.broadcast(
+        Contexla.PubSub,
+        "connection_sessions",
+        {:close_session, connection_id}
+      )
     end
 
     result
@@ -226,7 +256,8 @@ defmodule Contexla.Platform.Connections do
 
   defp assign_credentials(ctx, connection, {:clear}) do
     with :ok <- clear_slot(ctx, connection.id, "credentials"),
-         :ok <- clear_slot(ctx, connection.id, "oauth_client") do
+         :ok <- clear_slot(ctx, connection.id, "oauth_client"),
+         :ok <- clear_slot(ctx, connection.id, "oauth_tokens") do
       :ok
     end
   end

@@ -90,7 +90,13 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  def connection_read(connection_id, path_template, entity_ref, actor_id \\ nil, instance_id \\ nil) do
+  def connection_read(
+        connection_id,
+        path_template,
+        entity_ref,
+        actor_id \\ nil,
+        instance_id \\ nil
+      ) do
     alias Contexla.Platform.Connections.Gateway
 
     with :ok <- verify_actor_context(actor_id, instance_id),
@@ -273,9 +279,14 @@ defmodule Contexla.Platform.Applications.Services do
   #     params.auth is present, so credentials never reach the invocations table in plain text.
   defp validate_tool_input(@web_browser_tool_id, input) when is_map(input) do
     cond do
-      Map.has_key?(input, "auth") -> {:error, :direct_auth_not_permitted}
-      has_raw_auth_headers?(Map.get(input, "headers")) -> {:error, :raw_auth_headers_not_permitted}
-      true -> :ok
+      Map.has_key?(input, "auth") ->
+        {:error, :direct_auth_not_permitted}
+
+      has_raw_auth_headers?(Map.get(input, "headers")) ->
+        {:error, :raw_auth_headers_not_permitted}
+
+      true ->
+        :ok
     end
   end
 
@@ -314,12 +325,21 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  # Verifies that the actor exists when an actor_id is provided.
-  # nil actor_id means a system/background job context — allowed without a user record.
-  defp verify_actor_context(nil, _instance_id), do: :ok
+  # Verifies actor and instance both exist when provided.
+  # nil means system/background — allowed without a matching record.
+  defp verify_actor_context(nil, nil), do: :ok
 
-  defp verify_actor_context(actor_id, _instance_id) do
-    if Repo.get(User, actor_id), do: :ok, else: {:error, :actor_not_found}
+  defp verify_actor_context(nil, instance_id) when is_binary(instance_id) do
+    case Applications.fetch_instance_by_id(instance_id) do
+      {:ok, _} -> :ok
+      {:error, _} -> {:error, :instance_not_found}
+    end
+  end
+
+  defp verify_actor_context(actor_id, instance_id) when is_binary(actor_id) do
+    with :ok <- if(Repo.get(User, actor_id), do: :ok, else: {:error, :actor_not_found}) do
+      verify_actor_context(nil, instance_id)
+    end
   end
 
   defp ctx(actor_id) do

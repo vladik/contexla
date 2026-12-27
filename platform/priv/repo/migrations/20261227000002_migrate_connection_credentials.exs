@@ -16,8 +16,8 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
     use Ecto.Schema
     @primary_key {:id, :binary_id, autogenerate: false}
     schema "connections" do
-      field :name, :string
-      field :credentials, Contexla.Platform.Secrets.EncryptedMap
+      field(:name, :string)
+      field(:credentials, Contexla.Platform.Secrets.EncryptedMap)
     end
   end
 
@@ -53,11 +53,15 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
 
         if map_size(creds) > 0 do
           case migrate_one(connection, creds) do
-            :ok -> {ok + 1, failed}
+            :ok ->
+              {ok + 1, failed}
+
             {:error, reason} ->
               Logger.error(
                 "MigrateConnectionCredentials: failed for #{connection.id}: #{inspect(reason)}"
               )
+
+              _ = create_disabled_credentials_sentinel(connection.id)
               {ok, [connection.id | failed]}
           end
         else
@@ -74,7 +78,9 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
       )
     end
 
-    Logger.info("MigrateConnectionCredentials: migrated #{ok_count} connections, #{length(failed_ids)} failed")
+    Logger.info(
+      "MigrateConnectionCredentials: migrated #{ok_count} connections, #{length(failed_ids)} failed"
+    )
   end
 
   defp migrate_one(connection, creds) do
@@ -93,7 +99,9 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
       |> Map.take(@oauth_token_fields)
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-    unknown_fields = Map.drop(creds, @credential_field_names ++ @oauth_client_fields ++ @oauth_token_fields)
+    unknown_fields =
+      Map.drop(creds, @credential_field_names ++ @oauth_client_fields ++ @oauth_token_fields)
+
     if map_size(unknown_fields) > 0 do
       Logger.warning(
         "MigrateConnectionCredentials: connection #{connection.id} has unrecognised credential fields " <>
@@ -129,12 +137,66 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateConnectionCredentials do
 
   defp slot_exists?(resource_kind, resource_id, slot) do
     Repo.exists?(
-      from u in Usage,
+      from(u in Usage,
         where:
           u.resource_kind == ^resource_kind and
             u.resource_id == ^resource_id and
             u.slot == ^slot
+      )
     )
+  end
+
+  # Creates a disabled placeholder Secret and assigns it to the credentials slot
+  # for connections whose credentials could not be migrated. This ensures the
+  # gateway fails closed ({:error, :disabled}) instead of treating the
+  # connection as anonymous after a failed migration.
+  defp create_disabled_credentials_sentinel(connection_id) do
+    suffix = System.unique_integer([:positive, :monotonic])
+    secret_name = "conn-#{connection_id}-credentials-failed-#{suffix}"
+
+    result =
+      Repo.transaction(fn ->
+        secret =
+          case %Secret{}
+               |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, %{})
+               |> Repo.insert() do
+            {:ok, s} -> s
+            {:error, cs} -> Repo.rollback({:sentinel_create_failed, cs})
+          end
+
+        secret =
+          case secret
+               |> Ecto.Changeset.change(disabled_at: DateTime.utc_now(:second))
+               |> Repo.update() do
+            {:ok, s} -> s
+            {:error, cs} -> Repo.rollback({:sentinel_disable_failed, cs})
+          end
+
+        case %Usage{}
+             |> Usage.changeset(%{
+               secret_id: secret.id,
+               resource_kind: "connection",
+               resource_id: connection_id,
+               slot: "credentials",
+               created_by_user_id: nil
+             })
+             |> Repo.insert() do
+          {:ok, _} -> :ok
+          {:error, cs} -> Repo.rollback({:sentinel_usage_failed, cs})
+        end
+      end)
+
+    case result do
+      {:ok, :ok} ->
+        :ok
+
+      {:error, reason} ->
+        Logger.error(
+          "MigrateConnectionCredentials: could not create disabled sentinel for #{connection_id}: #{inspect(reason)}"
+        )
+
+        :error
+    end
   end
 
   defp create_credentials_slot(connection, creds) do

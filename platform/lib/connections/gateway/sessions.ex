@@ -82,6 +82,7 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
 
   @impl true
   def handle_info({:close_session, connection_id}, state) do
+    Guard.reset(connection_id)
     {:noreply, do_close_session(connection_id, state)}
   end
 
@@ -155,11 +156,15 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
 
   defp do_close_session(connection_id, state) do
     case Map.pop(state.sessions, connection_id) do
-      {nil, sessions} -> %{state | sessions: sessions}
+      {nil, sessions} ->
+        %{state | sessions: sessions}
+
       {pid, sessions} when is_pid(pid) ->
         SessionSupervisor.terminate_session(pid)
         %{state | sessions: sessions}
-      {{:backing_off, _, _, _, _}, sessions} -> %{state | sessions: sessions}
+
+      {{:backing_off, _, _, _, _}, sessions} ->
+        %{state | sessions: sessions}
     end
   end
 

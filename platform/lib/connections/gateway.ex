@@ -88,9 +88,23 @@ defmodule Contexla.Platform.Connections.Gateway do
 
   defp resolve_slot(connection_id, slot) do
     case Secrets.resolve_for_use("connection", connection_id, slot) do
-      {:ok, payload, _} -> {:ok, payload}
-      {:error, :not_found} -> {:ok, %{}}
-      {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
+      {:ok, payload, _} when slot == "credentials" and map_size(payload) > 0 ->
+        # A non-empty credentials payload without an auth_type key is a configuration
+        # error — treat as malformed rather than falling through to anonymous.
+        if Map.has_key?(payload, "auth_type") do
+          {:ok, payload}
+        else
+          {:error, {:credential_resolution_failed, :missing_auth_type}}
+        end
+
+      {:ok, payload, _} ->
+        {:ok, payload}
+
+      {:error, :not_found} ->
+        {:ok, %{}}
+
+      {:error, reason} ->
+        {:error, {:credential_resolution_failed, reason}}
     end
   end
 
@@ -174,50 +188,61 @@ defmodule Contexla.Platform.Connections.Gateway do
 
   defp do_read_all(params, connection, max_pages) do
     case with_credentials(connection) do
-    {:error, _} = err -> err
-    {:ok, connection} ->
-    case BundleRegistry.fetch_connector(connection.connector_key) do
-      {:ok, definition} ->
-        if function_exported?(definition.entry_module, :fetch_page, 3) do
-          with {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
-               :ok <-
-                 Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
-            result =
-              try do
-                with {:ok, state} <- Sessions.get_or_open(connection, definition) do
-                  effective_state = if is_nil(state), do: connection, else: state
+      {:error, _} = err ->
+        err
 
-                  accumulate_pages(
-                    definition.entry_module,
-                    params,
-                    :first,
-                    effective_state,
-                    [],
-                    0,
-                    max_pages
-                  )
-                end
-              rescue
-                e -> {:error, {:connector_exception, Exception.message(e)}}
+      {:ok, connection} ->
+        case BundleRegistry.fetch_connector(connection.connector_key) do
+          {:ok, definition} ->
+            if function_exported?(definition.entry_module, :fetch_page, 3) do
+              with {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
+                   :ok <-
+                     Guard.check_and_acquire(
+                       connection.id,
+                       definition,
+                       connection.settings || %{}
+                     ) do
+                result =
+                  try do
+                    with {:ok, state} <- Sessions.get_or_open(connection, definition) do
+                      effective_state = if is_nil(state), do: connection, else: state
+
+                      accumulate_pages(
+                        definition.entry_module,
+                        params,
+                        :first,
+                        effective_state,
+                        [],
+                        0,
+                        max_pages
+                      )
+                    end
+                  rescue
+                    e -> {:error, {:connector_exception, Exception.message(e)}}
+                  end
+
+                Guard.release(connection.id, if(match?({:ok, _}, result), do: :ok, else: :error))
+                result
               end
+            else
+              case do_read(params, connection) do
+                {:ok, r} ->
+                  {:ok,
+                   %{
+                     items: List.wrap(r.data),
+                     pages: 1,
+                     fetched_at: r.fetched_at,
+                     truncated: false
+                   }}
 
-            Guard.release(connection.id, if(match?({:ok, _}, result), do: :ok, else: :error))
-            result
-          end
-        else
-          case do_read(params, connection) do
-            {:ok, r} ->
-              {:ok,
-               %{items: List.wrap(r.data), pages: 1, fetched_at: r.fetched_at, truncated: false}}
+                error ->
+                  error
+              end
+            end
 
-            error ->
-              error
-          end
+          {:error, :not_found} ->
+            {:error, {:unknown_connector, connection.connector_key}}
         end
-
-      {:error, :not_found} ->
-        {:error, {:unknown_connector, connection.connector_key}}
-    end
     end
   end
 
@@ -363,29 +388,31 @@ defmodule Contexla.Platform.Connections.Gateway do
   @spec test_connection(Connection.t()) :: :ok | {:error, term()}
   def test_connection(%Connection{} = connection) do
     with {:ok, connection} <- with_credentials(connection) do
-    case BundleRegistry.fetch_connector(connection.connector_key) do
-      {:ok, definition} ->
-        with {:ok, connection} <- OAuth.maybe_refresh(connection, definition) do
-          mod = definition.entry_module
+      case BundleRegistry.fetch_connector(connection.connector_key) do
+        {:ok, definition} ->
+          with {:ok, connection} <- OAuth.maybe_refresh(connection, definition) do
+            mod = definition.entry_module
 
-          cond do
-            function_exported?(mod, :test_connection, 1) ->
-              mod.test_connection(connection)
+            cond do
+              function_exported?(mod, :test_connection, 1) ->
+                mod.test_connection(connection)
 
-            function_exported?(mod, :open_connection, 1) ->
-              with {:ok, state} <- mod.open_connection(connection) do
-                if function_exported?(mod, :close_connection, 1), do: mod.close_connection(state)
+              function_exported?(mod, :open_connection, 1) ->
+                with {:ok, state} <- mod.open_connection(connection) do
+                  if function_exported?(mod, :close_connection, 1),
+                    do: mod.close_connection(state)
+
+                  :ok
+                end
+
+              true ->
                 :ok
-              end
-
-            true ->
-              :ok
+            end
           end
-        end
 
-      {:error, :not_found} ->
-        {:error, {:unknown_connector, connection.connector_key}}
-    end
+        {:error, :not_found} ->
+          {:error, {:unknown_connector, connection.connector_key}}
+      end
     end
   end
 

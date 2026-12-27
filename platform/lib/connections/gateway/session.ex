@@ -53,8 +53,18 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
   def handle_info(:check_health, data) do
     case data.connector_module.check_connection(data.state) do
       :ok ->
-        Process.send_after(self(), :check_health, data.health_check_interval_ms)
-        {:noreply, data}
+        case verify_credentials(data.connection) do
+          :ok ->
+            Process.send_after(self(), :check_health, data.health_check_interval_ms)
+            {:noreply, data}
+
+          {:error, cred_reason} ->
+            Logger.warning(
+              "Credentials revoked for #{data.connection.id} (#{inspect(cred_reason)}), stopping session"
+            )
+
+            {:stop, {:credentials_revoked, cred_reason}, data}
+        end
 
       {:error, reason} ->
         Logger.warning(

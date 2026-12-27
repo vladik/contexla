@@ -140,49 +140,53 @@ defmodule Contexla.Platform.Connections.OAuth do
     config = definition.entry_module.oauth2_config()
     creds = connection.credentials || %{}
 
-    # Read current token slot version BEFORE the HTTP call so a concurrent rotation
-    # during the request causes our CAS to fail rather than overwriting newer state.
-    pre_call_version =
+    # Read the token slot once — the same call provides both the refresh_token
+    # and the pre-call version for CAS so they always correspond.
+    # If the slot is gone the tokens have been revoked; do not proceed.
+    token_slot =
       case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
-        {:ok, _, v} -> v
-        {:error, _} -> nil
+        {:ok, _, _} = ok -> ok
+        {:error, :not_found} -> {:error, :token_slot_not_found}
+        {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
       end
 
-    body = %{
-      "grant_type" => "refresh_token",
-      "refresh_token" => creds["refresh_token"],
-      "client_id" => (connection.settings || %{})["oauth2_client_id"] || "",
-      "client_secret" => creds["oauth2_client_secret"] || ""
-    }
+    with {:ok, slot_tokens, pre_call_version} <- token_slot do
+      body = %{
+        "grant_type" => "refresh_token",
+        "refresh_token" => slot_tokens["refresh_token"] || creds["refresh_token"],
+        "client_id" => (connection.settings || %{})["oauth2_client_id"] || "",
+        "client_secret" => creds["oauth2_client_secret"] || ""
+      }
 
-    opts =
-      [url: config.token_url, form: body, retry: false, receive_timeout: 15_000]
-      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+      opts =
+        [url: config.token_url, form: body, retry: false, receive_timeout: 15_000]
+        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
-    case Req.post(opts) do
-      {:ok, %Req.Response{status: 200, body: body}} ->
-        tokens = decode_token_response(body, creds)
-        store_tokens(connection, tokens, pre_call_version)
+      case Req.post(opts) do
+        {:ok, %Req.Response{status: 200, body: body}} ->
+          tokens = decode_token_response(body, slot_tokens)
+          store_tokens(connection, tokens, pre_call_version)
 
-      {:ok, %Req.Response{body: %{"error" => "invalid_grant"}}} ->
-        # Concurrent refresh may have already succeeded — re-read token state from Secrets
-        case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
-          {:ok, latest_tokens, _} ->
-            enriched = %{connection | credentials: Map.merge(creds, latest_tokens)}
+        {:ok, %Req.Response{body: %{"error" => "invalid_grant"}}} ->
+          # Concurrent refresh may have already succeeded — re-read token state from Secrets
+          case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
+            {:ok, latest_tokens, _} ->
+              enriched = %{connection | credentials: Map.merge(creds, latest_tokens)}
 
-            if token_needs_refresh?(enriched),
-              do: {:error, :token_refresh_failed},
-              else: {:ok, enriched}
+              if token_needs_refresh?(enriched),
+                do: {:error, :token_refresh_failed},
+                else: {:ok, enriched}
 
-          {:error, _} ->
-            {:error, :token_refresh_failed}
-        end
+            {:error, _} ->
+              {:error, :token_refresh_failed}
+          end
 
-      {:ok, %Req.Response{}} ->
-        {:error, :token_refresh_failed}
+        {:ok, %Req.Response{}} ->
+          {:error, :token_refresh_failed}
 
-      {:error, reason} ->
-        {:error, {:token_refresh_error, reason}}
+        {:error, reason} ->
+          {:error, {:token_refresh_error, reason}}
+      end
     end
   end
 
@@ -251,7 +255,8 @@ defmodule Contexla.Platform.Connections.OAuth do
   defp store_tokens(connection, tokens, pre_call_version \\ nil) do
     case Connections.store_oauth_tokens(connection.id, tokens, pre_call_version) do
       {:ok, stored_tokens} ->
-        {:ok, %{connection | credentials: Map.merge(connection.credentials || %{}, stored_tokens)}}
+        {:ok,
+         %{connection | credentials: Map.merge(connection.credentials || %{}, stored_tokens)}}
 
       {:error, _} = err ->
         err
