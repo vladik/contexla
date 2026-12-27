@@ -200,7 +200,86 @@ defmodule Contexla.Platform.Secrets.Usages do
     end
   end
 
+  @doc """
+  System-level atomic replacement of a Secret value via resource slot.
+
+  For use by automated processes (OAuth token refresh) that run without a
+  UserContext. Looks up the usage by resource identity, checks the slot is
+  not disabled, and atomically replaces the value using optimistic concurrency.
+
+  Returns `{:ok, new_version}` or `{:error, :not_found | :disabled | :version_mismatch | :version_conflict}`.
+  """
+  def system_replace_for_use(resource_kind, resource_id, slot, new_payload, expected_version)
+      when is_map(new_payload) do
+    Repo.transaction(fn ->
+      with {:ok, %Usage{} = usage} <- get_for_slot(resource_kind, resource_id, slot),
+           {:ok, %Secret{} = secret} <- SecretStore.get(usage.secret_id),
+           :ok <- check_not_disabled(secret),
+           :ok <- check_version(secret, expected_version) do
+        result =
+          try do
+            secret |> Secret.replace_changeset(new_payload) |> Repo.update()
+          rescue
+            Ecto.StaleEntryError -> {:error, :version_conflict}
+          end
+
+        case result do
+          {:ok, updated} ->
+            _ =
+              AuditLog.record_system(%{
+                action: "secret.value_replaced_by_system",
+                resource_type: "secret",
+                resource_id: secret.id,
+                metadata: %{
+                  version: updated.version,
+                  resource_kind: resource_kind,
+                  resource_id: resource_id,
+                  slot: slot
+                }
+              })
+
+            updated.version
+
+          {:error, :version_conflict} ->
+            Repo.rollback(:version_conflict)
+
+          {:error, _} ->
+            Repo.rollback(:replace_failed)
+        end
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+    |> case do
+      {:ok, version} -> {:ok, version}
+      {:error, _} = err -> err
+    end
+  end
+
+  @doc """
+  Admin-managed replacement of a Secret value via resource slot.
+
+  Looks up the usage, reads the current version, and delegates to
+  `SecretStore.replace_value/4`. The version check is handled internally
+  so callers do not need to track it.
+  """
+  def replace_for_slot(%UserContext{role: :admin} = ctx, resource_kind, resource_id, slot, new_payload) do
+    with {:ok, %Usage{} = usage} <- get_for_slot(resource_kind, resource_id, slot),
+         {:ok, %Secret{} = secret} <- SecretStore.get(usage.secret_id) do
+      SecretStore.replace_value(ctx, secret.id, new_payload, secret.version)
+    end
+  end
+
+  def replace_for_slot(%UserContext{}, _resource_kind, _resource_id, _slot, _payload),
+    do: {:error, :unauthorized}
+
   # ── Private ──────────────────────────────────────────────────────────────────
+
+  defp check_not_disabled(%Secret{disabled_at: nil}), do: :ok
+  defp check_not_disabled(%Secret{}), do: {:error, :disabled}
+
+  defp check_version(%Secret{version: v}, v), do: :ok
+  defp check_version(%Secret{}, _), do: {:error, :version_mismatch}
 
   defp check_active(%Secret{disabled_at: disabled_at}) when not is_nil(disabled_at) do
     {:error, :disabled}

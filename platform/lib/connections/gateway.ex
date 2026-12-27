@@ -15,6 +15,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   alias Contexla.Platform.Connections.OAuth
   alias Contexla.Platform.Connections.Gateway.{Guard, Sessions}
   alias Contexla.Platform.BundleRegistry
+  alias Contexla.Platform.Secrets
 
   @doc "Read using the connector declared on the connection. Result includes :connector_key."
   @spec read(params :: map(), connection :: Connection.t()) :: {:ok, map()} | {:error, term()}
@@ -38,6 +39,8 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_read(%{resource: _} = params, %Connection{} = connection) do
+    connection = with_credentials(connection)
+
     with {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key),
          {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
@@ -67,6 +70,26 @@ defmodule Contexla.Platform.Connections.Gateway do
     params
     |> Map.put_new(:ref, nil)
     |> Map.put_new(:options, %{})
+  end
+
+  # Populates connection.credentials from Secrets before dispatch.
+  # Merges static credentials and OAuth token state into a single transient map.
+  # Errors (not_found, disabled, expired) produce an empty map rather than
+  # halting dispatch — the connector will fail naturally on missing credentials.
+  defp with_credentials(%Connection{} = connection) do
+    static =
+      case Secrets.resolve_for_use("connection", connection.id, "credentials") do
+        {:ok, payload, _} -> payload
+        {:error, _} -> %{}
+      end
+
+    full =
+      case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
+        {:ok, tokens, _} -> Map.merge(static, tokens)
+        {:error, _} -> static
+      end
+
+    %{connection | credentials: full}
   end
 
   defp extract_error_code({:ok, _}), do: nil
@@ -124,6 +147,8 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_read_all(params, connection, max_pages) do
+    connection = with_credentials(connection)
+
     case BundleRegistry.fetch_connector(connection.connector_key) do
       {:ok, definition} ->
         if function_exported?(definition.entry_module, :fetch_page, 3) do
@@ -227,6 +252,8 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_write(%{resource: _, method: _} = params, %Connection{} = connection) do
+    connection = with_credentials(connection)
+
     with {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key),
          {:ok, connection} <- OAuth.maybe_refresh(connection, definition),
          :ok <- Guard.check_and_acquire(connection.id, definition, connection.settings || %{}) do
@@ -282,6 +309,8 @@ defmodule Contexla.Platform.Connections.Gateway do
   end
 
   defp do_receive_webhook(request, %Connection{} = connection) do
+    connection = with_credentials(connection)
+
     case BundleRegistry.fetch_connector(connection.connector_key) do
       {:ok, definition} ->
         if function_exported?(definition.entry_module, :validate_webhook, 2) do
@@ -302,6 +331,8 @@ defmodule Contexla.Platform.Connections.Gateway do
   @doc "Tests connectivity for a connection without opening a persistent session."
   @spec test_connection(Connection.t()) :: :ok | {:error, term()}
   def test_connection(%Connection{} = connection) do
+    connection = with_credentials(connection)
+
     case BundleRegistry.fetch_connector(connection.connector_key) do
       {:ok, definition} ->
         with {:ok, connection} <- OAuth.maybe_refresh(connection, definition) do

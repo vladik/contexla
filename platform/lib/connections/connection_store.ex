@@ -19,10 +19,4 @@ defmodule Contexla.Platform.Connections.ConnectionStore do
   def update(changeset), do: Repo.update(changeset)
 
   def delete(%Connection{} = connection), do: Repo.delete(connection)
-
-  def update_credentials(%Connection{} = connection, merged_creds) do
-    connection
-    |> Connection.changeset(%{"credentials" => merged_creds})
-    |> Repo.update()
-  end
 end

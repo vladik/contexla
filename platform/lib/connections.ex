@@ -2,17 +2,32 @@ defmodule Contexla.Platform.Connections do
   @moduledoc """
   Public facade for managing Connections and their lifecycle.
 
-  A Connection pairs a Connector package with a set of credentials and settings,
-  enabling the platform to read from and write to external systems. Credential
-  updates (including OAuth token exchange) close any open sessions so the next
-  request picks up the fresh credentials.
+  A Connection pairs a Connector package with settings and an external system
+  endpoint. Credential values (tokens, passwords, signing secrets) are stored
+  in the Secrets domain and resolved at dispatch time — they are never persisted
+  in the `connections` table or passed through job args.
+
+  ## Credential slots per connection
+
+  - `"credentials"` — static auth config: auth_type, token, username, password,
+    header_name/value, param_name/value, oauth2_client_secret, signing_secret.
+    Managed by admins; replaced via `create_connection` / `update_connection`.
+  - `"oauth_tokens"` — dynamic token state: access_token, refresh_token,
+    token_expires_at, token_scope. Updated by the OAuth runtime via
+    `store_oauth_tokens/2`; never touched by admin credential rotation.
+
+  Credential updates (including OAuth token exchange) close any open sessions so
+  the next request picks up the fresh credentials.
   """
 
+  alias Contexla.Platform.{Repo, Secrets, AuditLog}
   alias Contexla.Platform.Identity.UserContext
-  alias Contexla.Platform.AuditLog
   alias Contexla.Platform.Connections.Connection
   alias Contexla.Platform.Connections.ConnectionStore
   alias Contexla.Platform.Connections.Gateway.{Guard, Sessions}
+  alias Contexla.Platform.Secrets.{Secret, Usage}
+
+  @oauth_token_fields ~w(access_token refresh_token token_expires_at token_scope)
 
   def list_connections, do: ConnectionStore.list_all()
 
@@ -26,32 +41,51 @@ defmodule Contexla.Platform.Connections do
   end
 
   def create_connection(%UserContext{} = ctx, attrs) do
-    changeset = %Connection{} |> Connection.changeset(attrs)
+    {cred_input, conn_attrs} = extract_credential_input(attrs)
 
-    case ConnectionStore.insert(changeset) do
-      {:ok, connection} = result ->
-        _ =
-          AuditLog.record(ctx, %{
-            action: "connection.created",
-            resource_type: "connection",
-            resource_id: connection.id,
-            metadata: %{"connector_key" => connection.connector_key}
-          })
+    changeset = %Connection{} |> Connection.changeset(conn_attrs)
 
-        result
+    Repo.transaction(fn ->
+      connection =
+        case ConnectionStore.insert(changeset) do
+          {:ok, conn} -> conn
+          {:error, cs} -> Repo.rollback(cs)
+        end
 
-      error ->
-        error
-    end
+      case assign_credentials(ctx, connection, cred_input) do
+        :ok -> :ok
+        {:error, reason} -> Repo.rollback(reason)
+      end
+
+      _ =
+        AuditLog.record(ctx, %{
+          action: "connection.created",
+          resource_type: "connection",
+          resource_id: connection.id,
+          metadata: %{"connector_key" => connection.connector_key}
+        })
+
+      connection
+    end)
   end
 
   def update_connection(%UserContext{} = ctx, %Connection{} = connection, attrs) do
-    changeset = connection |> Connection.changeset(attrs)
+    {cred_input, conn_attrs} = extract_credential_input(attrs)
 
-    case ConnectionStore.update(changeset) do
-      {:ok, updated} = result ->
-        Sessions.close(updated.id)
-        Guard.reset(updated.id)
+    changeset = connection |> Connection.changeset(conn_attrs)
+
+    result =
+      Repo.transaction(fn ->
+        updated =
+          case ConnectionStore.update(changeset) do
+            {:ok, conn} -> conn
+            {:error, cs} -> Repo.rollback(cs)
+          end
+
+        case assign_credentials(ctx, updated, cred_input) do
+          :ok -> :ok
+          {:error, reason} -> Repo.rollback(reason)
+        end
 
         _ =
           AuditLog.record(ctx, %{
@@ -61,9 +95,16 @@ defmodule Contexla.Platform.Connections do
             metadata: %{"connector_key" => updated.connector_key}
           })
 
-        result
+        updated
+      end)
 
-      error ->
+    case result do
+      {:ok, updated} ->
+        Sessions.close(updated.id)
+        Guard.reset(updated.id)
+        {:ok, updated}
+
+      {:error, _} = error ->
         error
     end
   end
@@ -71,6 +112,7 @@ defmodule Contexla.Platform.Connections do
   def delete_connection(%UserContext{} = ctx, %Connection{} = connection) do
     case ConnectionStore.delete(connection) do
       {:ok, deleted} = result ->
+        _ = Secrets.unassign_resource("connection", deleted.id)
         Sessions.close(deleted.id)
         Guard.reset(deleted.id)
 
@@ -93,18 +135,193 @@ defmodule Contexla.Platform.Connections do
     Connection.changeset(connection, attrs)
   end
 
-  @doc "System-level credential update, e.g. from OAuth token exchange — no audit."
-  def store_credentials(%Connection{} = connection, credentials) when is_map(credentials) do
-    merged = Map.merge(connection.credentials || %{}, credentials)
+  @doc """
+  System-level OAuth token storage. Atomically updates (or creates) the
+  `oauth_tokens` Secret slot for the given connection. No UserContext required.
 
-    case ConnectionStore.update_credentials(connection, merged) do
-      {:ok, updated} = result ->
-        Sessions.close(updated.id)
-        Guard.reset(updated.id)
-        result
+  On concurrent version conflict, reads and returns the latest tokens already
+  written by the competing process.
 
-      error ->
-        error
+  Returns `{:ok, token_map}` or `{:error, reason}`.
+  """
+  def store_oauth_tokens(connection_id, tokens) when is_map(tokens) do
+    token_fields =
+      tokens
+      |> Map.take(@oauth_token_fields)
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    case Secrets.resolve_for_use("connection", connection_id, "oauth_tokens") do
+      {:ok, _existing, version} ->
+        do_replace_oauth_tokens(connection_id, token_fields, version)
+
+      {:error, :not_found} ->
+        case create_oauth_token_slot(connection_id, token_fields) do
+          :ok -> {:ok, token_fields}
+          error -> error
+        end
+
+      {:error, :disabled} ->
+        {:error, :token_slot_disabled}
+
+      {:error, :expired} ->
+        {:error, :token_slot_expired}
+    end
+  end
+
+  # ── Private ──────────────────────────────────────────────────────────────────
+
+  defp extract_credential_input(attrs) do
+    normalized = for {k, v} <- attrs, into: %{}, do: {to_string(k), v}
+
+    cred_map =
+      case Map.get(normalized, "credentials") do
+        m when is_map(m) -> for {k, v} <- m, into: %{}, do: {to_string(k), v}
+        _ -> %{}
+      end
+
+    cred_input =
+      cond do
+        Map.get(cred_map, "auth_type") == "none" -> {:clear}
+        map_size(cred_map) > 0 -> {:new_creds, cred_map}
+        true -> {:keep}
+      end
+
+    {cred_input, Map.delete(normalized, "credentials")}
+  end
+
+  defp assign_credentials(_ctx, _connection, {:keep}), do: :ok
+
+  defp assign_credentials(ctx, connection, {:clear}) do
+    case Secrets.unassign(ctx, "connection", connection.id, "credentials") do
+      :ok -> :ok
+      {:error, :not_found} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp assign_credentials(ctx, connection, {:new_creds, cred_map}) do
+    token_map =
+      cred_map
+      |> Map.take(@oauth_token_fields)
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    static_creds =
+      cred_map
+      |> Map.drop(@oauth_token_fields)
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    with :ok <- assign_static_credentials(ctx, connection, static_creds) do
+      if map_size(token_map) > 0 do
+        case store_oauth_tokens(connection.id, token_map) do
+          {:ok, _} -> :ok
+          error -> error
+        end
+      else
+        :ok
+      end
+    end
+  end
+
+  defp assign_static_credentials(_ctx, _connection, creds) when map_size(creds) == 0, do: :ok
+
+  defp assign_static_credentials(ctx, connection, creds) do
+    case Secrets.get_usage_for_slot("connection", connection.id, "credentials") do
+      {:ok, _usage} ->
+        case Secrets.replace_for_slot(ctx, "connection", connection.id, "credentials", creds) do
+          {:ok, _} ->
+            :ok
+
+          {:error, :version_conflict} ->
+            case Secrets.replace_for_slot(ctx, "connection", connection.id, "credentials", creds) do
+              {:ok, _} -> :ok
+              {:error, reason} -> {:error, reason}
+            end
+
+          {:error, reason} ->
+            {:error, reason}
+        end
+
+      {:error, :not_found} ->
+        create_credential_secret(ctx, connection.id, connection.name, creds)
+    end
+  end
+
+  defp create_credential_secret(ctx, connection_id, connection_name, payload) do
+    suffix = System.unique_integer([:positive, :monotonic])
+    secret_name = "conn-#{connection_id}-credentials-#{suffix}"
+
+    with {:ok, meta} <-
+           Secrets.create(
+             ctx,
+             %{name: secret_name, description: "Credentials: #{connection_name}"},
+             payload
+           ),
+         {:ok, _} <- Secrets.assign(ctx, meta.id, "connection", connection_id, "credentials") do
+      :ok
+    end
+  end
+
+  defp do_replace_oauth_tokens(connection_id, token_fields, expected_version) do
+    case Secrets.system_replace_for_use(
+           "connection",
+           connection_id,
+           "oauth_tokens",
+           token_fields,
+           expected_version
+         ) do
+      {:ok, _new_version} ->
+        {:ok, token_fields}
+
+      {:error, reason} when reason in [:version_mismatch, :version_conflict] ->
+        # A concurrent refresh already wrote new tokens — return what's there now
+        case Secrets.resolve_for_use("connection", connection_id, "oauth_tokens") do
+          {:ok, latest, _} -> {:ok, latest}
+          error -> error
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp create_oauth_token_slot(connection_id, tokens) do
+    secret_name = "conn-#{connection_id}-oauth-tokens"
+
+    Repo.transaction(fn ->
+      secret =
+        case %Secret{}
+             |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, tokens)
+             |> Repo.insert() do
+          {:ok, s} -> s
+          {:error, cs} -> Repo.rollback(cs)
+        end
+
+      case %Usage{}
+           |> Usage.changeset(%{
+             secret_id: secret.id,
+             resource_kind: "connection",
+             resource_id: connection_id,
+             slot: "oauth_tokens",
+             created_by_user_id: nil
+           })
+           |> Repo.insert() do
+        {:ok, _} -> :ok
+        {:error, cs} -> Repo.rollback(cs)
+      end
+
+      _ =
+        AuditLog.record_system(%{
+          action: "connection.oauth_token_slot_created",
+          resource_type: "connection",
+          resource_id: connection_id,
+          metadata: %{}
+        })
+
+      :ok
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, _} = err -> err
     end
   end
 end

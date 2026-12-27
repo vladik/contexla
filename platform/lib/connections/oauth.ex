@@ -10,7 +10,7 @@ defmodule Contexla.Platform.Connections.OAuth do
 
   require Logger
 
-  alias Contexla.Platform.{Connections, BundleRegistry}
+  alias Contexla.Platform.{Connections, BundleRegistry, Secrets}
   alias Contexla.Platform.Connections.OAuth.StateStore
 
   @clock_skew_s 60
@@ -155,12 +155,20 @@ defmodule Contexla.Platform.Connections.OAuth do
         store_tokens(connection, tokens)
 
       {:ok, %Req.Response{body: %{"error" => "invalid_grant"}}} ->
-        # Concurrent refresh may have already succeeded — re-read and check
+        # Concurrent refresh may have already succeeded — re-read token state from Secrets
         case Connections.fetch_connection(connection.id) do
           {:ok, fresh} ->
-            if token_needs_refresh?(fresh),
+            token_state =
+              case Secrets.resolve_for_use("connection", fresh.id, "oauth_tokens") do
+                {:ok, tokens, _} -> tokens
+                {:error, _} -> %{}
+              end
+
+            enriched = %{fresh | credentials: Map.merge(fresh.credentials || %{}, token_state)}
+
+            if token_needs_refresh?(enriched),
               do: {:error, :token_refresh_failed},
-              else: {:ok, fresh}
+              else: {:ok, enriched}
 
           {:error, :not_found} ->
             {:error, :connection_not_found}
@@ -228,9 +236,12 @@ defmodule Contexla.Platform.Connections.OAuth do
   end
 
   defp store_tokens(connection, tokens) do
-    case Connections.store_credentials(connection, tokens) do
-      {:ok, updated} -> {:ok, updated}
-      {:error, _} = err -> err
+    case Connections.store_oauth_tokens(connection.id, tokens) do
+      {:ok, stored_tokens} ->
+        {:ok, %{connection | credentials: Map.merge(connection.credentials || %{}, stored_tokens)}}
+
+      {:error, _} = err ->
+        err
     end
   end
 

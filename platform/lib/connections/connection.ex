@@ -21,7 +21,7 @@ defmodule Contexla.Platform.Connections.Connection do
 
   def changeset(connection, attrs) do
     connection
-    |> cast(attrs, [:name, :description, :connector_key, :settings, :credentials])
+    |> cast(attrs, [:name, :description, :connector_key, :settings])
     |> validate_required([:name, :connector_key])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 500)
