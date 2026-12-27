@@ -320,7 +320,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
   # Loads identity config and optional session scenario from a Session Profile
   # (which composes an Identity + a BrowserScenario) or falls back to a bare Identity.
-  # Returns {:ok, {identity_config, scenario_steps, session_config, scenario_id}} or {:error, :unauthorized}.
+  # Returns {:ok, {identity_id, identity_config, scenario_steps, session_config, scenario_id}} or {:error, :unauthorized}.
   # Unauthorized access fails explicitly — never silently falls back to anonymous browsing.
   defp load_session(nil, identity_id, instance_id) do
     with {:ok, {resolved_id, identity_config}} <- load_identity_config(identity_id, instance_id) do
@@ -365,7 +365,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end
   end
 
-  defp maybe_put_identity(input, _identity_id, config) when map_size(config) == 0, do: input
+  defp maybe_put_identity(input, nil, config) when map_size(config) == 0, do: input
 
   defp maybe_put_identity(input, identity_id, config) do
     input

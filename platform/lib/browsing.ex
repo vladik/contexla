@@ -200,6 +200,21 @@ defmodule Contexla.Platform.Browsing do
             {:keep}
         end
 
+      # Set auth_mode in config when creating inline — used by the UI summary and
+      # `identity_method_summary/1`. Not set for {:keep} (preserve existing) or
+      # {:secret_id} (auth_mode lives in the secret payload, unknown here).
+      clean_attrs =
+        case auth_input do
+          {:new_bearer, _} ->
+            Map.update!(clean_attrs, config_key, &Map.put(&1, "auth_mode", "bearer"))
+
+          {:new_basic, _, _} ->
+            Map.update!(clean_attrs, config_key, &Map.put(&1, "auth_mode", "basic"))
+
+          _ ->
+            clean_attrs
+        end
+
       {clean_attrs, auth_input}
     end
   end
