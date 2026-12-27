@@ -461,7 +461,7 @@ platform.
   and safe auth status, and validate actual selected/effective payload against Connector
   declared fields at domain save/test/use. Do not persist raw secret values in edit
   state or rehydrate legacy secrets to keep the form working.
-- [ ] `Gateway.with_credentials` currently converts every resolution error into an empty
+- [x] `Gateway.with_credentials` currently converts every resolution error into an empty
   map; `HttpHelpers.auth_options/1` returns `[]` for unrecognized/missing auth fields.
   Replace this fail-open behavior with explicit result/error handling: missing required,
   disabled, expired or malformed configured auth must fail; only explicitly configured

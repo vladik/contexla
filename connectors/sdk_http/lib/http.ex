@@ -30,36 +30,52 @@ defmodule Contexla.Connectors.Sdk.Http do
   """
 
   @doc """
-  Returns Req options for the given credentials map.
+  Returns `{:ok, req_opts}` for the given credentials map, or
+  `{:error, :malformed_auth_config}` when an `auth_type` is configured but
+  required fields are missing, nil, or empty.
 
-  Supports: bearer token, basic auth, API key via header, API key via
-  query param. Returns `[]` for nil or unrecognised credentials.
+  Supports: bearer token, basic auth, API key via header, API key via query
+  param. `nil`, an empty map, or `auth_type: "none"` are the anonymous paths
+  and return `{:ok, []}`. Any other `auth_type` with missing or blank required
+  fields is a hard error — the request must not proceed unauthenticated.
   """
-  def auth_options(%{"auth_type" => "bearer", "token" => token}) do
-    [headers: [{"authorization", "Bearer #{token}"}]]
+  def auth_options(%{"auth_type" => "bearer", "token" => token})
+      when is_binary(token) and token != "" do
+    {:ok, [headers: [{"authorization", "Bearer #{token}"}]]}
   end
 
-  def auth_options(%{"auth_type" => "basic", "username" => u, "password" => p}) do
-    [headers: [{"authorization", "Basic #{Base.encode64("#{u}:#{p}")}"}]]
+  def auth_options(%{"auth_type" => "basic", "username" => u, "password" => p})
+      when is_binary(u) and u != "" and is_binary(p) do
+    {:ok, [headers: [{"authorization", "Basic #{Base.encode64("#{u}:#{p}")}"}]]}
   end
 
   def auth_options(%{
         "auth_type" => "api_key_header",
         "header_name" => name,
         "header_value" => value
-      }) do
-    [headers: [{name, value}]]
+      })
+      when is_binary(name) and name != "" and is_binary(value) and value != "" do
+    {:ok, [headers: [{name, value}]]}
   end
 
   def auth_options(%{
         "auth_type" => "api_key_query",
         "param_name" => name,
         "param_value" => value
-      }) do
-    [params: [{name, value}]]
+      })
+      when is_binary(name) and name != "" and is_binary(value) and value != "" do
+    {:ok, [params: [{name, value}]]}
   end
 
-  def auth_options(_), do: []
+  # Explicitly configured as anonymous — no credentials required.
+  def auth_options(%{"auth_type" => auth_type}) when auth_type in [nil, "", "none"],
+    do: {:ok, []}
+
+  # auth_type is set but unrecognized, or required fields are missing or blank.
+  def auth_options(%{"auth_type" => _}), do: {:error, :malformed_auth_config}
+
+  # No auth_type key (nil, empty map, unstructured) — treat as anonymous.
+  def auth_options(_), do: {:ok, []}
 
   @doc """
   Sends a HEAD request to `url`. Returns `:ok` for **any** HTTP response —
@@ -68,16 +84,19 @@ defmodule Contexla.Connectors.Sdk.Http do
 
   Use this in `check_connection/1` where any HTTP response means upstream is up.
   """
-  @spec probe(String.t(), map() | nil) :: :ok | {:error, :connection_unavailable}
+  @spec probe(String.t(), map() | nil) ::
+          :ok | {:error, :connection_unavailable | :malformed_auth_config}
   def probe(url, credentials) do
-    options =
-      [url: url, retry: false, receive_timeout: 10_000, decode_body: false, method: :head]
-      |> Keyword.merge(auth_options(credentials))
-      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+    with {:ok, auth_opts} <- auth_options(credentials) do
+      options =
+        [url: url, retry: false, receive_timeout: 10_000, decode_body: false, method: :head]
+        |> Keyword.merge(auth_opts)
+        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
-    case Req.request(options) do
-      {:ok, _} -> :ok
-      {:error, _} -> {:error, :connection_unavailable}
+      case Req.request(options) do
+        {:ok, _} -> :ok
+        {:error, _} -> {:error, :connection_unavailable}
+      end
     end
   end
 
@@ -91,15 +110,17 @@ defmodule Contexla.Connectors.Sdk.Http do
   """
   @spec test(String.t(), map() | nil) :: :ok | {:error, term()}
   def test(url, credentials) do
-    options =
-      [url: url, retry: false, receive_timeout: 10_000, decode_body: false, method: :head]
-      |> Keyword.merge(auth_options(credentials))
-      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+    with {:ok, auth_opts} <- auth_options(credentials) do
+      options =
+        [url: url, retry: false, receive_timeout: 10_000, decode_body: false, method: :head]
+        |> Keyword.merge(auth_opts)
+        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
-    case Req.request(options) do
-      {:ok, %Req.Response{status: status}} when status in 200..499 -> :ok
-      {:ok, %Req.Response{status: status}} -> {:error, {:http_status, status}}
-      {:error, _} -> {:error, :connection_unavailable}
+      case Req.request(options) do
+        {:ok, %Req.Response{status: status}} when status in 200..499 -> :ok
+        {:ok, %Req.Response{status: status}} -> {:error, {:http_status, status}}
+        {:error, _} -> {:error, :connection_unavailable}
+      end
     end
   end
 end

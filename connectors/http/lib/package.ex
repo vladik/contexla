@@ -54,10 +54,11 @@ defmodule Contexla.Connectors.Http.Package do
 
   @impl true
   def read(%{resource: path}, state) do
-    with {:ok, url} <- resolve_url(state, path) do
+    with {:ok, url} <- resolve_url(state, path),
+         {:ok, auth_opts} <- HttpHelpers.auth_options(state.credentials) do
     options =
       [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
-      |> Keyword.merge(HttpHelpers.auth_options(state.credentials))
+      |> Keyword.merge(auth_opts)
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
     case Req.get(options) do
@@ -90,7 +91,8 @@ defmodule Contexla.Connectors.Http.Package do
   @impl true
   def write(%{resource: path, payload: payload} = params, state) do
     method = Map.get(params, :method, :post)
-    with {:ok, url} <- resolve_url(state, path) do
+    with {:ok, url} <- resolve_url(state, path),
+         {:ok, auth_opts} <- HttpHelpers.auth_options(state.credentials) do
 
     options =
       [
@@ -102,7 +104,7 @@ defmodule Contexla.Connectors.Http.Package do
         decode_body: false
       ]
       |> Keyword.merge(payload_content_type(payload))
-      |> Keyword.merge(HttpHelpers.auth_options(state.credentials))
+      |> Keyword.merge(auth_opts)
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
     case Req.request(options) do
@@ -120,10 +122,11 @@ defmodule Contexla.Connectors.Http.Package do
 
   @impl true
   def fetch_page(%{resource: path}, cursor, state) do
-    with {:ok, url} <- page_url(state, path, cursor) do
+    with {:ok, url} <- page_url(state, path, cursor),
+         {:ok, auth_opts} <- HttpHelpers.auth_options(state.credentials) do
     options =
       [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
-      |> Keyword.merge(HttpHelpers.auth_options(state.credentials))
+      |> Keyword.merge(auth_opts)
       |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
     case Req.get(options) do

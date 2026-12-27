@@ -1,6 +1,6 @@
 # Secrets domain — Phase 3 security hardening
 
-**Status:** Complete (commit `5aae76f`, 2026-12-19)
+**Status:** Complete (commit `5aae76f`, 2026-12-19; Group 2 auth_options gap closed 2026-12-27)
 
 ## Scope
 
@@ -61,6 +61,11 @@ Phase 3 security review of the Secrets consolidation. All groups are complete.
     callers must return an error, never fall back to anonymous.
 - [x] All execution paths that call `resolve_for_use/3` handle `:disabled`
   and `:expired` as fatal errors, not ignored conditions.
+- [x] `HttpHelpers.auth_options/1` returns `{:ok, opts} | {:error, :malformed_auth_config}`.
+  `auth_type` present but unrecognized, or required fields missing/blank, is a
+  hard error. Only `nil`, empty map, and `auth_type: "none"` are the anonymous
+  paths. `probe/2`, `test/2`, and all three `Package` dispatch functions
+  (`read/2`, `write/2`, `fetch_page/3`) propagate the error via `with`.
 
 ### SecretPicker
 - [x] The Connection edit LiveView uses a `<select>` populated by
