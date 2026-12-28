@@ -151,7 +151,6 @@ defmodule Contexla.Platform.Connections.OAuth do
       end
 
     with {:ok, slot_tokens, pre_call_version, pre_call_secret_id} <- token_snapshot do
-
       body = %{
         "grant_type" => "refresh_token",
         "refresh_token" => slot_tokens["refresh_token"] || creds["refresh_token"],
@@ -254,7 +253,12 @@ defmodule Contexla.Platform.Connections.OAuth do
   end
 
   defp store_tokens(connection, tokens, pre_call_version \\ nil, pre_call_secret_id \\ nil) do
-    case Connections.store_oauth_tokens(connection.id, tokens, pre_call_version, pre_call_secret_id) do
+    case Connections.store_oauth_tokens(
+           connection.id,
+           tokens,
+           pre_call_version,
+           pre_call_secret_id
+         ) do
       {:ok, stored_tokens} ->
         {:ok,
          %{connection | credentials: Map.merge(connection.credentials || %{}, stored_tokens)}}

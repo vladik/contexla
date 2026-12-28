@@ -21,7 +21,8 @@ defmodule Contexla.Platform.Notifications.DeliveryWorker do
 
       %Recipient{channel: channel, address: col_address} = recipient ->
         with {:ok, raw_hex} <- resolve_signing_secret(recipient.id, channel),
-             {:ok, effective_address} <- resolve_delivery_address(recipient.id, channel, col_address) do
+             {:ok, effective_address} <-
+               resolve_delivery_address(recipient.id, channel, col_address) do
           case Notifier.deliver(channel, effective_address, subject, body, metadata, raw_hex) do
             :ok ->
               :ok

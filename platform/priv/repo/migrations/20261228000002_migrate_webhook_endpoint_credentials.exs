@@ -13,8 +13,8 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateWebhookEndpointCredentials do
     use Ecto.Schema
     @primary_key {:id, :binary_id, autogenerate: false}
     schema "webhook_endpoints" do
-      field :url, :string
-      field :signing_secret, Contexla.Platform.Secrets.EncryptedMap
+      field(:url, :string)
+      field(:signing_secret, Contexla.Platform.Secrets.EncryptedMap)
     end
   end
 
@@ -23,9 +23,9 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateWebhookEndpointCredentials do
     use Ecto.Schema
     @primary_key {:id, :binary_id, autogenerate: false}
     schema "notification_recipients" do
-      field :channel, :string
-      field :address, :string
-      field :signing_secret, Contexla.Platform.Secrets.EncryptedMap
+      field(:channel, :string)
+      field(:address, :string)
+      field(:signing_secret, Contexla.Platform.Secrets.EncryptedMap)
     end
   end
 
@@ -61,7 +61,14 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateWebhookEndpointCredentials do
                 "MigrateWebhookEndpointCredentials: signing failed for endpoint #{endpoint.id}: #{inspect(reason)}"
               )
 
-              _ = create_disabled_sentinel("webhook-endpoint-#{endpoint.id}-signing-disabled", "webhook_endpoint", endpoint.id, "signing_secret")
+              _ =
+                create_disabled_sentinel(
+                  "webhook-endpoint-#{endpoint.id}-signing-disabled",
+                  "webhook_endpoint",
+                  endpoint.id,
+                  "signing_secret"
+                )
+
               {ok, [endpoint.id | failed]}
           end
         end
@@ -79,7 +86,10 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateWebhookEndpointCredentials do
     Repo.transaction(fn ->
       secret =
         case %Secret{}
-             |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, endpoint.signing_secret)
+             |> Secret.create_changeset(
+               %{name: secret_name, created_by_user_id: nil},
+               endpoint.signing_secret
+             )
              |> Repo.insert() do
           {:ok, s} -> s
           {:error, cs} -> Repo.rollback(cs)
@@ -142,7 +152,9 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateWebhookEndpointCredentials do
     Repo.transaction(fn ->
       secret =
         case %Secret{}
-             |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, %{"url" => url})
+             |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, %{
+               "url" => url
+             })
              |> Repo.insert() do
           {:ok, s} -> s
           {:error, cs} -> Repo.rollback(cs)
@@ -171,9 +183,7 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateWebhookEndpointCredentials do
 
   defp migrate_recipient_addresses do
     recipients =
-      Repo.all(
-        from(r in MigrationRecipient, where: r.channel == "webhook_url")
-      )
+      Repo.all(from(r in MigrationRecipient, where: r.channel == "webhook_url"))
 
     {ok_count, skipped} =
       Enum.reduce(recipients, {0, 0}, fn recipient, {ok, skip} ->
@@ -209,7 +219,9 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateWebhookEndpointCredentials do
     Repo.transaction(fn ->
       secret =
         case %Secret{}
-             |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, %{"url" => address})
+             |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, %{
+               "url" => address
+             })
              |> Repo.insert() do
           {:ok, s} -> s
           {:error, cs} -> Repo.rollback(cs)
@@ -241,9 +253,7 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateWebhookEndpointCredentials do
     # These failed migration 20261228000001; create a disabled sentinel so delivery
     # fails closed rather than delivering unsigned.
     recipients =
-      Repo.all(
-        from(r in MigrationRecipient, where: r.channel == "webhook_url")
-      )
+      Repo.all(from(r in MigrationRecipient, where: r.channel == "webhook_url"))
 
     sentinel_count =
       Enum.count(recipients, fn recipient ->
@@ -295,7 +305,9 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateWebhookEndpointCredentials do
     Repo.transaction(fn ->
       secret =
         case %Secret{}
-             |> Secret.create_changeset(%{name: unique_name, created_by_user_id: nil}, %{"disabled_sentinel" => true})
+             |> Secret.create_changeset(%{name: unique_name, created_by_user_id: nil}, %{
+               "disabled_sentinel" => true
+             })
              |> Ecto.Changeset.put_change(:disabled_at, DateTime.utc_now(:second))
              |> Repo.insert() do
           {:ok, s} -> s

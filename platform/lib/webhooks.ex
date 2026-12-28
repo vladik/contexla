@@ -69,19 +69,29 @@ defmodule Contexla.Platform.Webhooks do
           end
 
         signing_meta =
-          case Secrets.create(ctx, %{name: "webhook-endpoint-#{endpoint.id}-signing"}, %{"secret" => raw_secret}) do
+          case Secrets.create(ctx, %{name: "webhook-endpoint-#{endpoint.id}-signing"}, %{
+                 "secret" => raw_secret
+               }) do
             {:ok, m} -> m
             {:error, reason} -> Repo.rollback({:signing_create_failed, reason})
           end
 
-        case Secrets.assign(ctx, signing_meta.id, "webhook_endpoint", endpoint.id, "signing_secret") do
+        case Secrets.assign(
+               ctx,
+               signing_meta.id,
+               "webhook_endpoint",
+               endpoint.id,
+               "signing_secret"
+             ) do
           {:ok, _} -> :ok
           {:error, reason} -> Repo.rollback({:signing_assign_failed, reason})
         end
 
         if is_binary(url) and url != "" do
           url_meta =
-            case Secrets.create(ctx, %{name: "webhook-endpoint-#{endpoint.id}-url"}, %{"url" => url}) do
+            case Secrets.create(ctx, %{name: "webhook-endpoint-#{endpoint.id}-url"}, %{
+                   "url" => url
+                 }) do
               {:ok, m} -> m
               {:error, reason} -> Repo.rollback({:url_create_failed, reason})
             end

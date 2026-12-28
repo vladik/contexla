@@ -53,7 +53,17 @@ defmodule Contexla.Platform.Intelligence.Runner do
 
       case resolve_credential_opts(provider) do
         {:ok, cred_opts} ->
-          loop(messages, provider, system, tool_specs, model, ctx, max_turns, on_tool_call, cred_opts)
+          loop(
+            messages,
+            provider,
+            system,
+            tool_specs,
+            model,
+            ctx,
+            max_turns,
+            on_tool_call,
+            cred_opts
+          )
 
         {:error, _} = err ->
           err
@@ -63,11 +73,31 @@ defmodule Contexla.Platform.Intelligence.Runner do
 
   # --- Loop ---
 
-  defp loop(_messages, _provider, _system, _tool_specs, _model, _scope, 0, _on_tool_call, _cred_opts) do
+  defp loop(
+         _messages,
+         _provider,
+         _system,
+         _tool_specs,
+         _model,
+         _scope,
+         0,
+         _on_tool_call,
+         _cred_opts
+       ) do
     {:error, :max_turns}
   end
 
-  defp loop(messages, provider, system, tool_specs, model, ctx, turns_left, on_tool_call, cred_opts) do
+  defp loop(
+         messages,
+         provider,
+         system,
+         tool_specs,
+         model,
+         ctx,
+         turns_left,
+         on_tool_call,
+         cred_opts
+       ) do
     call_opts =
       [model: model, system: system]
       |> Keyword.merge(cred_opts)
@@ -139,7 +169,18 @@ defmodule Contexla.Platform.Intelligence.Runner do
 
     user_msg = %{role: :user, content: tool_results}
     new_messages = messages ++ [assistant_msg, user_msg]
-    loop(new_messages, provider, system, tool_specs, model, ctx, turns_left, on_tool_call, cred_opts)
+
+    loop(
+      new_messages,
+      provider,
+      system,
+      tool_specs,
+      model,
+      ctx,
+      turns_left,
+      on_tool_call,
+      cred_opts
+    )
   end
 
   defp handle_completion(

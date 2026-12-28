@@ -120,8 +120,8 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
         backoff = backoff_ms(0)
 
         entry =
-          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff,
-           connection_id, connector_key}
+          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff, connection_id,
+           connector_key}
 
         sessions = Map.put(state.sessions, connection_id, entry)
         Process.send_after(self(), {:retry_session, connection_id}, backoff)
@@ -145,7 +145,14 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
                 ref = Process.monitor(pid)
                 sessions = Map.put(state.sessions, connection_id, pid)
                 monitors = Map.put(state.monitors, ref, connection_id)
-                pid_info = Map.put(state.pid_info, pid, {connection_id, connector_key, cred_fingerprint(connection)})
+
+                pid_info =
+                  Map.put(
+                    state.pid_info,
+                    pid,
+                    {connection_id, connector_key, cred_fingerprint(connection)}
+                  )
+
                 Guard.mark_recovered(connection_id)
                 {:noreply, %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
 
@@ -209,7 +216,13 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
         connector_state = Session.get_state(pid)
         sessions = Map.put(state.sessions, connection.id, pid)
         monitors = Map.put(state.monitors, ref, connection.id)
-        pid_info = Map.put(state.pid_info, pid, {connection.id, connection.connector_key, cred_fingerprint(connection)})
+
+        pid_info =
+          Map.put(
+            state.pid_info,
+            pid,
+            {connection.id, connection.connector_key, cred_fingerprint(connection)}
+          )
 
         {:reply, {:ok, connector_state},
          %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
@@ -219,8 +232,8 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
         backoff = backoff_ms(0)
 
         entry =
-          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff,
-           connection.id, connection.connector_key}
+          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff, connection.id,
+           connection.connector_key}
 
         sessions = Map.put(state.sessions, connection.id, entry)
         Process.send_after(self(), {:retry_session, connection.id}, backoff)

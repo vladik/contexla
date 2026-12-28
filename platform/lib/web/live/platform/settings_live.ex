@@ -36,7 +36,10 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
      |> assign(:encryption_key_source, EncryptionKey.source())
      |> assign(:intelligence_providers, Intelligence.providers())
      |> assign(:provider_credential_statuses, load_provider_credential_statuses())
-     |> assign(:secret_picker_options, Secrets.picker_options(socket.assigns.current_user_context))}
+     |> assign(
+       :secret_picker_options,
+       Secrets.picker_options(socket.assigns.current_user_context)
+     )}
   end
 
   @impl true
@@ -80,8 +83,16 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
   end
 
   @impl true
-  def handle_event("assign_provider_credential", %{"provider_key" => key, "secret_id" => secret_id}, socket) do
-    case Intelligence.assign_provider_credential(socket.assigns.current_user_context, key, secret_id) do
+  def handle_event(
+        "assign_provider_credential",
+        %{"provider_key" => key, "secret_id" => secret_id},
+        socket
+      ) do
+    case Intelligence.assign_provider_credential(
+           socket.assigns.current_user_context,
+           key,
+           secret_id
+         ) do
       {:ok, _} ->
         {:noreply,
          socket
@@ -298,8 +309,8 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
                   <p class="text-sm font-medium text-text">{provider.label}</p>
                   <p class="mt-0.5 text-xs text-text-muted">
                     {if Map.get(@provider_credential_statuses, provider.key) == :assigned,
-                       do: "API key assigned",
-                       else: "No API key assigned — provider will fall back to environment variable"}
+                      do: "API key assigned",
+                      else: "No API key assigned — provider will fall back to environment variable"}
                   </p>
                 </div>
                 <div class="shrink-0">

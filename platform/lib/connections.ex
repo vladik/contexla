@@ -187,7 +187,12 @@ defmodule Contexla.Platform.Connections do
 
   Returns `{:ok, token_map}` or `{:error, reason}`.
   """
-  def store_oauth_tokens(connection_id, tokens, pre_call_version \\ nil, pre_call_secret_id \\ nil)
+  def store_oauth_tokens(
+        connection_id,
+        tokens,
+        pre_call_version \\ nil,
+        pre_call_secret_id \\ nil
+      )
       when is_map(tokens) do
     token_fields =
       tokens
@@ -442,7 +447,10 @@ defmodule Contexla.Platform.Connections do
   # Validates credential payload before the transaction so callers get an early
   # error rather than a confusing connection failure at first use.
 
-  defp validate_credential_secret_payload({:assign_existing, "credentials", secret_id}, conn_attrs) do
+  defp validate_credential_secret_payload(
+         {:assign_existing, "credentials", secret_id},
+         conn_attrs
+       ) do
     case SecretStore.get(secret_id) do
       {:ok, secret} ->
         payload = secret.encrypted_value || %{}

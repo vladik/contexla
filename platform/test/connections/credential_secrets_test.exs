@@ -445,7 +445,10 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
       ctx = admin_ctx()
 
       assert {:ok, conn} =
-               Connections.create_connection(ctx, show_when_attrs("bearer", %{"token" => "tok-abc"}))
+               Connections.create_connection(
+                 ctx,
+                 show_when_attrs("bearer", %{"token" => "tok-abc"})
+               )
 
       assert {:ok, payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
       assert payload["token"] == "tok-abc"

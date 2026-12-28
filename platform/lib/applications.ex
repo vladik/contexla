@@ -219,7 +219,8 @@ defmodule Contexla.Platform.Applications do
     InstanceConnections.unassign(instance_id, connection_id)
   end
 
-  def unassign_connection(%UserContext{}, _instance_id, _connection_id), do: {:error, :unauthorized}
+  def unassign_connection(%UserContext{}, _instance_id, _connection_id),
+    do: {:error, :unauthorized}
 
   defp settings_path(application_id) do
     case BundleRegistry.fetch_settings_surface(application_id) do

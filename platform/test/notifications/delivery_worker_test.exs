@@ -10,14 +10,20 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
   setup do
     admin = admin_fixture()
     ctx = user_context_fixture(admin)
-    {:ok, group} = Notifications.create_group(%{"name" => "test-group-#{System.unique_integer()}"})
+
+    {:ok, group} =
+      Notifications.create_group(%{"name" => "test-group-#{System.unique_integer()}"})
+
     %{ctx: ctx, group: group}
   end
 
   describe "resolve_signing_secret" do
     test "delivers without signing when no secret assigned", %{ctx: ctx, group: group} do
       {:ok, nil, recipient} =
-        Notifications.add_recipient(ctx, group.id, %{"channel" => "email", "address" => "test@example.com"})
+        Notifications.add_recipient(ctx, group.id, %{
+          "channel" => "email",
+          "address" => "test@example.com"
+        })
 
       # No signing_secret usage for email recipients
       assert {:error, :not_found} =
@@ -61,7 +67,9 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
         })
 
       # Find and disable the secret
-      {:ok, usage} = Secrets.get_usage_for_slot("notification_recipient", recipient.id, "signing_secret")
+      {:ok, usage} =
+        Secrets.get_usage_for_slot("notification_recipient", recipient.id, "signing_secret")
+
       :ok = Secrets.disable(ctx, usage.secret_id)
 
       # DeliveryWorker should return a credential resolution error (fail-closed)
@@ -84,13 +92,19 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
           "address" => "https://example.com/hook"
         })
 
-      {:ok, usage} = Secrets.get_usage_for_slot("notification_recipient", recipient.id, "signing_secret")
+      {:ok, usage} =
+        Secrets.get_usage_for_slot("notification_recipient", recipient.id, "signing_secret")
+
       assert usage.resource_id == recipient.id
 
       Notifications.remove_recipient(recipient.id, group.id)
 
       assert {:error, :not_found} =
-               Secrets.get_usage_for_slot("notification_recipient", recipient.id, "signing_secret")
+               Secrets.get_usage_for_slot(
+                 "notification_recipient",
+                 recipient.id,
+                 "signing_secret"
+               )
     end
   end
 end

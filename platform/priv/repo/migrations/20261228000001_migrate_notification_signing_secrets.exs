@@ -13,7 +13,7 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateNotificationSigningSecrets do
     use Ecto.Schema
     @primary_key {:id, :binary_id, autogenerate: false}
     schema "notification_recipients" do
-      field :signing_secret, Contexla.Platform.Secrets.EncryptedMap
+      field(:signing_secret, Contexla.Platform.Secrets.EncryptedMap)
     end
   end
 
@@ -76,7 +76,10 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateNotificationSigningSecrets do
       Repo.transaction(fn ->
         secret =
           case %Secret{}
-               |> Secret.create_changeset(%{name: secret_name, created_by_user_id: nil}, signing_secret)
+               |> Secret.create_changeset(
+                 %{name: secret_name, created_by_user_id: nil},
+                 signing_secret
+               )
                |> Repo.insert() do
             {:ok, s} -> s
             {:error, cs} -> Repo.rollback(cs)

@@ -356,7 +356,10 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
   def handle_event("add_recipient", %{"channel" => channel, "address" => address}, socket) do
     group = socket.assigns.selected_group
 
-    case Notifications.add_recipient(socket.assigns.current_user_context, group.id, %{"channel" => channel, "address" => address}) do
+    case Notifications.add_recipient(socket.assigns.current_user_context, group.id, %{
+           "channel" => channel,
+           "address" => address
+         }) do
       {:ok, raw_secret, _recipient} ->
         {:noreply,
          socket

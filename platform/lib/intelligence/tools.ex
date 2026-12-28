@@ -288,6 +288,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
           if run.error,
             do: parts ++ ["error_code=#{extract_invocation_error_code(run.error)}"],
             else: parts
+
         {:ok, Enum.join(parts, "\n")}
 
       {:error, :not_found} ->
