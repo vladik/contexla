@@ -22,8 +22,8 @@ defmodule Mix.Tasks.Contexla.Application.NewTest do
 
     assert File.exists?(Path.join(target, "mix.exs"))
     assert File.exists?(Path.join(target, "application.json"))
-    assert File.exists?(Path.join(target, "lib/processors/example.ex"))
-    assert File.exists?(Path.join(target, "lib/pipelines/example.ex"))
+    refute File.exists?(Path.join(target, "lib/processors/example.ex"))
+    refute File.exists?(Path.join(target, "lib/pipelines/example.ex"))
     assert File.exists?(Path.join(target, "lib/workers/run_worker.ex"))
     assert File.exists?(Path.join(target, "lib/workers/notify_worker.ex"))
     assert File.exists?(Path.join(target, "lib/web/index_live.ex"))

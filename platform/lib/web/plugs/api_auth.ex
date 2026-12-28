@@ -7,9 +7,12 @@ defmodule Contexla.Platform.Web.Plugs.ApiAuth do
 
   def init(opts), do: opts
 
+  @supported_scopes ["platform", "instance"]
+
   def call(conn, _opts) do
     with ["Bearer " <> raw_token] <- get_req_header(conn, "authorization"),
-         {:ok, token} <- ApiTokens.verify(raw_token) do
+         {:ok, token} <- ApiTokens.verify(raw_token),
+         true <- token.scope in @supported_scopes do
       assign(conn, :api_token, token)
     else
       _ ->

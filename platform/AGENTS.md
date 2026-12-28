@@ -96,10 +96,11 @@ than skipping it silently.
 
 ## UI components
 
-- `core_components.ex` has been deleted. Use `contexla_ui` exclusively for
-  shared components (buttons, inputs, modals, tables, forms).
+- `core_components.ex` has been deleted. Use `contexla_ui_kit` for shared
+  components (buttons, inputs, modals, tables, forms) and `contexla_ui_layout`
+  for the authenticated shell and page layouts.
 - `<.flash_group>` must not appear outside `layouts.ex`.
-- Shared route-independent components belong in `contexla_ui`; Applications
+- Shared route-independent components belong in `contexla_ui_kit`; Applications
   must never depend on `Contexla.Platform.Web`.
 
 ## Secrets and credentials

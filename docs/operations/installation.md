@@ -108,3 +108,13 @@ and upgrade mechanism is required before such an upgrade can be offered.
 Database migrations may make binary rollback unsafe. Restore the coordinated
 pre-upgrade backup when the release notes do not explicitly support database
 downgrade.
+
+## Breaking changes
+
+### API token format (commit 5f9519a)
+
+API tokens issued before the Identity token consolidation in commit `5f9519a`
+are incompatible with the current implementation and must be regenerated. The
+token hash algorithm and storage schema changed during consolidation. No
+migration path is provided; Contexla was not in production at the time of this
+change.
