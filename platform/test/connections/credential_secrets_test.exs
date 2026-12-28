@@ -540,33 +540,11 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
     end
   end
 
-  # ── PHASE 6 GAP: instance-connection scope not yet enforced ──────────────────
-  #
-  # Services.connection_read/write passes verify_actor_context, which checks only
-  # that the actor exists and belongs to the given instance. It does NOT check
-  # whether that instance has been assigned the connection. Any instance can
-  # currently call connection_read with any connection_id.
-  #
-  # Phase 6 will introduce instance_connection_assignments (or config-based
-  # scoping) and Services should return {:error, :connection_not_accessible}
-  # when the connection is not assigned to the calling instance.
-  #
-  # This test documents the current behaviour so the gap is visible in the
-  # test suite and regression-tested when the fix lands.
-
-  describe "PHASE 6 GAP — connection_read does not enforce instance-connection assignment" do
+  describe "instance-connection assignment enforcement" do
     alias Contexla.Platform.Applications
 
-    test "any instance can call connection_read with any connection_id (scope not enforced)" do
+    test "connection_read returns :connection_not_assigned when instance has no assignment" do
       ctx = admin_ctx()
-
-      # Two independent instances
-      {:ok, _instance_a} =
-        Applications.create_instance(ctx, %{
-          "name" => "Instance A #{System.unique_integer()}",
-          "application_id" => "com.contexla.test.application",
-          "config" => %{}
-        })
 
       {:ok, instance_b} =
         Applications.create_instance(ctx, %{
@@ -575,27 +553,59 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
           "config" => %{}
         })
 
-      # Connection created by instance_a's admin — no explicit assignment to instance_b
       {:ok, conn} = Connections.create_connection(ctx, bearer_attrs())
 
-      actor_id = ctx.user.id
-
-      # Phase 6 target: this call should return {:error, :connection_not_accessible}
-      # because instance_b has not been assigned conn.
-      #
-      # Current behaviour: reaches the Gateway and fails at the connector level
-      # (connector not loaded in test env), NOT at the authorization layer.
       result =
         Contexla.Platform.Applications.Services.connection_read(
           conn.id,
           "/",
           nil,
-          actor_id,
+          ctx.user.id,
           instance_b.id
         )
 
-      # Verify the failure is at the connector level, not at authorization.
-      # Authorization passed — the scope gap is confirmed.
+      assert {:error, :connection_not_assigned} = result
+    end
+
+    test "connection_read succeeds when connection is assigned to the instance" do
+      ctx = admin_ctx()
+
+      {:ok, instance} =
+        Applications.create_instance(ctx, %{
+          "name" => "Instance #{System.unique_integer()}",
+          "application_id" => "com.contexla.test.application",
+          "config" => %{}
+        })
+
+      {:ok, conn} = Connections.create_connection(ctx, bearer_attrs())
+      :ok = Applications.assign_connection(ctx, instance.id, conn.id)
+
+      result =
+        Contexla.Platform.Applications.Services.connection_read(
+          conn.id,
+          "/",
+          nil,
+          ctx.user.id,
+          instance.id
+        )
+
+      # Passes authorization; connector "http" not loaded in test env.
+      assert {:error, {:unknown_connector, "http"}} = result
+    end
+
+    test "system calls (nil instance_id) bypass assignment check" do
+      {:ok, conn} = Connections.create_connection(admin_ctx(), bearer_attrs())
+
+      result =
+        Contexla.Platform.Applications.Services.connection_read(
+          conn.id,
+          "/",
+          nil,
+          nil,
+          nil
+        )
+
+      # Reaches Gateway; connector not loaded in test env.
       assert {:error, {:unknown_connector, "http"}} = result
     end
   end

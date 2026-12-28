@@ -15,6 +15,8 @@ defmodule Contexla.Platform.Applications.Services do
     Repo
   }
 
+  alias Contexla.Platform.Applications.InstanceConnections
+
   alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Scheduling
@@ -75,7 +77,7 @@ defmodule Contexla.Platform.Applications.Services do
     alias Contexla.Platform.Connections.Gateway
 
     with :ok <- verify_actor_context(actor_id, instance_id),
-         {:ok, connection} <- fetch_connection(connection_id) do
+         {:ok, connection} <- fetch_connection_for_instance(connection_id, instance_id) do
       resource = build_gateway_endpoint(connection, path_template, nil)
       method = Map.get(params, :method, Map.get(params, "method", :post))
 
@@ -100,7 +102,7 @@ defmodule Contexla.Platform.Applications.Services do
     alias Contexla.Platform.Connections.Gateway
 
     with :ok <- verify_actor_context(actor_id, instance_id),
-         {:ok, connection} <- fetch_connection(connection_id) do
+         {:ok, connection} <- fetch_connection_for_instance(connection_id, instance_id) do
       resource = build_gateway_endpoint(connection, path_template, entity_ref)
       Gateway.read(%{resource: resource, ref: entity_ref, options: %{}}, connection)
     end
@@ -110,7 +112,7 @@ defmodule Contexla.Platform.Applications.Services do
     alias Contexla.Platform.Connections.Gateway
 
     with :ok <- verify_actor_context(actor_id, instance_id),
-         {:ok, connection} <- fetch_connection(connection_id) do
+         {:ok, connection} <- fetch_connection_for_instance(connection_id, instance_id) do
       resource = build_gateway_endpoint(connection, path_template, nil)
       Gateway.read_all(%{resource: resource, options: %{}}, connection, opts)
     end
@@ -322,6 +324,21 @@ defmodule Contexla.Platform.Applications.Services do
     case Connections.fetch_connection(id) do
       {:ok, _} = ok -> ok
       {:error, :not_found} -> {:error, :connection_not_found}
+    end
+  end
+
+  # When called from an Instance context, the Instance must have an explicit
+  # assignment for the Connection before dispatching to the Gateway.
+  # System/background calls (nil instance_id) bypass this check.
+  defp fetch_connection_for_instance(connection_id, nil) do
+    fetch_connection(connection_id)
+  end
+
+  defp fetch_connection_for_instance(connection_id, instance_id) do
+    if InstanceConnections.assigned?(instance_id, connection_id) do
+      fetch_connection(connection_id)
+    else
+      {:error, :connection_not_assigned}
     end
   end
 

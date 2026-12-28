@@ -8,7 +8,7 @@ defmodule Contexla.Platform.Applications do
   """
 
   alias Contexla.Platform.Identity.{User, UserContext}
-  alias Contexla.Platform.Applications.{Instance, Instances}
+  alias Contexla.Platform.Applications.{Instance, Instances, InstanceConnections}
   alias Contexla.Platform.BundleRegistry
   alias Contexla.Platform.System
 
@@ -198,6 +198,21 @@ defmodule Contexla.Platform.Applications do
         }
       end)
     end
+  end
+
+  @doc "Lists all Connection IDs assigned to an Instance."
+  def list_assigned_connections(%UserContext{user: %User{}}, instance_id) do
+    InstanceConnections.list_for_instance(instance_id)
+  end
+
+  @doc "Assigns a Connection to an Instance, authorizing its use by that Instance."
+  def assign_connection(%UserContext{user: %User{}}, instance_id, connection_id) do
+    InstanceConnections.assign(instance_id, connection_id)
+  end
+
+  @doc "Removes a Connection assignment from an Instance."
+  def unassign_connection(%UserContext{user: %User{}}, instance_id, connection_id) do
+    InstanceConnections.unassign(instance_id, connection_id)
   end
 
   defp settings_path(application_id) do
