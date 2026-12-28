@@ -284,7 +284,10 @@ defmodule Contexla.Platform.Intelligence.Tools do
             do: parts ++ ["output=#{Jason.encode!(run.output, pretty: true)}"],
             else: parts
 
-        parts = if run.error, do: parts ++ ["error=#{Jason.encode!(run.error)}"], else: parts
+        parts =
+          if run.error,
+            do: parts ++ ["error_code=#{extract_invocation_error_code(run.error)}"],
+            else: parts
         {:ok, Enum.join(parts, "\n")}
 
       {:error, :not_found} ->
@@ -374,7 +377,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
                   {:error, "Tool error: #{format_error(reason)}"}
               end
             rescue
-              e -> {:error, "Tool invocation failed: #{Exception.message(e)}"}
+              _e -> {:error, "Tool invocation failed"}
             end
         end
 
@@ -389,7 +392,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
         {:ok, Jason.encode!(output || %{}, pretty: true)}
 
       {:ok, %{status: :failed, error: error}} ->
-        {:error, "Tool failed: #{inspect(error)}"}
+        {:error, "Tool failed: #{extract_invocation_error_code(error)}"}
 
       {:ok, %{status: status}} when status in [:timed_out, :cancelled] ->
         {:error, "Tool invocation #{status}"}
