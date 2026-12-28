@@ -11,6 +11,7 @@ defmodule Contexla.Platform.Views do
   alias Contexla.Platform.BundleRegistry
   alias Contexla.Platform.Identity.{User, UserContext}
   alias Contexla.Platform.Applications.Instances
+  alias Contexla.Platform.Repo
   alias Contexla.Platform.Views.{View, Store}
 
   # ---------------------------------------------------------------------------
@@ -35,8 +36,9 @@ defmodule Contexla.Platform.Views do
   def fetch(%UserContext{}, _id), do: {:error, :unauthorized}
 
   @doc """
-  Create a View. Validates the instance and view definition exist, then calls
-  `validate_config/3` on the definition module to normalize the config.
+  Create a View. Validates the instance and view definition exist, checks that
+  public access_mode is allowed by the definition, then calls `validate_config/3`
+  to normalize the config. The insert and audit record share one transaction.
   """
   def create(%UserContext{user: %User{}, role: role} = ctx, attrs)
       when role in [:admin, :operator] do
@@ -45,16 +47,20 @@ defmodule Contexla.Platform.Views do
     raw_config = attrs[:config] || attrs["config"] || %{}
     access_mode = normalize_access_mode(attrs[:access_mode] || attrs["access_mode"])
 
-    with {:ok, instance} <- get_instance_safe(instance_id),
-         {:ok, definition} <- fetch_definition_safe(instance.application_id, view_definition_id),
-         {:ok, normalized_config} <-
-           call_validate_config(definition, instance_id, raw_config, access_mode),
-         final_attrs = Map.merge(stringify_keys(attrs), %{"config" => normalized_config}),
-         {:ok, view} <- Store.insert(final_attrs),
-         _ <-
-           AuditLog.record(ctx, %{resource_type: "view", resource_id: view.id, action: "create"}) do
-      {:ok, view}
-    end
+    Repo.transaction(fn ->
+      with {:ok, instance} <- get_instance_safe(instance_id),
+           {:ok, definition} <- fetch_definition_safe(instance.application_id, view_definition_id),
+           :ok <- require_allow_public(definition, access_mode),
+           {:ok, normalized_config} <-
+             call_validate_config(definition, instance_id, raw_config, access_mode),
+           final_attrs = Map.merge(stringify_keys(attrs), %{"config" => normalized_config}),
+           {:ok, view} <- Store.insert(final_attrs) do
+        _ = AuditLog.record(ctx, %{resource_type: "view", resource_id: view.id, action: "create"})
+        view
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
   end
 
   def create(%UserContext{}, _attrs), do: {:error, :unauthorized}
@@ -82,7 +88,10 @@ defmodule Contexla.Platform.Views do
 
   def update(%UserContext{}, _id, _attrs), do: {:error, :unauthorized}
 
-  @doc "Publish a View. Admin only. Validates configuration before locking."
+  @doc """
+  Publish a View. Admin only. `validate_config/3` and the allow_public check
+  run inside the row lock on the locked row's config and access_mode.
+  """
   def publish(%UserContext{user: %User{}, role: :admin} = ctx, id) do
     case Store.get(id) do
       nil ->
@@ -92,18 +101,28 @@ defmodule Contexla.Platform.Views do
         with {:ok, instance} <- get_instance_safe(view.application_instance_id),
              :ok <- require_active_instance(instance),
              {:ok, definition} <-
-               fetch_definition_safe(instance.application_id, view.view_definition_id),
-             {:ok, _} <-
-               call_validate_config(
-                 definition,
-                 view.application_instance_id,
-                 view.config,
-                 view.access_mode
-               ),
-             {:ok, published} <- Store.publish(id),
-             _ <-
-               AuditLog.record(ctx, %{resource_type: "view", resource_id: id, action: "publish"}) do
-          {:ok, published}
+               fetch_definition_safe(instance.application_id, view.view_definition_id) do
+          validate_fn = fn locked_view ->
+            with {:ok, _} <-
+                   call_validate_config(
+                     definition,
+                     locked_view.application_instance_id,
+                     locked_view.config,
+                     locked_view.access_mode
+                   ),
+                 :ok <- require_allow_public(definition, locked_view.access_mode) do
+              _ =
+                AuditLog.record(ctx, %{
+                  resource_type: "view",
+                  resource_id: id,
+                  action: "publish"
+                })
+
+              :ok
+            end
+          end
+
+          Store.publish(id, validate_fn)
         end
     end
   end
@@ -112,25 +131,45 @@ defmodule Contexla.Platform.Views do
 
   @doc "Unpublish a View. Admin only."
   def unpublish(%UserContext{user: %User{}, role: :admin} = ctx, id) do
-    with {:ok, view} <- Store.unpublish(id),
-         _ <- AuditLog.record(ctx, %{resource_type: "view", resource_id: id, action: "unpublish"}) do
-      {:ok, view}
-    end
+    Repo.transaction(fn ->
+      with {:ok, view} <- Store.unpublish(id) do
+        _ = AuditLog.record(ctx, %{resource_type: "view", resource_id: id, action: "unpublish"})
+        view
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
   end
 
   def unpublish(%UserContext{}, _id), do: {:error, :unauthorized}
 
   @doc "Delete a View. Admin only."
   def delete(%UserContext{user: %User{}, role: :admin} = ctx, id) do
-    with {:ok, :ok} <- Store.delete(id),
-         _ <- AuditLog.record(ctx, %{resource_type: "view", resource_id: id, action: "delete"}) do
-      :ok
+    case Repo.transaction(fn ->
+           with {:ok, :ok} <- Store.delete(id) do
+             _ =
+               AuditLog.record(ctx, %{
+                 resource_type: "view",
+                 resource_id: id,
+                 action: "delete"
+               })
+
+             :ok
+           else
+             {:error, reason} -> Repo.rollback(reason)
+           end
+         end) do
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 
   def delete(%UserContext{}, _id), do: {:error, :unauthorized}
 
-  @doc "Duplicate a View with a new slug. Operator+ only. The copy is unpublished."
+  @doc """
+  Duplicate a View with a new slug. Operator+ only. The copy is always
+  unpublished with access_mode: :authenticated regardless of the original.
+  """
   def duplicate(%UserContext{user: %User{}, role: role} = ctx, id, new_slug)
       when role in [:admin, :operator] do
     case Store.get(id) do
@@ -138,24 +177,38 @@ defmodule Contexla.Platform.Views do
         {:error, :not_found}
 
       view ->
-        attrs = %{
-          "application_instance_id" => view.application_instance_id,
-          "view_definition_id" => view.view_definition_id,
-          "name" => "#{view.name} (copy)",
-          "slug" => new_slug,
-          "config" => view.config,
-          "access_mode" => to_string(view.access_mode)
-        }
+        Repo.transaction(fn ->
+          with {:ok, instance} <- get_instance_safe(view.application_instance_id),
+               {:ok, definition} <-
+                 fetch_definition_safe(instance.application_id, view.view_definition_id),
+               {:ok, normalized_config} <-
+                 call_validate_config(
+                   definition,
+                   view.application_instance_id,
+                   view.config,
+                   :authenticated
+                 ),
+               attrs = %{
+                 "application_instance_id" => view.application_instance_id,
+                 "view_definition_id" => view.view_definition_id,
+                 "name" => "#{view.name} (copy)",
+                 "slug" => new_slug,
+                 "config" => normalized_config,
+                 "access_mode" => "authenticated"
+               },
+               {:ok, new_view} <- Store.insert(attrs) do
+            _ =
+              AuditLog.record(ctx, %{
+                resource_type: "view",
+                resource_id: new_view.id,
+                action: "duplicate"
+              })
 
-        with {:ok, new_view} <- Store.insert(attrs),
-             _ <-
-               AuditLog.record(ctx, %{
-                 resource_type: "view",
-                 resource_id: new_view.id,
-                 action: "duplicate"
-               }) do
-          {:ok, new_view}
-        end
+            new_view
+          else
+            {:error, reason} -> Repo.rollback(reason)
+          end
+        end)
     end
   end
 
@@ -265,20 +318,25 @@ defmodule Contexla.Platform.Views do
     if is_nil(instance) do
       {:error, :instance_not_found}
     else
-      with {:ok, definition} <-
-             fetch_definition_safe(instance.application_id, view.view_definition_id),
-           {:ok, normalized_config} <-
-             call_validate_config(
-               definition,
-               view.application_instance_id,
-               raw_config,
-               access_mode
-             ),
-           final_attrs = Map.merge(stringify_keys(attrs), %{"config" => normalized_config}),
-           {:ok, updated} <- Store.update(id, final_attrs),
-           _ <- AuditLog.record(ctx, %{resource_type: "view", resource_id: id, action: "update"}) do
-        {:ok, updated}
-      end
+      Repo.transaction(fn ->
+        with {:ok, definition} <-
+               fetch_definition_safe(instance.application_id, view.view_definition_id),
+             :ok <- require_allow_public(definition, access_mode),
+             {:ok, normalized_config} <-
+               call_validate_config(
+                 definition,
+                 view.application_instance_id,
+                 raw_config,
+                 access_mode
+               ),
+             final_attrs = Map.merge(stringify_keys(attrs), %{"config" => normalized_config}),
+             {:ok, updated} <- Store.update(id, final_attrs) do
+          _ = AuditLog.record(ctx, %{resource_type: "view", resource_id: id, action: "update"})
+          updated
+        else
+          {:error, reason} -> Repo.rollback(reason)
+        end
+      end)
     end
   end
 
@@ -303,6 +361,10 @@ defmodule Contexla.Platform.Views do
 
   defp require_public_definition(%{allow_public: true}), do: :ok
   defp require_public_definition(_), do: {:error, :not_public}
+
+  defp require_allow_public(_definition, mode) when mode not in [:public], do: :ok
+  defp require_allow_public(%{allow_public: true}, :public), do: :ok
+  defp require_allow_public(_definition, :public), do: {:error, :public_access_not_allowed}
 
   defp call_validate_config(definition, instance_id, config, access_mode) do
     try do

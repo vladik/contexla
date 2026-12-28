@@ -2,6 +2,7 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Views
+  alias Contexla.Platform.Applications
   alias Contexla.Platform.BundleRegistry
 
   @impl true
@@ -9,6 +10,8 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
     ctx = socket.assigns.current_user_context
 
     {:ok, views} = Views.list(ctx)
+    all_instances = Applications.list_instances(ctx)
+    instances_by_id = Map.new(all_instances, &{&1.id, &1})
 
     definitions_by_app =
       BundleRegistry.applications()
@@ -21,8 +24,11 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
      |> assign(:page_title, "Views")
      |> assign(:breadcrumbs, [%{label: "Views", href: nil}])
      |> assign(:is_admin, ctx.role == :admin)
-     |> stream(:views, views)
-     |> assign(:definitions_by_app, definitions_by_app)}
+     |> assign(:instances_by_id, instances_by_id)
+     |> assign(:definitions_by_app, definitions_by_app)
+     |> assign(:duplicate_id, nil)
+     |> assign(:duplicate_slug_error, nil)
+     |> stream(:views, views)}
   end
 
   @impl true
@@ -64,6 +70,61 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
   end
 
   @impl true
+  def handle_event("duplicate_start", %{"id" => id}, socket) do
+    {:noreply, assign(socket, duplicate_id: id, duplicate_slug_error: nil)}
+  end
+
+  @impl true
+  def handle_event("duplicate_cancel", _params, socket) do
+    {:noreply, assign(socket, duplicate_id: nil, duplicate_slug_error: nil)}
+  end
+
+  @impl true
+  def handle_event("duplicate_confirm", %{"view_id" => id, "slug" => slug}, socket) do
+    ctx = socket.assigns.current_user_context
+
+    case Views.duplicate(ctx, id, String.trim(slug)) do
+      {:ok, copy} ->
+        {:noreply,
+         socket
+         |> assign(duplicate_id: nil, duplicate_slug_error: nil)
+         |> stream_insert(:views, copy)
+         |> put_flash(:success, "View duplicated.")}
+
+      {:error, %Ecto.Changeset{}} ->
+        {:noreply, assign(socket, duplicate_slug_error: "Invalid slug — use lowercase letters, numbers and hyphens.")}
+
+      {:error, :not_found} ->
+        {:noreply, assign(socket, duplicate_id: nil, duplicate_slug_error: nil)}
+
+      {:error, _} ->
+        {:noreply, assign(socket, duplicate_slug_error: "Could not duplicate. Try a different slug.")}
+    end
+  end
+
+  defp instance_name(instances_by_id, instance_id) do
+    case Map.get(instances_by_id, instance_id) do
+      nil -> instance_id
+      inst -> inst.name
+    end
+  end
+
+  defp definition_label(instances_by_id, definitions_by_app, view) do
+    def_id = view.view_definition_id
+
+    case Map.get(instances_by_id, view.application_instance_id) do
+      %{application_id: app_id} ->
+        case Map.get(Map.get(definitions_by_app, app_id, %{}), def_id) do
+          nil -> def_id
+          def_struct -> def_struct.label
+        end
+
+      _ ->
+        def_id
+    end
+  end
+
+  @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app
@@ -97,56 +158,106 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
             <div
               :for={{dom_id, view} <- @streams.views}
               id={dom_id}
-              class="flex items-center justify-between gap-4 py-3 text-sm"
+              class="py-3 text-sm"
             >
-              <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-text">{view.name}</span>
-                  <span class={[
-                    "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-                    if(view.published_at,
-                      do: "bg-primary-subtle text-primary",
-                      else: "bg-surface-raised text-text-muted"
-                    )
-                  ]}>
-                    {if view.published_at, do: "Published", else: "Unpublished"}
-                  </span>
-                  <span class="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">
-                    {view.access_mode}
-                  </span>
+              <div class="flex items-center justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-text">{view.name}</span>
+                    <span class={[
+                      "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+                      if(view.published_at,
+                        do: "bg-primary-subtle text-primary",
+                        else: "bg-surface-raised text-text-muted"
+                      )
+                    ]}>
+                      {if view.published_at, do: "Published", else: "Unpublished"}
+                    </span>
+                    <span class="rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted">
+                      {view.access_mode}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 text-xs text-text-muted">
+                    <span class="font-mono">/v/{view.slug}</span>
+                    <span class="mx-1.5">·</span>
+                    <span>{instance_name(@instances_by_id, view.application_instance_id)}</span>
+                    <span class="mx-1">—</span>
+                    <span>{definition_label(@instances_by_id, @definitions_by_app, view)}</span>
+                  </div>
                 </div>
-                <div class="mt-0.5 text-xs text-text-muted">
-                  <span class="font-mono">/v/{view.slug}</span>
-                  <span class="mx-1.5">·</span>
-                  <span>{view.view_definition_id}</span>
+                <div class="flex shrink-0 items-center gap-1">
+                  <UIButton.button
+                    :if={view.published_at}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onclick={"navigator.clipboard.writeText(window.location.origin + '/v/#{view.slug}'); var b = this; var t = b.textContent; b.textContent = 'Copied!'; setTimeout(function(){ b.textContent = t; }, 1500);"}
+                  >
+                    Copy URL
+                  </UIButton.button>
+                  <UIButton.button
+                    :if={view.published_at && @is_admin}
+                    type="button"
+                    phx-click="unpublish"
+                    phx-value-id={view.id}
+                    variant="ghost"
+                    size="sm"
+                  >
+                    Unpublish
+                  </UIButton.button>
+                  <UIButton.button navigate={~p"/views/#{view.id}/edit"} variant="ghost" size="sm">
+                    {if view.published_at, do: "View", else: "Edit"}
+                  </UIButton.button>
+                  <UIButton.button
+                    type="button"
+                    phx-click="duplicate_start"
+                    phx-value-id={view.id}
+                    variant="ghost"
+                    size="sm"
+                  >
+                    Duplicate
+                  </UIButton.button>
+                  <UIButton.button
+                    :if={@is_admin}
+                    type="button"
+                    phx-click="delete"
+                    phx-value-id={view.id}
+                    variant="ghost"
+                    size="sm"
+                    class="text-danger hover:text-danger"
+                  >
+                    Delete
+                  </UIButton.button>
                 </div>
               </div>
-              <div class="flex shrink-0 items-center gap-1">
+
+              <%!-- Inline duplicate form --%>
+              <form
+                :if={@duplicate_id == view.id}
+                phx-submit="duplicate_confirm"
+                class="mt-2 flex items-center gap-2"
+              >
+                <input type="hidden" name="view_id" value={view.id} />
+                <input
+                  type="text"
+                  name="slug"
+                  placeholder="new-slug"
+                  autofocus
+                  class="block w-48 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+                <UIButton.button type="submit" variant="primary" size="sm">Duplicate</UIButton.button>
                 <UIButton.button
-                  :if={view.published_at && @is_admin}
                   type="button"
-                  phx-click="unpublish"
-                  phx-value-id={view.id}
+                  phx-click="duplicate_cancel"
                   variant="ghost"
                   size="sm"
                 >
-                  Unpublish
+                  Cancel
                 </UIButton.button>
-                <UIButton.button navigate={~p"/views/#{view.id}/edit"} variant="ghost" size="sm">
-                  {if view.published_at, do: "View", else: "Edit"}
-                </UIButton.button>
-                <UIButton.button
-                  :if={@is_admin}
-                  type="button"
-                  phx-click="delete"
-                  phx-value-id={view.id}
-                  variant="ghost"
-                  size="sm"
-                  class="text-danger hover:text-danger"
-                >
-                  Delete
-                </UIButton.button>
-              </div>
+                <span :if={@duplicate_slug_error} class="text-xs text-danger">
+                  {@duplicate_slug_error}
+                </span>
+              </form>
             </div>
           </div>
         </.panel>

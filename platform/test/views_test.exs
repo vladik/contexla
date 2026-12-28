@@ -288,14 +288,18 @@ defmodule Contexla.Platform.Test.ViewsTest do
   # duplicate/3
   # ---------------------------------------------------------------------------
 
-  test "duplicate/3 creates an unpublished copy", %{admin_ctx: ctx, instance: instance} do
-    {:ok, original} = Views.create(ctx, view_attrs(instance))
+  test "duplicate/3 creates an unpublished authenticated copy", %{
+    admin_ctx: ctx,
+    instance: instance
+  } do
+    {:ok, original} = Views.create(ctx, view_attrs(instance, %{"access_mode" => "public"}))
     {:ok, _} = Views.publish(ctx, original.id)
 
     assert {:ok, copy} = Views.duplicate(ctx, original.id, "my-status-page-copy")
     assert copy.name == "My Status Page (copy)"
     assert copy.slug == "my-status-page-copy"
     assert is_nil(copy.published_at)
+    assert copy.access_mode == :authenticated
     assert copy.application_instance_id == original.application_instance_id
     assert copy.view_definition_id == original.view_definition_id
   end
@@ -337,7 +341,22 @@ defmodule Contexla.Platform.Test.ViewsTest do
     assert {:error, :not_found} = Views.fetch_for_public_audience(view.slug)
   end
 
-  test "fetch_for_public_audience/1 returns not_public for allow_public=false definition", %{
+  test "create/2 rejects public access_mode when definition disallows public", %{
+    admin_ctx: ctx,
+    instance: instance
+  } do
+    assert {:error, :public_access_not_allowed} =
+             Views.create(
+               ctx,
+               view_attrs(instance, %{
+                 "view_definition_id" => @auth_view_def_id,
+                 "access_mode" => "public",
+                 "slug" => "auth-view-public"
+               })
+             )
+  end
+
+  test "update/3 rejects public access_mode when definition disallows public", %{
     admin_ctx: ctx,
     instance: instance
   } do
@@ -346,13 +365,33 @@ defmodule Contexla.Platform.Test.ViewsTest do
         ctx,
         view_attrs(instance, %{
           "view_definition_id" => @auth_view_def_id,
-          "access_mode" => "public",
-          "slug" => "auth-view-public"
+          "access_mode" => "authenticated",
+          "slug" => "auth-view-no-public"
         })
       )
 
-    {:ok, _} = Views.publish(ctx, view.id)
-    assert {:error, :not_public} = Views.fetch_for_public_audience(view.slug)
+    assert {:error, :public_access_not_allowed} =
+             Views.update(ctx, view.id, %{"access_mode" => "public"})
+  end
+
+  test "fetch_for_public_audience/1 returns not_public for allow_public=false (defense-in-depth)",
+       %{admin_ctx: ctx, instance: instance} do
+    {:ok, view} =
+      Views.create(
+        ctx,
+        view_attrs(instance, %{
+          "view_definition_id" => @auth_view_def_id,
+          "access_mode" => "authenticated",
+          "slug" => "auth-view-defense"
+        })
+      )
+
+    # Directly set published_at and access_mode to simulate an impossible state
+    view
+    |> Ecto.Changeset.change(published_at: DateTime.utc_now(:second), access_mode: :public)
+    |> Repo.update!()
+
+    assert {:error, :not_public} = Views.fetch_for_public_audience("auth-view-defense")
   end
 
   test "fetch_for_public_audience/1 returns instance_not_active when instance is archived", %{

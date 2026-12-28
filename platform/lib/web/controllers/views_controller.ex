@@ -10,19 +10,29 @@ defmodule Contexla.Platform.Web.ViewsController do
 
     result =
       case ctx do
-        %UserContext{user: %User{}} -> Views.fetch_for_authenticated_audience(ctx, slug)
-        _ -> Views.fetch_for_public_audience(slug)
+        %UserContext{user: %User{deactivated_at: da}} when not is_nil(da) ->
+          Views.fetch_for_public_audience(slug)
+
+        %UserContext{user: %User{must_change_password: true}} ->
+          Views.fetch_for_public_audience(slug)
+
+        %UserContext{user: %User{}} ->
+          Views.fetch_for_authenticated_audience(ctx, slug)
+
+        _ ->
+          Views.fetch_for_public_audience(slug)
       end
 
     conn = audience_headers(conn)
 
     case result do
-      {:ok, {view, instance, definition, presentation}} ->
+      {:ok, {view, _instance, definition, presentation}} ->
         conn
         |> assign(:page_title, view.name)
         |> render(:show,
-          view: view,
-          instance: instance,
+          view_id: view.id,
+          view_name: view.name,
+          access_mode: view.access_mode,
           definition: definition,
           presentation: presentation,
           preview: false
@@ -40,12 +50,13 @@ defmodule Contexla.Platform.Web.ViewsController do
     conn = audience_headers(conn)
 
     case Views.fetch_for_preview(ctx, id) do
-      {:ok, {view, instance, definition, presentation}} ->
+      {:ok, {view, _instance, definition, presentation}} ->
         conn
         |> assign(:page_title, "Preview — #{view.name}")
         |> render(:show,
-          view: view,
-          instance: instance,
+          view_id: view.id,
+          view_name: view.name,
+          access_mode: view.access_mode,
           definition: definition,
           presentation: presentation,
           preview: true

@@ -42,6 +42,8 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
      |> assign(:selected_definition_id, "")
      |> assign(:available_definitions, [])
      |> assign(:is_admin, ctx.role == :admin)
+     |> assign(:definition, nil)
+     |> assign(:settings_data, %{})
      |> assign(:form, build_new_form())}
   end
 
@@ -63,6 +65,20 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
 
         definition = Enum.find(definitions, &(&1.id == view.view_definition_id))
 
+        settings_data =
+          if definition do
+            try do
+              case definition.module.settings_data(view.application_instance_id, view.config) do
+                {:ok, data} -> data
+                _ -> %{}
+              end
+            rescue
+              _ -> %{}
+            end
+          else
+            %{}
+          end
+
         {:ok,
          socket
          |> assign(:page_title, "#{view.name} — View Settings")
@@ -77,6 +93,7 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
          |> assign(:selected_definition_id, view.view_definition_id)
          |> assign(:available_definitions, definitions)
          |> assign(:definition, definition)
+         |> assign(:settings_data, settings_data)
          |> assign(:is_admin, ctx.role == :admin)
          |> assign(:form, build_edit_form(view))}
 
@@ -429,6 +446,18 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
               </:actions>
             </.form_layout>
           </.form>
+        </.panel>
+
+        <%!-- Application configuration --%>
+        <.panel :if={@mode == :edit && @view && @definition}>
+          <.form_layout>
+            <.form_section
+              title="Configuration"
+              description={"Settings provided by the #{@definition.label} view type."}
+            >
+              {@definition.module.settings(%{settings_data: @settings_data})}
+            </.form_section>
+          </.form_layout>
         </.panel>
 
         <%!-- Edit View form --%>

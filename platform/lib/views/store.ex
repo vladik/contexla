@@ -52,8 +52,13 @@ defmodule Contexla.Platform.Views.Store do
     end)
   end
 
-  @doc "Publish a View: row-locked, sets published_at. Fails if already published."
-  def publish(id) do
+  @doc """
+  Publish a View: row-locked, sets published_at. Fails if already published.
+
+  `validate_fn.(locked_view)` is called inside the transaction on the locked row.
+  Return `:ok` to proceed, `{:error, reason}` to abort.
+  """
+  def publish(id, validate_fn) do
     Repo.transaction(fn ->
       view =
         View
@@ -69,11 +74,17 @@ defmodule Contexla.Platform.Views.Store do
           Repo.rollback(:already_published)
 
         true ->
-          now = DateTime.utc_now() |> DateTime.truncate(:second)
+          case validate_fn.(view) do
+            :ok ->
+              now = DateTime.utc_now() |> DateTime.truncate(:second)
 
-          case view |> Ecto.Changeset.change(published_at: now) |> Repo.update() do
-            {:ok, updated} -> updated
-            {:error, cs} -> Repo.rollback(cs)
+              case view |> Ecto.Changeset.change(published_at: now) |> Repo.update() do
+                {:ok, updated} -> updated
+                {:error, cs} -> Repo.rollback(cs)
+              end
+
+            {:error, reason} ->
+              Repo.rollback(reason)
           end
       end
     end)

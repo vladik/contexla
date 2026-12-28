@@ -227,6 +227,18 @@ defmodule Contexla.Platform.Web.Layouts do
           </a>
 
           <a
+            href="/views"
+            data-sidebar-row
+            data-tooltip="Views"
+            data-tooltip-position="side"
+            aria-current={if String.starts_with?(@current_path, "/views"), do: "page"}
+            class={nav_item_class(String.starts_with?(@current_path, "/views"))}
+          >
+            <.icon name="hero-presentation-chart-line" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Views</span>
+          </a>
+
+          <a
             :if={@current_user_context.role == :admin}
             href="/operations"
             data-sidebar-row
@@ -570,6 +582,9 @@ defmodule Contexla.Platform.Web.Layouts do
 
         current_path == "/settings" ->
           {"Platform settings", "Installation configuration", "hero-cog-6-tooth"}
+
+        String.starts_with?(current_path, "/views") ->
+          {"Views", "Audience presentation views", "hero-presentation-chart-line"}
 
         current_path == "/operations" ->
           {"Operations", "Installation health and execution activity", "hero-command-line"}

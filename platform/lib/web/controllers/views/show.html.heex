@@ -7,12 +7,12 @@
       Preview mode — this View is not yet public.
     </span>
     <a
-      href={"/views/#{@view.id}/edit"}
+      href={"/views/#{@view_id}/edit"}
       class="font-medium text-amber-700 hover:underline dark:text-amber-300"
     >
       Back to settings
     </a>
   </div>
 
-  {@definition.module.render(%{presentation: @presentation, view: @view})}
+  {@definition.module.render(%{presentation: @presentation})}
 </div>
