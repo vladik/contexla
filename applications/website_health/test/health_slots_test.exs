@@ -38,6 +38,32 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlotsTest do
     )
   end
 
+  describe "aggregate_states/1 — pure state aggregation (Group 6)" do
+    test "empty slot list returns :unknown" do
+      assert HealthSlots.aggregate_states([]) == :unknown
+    end
+
+    test "all healthy returns :healthy" do
+      assert HealthSlots.aggregate_states([:healthy, :healthy]) == :healthy
+    end
+
+    test "single :failed dominates all others" do
+      assert HealthSlots.aggregate_states([:failed, :healthy, :degraded]) == :failed
+    end
+
+    test ":unknown dominates :degraded and :healthy" do
+      assert HealthSlots.aggregate_states([:unknown, :degraded, :healthy]) == :unknown
+    end
+
+    test ":degraded dominates :healthy" do
+      assert HealthSlots.aggregate_states([:degraded, :healthy]) == :degraded
+    end
+
+    test ":failed beats :unknown" do
+      assert HealthSlots.aggregate_states([:unknown, :failed]) == :failed
+    end
+  end
+
   describe "update_from_check/3 — inactive slot guard (pre-existing)" do
     test "returns :no_change without DB access when slot is inactive" do
       inactive_slot = slot(%{active: false})

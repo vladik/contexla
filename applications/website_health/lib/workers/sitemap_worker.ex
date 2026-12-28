@@ -81,7 +81,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SitemapWorker do
     end
   end
 
-  defp parse_sitemap(body, base_url) when is_binary(body) do
+  @doc false
+  def parse_sitemap(body, base_url) when is_binary(body) do
     Regex.scan(~r{<loc>([^<]+)</loc>}, body, capture: :all_but_first)
     |> List.flatten()
     |> Enum.map(&String.trim/1)
@@ -90,7 +91,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SitemapWorker do
     |> Enum.uniq()
   end
 
-  defp url_to_path(url, base_url) do
+  @doc false
+  def url_to_path(url, base_url) do
     base = String.trim_trailing(base_url, "/")
 
     cond do

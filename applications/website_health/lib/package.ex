@@ -487,8 +487,16 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     end
   end
 
-  defp valid_base_url?(url) do
-    String.starts_with?(url, "https://") or String.starts_with?(url, "http://")
+  @doc false
+  def valid_base_url?(url) do
+    case URI.parse(url) do
+      %URI{scheme: scheme, host: host}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+        true
+
+      _ ->
+        false
+    end
   end
 
   defp deactivate_page_slots(page_id) do

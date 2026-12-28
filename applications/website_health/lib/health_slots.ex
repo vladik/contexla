@@ -281,9 +281,11 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
     from(s in q, where: field(s, ^field) == ^value)
   end
 
-  defp aggregate_states([]), do: :unknown
+  @doc false
+  def aggregate_states([]), do: :unknown
 
-  defp aggregate_states(states) do
+  @doc false
+  def aggregate_states(states) do
     cond do
       :failed in states -> :failed
       :unknown in states -> :unknown
