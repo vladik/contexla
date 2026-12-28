@@ -49,6 +49,14 @@ defmodule Contexla.Platform.BundleRegistry.Store do
     GenServer.call(__MODULE__, {:fetch_settings_surface, id})
   end
 
+  def list_view_definitions(id) do
+    GenServer.call(__MODULE__, {:list_view_definitions, id})
+  end
+
+  def fetch_view_definition(id, view_definition_id) do
+    GenServer.call(__MODULE__, {:fetch_view_definition, id, view_definition_id})
+  end
+
   @spec tools() :: [Contexla.Tools.Sdk.Definition.t()]
   def tools, do: GenServer.call(__MODULE__, :tools)
 
@@ -197,6 +205,29 @@ defmodule Contexla.Platform.BundleRegistry.Store do
              Enum.find(definition.surfaces, &(&1.role == :instance and &1.kind == :settings)),
            true <- Code.ensure_loaded?(surface.module) do
         {:ok, surface}
+      else
+        _ -> {:error, :not_found}
+      end
+
+    {:reply, result, state}
+  end
+
+  def handle_call({:list_view_definitions, id}, _from, state) do
+    result =
+      case Map.fetch(state.applications, id) do
+        {:ok, {_module, definition}} -> {:ok, definition.views}
+        :error -> {:error, :not_found}
+      end
+
+    {:reply, result, state}
+  end
+
+  def handle_call({:fetch_view_definition, id, view_definition_id}, _from, state) do
+    result =
+      with {:ok, {_module, definition}} <- Map.fetch(state.applications, id),
+           view when not is_nil(view) <-
+             Enum.find(definition.views, &(&1.id == view_definition_id)) do
+        {:ok, view}
       else
         _ -> {:error, :not_found}
       end

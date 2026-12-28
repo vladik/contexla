@@ -9,6 +9,8 @@ defmodule Contexla.Platform.BundleRegistry do
   def fetch_surface(id, path, role \\ nil), do: Store.fetch_surface(id, path, role)
   defdelegate fetch_default_surface(id), to: Store
   defdelegate fetch_settings_surface(id), to: Store
+  defdelegate list_view_definitions(id), to: Store
+  defdelegate fetch_view_definition(id, view_definition_id), to: Store
 
   defdelegate tools(), to: Store
   defdelegate fetch_tool(id), to: Store

@@ -4,7 +4,7 @@ defmodule Contexla.Applications.Sdk.Definition do
   Derived at runtime from the application's application.json manifest.
   """
 
-  alias Contexla.Applications.Sdk.{Operation, QueueSpec, Surface}
+  alias Contexla.Applications.Sdk.{Operation, QueueSpec, Surface, ViewDefinition}
 
   @enforce_keys [:id, :name, :icon, :version, :otp_application, :entry_module]
   defstruct [
@@ -21,6 +21,7 @@ defmodule Contexla.Applications.Sdk.Definition do
     queues: [],
     operations: [],
     surfaces: [],
+    views: [],
     topology: :any
   ]
 
@@ -38,6 +39,7 @@ defmodule Contexla.Applications.Sdk.Definition do
           queues: [QueueSpec.t()],
           operations: [Operation.t()],
           surfaces: [Surface.t()],
+          views: [ViewDefinition.t()],
           topology: :any | :standalone | :distributed
         }
 
@@ -57,12 +59,14 @@ defmodule Contexla.Applications.Sdk.Definition do
       {:queues, definition.queues, &queues?/1},
       {:operations, definition.operations, &operations?/1},
       {:surfaces, definition.surfaces, &surfaces?/1},
+      {:views, definition.views, &views?/1},
       {:topology, definition.topology, &valid_topology?/1}
     ]
 
     with nil <- Enum.find(validators, fn {_field, value, validator} -> not validator.(value) end),
          :ok <- validate_surface_contract(definition.surfaces),
-         :ok <- validate_operation_contract(definition.operations) do
+         :ok <- validate_operation_contract(definition.operations),
+         :ok <- validate_view_contract(definition.views) do
       :ok
     else
       {field, value, _validator} -> {:error, {:invalid_field, field, value}}
@@ -73,6 +77,11 @@ defmodule Contexla.Applications.Sdk.Definition do
   defp validate_operation_contract(operations) do
     ids = Enum.map(operations, & &1.id)
     if Enum.uniq(ids) == ids, do: :ok, else: {:error, :duplicate_operation_id}
+  end
+
+  defp validate_view_contract(views) do
+    ids = Enum.map(views, & &1.id)
+    if Enum.uniq(ids) == ids, do: :ok, else: {:error, :duplicate_view_definition_id}
   end
 
   defp validate_surface_contract(surfaces) do
@@ -111,6 +120,11 @@ defmodule Contexla.Applications.Sdk.Definition do
     do:
       is_list(value) and
         Enum.all?(value, &(match?(%Surface{}, &1) and Surface.validate(&1) == :ok))
+
+  defp views?(value),
+    do:
+      is_list(value) and
+        Enum.all?(value, &(match?(%ViewDefinition{}, &1) and ViewDefinition.validate(&1) == :ok))
 
   defp valid_topology?(value), do: value in [:any, :standalone, :distributed]
 

@@ -186,13 +186,13 @@ render(assigns)
 
 ### Acceptance
 
-- [ ] Manifests without views work unchanged.
-- [ ] Registry discovers valid definitions; invalid and duplicate definitions rejected.
-- [ ] Same definition ID in different Applications resolves correctly.
-- [ ] Instance discovery uses BundleRegistry; settings option loading and audience data loading remain separate.
-- [ ] Five callbacks only, with rendering components free of database queries.
-- [ ] Public access defaults false; no request-controlled module or dynamic atom creation.
-- [ ] Existing Surface/Operation tests pass.
+- [x] Manifests without views work unchanged.
+- [x] Registry discovers valid definitions; invalid and duplicate definitions rejected.
+- [x] Same definition ID in different Applications resolves correctly.
+- [x] Instance discovery uses BundleRegistry; settings option loading and audience data loading remain separate.
+- [x] Five callbacks only, with rendering components free of database queries.
+- [x] Public access defaults false; no request-controlled module or dynamic atom creation.
+- [x] Existing Surface/Operation tests pass.
 
 ## Phase 2 — Platform Views domain, management and rendering
 

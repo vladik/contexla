@@ -19,7 +19,7 @@ defmodule Contexla.Applications.Sdk.Manifest do
   root (one level above the `lib/` directory containing this module).
   """
 
-  alias Contexla.Applications.Sdk.{Definition, Operation, QueueSpec, Surface}
+  alias Contexla.Applications.Sdk.{Definition, Operation, QueueSpec, Surface, ViewDefinition}
 
   defmacro __using__(_opts) do
     manifest_path =
@@ -68,6 +68,7 @@ defmodule Contexla.Applications.Sdk.Manifest do
       queues: to_queues(manifest),
       operations: to_operations(manifest),
       surfaces: to_surfaces(manifest),
+      views: to_views(manifest),
       topology: parse_topology(Map.get(manifest, "topology"))
     }
   end
@@ -149,6 +150,20 @@ defmodule Contexla.Applications.Sdk.Manifest do
         label: Map.get(s, "label"),
         default: Map.get(s, "default", false),
         kind: s |> Map.get("kind", "page") |> String.to_atom()
+      }
+    end)
+  end
+
+  defp to_views(manifest) do
+    manifest
+    |> Map.get("views", [])
+    |> Enum.map(fn v ->
+      %ViewDefinition{
+        id: v["id"],
+        label: v["label"],
+        module: Module.concat([v["module"]]),
+        description: Map.get(v, "description", ""),
+        allow_public: Map.get(v, "allowPublic", false)
       }
     end)
   end
