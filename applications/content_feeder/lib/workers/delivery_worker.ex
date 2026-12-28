@@ -171,7 +171,13 @@ defmodule Contexla.Applications.ContentFeeder.Workers.DeliveryWorker do
   defp deliver(entry, %Feed{destination_connection_id: conn_id} = feed, instance_id, user_id) do
     path = feed.destination_path || "/entries"
 
-    case Runtime.connection_write(conn_id, path, %{method: :post, payload: entry_payload(entry, feed)}, user_id, instance_id) do
+    case Runtime.connection_write(
+           conn_id,
+           path,
+           %{method: :post, payload: entry_payload(entry, feed)},
+           user_id,
+           instance_id
+         ) do
       {:ok, _} ->
         Feeds.mark_entry_delivered(entry)
 

@@ -93,7 +93,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
 
       trimmed_url != "" and
           not (String.starts_with?(trimmed_url, "https://") or
-                 String.starts_with?(trimmed_url, "http://")) ->
+                   String.starts_with?(trimmed_url, "http://")) ->
         {:noreply, put_flash(socket, :error, "Base URL must start with http:// or https://")}
 
       true ->

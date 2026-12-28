@@ -16,18 +16,18 @@ defmodule Contexla.Applications.ContentFeeder.Entry do
   @statuses ~w(pending_review pending delivered skipped failed)a
 
   schema "entries" do
-    field :identity_key, :string
-    field :title, :string
-    field :url, :string
-    field :author, :string
-    field :summary, :string
-    field :published_at, :utc_datetime
-    field :raw, :map, default: %{}
-    field :status, Ecto.Enum, values: @statuses, default: :pending
-    field :fetched_at, :utc_datetime
-    field :delivered_at, :utc_datetime
-    belongs_to :feed, Contexla.Applications.ContentFeeder.Feed, foreign_key: :feed_id
-    belongs_to :run, Contexla.Applications.ContentFeeder.Run
+    field(:identity_key, :string)
+    field(:title, :string)
+    field(:url, :string)
+    field(:author, :string)
+    field(:summary, :string)
+    field(:published_at, :utc_datetime)
+    field(:raw, :map, default: %{})
+    field(:status, Ecto.Enum, values: @statuses, default: :pending)
+    field(:fetched_at, :utc_datetime)
+    field(:delivered_at, :utc_datetime)
+    belongs_to(:feed, Contexla.Applications.ContentFeeder.Feed, foreign_key: :feed_id)
+    belongs_to(:run, Contexla.Applications.ContentFeeder.Run)
     timestamps(type: :utc_datetime)
   end
 

@@ -80,7 +80,12 @@ defmodule Contexla.Applications.ContentFeeder.Test.FetcherTest do
     test "extracts items from a JSON Feed (items key)" do
       body = %{
         "items" => [
-          %{"id" => "item-1", "title" => "JSON Item", "url" => "https://example.com/1", "summary" => "A summary."},
+          %{
+            "id" => "item-1",
+            "title" => "JSON Item",
+            "url" => "https://example.com/1",
+            "summary" => "A summary."
+          },
           %{"id" => "item-2", "title" => "JSON Item 2", "url" => "https://example.com/2"}
         ]
       }

@@ -13,7 +13,10 @@ defmodule Contexla.Applications.ContentFeeder.Web.NewLive do
        %{label: "Applications", href: "/applications"},
        %{label: "New Instance", href: nil}
      ])
-     |> assign(:form, to_form(%{"icon" => "", "name" => "", "description" => "", "purpose" => ""}, as: :instance))}
+     |> assign(
+       :form,
+       to_form(%{"icon" => "", "name" => "", "description" => "", "purpose" => ""}, as: :instance)
+     )}
   end
 
   @impl true

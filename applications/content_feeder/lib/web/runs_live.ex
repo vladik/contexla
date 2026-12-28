@@ -239,6 +239,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.RunsLive do
 
   defp status_order(counts) do
     order = [:failed, :pending_review, :pending, :delivered, :skipped]
+
     Enum.flat_map(order, fn status ->
       case Map.get(counts, status) do
         nil -> []

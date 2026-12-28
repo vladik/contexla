@@ -5,7 +5,13 @@ defmodule Contexla.Applications.ContentFeeder.Package do
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
   alias Contexla.Applications.ContentFeeder.{Feeds, Fetcher}
-  alias Contexla.Applications.ContentFeeder.Workers.{FetchWorker, SchedulerWorker, WebhookWorker, DeliveryWorker}
+
+  alias Contexla.Applications.ContentFeeder.Workers.{
+    FetchWorker,
+    SchedulerWorker,
+    WebhookWorker,
+    DeliveryWorker
+  }
 
   @scheduler_cron "* * * * *"
   @scheduler_operation "feeder.schedule.check"

@@ -12,25 +12,25 @@ defmodule Contexla.Applications.ContentFeeder.Feed do
   @statuses ~w(active paused)a
 
   schema "feeds" do
-    field :application_instance_id, :binary_id
-    field :name, :string
-    field :url, :string
-    field :source_type, Ecto.Enum, values: @feed_types, default: :rss
-    field :status, Ecto.Enum, values: @statuses, default: :active
-    field :source_connection_id, :binary_id
-    field :destination_connection_id, :binary_id
-    field :destination_path, :string
-    field :notification_group_id, :binary_id
-    field :cron_expression, :string
-    field :require_approval, :boolean, default: false
-    field :content_selectors, :map, default: %{}
-    field :entry_count, :integer, default: 0
-    field :last_fetched_at, :utc_datetime
-    field :settings, :map, default: %{}
-    field :field_mappings, {:array, :map}, default: []
-    field :filter_rules, {:array, :map}, default: []
-    has_many :entries, Contexla.Applications.ContentFeeder.Entry, foreign_key: :feed_id
-    has_many :runs, Contexla.Applications.ContentFeeder.Run, foreign_key: :feed_id
+    field(:application_instance_id, :binary_id)
+    field(:name, :string)
+    field(:url, :string)
+    field(:source_type, Ecto.Enum, values: @feed_types, default: :rss)
+    field(:status, Ecto.Enum, values: @statuses, default: :active)
+    field(:source_connection_id, :binary_id)
+    field(:destination_connection_id, :binary_id)
+    field(:destination_path, :string)
+    field(:notification_group_id, :binary_id)
+    field(:cron_expression, :string)
+    field(:require_approval, :boolean, default: false)
+    field(:content_selectors, :map, default: %{})
+    field(:entry_count, :integer, default: 0)
+    field(:last_fetched_at, :utc_datetime)
+    field(:settings, :map, default: %{})
+    field(:field_mappings, {:array, :map}, default: [])
+    field(:filter_rules, {:array, :map}, default: [])
+    has_many(:entries, Contexla.Applications.ContentFeeder.Entry, foreign_key: :feed_id)
+    has_many(:runs, Contexla.Applications.ContentFeeder.Run, foreign_key: :feed_id)
     timestamps(type: :utc_datetime)
   end
 

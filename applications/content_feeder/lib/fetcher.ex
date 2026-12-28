@@ -17,7 +17,11 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
   @spec fetch(Feed.t(), binary() | nil, binary() | nil) :: {:ok, [map()]} | {:error, term()}
   def fetch(feed, actor_id \\ nil, instance_id \\ nil)
 
-  def fetch(%Feed{source_connection_id: conn_id, source_type: :json, url: url}, actor_id, instance_id)
+  def fetch(
+        %Feed{source_connection_id: conn_id, source_type: :json, url: url},
+        actor_id,
+        instance_id
+      )
       when not is_nil(conn_id) do
     case Runtime.connection_read_all(conn_id, url, [max_pages: 20], actor_id, instance_id) do
       {:ok, %{items: items}} -> {:ok, normalize_connection_items(items)}
@@ -25,7 +29,11 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
     end
   end
 
-  def fetch(%Feed{source_connection_id: conn_id, source_type: type, url: url}, actor_id, instance_id)
+  def fetch(
+        %Feed{source_connection_id: conn_id, source_type: type, url: url},
+        actor_id,
+        instance_id
+      )
       when not is_nil(conn_id) do
     case Runtime.connection_read(conn_id, url, nil, actor_id, instance_id) do
       {:ok, %{raw: raw}} -> parse_xml(raw, xml_tag(type))
@@ -33,7 +41,11 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
     end
   end
 
-  def fetch(%Feed{source_connection_id: nil, source_type: type, url: url}, _actor_id, _instance_id) do
+  def fetch(
+        %Feed{source_connection_id: nil, source_type: type, url: url},
+        _actor_id,
+        _instance_id
+      ) do
     with {:ok, body} <- direct_get(url) do
       parse_body(type, body)
     end
@@ -126,12 +138,9 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
       "title" => text(node, "title"),
       "url" => link,
       "author" => text(node, "author") || text(node, "dc:creator"),
-      "summary" =>
-        text(node, "description") || text(node, "summary") || text(node, "content"),
+      "summary" => text(node, "description") || text(node, "summary") || text(node, "content"),
       "published_at" =>
-        parse_datetime(
-          text(node, "pubdate") || text(node, "published") || text(node, "updated")
-        ),
+        parse_datetime(text(node, "pubdate") || text(node, "published") || text(node, "updated")),
       "raw" => %{"source" => "xml"}
     }
   end
@@ -198,22 +207,36 @@ defmodule Contexla.Applications.ContentFeeder.Fetcher do
   end
 
   @months %{
-    "Jan" => 1, "Feb" => 2, "Mar" => 3, "Apr" => 4,
-    "May" => 5, "Jun" => 6, "Jul" => 7, "Aug" => 8,
-    "Sep" => 9, "Oct" => 10, "Nov" => 11, "Dec" => 12
+    "Jan" => 1,
+    "Feb" => 2,
+    "Mar" => 3,
+    "Apr" => 4,
+    "May" => 5,
+    "Jun" => 6,
+    "Jul" => 7,
+    "Aug" => 8,
+    "Sep" => 9,
+    "Oct" => 10,
+    "Nov" => 11,
+    "Dec" => 12
   }
 
   # Parses RFC 2822 dates: "Mon, 13 Dec 2026 20:00:00 +0000" / "GMT" / "UTC"
   defp parse_rfc2822(str) do
-    pattern = ~r/(?:\w+,\s+)?(\d{1,2})\s+(\w{3})\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\s+([\+\-]\d{4}|[A-Z]{2,5})/
+    pattern =
+      ~r/(?:\w+,\s+)?(\d{1,2})\s+(\w{3})\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\s+([\+\-]\d{4}|[A-Z]{2,5})/
 
     case Regex.run(pattern, str, capture: :all_but_first) do
       [day, mon, year, h, m, s, tz] ->
         with month when not is_nil(month) <- Map.get(@months, mon),
              {:ok, naive} <-
                NaiveDateTime.new(
-                 String.to_integer(year), month, String.to_integer(day),
-                 String.to_integer(h), String.to_integer(m), String.to_integer(s)
+                 String.to_integer(year),
+                 month,
+                 String.to_integer(day),
+                 String.to_integer(h),
+                 String.to_integer(m),
+                 String.to_integer(s)
                ),
              {:ok, utc} <- DateTime.from_naive(naive, "Etc/UTC") do
           {:ok, DateTime.add(utc, -tz_offset_seconds(tz), :second)}

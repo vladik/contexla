@@ -56,7 +56,10 @@ defmodule Contexla.Applications.ContentFeeder.Feeds do
 
   def touch_feed(%Feed{} = feed, entry_count) do
     feed
-    |> Feed.status_changeset(%{last_fetched_at: DateTime.utc_now(:second), entry_count: entry_count})
+    |> Feed.status_changeset(%{
+      last_fetched_at: DateTime.utc_now(:second),
+      entry_count: entry_count
+    })
     |> Runtime.repo!().update()
   end
 
@@ -144,7 +147,10 @@ defmodule Contexla.Applications.ContentFeeder.Feeds do
     valid = Enum.filter(changesets, & &1.valid?)
 
     Enum.reduce(valid, {0, []}, fn cs, {count, acc} ->
-      case Runtime.repo!().insert(cs, on_conflict: :nothing, conflict_target: [:feed_id, :identity_key]) do
+      case Runtime.repo!().insert(cs,
+             on_conflict: :nothing,
+             conflict_target: [:feed_id, :identity_key]
+           ) do
         {:ok, %Entry{id: nil}} -> {count, acc}
         {:ok, entry} -> {count + 1, [entry | acc]}
         {:error, _} -> {count, acc}
@@ -197,10 +203,13 @@ defmodule Contexla.Applications.ContentFeeder.Feeds do
 
     Entry
     |> where([e], e.run_id == ^run_id)
-    |> order_by([e], [
-      asc: fragment("CASE status WHEN 'failed' THEN 0 WHEN 'pending' THEN 1 WHEN 'pending_review' THEN 2 ELSE 3 END"),
+    |> order_by([e],
+      asc:
+        fragment(
+          "CASE status WHEN 'failed' THEN 0 WHEN 'pending' THEN 1 WHEN 'pending_review' THEN 2 ELSE 3 END"
+        ),
       asc: e.inserted_at
-    ])
+    )
     |> limit(^limit)
     |> Runtime.repo!().all()
   end

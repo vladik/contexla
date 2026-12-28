@@ -16,15 +16,15 @@ defmodule Contexla.Applications.ContentFeeder.Test.PackageTest do
     ids = Enum.map(definition.operations, & &1.id) |> Enum.sort()
 
     assert ids == [
-      "feeder.entry.approve",
-      "feeder.entry.reject",
-      "feeder.feed.fetch",
-      "feeder.feed.pause",
-      "feeder.feed.preview",
-      "feeder.feed.receive",
-      "feeder.feed.resume",
-      "feeder.schedule.check"
-    ]
+             "feeder.entry.approve",
+             "feeder.entry.reject",
+             "feeder.feed.fetch",
+             "feeder.feed.pause",
+             "feeder.feed.preview",
+             "feeder.feed.receive",
+             "feeder.feed.resume",
+             "feeder.schedule.check"
+           ]
   end
 
   test "declares all expected surfaces" do

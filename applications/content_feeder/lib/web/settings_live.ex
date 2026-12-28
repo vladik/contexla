@@ -6,6 +6,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.SettingsLive do
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
     instance = Instance.from_session!(data)
+
     {:ok,
      assign(socket,
        instance: instance,
@@ -29,7 +30,10 @@ defmodule Contexla.Applications.ContentFeeder.Web.SettingsLive do
       {:ok, updated} ->
         {:noreply,
          socket
-         |> assign(instance: %{instance | config: updated.config}, form: to_form(updated.config, as: :settings))
+         |> assign(
+           instance: %{instance | config: updated.config},
+           form: to_form(updated.config, as: :settings)
+         )
          |> put_flash(:info, "Settings saved.")}
 
       {:error, _} ->
