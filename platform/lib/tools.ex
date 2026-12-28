@@ -44,17 +44,23 @@ defmodule Contexla.Platform.Tools do
         {:ok, refs, artifact_ids} ->
           enriched = if map_size(refs) > 0, do: Map.put(output, "artifacts", refs), else: output
 
-          case Invocations.mark_completed_if_running(id,
-                 status: :succeeded,
-                 output: enriched,
-                 execution_status: :completed
-               ) do
-            {:ok, :completed} ->
-              {:ok, :completed}
+          try do
+            case Invocations.mark_completed_if_running(id,
+                   status: :succeeded,
+                   output: enriched,
+                   execution_status: :completed
+                 ) do
+              {:ok, :completed} ->
+                {:ok, :completed}
 
-            {:ok, :already_resolved} ->
+              {:ok, :already_resolved} ->
+                delete_artifacts(artifact_ids)
+                {:ok, :already_resolved}
+            end
+          rescue
+            _ ->
               delete_artifacts(artifact_ids)
-              {:ok, :already_resolved}
+              {:error, :completion_failed}
           end
 
         {:error, partial_ids, failed_name} ->
@@ -140,7 +146,7 @@ defmodule Contexla.Platform.Tools do
     else
       total =
         Enum.reduce(files, 0, fn f, acc ->
-          b = f[:bytes] || f["bytes"]
+          b = if is_map(f), do: f[:bytes] || f["bytes"], else: nil
           if is_binary(b), do: acc + byte_size(b), else: acc
         end)
 
@@ -151,24 +157,31 @@ defmodule Contexla.Platform.Tools do
   end
 
   defp validate_file_entries(files) do
-    names = Enum.map(files, fn f -> f[:name] || f["name"] end)
+    if Enum.any?(files, fn f -> not is_map(f) end) do
+      {:error, {:validation_failed, "file entries must be maps"}}
+    else
+      names = Enum.map(files, fn f -> f[:name] || f["name"] end)
 
-    cond do
-      Enum.any?(names, &is_nil/1) ->
-        {:error, {:validation_failed, "file name is required"}}
+      cond do
+        Enum.any?(names, fn n -> not (is_binary(n) or is_nil(n)) end) ->
+          {:error, {:validation_failed, "file name must be a string"}}
 
-      length(Enum.uniq(names)) != length(names) ->
-        dup =
-          names
-          |> Enum.sort()
-          |> Enum.chunk_by(& &1)
-          |> Enum.find(fn g -> length(g) > 1 end)
-          |> hd()
+        Enum.any?(names, &is_nil/1) ->
+          {:error, {:validation_failed, "file name is required"}}
 
-        {:error, {:validation_failed, "duplicate file name: #{dup}"}}
+        length(Enum.uniq(names)) != length(names) ->
+          dup =
+            names
+            |> Enum.sort()
+            |> Enum.chunk_by(& &1)
+            |> Enum.find(fn g -> length(g) > 1 end)
+            |> hd()
 
-      true ->
-        validate_file_binaries(files)
+          {:error, {:validation_failed, "duplicate file name: #{dup}"}}
+
+        true ->
+          validate_file_binaries(files)
+      end
     end
   end
 

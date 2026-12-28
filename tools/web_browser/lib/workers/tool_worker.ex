@@ -38,12 +38,20 @@ defmodule Contexla.Tools.WebBrowser.Workers.ToolWorker do
       }) do
     case Package.execute(input, []) do
       {:ok, _output} = result ->
-        Runtime.complete_tool_invocation(invocation_id, result)
-        :ok
+        case Runtime.complete_tool_invocation(invocation_id, result) do
+          :ok -> :ok
+          {:error, :not_running} -> :ok
+          {:error, :not_found} -> {:discard, :invocation_not_found}
+          {:error, _} = err -> err
+        end
 
       {:ok, _output, _files} = result ->
-        Runtime.complete_tool_invocation(invocation_id, result)
-        :ok
+        case Runtime.complete_tool_invocation(invocation_id, result) do
+          :ok -> :ok
+          {:error, :not_running} -> :ok
+          {:error, :not_found} -> {:discard, :invocation_not_found}
+          {:error, _} = err -> err
+        end
 
       {:error, _reason} = error ->
         if attempt >= max_attempts do

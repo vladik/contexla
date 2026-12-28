@@ -456,18 +456,24 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   def handle_event(
         "accept_content_change",
-        %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash} = params,
+        %{
+          "page_id" => page_id,
+          "check_type" => check_type,
+          "check_result_id" => check_result_id
+        } = params,
         socket
       ) do
     instance = socket.assigns.instance
     selector = Map.get(params, "selector", "")
     selector = if selector == "", do: nil, else: selector
-    new_key = Map.get(params, "new_key", "")
-    new_key = if new_key == "", do: nil, else: new_key
 
-    input = %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash}
+    input = %{
+      "page_id" => page_id,
+      "check_type" => check_type,
+      "check_result_id" => check_result_id
+    }
+
     input = if selector, do: Map.put(input, "selector", selector), else: input
-    input = if new_key, do: Map.put(input, "new_key", new_key), else: input
 
     case Runtime.invoke_operation(
            instance.actor_id,
@@ -636,7 +642,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     notification_group_id = Map.get(params, "notification_group_id", "") |> String.trim()
     identity_id = Map.get(params, "identity_id", "")
     session_profile_id = Map.get(params, "session_profile_id", "")
-    screenshot_storage_connection_id = Map.get(params, "screenshot_storage_connection_id", "")
     proxy_url = Map.get(params, "proxy_url", "") |> String.trim()
     network_layer = Map.get(params, "network_layer", "")
     ca_bundle = Map.get(params, "ca_bundle", "") |> String.trim()
@@ -675,11 +680,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     attrs = %{
       "base_url" => Map.get(params, "base_url", monitor.base_url || ""),
       "connection_id" => if(connection_id == "", do: nil, else: connection_id),
-      "screenshot_storage_connection_id" =>
-        if(screenshot_storage_connection_id == "",
-          do: nil,
-          else: screenshot_storage_connection_id
-        ),
       "identity_id" => if(identity_id == "", do: nil, else: identity_id),
       "session_profile_id" => if(session_profile_id == "", do: nil, else: session_profile_id),
       "execution_config" => execution_config,
@@ -918,8 +918,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                   phx-click="accept_content_change"
                   phx-value-page_id={change.page_id}
                   phx-value-check_type={change.check_type}
-                  phx-value-new_hash={change.current_hash}
-                  phx-value-new_key={change.artifact_key || ""}
+                  phx-value-check_result_id={change.check_result_id}
                   phx-value-selector={change.selector || ""}
                   class="rounded border border-amber-300 dark:border-amber-700 px-2 py-1 text-xs text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/20">
                   Accept change
@@ -1304,13 +1303,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                     >{get_in(@monitor.execution_config || %{}, ["ca_bundle"]) || ""}</textarea>
                   </div>
                 </div>
-              </.form_section>
-
-              <.form_section :if={@connections != []} title="Screenshot storage" description="Storage connection (S3, Azure Blob, etc.) for visual regression screenshots and crawl results. Files are stored at wh/{monitor}/{page}/… and are accessible from any node.">
-                <select name="screenshot_storage_connection_id" class="rounded border border-border bg-surface px-2 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
-                  <option value="">None (screenshots not stored)</option>
-                  <option :for={conn <- @connections} value={conn.id} selected={conn.id == @monitor.screenshot_storage_connection_id}>{conn.name}</option>
-                </select>
               </.form_section>
 
               <.form_section :if={@available_locations != [] or (@monitor != nil and monitor_locations(@monitor) != [])} title="Location" description="Choose which regions run this monitor's checks. 'Any' lets the platform pick the best available location.">
@@ -1775,7 +1767,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     pages
     |> Enum.flat_map(fn page ->
       case Map.get(latest, page.id) do
-        %{evidence: %{"assertion_results" => results}} when is_list(results) ->
+        %{id: check_result_id, evidence: %{"assertion_results" => results}}
+        when is_list(results) ->
           results
           |> Enum.filter(fn r ->
             r["type"] in [
@@ -1793,7 +1786,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
               check_type: r["type"],
               current_hash: r["current_hash"],
               selector: r["selector"],
-              artifact_key: r["artifact_key"]
+              check_result_id: check_result_id
             }
           end)
 

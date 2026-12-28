@@ -72,11 +72,15 @@ defmodule Contexla.Platform.Artifacts.Store do
 
   def delete_system(id) do
     with {:ok, artifact} <- get(id) do
-      _ = Storage.delete_object(artifact.object_key)
+      case Storage.delete_object(artifact.object_key) do
+        :ok ->
+          case Repo.delete(artifact) do
+            {:ok, _} -> :ok
+            {:error, reason} -> {:error, reason}
+          end
 
-      case Repo.delete(artifact) do
-        {:ok, _} -> :ok
-        {:error, reason} -> {:error, reason}
+        {:error, reason} ->
+          {:error, {:s3_delete_failed, reason}}
       end
     end
   end

@@ -35,6 +35,61 @@ defmodule Contexla.Platform.Applications.ServicesSecurityTest do
     id
   end
 
+  describe "store_artifact/5 — resource_type namespace enforcement" do
+    setup do
+      user = user_fixture()
+      instance_id = insert_app_instance(user.id)
+      %{actor_id: user.id, instance_id: instance_id}
+    end
+
+    test "rejects resource_type that is a prefix match without delimiter", %{
+      actor_id: actor_id,
+      instance_id: instance_id
+    } do
+      # "com.contexla.test.application-spoofed/resource" starts with the application_id
+      # string but NOT with application_id <> "/" — must be rejected.
+      assert {:error, :resource_type_not_in_namespace} =
+               Services.store_artifact(
+                 actor_id,
+                 instance_id,
+                 "com.contexla.test.application-spoofed/resource",
+                 "some-id",
+                 %{filename: "f.txt", content_type: "text/plain", bytes: "data"}
+               )
+    end
+
+    test "rejects resource_type with correct prefix but no slash delimiter", %{
+      actor_id: actor_id,
+      instance_id: instance_id
+    } do
+      assert {:error, :resource_type_not_in_namespace} =
+               Services.store_artifact(
+                 actor_id,
+                 instance_id,
+                 "com.contexla.test.applicationX/resource",
+                 "some-id",
+                 %{filename: "f.txt", content_type: "text/plain", bytes: "data"}
+               )
+    end
+
+    test "accepts resource_type with correct application_id prefix and slash", %{
+      actor_id: actor_id,
+      instance_id: instance_id
+    } do
+      # Passes namespace check; fails at artifact storage (no S3 in test) — not :resource_type_not_in_namespace
+      result =
+        Services.store_artifact(
+          actor_id,
+          instance_id,
+          "com.contexla.test.application/my_resource",
+          "some-id",
+          %{filename: "f.txt", content_type: "text/plain", bytes: "data"}
+        )
+
+      assert result != {:error, :resource_type_not_in_namespace}
+    end
+  end
+
   describe "request_tool/6 — raw credential rejection" do
     setup do
       user = user_fixture()

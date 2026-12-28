@@ -129,6 +129,38 @@ defmodule Contexla.Platform.ToolsCompleteTest do
       assert updated.error["files"] == ["shot"]
     end
 
+    test "non-map file entry marks invocation failed with validation error" do
+      user = user_fixture()
+      instance_id = insert_app_instance(user.id)
+      inv = insert_invocation(user.id, instance_id)
+
+      result = Tools.complete(inv.id, {:ok, %{}, ["not_a_map"]})
+      assert {:ok, _} = result
+
+      {:ok, updated} = Tools.fetch_by_id(inv.id)
+      assert updated.status == :failed
+      assert updated.error["reason"] == "invalid_file_entry"
+      assert updated.error["detail"] =~ "must be maps"
+    end
+
+    test "non-string file name marks invocation failed with validation error" do
+      user = user_fixture()
+      instance_id = insert_app_instance(user.id)
+      inv = insert_invocation(user.id, instance_id)
+
+      files = [
+        %{name: 42, filename: "a.png", content_type: "image/png", bytes: "bytes"}
+      ]
+
+      result = Tools.complete(inv.id, {:ok, %{}, files})
+      assert {:ok, _} = result
+
+      {:ok, updated} = Tools.fetch_by_id(inv.id)
+      assert updated.status == :failed
+      assert updated.error["reason"] == "invalid_file_entry"
+      assert updated.error["detail"] =~ "string"
+    end
+
     test "duplicate file names return validation error and mark invocation failed" do
       user = user_fixture()
       instance_id = insert_app_instance(user.id)

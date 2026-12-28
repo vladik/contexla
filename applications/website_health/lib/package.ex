@@ -378,22 +378,69 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   def execute_operation(
         "website_health.accept_content_change",
         %Instance{} = instance,
-        %{"page_id" => page_id, "check_type" => check_type, "new_hash" => new_hash} = params
+        %{
+          "page_id" => page_id,
+          "check_type" => check_type,
+          "check_result_id" => check_result_id
+        } = params
       ) do
     selector = Map.get(params, "selector")
-    new_key = Map.get(params, "new_key")
-    baseline = %{type: check_type, baseline_hash: new_hash, selector: selector}
-    baseline = if new_key, do: Map.put(baseline, :baseline_key, new_key), else: baseline
 
-    case Pages.set_content_baselines(page_id, instance.id, [baseline]) do
-      {:ok, _} -> {:ok, %{"updated" => true}}
-      {:error, reason} -> {:error, reason}
+    with {:ok, check_result} <- Pages.get_check_result(check_result_id, page_id, instance.id),
+         {:ok, baseline} <- build_baseline_from_check_result(check_type, check_result) do
+      baseline = if selector, do: Map.put(baseline, :selector, selector), else: baseline
+
+      case Pages.set_content_baselines(page_id, instance.id, [baseline]) do
+        {:ok, _} -> {:ok, %{"updated" => true}}
+        {:error, reason} -> {:error, reason}
+      end
     end
   end
 
   def execute_operation(_op, _instance, _input), do: {:error, :unsupported_operation}
 
   # --- Slot deactivation helpers ---
+
+  defp build_baseline_from_check_result(check_type, check_result) do
+    evidence = check_result.evidence || %{}
+    assertion_results = Map.get(evidence, "assertion_results") || []
+    result = Enum.find(assertion_results, fn r -> r["type"] == check_type end)
+
+    case {check_type, result} do
+      {_, nil} ->
+        {:error, :evidence_not_found}
+
+      {"visual_regression", r} ->
+        current_hash = r["current_hash"]
+        artifacts = Map.get(evidence, "artifacts") || %{}
+        screenshot_id = get_in(artifacts, ["screenshot", "id"])
+
+        if current_hash do
+          baseline = %{type: check_type, baseline_hash: current_hash}
+
+          baseline =
+            if screenshot_id,
+              do: Map.put(baseline, :baseline_artifact_id, screenshot_id),
+              else: baseline
+
+          {:ok, baseline}
+        else
+          {:error, :missing_hash}
+        end
+
+      {t, r} when t in ["link_set_changed", "content_hash", "content_region"] ->
+        current_hash = r["current_hash"]
+
+        if current_hash do
+          {:ok, %{type: check_type, baseline_hash: current_hash}}
+        else
+          {:error, :missing_hash}
+        end
+
+      _ ->
+        {:error, :unsupported_check_type}
+    end
+  end
 
   defp deactivate_page_slots(page_id) do
     HealthSlots.active_for_page(page_id)

@@ -24,8 +24,6 @@ defmodule Contexla.Applications.WebsiteHealth.Monitor do
     field(:session_profile_id, :binary_id)
     field(:routing_profile_id, :binary_id)
 
-    field(:screenshot_storage_connection_id, :string)
-
     field(:global_checks, {:array, :map}, default: [])
 
     field(:health_policy, :map, default: %{})
@@ -48,7 +46,6 @@ defmodule Contexla.Applications.WebsiteHealth.Monitor do
       :name,
       :base_url,
       :connection_id,
-      :screenshot_storage_connection_id,
       :health_state,
       :operational_state,
       :browser_profile_ids,

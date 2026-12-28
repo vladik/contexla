@@ -71,12 +71,20 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
       case {result, attempt >= max_attempts} do
         {{:ok, _output} = ok, _} ->
-          Tools.complete(inv_id, ok)
-          :ok
+          case Tools.complete(inv_id, ok) do
+            {:ok, _} -> :ok
+            {:error, :not_found} -> {:discard, :invocation_not_found}
+            {:error, reason} -> {:error, reason}
+          end
 
         {{:ok, _output, _files} = ok_files, _} ->
-          Tools.complete(inv_id, ok_files)
-          :ok
+          case Tools.complete(inv_id, ok_files) do
+            {:ok, _} -> :ok
+            {:error, :not_running} -> :ok
+            {:error, :not_found} -> {:discard, :invocation_not_found}
+            {:error, :completion_failed} -> {:error, :completion_failed}
+            {:error, reason} -> {:error, reason}
+          end
 
         {{:error, _} = error, true} ->
           Tools.complete(inv_id, error)

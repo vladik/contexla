@@ -59,6 +59,17 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
     end
   end
 
+  def get_check_result(check_result_id, page_id, instance_id) do
+    case Runtime.repo!().get_by(CheckResult,
+           id: check_result_id,
+           page_id: page_id,
+           instance_id: instance_id
+         ) do
+      nil -> {:error, :not_found}
+      result -> {:ok, result}
+    end
+  end
+
   def record_result(attrs) do
     %CheckResult{}
     |> CheckResult.changeset(Map.put_new(attrs, :checked_at, DateTime.utc_now(:second)))
@@ -179,6 +190,12 @@ defmodule Contexla.Applications.WebsiteHealth.Pages do
                   case Map.get(m, :baseline_key) do
                     nil -> c
                     key -> Map.put(c, "baseline_key", key)
+                  end
+                end)
+                |> then(fn c ->
+                  case Map.get(m, :baseline_artifact_id) do
+                    nil -> c
+                    aid -> Map.put(c, "baseline_artifact_id", aid)
                   end
                 end)
 

@@ -18,7 +18,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   alias Contexla.Applications.WebsiteHealth.Workers.{AggregateWorker, HealthProcessorWorker}
 
   @tool_id "com.contexla.tool.web-browser"
-  @tool_version "0.2.0"
+  @tool_version "0.3.0"
   @poll_delay_seconds 8
   @queue_timeout_seconds 180
 
@@ -109,7 +109,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             with :ok <- check_identity_config_safe(identity_config),
                  :ok <- check_session_config_safe(session_config),
                  :ok <- check_execution_config_safe(args) do
-              browser_profile_config = load_browser_profile_config(browser_profile_id, instance_id)
+              browser_profile_config =
+                load_browser_profile_config(browser_profile_id, instance_id)
 
               input =
                 %{
@@ -141,68 +142,68 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
                      input,
                      tool_opts
                    ) do
-              {:ok, invocation} ->
-                content_checks =
-                  Enum.filter(all_checks, fn c ->
-                    c["type"] in [
-                      "link_set_changed",
-                      "content_hash",
-                      "content_region",
-                      "accessibility_critical",
-                      "lcp_ms",
-                      "cls",
-                      "inp_ms",
-                      "tbt_ms",
-                      "visual_regression"
-                    ]
-                  end)
+                {:ok, invocation} ->
+                  content_checks =
+                    Enum.filter(all_checks, fn c ->
+                      c["type"] in [
+                        "link_set_changed",
+                        "content_hash",
+                        "content_region",
+                        "accessibility_critical",
+                        "lcp_ms",
+                        "cls",
+                        "inp_ms",
+                        "tbt_ms",
+                        "visual_regression"
+                      ]
+                    end)
 
-                new_args =
-                  args
-                  |> Map.put("invocation_id", invocation.id)
-                  |> Map.put("r_session_profile_id", session_profile_id)
-                  |> Map.put("r_identity_id", effective_identity_id)
-                  |> Map.put("r_scenario_id", scenario_id)
-                  |> then(fn a ->
-                    if content_checks == [],
-                      do: a,
-                      else: Map.put(a, "content_change_checks", content_checks)
-                  end)
+                  new_args =
+                    args
+                    |> Map.put("invocation_id", invocation.id)
+                    |> Map.put("r_session_profile_id", session_profile_id)
+                    |> Map.put("r_identity_id", effective_identity_id)
+                    |> Map.put("r_scenario_id", scenario_id)
+                    |> then(fn a ->
+                      if content_checks == [],
+                        do: a,
+                        else: Map.put(a, "content_change_checks", content_checks)
+                    end)
 
-                Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
-                :ok
+                  Runtime.enqueue(__MODULE__, new_args, schedule_in: @poll_delay_seconds)
+                  :ok
 
-              {:error, :location_unavailable} ->
-                save_result(
-                  run_id,
-                  instance_id,
-                  actor_id,
-                  page_id,
-                  monitor_id,
-                  browser_profile_id,
-                  {:error, :worker_unavailable},
-                  args,
-                  wf_run_id,
-                  requested_location,
-                  nil
-                )
+                {:error, :location_unavailable} ->
+                  save_result(
+                    run_id,
+                    instance_id,
+                    actor_id,
+                    page_id,
+                    monitor_id,
+                    browser_profile_id,
+                    {:error, :worker_unavailable},
+                    args,
+                    wf_run_id,
+                    requested_location,
+                    nil
+                  )
 
-              {:error, reason} ->
-                Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
+                {:error, reason} ->
+                  Logger.warning("SnapshotWorker: request_tool failed: #{inspect(reason)}")
 
-                save_result(
-                  run_id,
-                  instance_id,
-                  actor_id,
-                  page_id,
-                  monitor_id,
-                  browser_profile_id,
-                  {:error, inspect(reason)},
-                  args,
-                  wf_run_id,
-                  requested_location,
-                  nil
-                )
+                  save_result(
+                    run_id,
+                    instance_id,
+                    actor_id,
+                    page_id,
+                    monitor_id,
+                    browser_profile_id,
+                    {:error, inspect(reason)},
+                    args,
+                    wf_run_id,
+                    requested_location,
+                    nil
+                  )
               end
             else
               {:error, reason} ->
@@ -243,7 +244,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     content_checks = Map.get(args, "content_change_checks", [])
 
     storage_ctx = %{
-      connection_id: Map.get(args, "screenshot_storage_connection_id"),
+      actor_id: actor_id,
       instance_id: instance_id,
       monitor_id: monitor_id,
       page_id: page_id,
@@ -415,7 +416,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     |> then(fn i ->
       case Map.get(config, "headers") do
         h when is_map(h) and map_size(h) > 0 ->
-          safe = Map.reject(h, fn {k, _} -> String.downcase(to_string(k)) in @auth_header_names end)
+          safe =
+            Map.reject(h, fn {k, _} -> String.downcase(to_string(k)) in @auth_header_names end)
+
           if map_size(safe) > 0, do: Map.put(i, "headers", safe), else: i
 
         _ ->
@@ -426,6 +429,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     |> then(fn i ->
       if identity_id, do: Map.put(i, "identity_profile_id", identity_id), else: i
     end)
+
     # authorized_origins NOT forwarded — DispatchWorker injects from the authorized profile
   end
 
@@ -756,8 +760,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
             {[result | results], baselines}
 
           "visual_regression" ->
-            raw_b64 = get_in(output, ["captures", "screenshot", "screenshot"])
-            apply_visual_regression(check, raw_b64, results, baselines, storage_ctx)
+            artifact_ref = get_in(output, ["artifacts", "screenshot"])
+            apply_visual_regression(check, artifact_ref, results, baselines, storage_ctx)
 
           _ ->
             {results, baselines}
@@ -795,74 +799,50 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     {[result | results], baselines}
   end
 
-  defp apply_visual_regression(check, raw_b64, results, baselines, storage_ctx) do
-    with {:ok, png_binary} <- Base.decode64(String.replace(raw_b64, ~r/\s/, "")) do
-      current_hash = "sha256:" <> Base.encode16(:crypto.hash(:sha256, png_binary), case: :lower)
-      baseline_hash = check["baseline_hash"]
+  defp apply_visual_regression(check, artifact_ref, results, baselines, storage_ctx) do
+    artifact_id = artifact_ref["id"]
 
-      if is_nil(baseline_hash) do
-        baseline_path =
-          "wh/#{storage_ctx.monitor_id}/#{storage_ctx.page_id}/#{storage_ctx.browser_profile_id}/baseline.png"
+    case Runtime.get_artifact(storage_ctx.actor_id, storage_ctx.instance_id, artifact_id) do
+      {:ok, %{sha256: sha256}} ->
+        current_hash = "sha256:" <> sha256
+        baseline_hash = check["baseline_hash"]
 
-        new_baseline =
-          %{type: "visual_regression", baseline_hash: current_hash}
-          |> then(fn b ->
-            case upload_to_storage(storage_ctx, baseline_path, png_binary) do
-              {:ok, key} -> Map.put(b, :baseline_key, key)
-              _ -> b
-            end
-          end)
+        if is_nil(baseline_hash) do
+          new_baseline = %{
+            type: "visual_regression",
+            baseline_hash: current_hash,
+            baseline_artifact_id: artifact_id
+          }
 
-        {results, [new_baseline | baselines]}
-      else
-        passed = current_hash == baseline_hash
+          {results, [new_baseline | baselines]}
+        else
+          passed = current_hash == baseline_hash
 
-        result =
-          %{"type" => "visual_regression", "passed" => passed, "current_hash" => current_hash}
-          |> then(fn r ->
-            if passed do
-              r
-            else
-              artifact_path =
-                "wh/#{storage_ctx.monitor_id}/#{storage_ctx.page_id}/#{storage_ctx.run_id}/#{storage_ctx.browser_profile_id}.png"
+          result =
+            %{"type" => "visual_regression", "passed" => passed, "current_hash" => current_hash}
+            |> then(fn r ->
+              if passed do
+                r
+              else
+                r
+                |> Map.put("baseline_hash", baseline_hash)
+                |> then(fn r2 ->
+                  case check["baseline_artifact_id"] do
+                    nil -> r2
+                    aid -> Map.put(r2, "baseline_artifact_id", aid)
+                  end
+                end)
+              end
+            end)
 
-              r
-              |> Map.put("baseline_hash", baseline_hash)
-              |> then(fn r2 ->
-                case upload_to_storage(storage_ctx, artifact_path, png_binary) do
-                  {:ok, key} -> Map.put(r2, "artifact_key", key)
-                  _ -> r2
-                end
-              end)
-              |> then(fn r2 ->
-                case check["baseline_key"] do
-                  nil -> r2
-                  key -> Map.put(r2, "baseline_key", key)
-                end
-              end)
-            end
-          end)
+          {[result | results], baselines}
+        end
 
-        {[result | results], baselines}
-      end
-    else
       _ ->
         result = %{"type" => "visual_regression", "passed" => nil}
         {[result | results], baselines}
     end
   end
-
-  defp upload_to_storage(%{connection_id: nil}, _path, _binary), do: {:error, :no_connection}
-
-  defp upload_to_storage(%{connection_id: conn_id, instance_id: instance_id}, path, binary) do
-    Runtime.connection_write(conn_id, path, %{method: :put, payload: binary}, nil, instance_id)
-    |> then(fn
-      {:ok, _} -> {:ok, path}
-      err -> err
-    end)
-  end
-
-  defp maybe_upload_crawl_results(output, %{connection_id: nil}), do: output
 
   defp maybe_upload_crawl_results(output, storage_ctx) do
     discovered_links = get_in(output, ["captures", "inspect_links", "links"]) || []
@@ -870,14 +850,34 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     if discovered_links == [] do
       output
     else
-      %{connection_id: conn_id, instance_id: inst_id, monitor_id: mid, page_id: pid, run_id: run_id} = storage_ctx
-      path = "wh/#{mid}/#{pid}/#{run_id}/links.json"
-      payload = Jason.encode!(%{"links" => discovered_links, "count" => length(discovered_links)})
+      %{
+        actor_id: actor_id,
+        instance_id: instance_id,
+        monitor_id: mid,
+        page_id: pid,
+        run_id: run_id
+      } = storage_ctx
 
-      case Runtime.connection_write(conn_id, path, %{method: :put, payload: payload}, nil, inst_id) do
-        {:ok, _} ->
-          artifact_keys = Map.get(output, "artifact_keys") || %{}
-          Map.put(output, "artifact_keys", Map.put(artifact_keys, "links", path))
+      payload = Jason.encode!(%{"links" => discovered_links, "count" => length(discovered_links)})
+      resource_type = "com.contexla.application.website-health/crawl_result"
+      resource_id = "#{mid}:#{pid}:#{run_id}"
+
+      case Runtime.store_artifact(actor_id, instance_id, resource_type, resource_id, %{
+             filename: "links.json",
+             content_type: "application/json",
+             bytes: payload
+           }) do
+        {:ok, artifact} ->
+          artifacts = Map.get(output, "artifacts") || %{}
+
+          Map.put(
+            output,
+            "artifacts",
+            Map.put(artifacts, "crawl_result", %{
+              "id" => artifact.id,
+              "filename" => artifact.filename
+            })
+          )
 
         _ ->
           output
@@ -924,7 +924,9 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       "js_exceptions" => get_in(captures, ["console_errors", "errors"]) || [],
       "discovered_links" => discovered_links,
       "failed_network_requests" => failed_network_requests,
-      "performance" => performance
+      "performance" => performance,
+      "artifacts" => Map.get(output, "artifacts") || %{},
+      "artifact_keys" => Map.get(output, "artifact_keys") || %{}
     }
 
     {health_verdict, response_time_ms, evidence}

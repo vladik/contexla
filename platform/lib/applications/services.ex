@@ -431,7 +431,7 @@ defmodule Contexla.Platform.Applications.Services do
   end
 
   defp verify_resource_type_namespace(resource_type, application_id) do
-    if String.starts_with?(resource_type, application_id),
+    if String.starts_with?(resource_type, application_id <> "/"),
       do: :ok,
       else: {:error, :resource_type_not_in_namespace}
   end
