@@ -8,3 +8,4 @@
 *.contexla-connector
 erl_crash.dump
 platform/screenshot.png
+/.env.contexla
