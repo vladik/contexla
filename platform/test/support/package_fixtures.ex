@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Test.Support.PackageFixtures.TestApplication do
   @behaviour Contexla.Applications.Sdk.Application
 
-  alias Contexla.Applications.Sdk.{Definition, Operation, Surface}
+  alias Contexla.Applications.Sdk.{Definition, Operation, Surface, ViewDefinition}
 
   @operations [
     %Operation{
@@ -59,6 +59,22 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestApplication do
           role: :instance,
           kind: :settings,
           label: "Test settings"
+        }
+      ],
+      views: [
+        %ViewDefinition{
+          id: "test_view",
+          label: "Test View",
+          module: Contexla.Platform.Test.Support.PackageFixtures.TestViewModule,
+          description: "A test view.",
+          allow_public: true
+        },
+        %ViewDefinition{
+          id: "test_authenticated_view",
+          label: "Test Authenticated View",
+          module: Contexla.Platform.Test.Support.PackageFixtures.TestViewModule,
+          description: "An authenticated-only test view.",
+          allow_public: false
         }
       ]
     }
@@ -261,4 +277,36 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestWebhookConnector do
   def settings_fields, do: []
 
   def validate_webhook(_connection, _request), do: :ok
+end
+
+defmodule Contexla.Platform.Test.Support.PackageFixtures.TestViewModule do
+  use Phoenix.Component
+
+  def settings_data(_instance_id, _config), do: {:ok, %{}}
+
+  def validate_config(_instance_id, config, _access_mode) when is_map(config),
+    do: {:ok, config}
+
+  def validate_config(_instance_id, _config, _access_mode),
+    do: {:error, :invalid_config}
+
+  def settings(assigns) do
+    ~H"""
+    <div id="test-view-settings">Test view settings</div>
+    """
+  end
+
+  def load_data(_instance_id, config, _access_mode) when is_map(config),
+    do: {:ok, %{loaded: true, config: config}}
+
+  def load_data(_instance_id, _config, _access_mode),
+    do: {:error, :invalid_config}
+
+  def render(assigns) do
+    ~H"""
+    <div id="test-view-render">
+      Test view rendered. Loaded: {inspect(@presentation[:loaded])}.
+    </div>
+    """
+  end
 end

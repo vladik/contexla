@@ -1,0 +1,18 @@
+<div class="min-h-dvh bg-bg text-text">
+  <div
+    :if={@preview}
+    class="sticky top-0 z-50 flex items-center justify-between gap-4 border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm dark:border-amber-700 dark:bg-amber-950"
+  >
+    <span class="font-medium text-amber-800 dark:text-amber-200">
+      Preview mode — this View is not yet public.
+    </span>
+    <a
+      href={"/views/#{@view.id}/edit"}
+      class="font-medium text-amber-700 hover:underline dark:text-amber-300"
+    >
+      Back to settings
+    </a>
+  </div>
+
+  {@definition.module.render(%{presentation: @presentation, view: @view})}
+</div>

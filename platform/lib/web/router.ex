@@ -145,7 +145,12 @@ defmodule Contexla.Platform.Web.Router do
       live "/notifications/new", Notifications.NotificationsLive, :new
       live "/notifications/:id", Notifications.NotificationsLive, :show
       live "/settings", Platform.SettingsLive, :index
+      live "/views", Views.IndexLive, :index
+      live "/views/new", Views.SettingsLive, :new
+      live "/views/:id/edit", Views.SettingsLive, :edit
     end
+
+    get "/views/:id/preview", ViewsController, :preview
 
     get "/applications/:instance_id", ApplicationSurfaceController, :show_default
     get "/applications/:instance_id/:surface", ApplicationSurfaceController, :show
@@ -193,6 +198,12 @@ defmodule Contexla.Platform.Web.Router do
     end
 
     get "/operations/support-bundle", SupportBundleController, :download
+  end
+
+  scope "/v", Contexla.Platform.Web do
+    pipe_through [:browser]
+
+    get "/:slug", ViewsController, :show
   end
 
   scope "/", Contexla.Platform.Web do

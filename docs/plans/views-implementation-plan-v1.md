@@ -285,17 +285,17 @@ Views facade covers list/get, create/update, duplicate, publish/unpublish, delet
 
 ### Acceptance
 
-- [ ] Multiple saved Views can use one definition with independent names/settings/URLs.
-- [ ] Apps without Views unchanged; unavailable definitions handled safely.
-- [ ] Management roles enforced at UI and backend.
-- [ ] Route tests exercise the actual router and pipelines: anonymous requests reach published public audience Views without a login redirect; anonymous/private requests are denied access to data; valid authenticated readers can open authenticated Views. Unpublished Views, archived instances and missing definitions are unavailable. Deactivated accounts and incomplete password-change requirements cannot authorize authenticated Views.
-- [ ] All management and preview routes remain behind the existing authentication guards. Audience rendering never makes management endpoints guest-accessible; no authentication pipeline inadvertently intercepts legitimate anonymous public GET requests.
-- [ ] Slug uniqueness, public opt-in, config validation and instance scope enforced even for direct requests bypassing UI.
-- [ ] Audit, publish/edit concurrency and unpublish verified: a stale draft save cannot alter a published View, and publish validates the current locked settings.
-- [ ] Published settings are visibly read-only with clear unpublish instructions and a meaningful concurrent-save error.
-- [ ] Public preview uses the exact saved public projection even for administrators; authenticated preview uses the saved authenticated projection. Unsaved form or request parameters cannot change preview scope.
-- [ ] Read validation is bounded, does not load settings options, and fails closed on deleted/foreign resources.
-- [ ] Audience layout contains no operational navigation or actions.
+- [x] Multiple saved Views can use one definition with independent names/settings/URLs.
+- [x] Apps without Views unchanged; unavailable definitions handled safely.
+- [x] Management roles enforced at UI and backend.
+- [x] Route tests exercise the actual router and pipelines: anonymous requests reach published public audience Views without a login redirect; anonymous/private requests are denied access to data; valid authenticated readers can open authenticated Views. Unpublished Views, archived instances and missing definitions are unavailable. Deactivated accounts and incomplete password-change requirements cannot authorize authenticated Views.
+- [x] All management and preview routes remain behind the existing authentication guards. Audience rendering never makes management endpoints guest-accessible; no authentication pipeline inadvertently intercepts legitimate anonymous public GET requests.
+- [x] Slug uniqueness, public opt-in, config validation and instance scope enforced even for direct requests bypassing UI.
+- [x] Audit, publish/edit concurrency and unpublish verified: a stale draft save cannot alter a published View, and publish validates the current locked settings.
+- [x] Published settings are visibly read-only with clear unpublish instructions and a meaningful concurrent-save error.
+- [x] Public preview uses the exact saved public projection even for administrators; authenticated preview uses the saved authenticated projection. Unsaved form or request parameters cannot change preview scope.
+- [x] Read validation is bounded, does not load settings options, and fails closed on deleted/foreign resources.
+- [x] Audience layout contains no operational navigation or actions.
 
 ## Phase 3 — Website Health: first vertical and UI separation
 
