@@ -239,7 +239,11 @@ defmodule Contexla.Platform.Intelligence.Tools do
             do: parts ++ ["output=#{Jason.encode!(inv.output, pretty: true)}"],
             else: parts
 
-        parts = if inv.error, do: parts ++ ["error=#{Jason.encode!(inv.error)}"], else: parts
+        parts =
+          if inv.error,
+            do: parts ++ ["error_code=#{extract_invocation_error_code(inv.error)}"],
+            else: parts
+
         {:ok, Enum.join(parts, "\n")}
 
       {:error, :not_found} ->
@@ -486,4 +490,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp format_error({:schema_validation_failed, _}), do: "input schema validation failed"
   defp format_error(reason) when is_atom(reason), do: to_string(reason)
   defp format_error(_reason), do: "execution failed"
+
+  defp extract_invocation_error_code(%{"code" => code}) when is_binary(code), do: code
+  defp extract_invocation_error_code(_), do: "tool_execution_failed"
 end

@@ -173,6 +173,7 @@ defmodule Contexla.Platform.Identity do
   def context_for_api_token(%{scope: "user:" <> user_id}) do
     case Users.get(user_id) do
       nil -> {:error, :unauthenticated}
+      %{deactivated_at: ts} when not is_nil(ts) -> {:error, :unauthenticated}
       user -> {:ok, UserContext.for_user(user)}
     end
   end
@@ -180,6 +181,7 @@ defmodule Contexla.Platform.Identity do
   def context_for_api_token(%{scope: "platform"}) do
     case Users.get_first_admin() do
       nil -> {:error, :unauthenticated}
+      %{deactivated_at: ts} when not is_nil(ts) -> {:error, :unauthenticated}
       user -> {:ok, UserContext.for_user(user)}
     end
   end

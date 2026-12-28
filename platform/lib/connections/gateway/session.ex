@@ -24,11 +24,15 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
 
   @impl true
   def init({connection, connector_module, health_check_interval_ms}) do
+    # Subscribe before opening so credential-rotation broadcasts sent between
+    # process start and entering the message loop are queued rather than lost.
+    Phoenix.PubSub.subscribe(Contexla.PubSub, "connection_sessions")
+
     case connector_module.open_connection(connection) do
       {:ok, state} ->
+        # Atomic snapshot: reads secret_id and version in one transaction so the
+        # pair always refers to the same Secret row.
         {open_secret_id, open_version} = snapshot_credentials_identity(connection)
-
-        Phoenix.PubSub.subscribe(Contexla.PubSub, "connection_sessions")
 
         if function_exported?(connector_module, :check_connection, 1) do
           Process.send_after(self(), :check_health, health_check_interval_ms)
@@ -112,34 +116,31 @@ defmodule Contexla.Platform.Connections.Gateway.Session do
     end
   end
 
-  # Snapshots the credentials identity (secret_id + version) at session-open time
-  # so health checks can detect rotation or reassignment.
+  # Atomically snapshots the credentials identity (secret_id + version) at
+  # session-open time so health checks can detect rotation or reassignment.
   defp snapshot_credentials_identity(%{id: nil}), do: {nil, nil}
 
   defp snapshot_credentials_identity(connection) do
-    with {:ok, usage} <- Secrets.get_usage_for_slot("connection", connection.id, "credentials"),
-         {:ok, _, version} <- Secrets.resolve_for_use("connection", connection.id, "credentials") do
-      {usage.secret_id, version}
-    else
+    case Secrets.resolve_slot_with_identity("connection", connection.id, "credentials") do
+      {:ok, _payload, version, secret_id} -> {secret_id, version}
       _ -> {nil, nil}
     end
   end
 
   # Checks that the credentials slot is still valid and unchanged from open time.
-  # :not_found is anonymous (no slot assigned); allowed when open_secret_id was nil.
-  # Version or identity changes mean the secret was rotated — stop the session.
+  # Uses resolve_slot_with_identity so secret_id and version are verified atomically.
+  # :not_found is allowed only when the session was opened without credentials.
   defp verify_credentials(%{id: nil}, _secret_id, _version), do: :ok
 
   defp verify_credentials(connection, expected_secret_id, expected_version) do
-    case Secrets.get_usage_for_slot("connection", connection.id, "credentials") do
-      {:ok, %{secret_id: ^expected_secret_id}} ->
-        case Secrets.resolve_for_use("connection", connection.id, "credentials") do
-          {:ok, _, ^expected_version} -> :ok
-          {:ok, _, _} -> {:error, :credentials_rotated}
-          {:error, reason} -> {:error, reason}
-        end
+    case Secrets.resolve_slot_with_identity("connection", connection.id, "credentials") do
+      {:ok, _payload, ^expected_version, ^expected_secret_id} ->
+        :ok
 
-      {:ok, _} ->
+      {:ok, _payload, _version, ^expected_secret_id} ->
+        {:error, :credentials_rotated}
+
+      {:ok, _payload, _version, _different_id} ->
         {:error, :credentials_identity_changed}
 
       {:error, :not_found} when is_nil(expected_secret_id) ->

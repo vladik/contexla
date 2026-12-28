@@ -139,3 +139,91 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestSurfaceLive do
     """
   end
 end
+
+# Test connector with show_when conditional credential fields.
+# Used by credential_secrets_test.exs to verify that required_credential_fields
+# filters fields by show_when before checking for missing values.
+defmodule Contexla.Platform.Test.Support.PackageFixtures.TestShowWhenConnector do
+  @behaviour Contexla.Connectors.Sdk.Connector
+
+  @impl true
+  def connector_key, do: "test_show_when"
+
+  @impl true
+  def connector_version, do: "1.0.0"
+
+  @impl true
+  def label, do: "Test ShowWhen Connector"
+
+  def __manifest__ do
+    %{
+      "connectorId" => "com.contexla.test.show_when_connector",
+      "connectorKey" => "test_show_when",
+      "name" => "Test ShowWhen Connector",
+      "version" => "1.0.0",
+      "otpApplication" => "contexla",
+      "capabilities" => ["read"]
+    }
+  end
+
+  @impl true
+  def capabilities, do: [:read]
+
+  @impl true
+  def settings_fields do
+    [
+      %{
+        key: :auth_type,
+        label: "Auth type",
+        type: :select,
+        secret: false,
+        store: :settings,
+        section: :authentication,
+        required: false,
+        hint: nil,
+        placeholder: nil,
+        options: [{"Bearer token", "bearer"}, {"API key", "api_key"}],
+        show_when: nil
+      },
+      %{
+        key: :token,
+        label: "Bearer token",
+        type: :password,
+        secret: true,
+        store: :credentials,
+        section: :authentication,
+        required: true,
+        hint: nil,
+        placeholder: nil,
+        options: nil,
+        show_when: {:auth_type, "bearer"}
+      },
+      %{
+        key: :api_key,
+        label: "API key",
+        type: :password,
+        secret: true,
+        store: :credentials,
+        section: :authentication,
+        required: true,
+        hint: nil,
+        placeholder: nil,
+        options: nil,
+        show_when: {:auth_type, "api_key"}
+      }
+    ]
+  end
+
+  @impl true
+  def read(_params, _state) do
+    {:ok,
+     %{
+       data: %{},
+       raw: "",
+       checksum: nil,
+       excerpt: nil,
+       media_type: nil,
+       fetched_at: DateTime.utc_now()
+     }}
+  end
+end

@@ -197,6 +197,31 @@ defmodule Contexla.Platform.Secrets.Usages do
     end
   end
 
+  @doc """
+  Atomically resolves a Secret's payload, version, and slot identity in one transaction.
+
+  Returns `{:ok, payload, version, secret_id}` or
+  `{:error, :not_found | :disabled | :expired}`.
+
+  Use this wherever a caller needs both the payload/version and the secret_id
+  for subsequent CAS writes — reading them separately creates a TOCTOU gap.
+  """
+  def resolve_slot_with_identity(resource_kind, resource_id, slot) do
+    Repo.transaction(fn ->
+      with {:ok, %Usage{secret_id: secret_id}} <- get_for_slot(resource_kind, resource_id, slot),
+           {:ok, %Secret{} = secret} <- SecretStore.get(secret_id),
+           :ok <- check_active(secret) do
+        {secret.encrypted_value, secret.version, secret_id}
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+    |> case do
+      {:ok, {payload, version, secret_id}} -> {:ok, payload, version, secret_id}
+      {:error, _} = err -> err
+    end
+  end
+
   @doc "Gets the usage for a specific resource slot, if any."
   def get_for_slot(resource_kind, resource_id, slot) do
     case Repo.get_by(Usage, resource_kind: resource_kind, resource_id: resource_id, slot: slot) do

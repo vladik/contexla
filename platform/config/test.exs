@@ -4,7 +4,10 @@ import Config
 config :pbkdf2_elixir, :rounds, 1
 
 config :contexla,
-  application_packages: [Contexla.Platform.Test.Support.PackageFixtures.TestApplication]
+  application_packages: [Contexla.Platform.Test.Support.PackageFixtures.TestApplication],
+  connector_packages: [
+    Contexla.Platform.Test.Support.PackageFixtures.TestShowWhenConnector
+  ]
 
 config :contexla, Oban, testing: :manual, queues: false
 

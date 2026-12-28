@@ -377,6 +377,135 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
     end
   end
 
+  # ── Atomic slot identity — resolve_slot_with_identity ────────────────────────
+
+  describe "Secrets.resolve_slot_with_identity" do
+    test "returns payload, version, and secret_id in a single consistent read" do
+      ctx = admin_ctx()
+      {:ok, conn} = Connections.create_connection(ctx, bearer_attrs())
+
+      {:ok, _} =
+        Connections.store_oauth_tokens(conn.id, %{
+          "access_token" => "at-atomic",
+          "token_expires_at" => System.os_time(:second) + 3600
+        })
+
+      assert {:ok, payload, version, secret_id} =
+               Secrets.resolve_slot_with_identity("connection", conn.id, "oauth_tokens")
+
+      assert is_map(payload)
+      assert payload["access_token"] == "at-atomic"
+      assert is_integer(version)
+      assert is_binary(secret_id)
+
+      # secret_id must match the usage
+      assert {:ok, usage} = Secrets.get_usage_for_slot("connection", conn.id, "oauth_tokens")
+      assert usage.secret_id == secret_id
+    end
+
+    test "returns :not_found when slot does not exist" do
+      ctx = admin_ctx()
+      {:ok, conn} = Connections.create_connection(ctx, bearer_attrs())
+
+      assert {:error, :not_found} =
+               Secrets.resolve_slot_with_identity("connection", conn.id, "oauth_tokens")
+    end
+
+    test "returns :disabled when secret is disabled" do
+      ctx = admin_ctx()
+      {:ok, conn} = Connections.create_connection(ctx, bearer_attrs())
+
+      {:ok, _} = Connections.store_oauth_tokens(conn.id, %{"access_token" => "at-x"})
+      {:ok, usage} = Secrets.get_usage_for_slot("connection", conn.id, "oauth_tokens")
+      Secrets.disable(ctx, usage.secret_id)
+
+      assert {:error, :disabled} =
+               Secrets.resolve_slot_with_identity("connection", conn.id, "oauth_tokens")
+    end
+  end
+
+  # ── Conditional credential validation — show_when ────────────────────────────
+
+  describe "validate_credential_secret_payload — show_when conditional fields" do
+    # Uses TestShowWhenConnector (connector_key: "test_show_when") which has:
+    #   token    — required: true, show_when: {:auth_type, "bearer"}
+    #   api_key  — required: true, show_when: {:auth_type, "api_key"}
+    # Only the field whose show_when matches the settings auth_type should be required.
+
+    defp show_when_attrs(auth_type, creds) do
+      %{
+        "name" => unique_name(),
+        "connector_key" => "test_show_when",
+        "settings" => %{"auth_type" => auth_type},
+        "credentials" => creds
+      }
+    end
+
+    test "bearer auth_type requires only token, not api_key" do
+      ctx = admin_ctx()
+
+      assert {:ok, conn} =
+               Connections.create_connection(ctx, show_when_attrs("bearer", %{"token" => "tok-abc"}))
+
+      assert {:ok, payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      assert payload["token"] == "tok-abc"
+      refute Map.has_key?(payload, "api_key")
+    end
+
+    test "api_key auth_type requires only api_key, not token" do
+      ctx = admin_ctx()
+
+      assert {:ok, conn} =
+               Connections.create_connection(
+                 ctx,
+                 show_when_attrs("api_key", %{"api_key" => "key-xyz"})
+               )
+
+      assert {:ok, payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      assert payload["api_key"] == "key-xyz"
+      refute Map.has_key?(payload, "token")
+    end
+
+    test "bearer auth_type with missing token returns :missing_credential_fields" do
+      ctx = admin_ctx()
+
+      # Pass a non-empty credential map (triggers {:new_creds, ...}) that is missing
+      # the conditional-required token field. auth_type in cred map is ignored since
+      # it is a settings-store field, but its presence makes cred_map non-empty.
+      assert {:error, {:missing_credential_fields, missing}} =
+               Connections.create_connection(
+                 ctx,
+                 show_when_attrs("bearer", %{"auth_type" => "bearer"})
+               )
+
+      assert "token" in missing
+      refute "api_key" in missing
+    end
+
+    test "api_key auth_type with missing api_key returns :missing_credential_fields" do
+      ctx = admin_ctx()
+
+      assert {:error, {:missing_credential_fields, missing}} =
+               Connections.create_connection(
+                 ctx,
+                 show_when_attrs("api_key", %{"auth_type" => "api_key"})
+               )
+
+      assert "api_key" in missing
+      refute "token" in missing
+    end
+
+    test "providing both token and api_key with bearer auth_type succeeds" do
+      ctx = admin_ctx()
+
+      assert {:ok, _} =
+               Connections.create_connection(
+                 ctx,
+                 show_when_attrs("bearer", %{"token" => "tok-abc", "api_key" => "key-xyz"})
+               )
+    end
+  end
+
   # ── Authorization — admin-only connection mutations ───────────────────────────
 
   describe "operator cannot mutate connections" do
@@ -408,6 +537,66 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
 
       ctx = operator_ctx()
       assert {:error, :unauthorized} = Connections.delete_connection(ctx, conn)
+    end
+  end
+
+  # ── PHASE 6 GAP: instance-connection scope not yet enforced ──────────────────
+  #
+  # Services.connection_read/write passes verify_actor_context, which checks only
+  # that the actor exists and belongs to the given instance. It does NOT check
+  # whether that instance has been assigned the connection. Any instance can
+  # currently call connection_read with any connection_id.
+  #
+  # Phase 6 will introduce instance_connection_assignments (or config-based
+  # scoping) and Services should return {:error, :connection_not_accessible}
+  # when the connection is not assigned to the calling instance.
+  #
+  # This test documents the current behaviour so the gap is visible in the
+  # test suite and regression-tested when the fix lands.
+
+  describe "PHASE 6 GAP — connection_read does not enforce instance-connection assignment" do
+    alias Contexla.Platform.Applications
+
+    test "any instance can call connection_read with any connection_id (scope not enforced)" do
+      ctx = admin_ctx()
+
+      # Two independent instances
+      {:ok, _instance_a} =
+        Applications.create_instance(ctx, %{
+          "name" => "Instance A #{System.unique_integer()}",
+          "application_id" => "com.contexla.test.application",
+          "config" => %{}
+        })
+
+      {:ok, instance_b} =
+        Applications.create_instance(ctx, %{
+          "name" => "Instance B #{System.unique_integer()}",
+          "application_id" => "com.contexla.test.application",
+          "config" => %{}
+        })
+
+      # Connection created by instance_a's admin — no explicit assignment to instance_b
+      {:ok, conn} = Connections.create_connection(ctx, bearer_attrs())
+
+      actor_id = ctx.user.id
+
+      # Phase 6 target: this call should return {:error, :connection_not_accessible}
+      # because instance_b has not been assigned conn.
+      #
+      # Current behaviour: reaches the Gateway and fails at the connector level
+      # (connector not loaded in test env), NOT at the authorization layer.
+      result =
+        Contexla.Platform.Applications.Services.connection_read(
+          conn.id,
+          "/",
+          nil,
+          actor_id,
+          instance_b.id
+        )
+
+      # Verify the failure is at the connector level, not at authorization.
+      # Authorization passed — the scope gap is confirmed.
+      assert {:error, {:unknown_connector, "http"}} = result
     end
   end
 end

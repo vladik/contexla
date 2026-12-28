@@ -453,20 +453,25 @@ defmodule Contexla.Platform.Connections do
   end
 
   defp validate_credential_secret_payload({:new_creds, cred_map}, conn_attrs) do
-    required = required_credential_fields(conn_attrs)
+    required = required_credential_fields(conn_attrs, cred_map)
     missing = Enum.filter(required, &blank_credential_value?(Map.get(cred_map, &1)))
     if missing == [], do: :ok, else: {:error, {:missing_credential_fields, missing}}
   end
 
   defp validate_credential_secret_payload(_, _), do: :ok
 
-  defp required_credential_fields(conn_attrs) do
+  defp required_credential_fields(conn_attrs, cred_map \\ %{}) do
     connector_key =
       Map.get(conn_attrs, "connector_key") || Map.get(conn_attrs, :connector_key)
 
+    settings =
+      Map.get(conn_attrs, "settings") || Map.get(conn_attrs, :settings) || %{}
+
     if is_binary(connector_key) and connector_key != "" do
       BundleRegistry.settings_fields(connector_key)
-      |> Enum.filter(&(&1.required and credential_field?(&1)))
+      |> Enum.filter(fn f ->
+        f.required and credential_field?(f) and show_when_matches?(f, settings, cred_map)
+      end)
       |> Enum.map(&to_string(&1.key))
     else
       []
@@ -476,6 +481,13 @@ defmodule Contexla.Platform.Connections do
   defp credential_field?(%{store: :credentials}), do: true
   defp credential_field?(%{secret: true}), do: true
   defp credential_field?(_), do: false
+
+  defp show_when_matches?(%{show_when: nil}, _settings, _creds), do: true
+
+  defp show_when_matches?(%{show_when: {dep_key, expected_val}}, settings, creds) do
+    key_str = to_string(dep_key)
+    Map.get(settings, key_str) == expected_val or Map.get(creds, key_str) == expected_val
+  end
 
   defp blank_credential_value?(nil), do: true
   defp blank_credential_value?(""), do: true

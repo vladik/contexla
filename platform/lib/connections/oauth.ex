@@ -140,20 +140,17 @@ defmodule Contexla.Platform.Connections.OAuth do
     config = definition.entry_module.oauth2_config()
     creds = connection.credentials || %{}
 
-    # Read the token slot once — the same call provides both the refresh_token
-    # and the pre-call version for CAS so they always correspond.
-    # If the slot is gone the tokens have been revoked; do not proceed.
-    token_slot =
-      case Secrets.resolve_for_use("connection", connection.id, "oauth_tokens") do
-        {:ok, _, _} = ok -> ok
+    # Read payload, version, and secret_id atomically so they always correspond
+    # to the same Secret row. Separate reads create a TOCTOU gap where the slot
+    # could be reassigned between reads, corrupting the CAS identity check.
+    token_snapshot =
+      case Secrets.resolve_slot_with_identity("connection", connection.id, "oauth_tokens") do
+        {:ok, payload, version, secret_id} -> {:ok, payload, version, secret_id}
         {:error, :not_found} -> {:error, :token_slot_not_found}
         {:error, reason} -> {:error, {:credential_resolution_failed, reason}}
       end
 
-    with {:ok, slot_tokens, pre_call_version} <- token_slot,
-         {:ok, pre_call_usage} <-
-           Secrets.get_usage_for_slot("connection", connection.id, "oauth_tokens") do
-      pre_call_secret_id = pre_call_usage.secret_id
+    with {:ok, slot_tokens, pre_call_version, pre_call_secret_id} <- token_snapshot do
 
       body = %{
         "grant_type" => "refresh_token",

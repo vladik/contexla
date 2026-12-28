@@ -106,5 +106,15 @@ defmodule Contexla.Platform.Identity.ApiTokenTest do
     test "verify returns :invalid_token for a bad token string" do
       assert {:error, :invalid_token} = Identity.verify_api_token("not-a-token")
     end
+
+    test "context_for_api_token returns :unauthenticated for a deactivated user" do
+      user = user_fixture()
+      {:ok, raw_token, _} = Identity.create_api_token(user, "Deactivated token")
+      {:ok, token} = Identity.verify_api_token(raw_token)
+
+      Identity.deactivate_user(user)
+
+      assert {:error, :unauthenticated} = Identity.context_for_api_token(token)
+    end
   end
 end
