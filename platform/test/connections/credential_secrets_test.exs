@@ -507,6 +507,39 @@ defmodule Contexla.Platform.Connections.CredentialSecretsTest do
                  show_when_attrs("bearer", %{"token" => "tok-abc", "api_key" => "key-xyz"})
                )
     end
+
+    test "partial update (credential only) uses existing settings for show_when evaluation" do
+      ctx = admin_ctx()
+
+      # Create with bearer auth_type in settings (connector stores auth_type in settings)
+      {:ok, conn} =
+        Connections.create_connection(ctx, show_when_attrs("bearer", %{"token" => "tok-v1"}))
+
+      # Update credential only — no settings in attrs — show_when must still resolve
+      # against the existing settings.auth_type = "bearer", so only token is required.
+      assert {:ok, _} =
+               Connections.update_connection(ctx, conn, %{
+                 "credentials" => %{"token" => "tok-v2"}
+               })
+
+      assert {:ok, payload, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      assert payload["token"] == "tok-v2"
+    end
+
+    test "partial update with missing conditional field fails when settings mandate it" do
+      ctx = admin_ctx()
+
+      {:ok, conn} =
+        Connections.create_connection(ctx, show_when_attrs("bearer", %{"token" => "tok-v1"}))
+
+      # Provide a cred map without the token — show_when says token is required for bearer
+      assert {:error, {:missing_credential_fields, missing}} =
+               Connections.update_connection(ctx, conn, %{
+                 "credentials" => %{"auth_type" => "bearer"}
+               })
+
+      assert "token" in missing
+    end
   end
 
   # ── Authorization — admin-only connection mutations ───────────────────────────
