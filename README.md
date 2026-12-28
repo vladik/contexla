@@ -30,7 +30,7 @@ AI agents have two roles:
 
 1. **Operate the platform** by translating intent into configuration and Runs,
    inspecting evidence, explaining results, and recommending actions.
-2. **Extend the platform** by building Application-owned Processors and Workers
+2. **Extend the platform** by building Application-owned Workers and Tools
    that implement bounded operations within their domain.
 
 AI is optional and is never the source of truth. Deterministic rules,
@@ -89,8 +89,7 @@ Contexla is at the commercial-validation and first architecture-proof stage.
 The platform compiles and boots with zero concrete packages. Applications,
 Tools, Connectors, and Integrations are independently compiled OTP applications
 registered through the bundle registry at startup. Each Application owns its
-PostgreSQL schema, migrations, workers, processors, UI surfaces, and Oban
-queues. Package builds validate manifest identity against compiled definitions;
+PostgreSQL schema, migrations, Workers, UI surfaces, and Oban queues. Package builds validate manifest identity against compiled definitions;
 Application migrations run through an explicit task; Instances refuse to execute
 against a different installed Application version.
 
@@ -98,9 +97,10 @@ Application Operations pass through a declared platform boundary that enforces
 structured input, command/read transport, authenticated approval, and Invocation
 history before calling Application code.
 
-The `contexla_ui` package gives Applications route-free components and semantic
-styling without coupling them to platform web code. Instance surfaces share a
-standard Application frame with documented composition patterns.
+The `contexla_ui_kit` and `contexla_ui_layout` packages give Applications
+route-free components and semantic styling without coupling them to platform web
+code. Instance surfaces share a standard Application frame with documented
+composition patterns.
 
 The shell includes a context-aware Agent workspace (UI only — no AI provider,
 session persistence, or tool execution is implemented yet).

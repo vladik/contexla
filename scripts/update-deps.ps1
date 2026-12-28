@@ -9,9 +9,7 @@ $projects = @(
   "tools/sdk",
   # Bundled connectors and tools are a fixed set in this repo
   "connectors/http",
-  "connectors/file",
   "connectors/webhook",
-  "connectors/github",
   "connectors/storage",
   "tools/html_parser",
   "tools/pdf_text",

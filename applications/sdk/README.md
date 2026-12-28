@@ -13,7 +13,7 @@ instead of depending on platform modules.
 management, Artifacts and source import, Adapter lookup, Tool request and
 Operation invocation, durable job enqueueing, and the shared Ecto Repo used by
 Application-owned schemas. Applications must not dynamically invoke platform
-function names or depend on `Contexla.ApplicationServices`; adding or changing
+function names or depend on internal platform modules; adding or changing
 a host service is an SDK contract change.
 
 Application-owned persistence and UI may use
@@ -48,8 +48,9 @@ settings surface owns mutable Application-domain configuration.
 ## Create an Application
 
 The starter creates a separate Mix project that depends on this SDK and the
-route-free `contexla_ui` package. It does not register the generated package or
-make it a platform dependency.
+route-free `contexla_ui_layout` package (UI shell and layout primitives) and
+`contexla_ui_kit` (shared components). It does not register the generated
+package or make it a platform dependency.
 
 ```powershell
 mix contexla.application.new ..\my_application `

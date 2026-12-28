@@ -5,9 +5,9 @@ Logger.configure(level: :warning)
 
 alias Contexla.Applications.Sdk.Instance, as: SDKInstance
 alias Contexla.Applications.ContentIntegrityMonitor.{Monitors, Run}
-alias Contexla.Platform.Accounts.{Scope, User}
-alias Contexla.Platform.Applications.ApplicationInstance
-alias Contexla.Platform.{ApplicationOperations, Applications, Repo}
+alias Contexla.Platform.Identity.{UserContext, User}
+alias Contexla.Platform.Applications.Instance, as: ApplicationInstance
+alias Contexla.Platform.{Operations, Applications, Repo}
 
 application_id = "com.contexla.application.content-integrity-monitor"
 instance_name =
@@ -22,7 +22,7 @@ user =
   |> Repo.one() ||
     raise "No Contexla user exists. Bootstrap the initial administrator before running this proof."
 
-scope = Scope.for_user(user)
+ctx = UserContext.for_user(user)
 
 instance =
   case Repo.get_by(ApplicationInstance, application_id: application_id, name: instance_name) do
@@ -31,7 +31,7 @@ instance =
 
     nil ->
       {:ok, instance} =
-        Applications.create_instance(scope, %{
+        Applications.create_instance(ctx, %{
           "application_id" => application_id,
           "name" => instance_name,
           "config" => %{
@@ -54,9 +54,9 @@ sdk_instance = %SDKInstance{
   actor_id: user.id
 }
 
-{:ok, %{"monitor_id" => monitor_id}, _setup_invocation} =
-  ApplicationOperations.invoke(
-    scope,
+{:ok, %{"monitor_id" => monitor_id}, _setup_run} =
+  Operations.invoke(
+    ctx,
     instance.id,
     "integrity.demo_setup",
     %{},
@@ -86,16 +86,16 @@ run_mode = fn mode ->
   response = Req.post!(base_url <> "/mode/#{mode}")
   unless response.status == 200, do: raise("could not set demo mode #{mode}")
 
-  {:ok, %{"run_id" => run_id}, invocation} =
-    ApplicationOperations.invoke(
-      scope,
+  {:ok, %{"run_id" => run_id}, completed_run} =
+    Operations.invoke(
+      ctx,
       instance.id,
       "integrity.run",
       %{"monitor_id" => monitor_id}
     )
 
-  unless invocation.run_id == run_id,
-    do: raise("Operation Invocation did not link to integrity Run")
+  unless completed_run.id == run_id,
+    do: raise("Operation Run ID did not match returned run_id")
 
   run = wait_for_run.(wait_for_run, run_id, 160)
   %{mode: mode, run_id: run.id, summary: run.summary}
