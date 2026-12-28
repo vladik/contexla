@@ -81,7 +81,15 @@ defmodule Contexla.Platform.Connections do
   def update_connection(%UserContext{role: :admin} = ctx, %Connection{} = connection, attrs) do
     {cred_input, conn_attrs} = extract_credential_input(attrs)
 
-    with :ok <- validate_credential_secret_payload(cred_input, conn_attrs) do
+    # Merge the existing connector_key and settings so show_when conditions on
+    # credential fields evaluate correctly when only the credential secret changes.
+    validation_attrs =
+      Map.merge(
+        %{"connector_key" => connection.connector_key, "settings" => connection.settings || %{}},
+        conn_attrs
+      )
+
+    with :ok <- validate_credential_secret_payload(cred_input, validation_attrs) do
       changeset = connection |> Connection.changeset(conn_attrs)
 
       result =

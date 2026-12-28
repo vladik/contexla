@@ -200,20 +200,26 @@ defmodule Contexla.Platform.Applications do
     end
   end
 
-  @doc "Lists all Connection IDs assigned to an Instance."
-  def list_assigned_connections(%UserContext{user: %User{}}, instance_id) do
+  @doc "Lists all Connection IDs assigned to an Instance. Requires admin role."
+  def list_assigned_connections(%UserContext{user: %User{}, role: :admin}, instance_id) do
     InstanceConnections.list_for_instance(instance_id)
   end
 
-  @doc "Assigns a Connection to an Instance, authorizing its use by that Instance."
-  def assign_connection(%UserContext{user: %User{}}, instance_id, connection_id) do
+  def list_assigned_connections(%UserContext{}, _instance_id), do: {:error, :unauthorized}
+
+  @doc "Assigns a Connection to an Instance, authorizing its use by that Instance. Requires admin role."
+  def assign_connection(%UserContext{user: %User{}, role: :admin}, instance_id, connection_id) do
     InstanceConnections.assign(instance_id, connection_id)
   end
 
-  @doc "Removes a Connection assignment from an Instance."
-  def unassign_connection(%UserContext{user: %User{}}, instance_id, connection_id) do
+  def assign_connection(%UserContext{}, _instance_id, _connection_id), do: {:error, :unauthorized}
+
+  @doc "Removes a Connection assignment from an Instance. Requires admin role."
+  def unassign_connection(%UserContext{user: %User{}, role: :admin}, instance_id, connection_id) do
     InstanceConnections.unassign(instance_id, connection_id)
   end
+
+  def unassign_connection(%UserContext{}, _instance_id, _connection_id), do: {:error, :unauthorized}
 
   defp settings_path(application_id) do
     case BundleRegistry.fetch_settings_surface(application_id) do
