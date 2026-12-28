@@ -34,7 +34,7 @@ services:
       - "127.0.0.1:${SEAWEEDFS_S3_PORT:-18333}:8333"
     volumes:
       - contexla_seaweedfs:/data
-      - ./seaweedfs.json:/etc/seaweedfs/s3.json:ro
+      - ./setup/examples/seaweedfs.json:/etc/seaweedfs/s3.json:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://localhost:9333/cluster/status || exit 1"]
       interval: 10s
