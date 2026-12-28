@@ -52,29 +52,57 @@ defmodule Contexla.Platform.Artifacts.Storage do
     with {:ok, cfg} <- require_config() do
       s3_config = build_s3_config(cfg)
 
-      case ExAws.S3.get_object(cfg[:bucket], key) |> ExAws.request(s3_config) do
-        {:ok, %{status_code: status, body: body}} when status in 200..299 ->
-          if is_integer(expected_max_bytes) and byte_size(body) > expected_max_bytes do
-            {:error, :response_too_large}
-          else
-            {:ok, body}
-          end
+      max_bytes =
+        expected_max_bytes ||
+          Application.get_env(:contexla, :artifacts, [])[:max_file_size_bytes] ||
+          32 * 1024 * 1024
 
-        {:ok, %{status_code: 404}} ->
-          {:error, :not_found}
+      with :ok <- preflight_size_check(cfg, key, max_bytes, s3_config) do
+        case ExAws.S3.get_object(cfg[:bucket], key) |> ExAws.request(s3_config) do
+          {:ok, %{status_code: status, body: body}} when status in 200..299 ->
+            if byte_size(body) > max_bytes do
+              {:error, :response_too_large}
+            else
+              {:ok, body}
+            end
 
-        {:ok, %{status_code: status}} ->
-          {:error, {:http_status, status}}
+          {:ok, %{status_code: 404}} ->
+            {:error, :not_found}
 
-        {:error, {:http_error, 404, _}} ->
-          {:error, :not_found}
+          {:ok, %{status_code: status}} ->
+            {:error, {:http_status, status}}
 
-        {:error, {:http_error, status, _}} ->
-          {:error, {:http_status, status}}
+          {:error, {:http_error, 404, _}} ->
+            {:error, :not_found}
 
-        {:error, _} ->
-          {:error, :connection_unavailable}
+          {:error, {:http_error, status, _}} ->
+            {:error, {:http_status, status}}
+
+          {:error, _} ->
+            {:error, :connection_unavailable}
+        end
       end
+    end
+  end
+
+  defp preflight_size_check(cfg, key, max_bytes, s3_config) do
+    case ExAws.S3.head_object(cfg[:bucket], key) |> ExAws.request(s3_config) do
+      {:ok, %{headers: headers}} ->
+        case List.keyfind(headers, "content-length", 0) do
+          {_, v} ->
+            size = String.to_integer(v)
+            if size > max_bytes, do: {:error, :response_too_large}, else: :ok
+
+          nil ->
+            :ok
+        end
+
+      {:error, {:http_error, 404, _}} ->
+        {:error, :not_found}
+
+      {:error, _} ->
+        # HEAD failure is non-fatal; the subsequent GET will surface any real error.
+        :ok
     end
   end
 

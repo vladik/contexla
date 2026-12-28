@@ -918,7 +918,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     end
   end
 
-  defp extract_metrics({:ok, output}) do
+  @doc false
+  def extract_metrics({:ok, output}) do
     assertion_results = Map.get(output, "assertion_results") || []
     captures = Map.get(output, "captures") || %{}
     step_results = Map.get(output, "step_results") || []
@@ -966,7 +967,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     {health_verdict, response_time_ms, evidence}
   end
 
-  defp extract_metrics({:error, reason}) do
+  @doc false
+  def extract_metrics({:error, reason}) do
     {:unknown, nil, %{"schema_version" => 1, "failure_reason" => to_string(reason)}}
   end
 

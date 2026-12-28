@@ -178,11 +178,11 @@ jobs:
       - run: mix assets.deploy
       - run: mix release contexla --overwrite
       - name: Migrate empty installation
-        run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Release.migrate_all()"
+        run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.migrate_all()"
       - name: Bootstrap initial administrator
-        run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Release.bootstrap_admin()"
+        run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.bootstrap_admin()"
       - name: Run release diagnostics
-        run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Release.diagnostics()"
+        run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.diagnostics()"
       - name: Start release and verify health
         run: |
           PHX_SERVER=true _build/prod/rel/contexla/bin/contexla daemon
@@ -197,3 +197,52 @@ jobs:
       - name: Stop release
         if: always()
         run: _build/prod/rel/contexla/bin/contexla stop || true
+
+  s3-integration:
+    name: S3 integration tests
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: contexla
+          POSTGRES_PASSWORD: contexla_dev
+          POSTGRES_DB: contexla_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U contexla -d contexla_dev"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_PORT: "5432"
+      CONTEXLA_ARTIFACTS_ENDPOINT: http://localhost:18333
+      CONTEXLA_ARTIFACTS_BUCKET: contexla-test
+      CONTEXLA_ARTIFACTS_REGION: us-east-1
+      CONTEXLA_ARTIFACTS_ACCESS_KEY_ID: contexlatest
+      CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY: contexlatest
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "28.0"
+          elixir-version: "1.20.2"
+      - name: Start SeaweedFS with test credentials
+        run: |
+          cat > /tmp/seaweedfs-ci.json <<'EOF'
+          {"identities":[{"name":"ci","credentials":[{"accessKey":"contexlatest","secretKey":"contexlatest"}],"actions":["Admin","Read","Write","List","Tagging"]}]}
+          EOF
+          docker run -d \
+            -p 18333:8333 -p 19333:9333 \
+            -v /tmp/seaweedfs-ci.json:/etc/seaweedfs/s3.json:ro \
+            chrislusf/seaweedfs:3.73 \
+            server -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -dir=/tmp/seaweedfs
+      - name: Wait for SeaweedFS
+        run: until curl -sf http://localhost:19333/cluster/status; do sleep 2; done
+      - run: mix deps.get
+      - run: mix test --include s3

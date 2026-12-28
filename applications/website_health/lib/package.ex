@@ -400,7 +400,8 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
 
   # --- Slot deactivation helpers ---
 
-  defp build_baseline_from_check_result(check_type, selector, check_result, instance) do
+  @doc false
+  def build_baseline_from_check_result(check_type, selector, check_result, instance) do
     evidence = check_result.evidence || %{}
     assertion_results = Map.get(evidence, "assertion_results") || []
 
