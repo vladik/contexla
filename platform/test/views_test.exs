@@ -203,6 +203,20 @@ defmodule Contexla.Platform.Test.ViewsTest do
     assert {:error, :unauthorized} = Views.update(anon_ctx, view.id, %{"name" => "X"})
   end
 
+  test "update/3 persists config supplied in attrs", %{admin_ctx: ctx, instance: instance} do
+    {:ok, view} = Views.create(ctx, view_attrs(instance))
+
+    assert {:ok, updated} =
+             Views.update(ctx, view.id, %{
+               "name" => view.name,
+               "slug" => view.slug,
+               "access_mode" => "authenticated",
+               "config" => %{"custom_key" => "custom_value"}
+             })
+
+    assert updated.config == %{"custom_key" => "custom_value"}
+  end
+
   # ---------------------------------------------------------------------------
   # publish/2 and unpublish/2
   # ---------------------------------------------------------------------------
@@ -428,6 +442,47 @@ defmodule Contexla.Platform.Test.ViewsTest do
   test "fetch_for_authenticated_audience/2 rejects unauthenticated context" do
     anon_ctx = %Contexla.Platform.Identity.UserContext{}
     assert {:error, :unauthorized} = Views.fetch_for_authenticated_audience(anon_ctx, "any")
+  end
+
+  test "fetch_for_authenticated_audience/2 returns unavailable for public view with allow_public=false definition",
+       %{admin_ctx: ctx, instance: instance} do
+    {:ok, view} =
+      Views.create(
+        ctx,
+        view_attrs(instance, %{
+          "view_definition_id" => @auth_view_def_id,
+          "access_mode" => "authenticated",
+          "slug" => "auth-def-forced-public"
+        })
+      )
+
+    # Simulate impossible state: published with public access_mode on allow_public: false definition
+    view
+    |> Ecto.Changeset.change(published_at: DateTime.utc_now(:second), access_mode: :public)
+    |> Repo.update!()
+
+    assert {:error, :unavailable} =
+             Views.fetch_for_authenticated_audience(ctx, "auth-def-forced-public")
+  end
+
+  test "fetch_for_preview/2 returns unavailable for public view with allow_public=false definition",
+       %{admin_ctx: ctx, instance: instance} do
+    {:ok, view} =
+      Views.create(
+        ctx,
+        view_attrs(instance, %{
+          "view_definition_id" => @auth_view_def_id,
+          "access_mode" => "authenticated",
+          "slug" => "auth-def-preview-public"
+        })
+      )
+
+    # Simulate impossible state: access_mode forced to public on allow_public: false definition
+    view
+    |> Ecto.Changeset.change(access_mode: :public)
+    |> Repo.update!()
+
+    assert {:error, :unavailable} = Views.fetch_for_preview(ctx, view.id)
   end
 
   # ---------------------------------------------------------------------------

@@ -55,8 +55,14 @@ defmodule Contexla.Platform.Views do
              call_validate_config(definition, instance_id, raw_config, access_mode),
            final_attrs = Map.merge(stringify_keys(attrs), %{"config" => normalized_config}),
            {:ok, view} <- Store.insert(final_attrs) do
-        _ = AuditLog.record(ctx, %{resource_type: "view", resource_id: view.id, action: "create"})
-        view
+        case AuditLog.record(ctx, %{
+               resource_type: "view",
+               resource_id: view.id,
+               action: "create"
+             }) do
+          {:ok, _} -> view
+          {:error, reason} -> Repo.rollback({:audit_failed, reason})
+        end
       else
         {:error, reason} -> Repo.rollback(reason)
       end
@@ -111,14 +117,14 @@ defmodule Contexla.Platform.Views do
                      locked_view.access_mode
                    ),
                  :ok <- require_allow_public(definition, locked_view.access_mode) do
-              _ =
-                AuditLog.record(ctx, %{
-                  resource_type: "view",
-                  resource_id: id,
-                  action: "publish"
-                })
-
-              :ok
+              case AuditLog.record(ctx, %{
+                     resource_type: "view",
+                     resource_id: id,
+                     action: "publish"
+                   }) do
+                {:ok, _} -> :ok
+                {:error, reason} -> {:error, {:audit_failed, reason}}
+              end
             end
           end
 
@@ -133,8 +139,14 @@ defmodule Contexla.Platform.Views do
   def unpublish(%UserContext{user: %User{}, role: :admin} = ctx, id) do
     Repo.transaction(fn ->
       with {:ok, view} <- Store.unpublish(id) do
-        _ = AuditLog.record(ctx, %{resource_type: "view", resource_id: id, action: "unpublish"})
-        view
+        case AuditLog.record(ctx, %{
+               resource_type: "view",
+               resource_id: id,
+               action: "unpublish"
+             }) do
+          {:ok, _} -> view
+          {:error, reason} -> Repo.rollback({:audit_failed, reason})
+        end
       else
         {:error, reason} -> Repo.rollback(reason)
       end
@@ -147,14 +159,14 @@ defmodule Contexla.Platform.Views do
   def delete(%UserContext{user: %User{}, role: :admin} = ctx, id) do
     case Repo.transaction(fn ->
            with {:ok, :ok} <- Store.delete(id) do
-             _ =
-               AuditLog.record(ctx, %{
-                 resource_type: "view",
-                 resource_id: id,
-                 action: "delete"
-               })
-
-             :ok
+             case AuditLog.record(ctx, %{
+                    resource_type: "view",
+                    resource_id: id,
+                    action: "delete"
+                  }) do
+               {:ok, _} -> :ok
+               {:error, reason} -> Repo.rollback({:audit_failed, reason})
+             end
            else
              {:error, reason} -> Repo.rollback(reason)
            end
@@ -197,14 +209,14 @@ defmodule Contexla.Platform.Views do
                  "access_mode" => "authenticated"
                },
                {:ok, new_view} <- Store.insert(attrs) do
-            _ =
-              AuditLog.record(ctx, %{
-                resource_type: "view",
-                resource_id: new_view.id,
-                action: "duplicate"
-              })
-
-            new_view
+            case AuditLog.record(ctx, %{
+                   resource_type: "view",
+                   resource_id: new_view.id,
+                   action: "duplicate"
+                 }) do
+              {:ok, _} -> new_view
+              {:error, reason} -> Repo.rollback({:audit_failed, reason})
+            end
           else
             {:error, reason} -> Repo.rollback(reason)
           end
@@ -268,6 +280,7 @@ defmodule Contexla.Platform.Views do
              :ok <- require_active_instance(instance),
              {:ok, definition} <-
                fetch_definition_safe(instance.application_id, view.view_definition_id),
+             :ok <- require_allow_public_for_public_mode(definition, view.access_mode),
              {:ok, presentation} <-
                call_load_data(
                  definition,
@@ -296,6 +309,7 @@ defmodule Contexla.Platform.Views do
         with {:ok, instance} <- get_instance_safe(view.application_instance_id),
              {:ok, definition} <-
                fetch_definition_safe(instance.application_id, view.view_definition_id),
+             :ok <- require_allow_public_for_public_mode(definition, view.access_mode),
              {:ok, presentation} <-
                call_load_data(
                  definition,
@@ -318,25 +332,39 @@ defmodule Contexla.Platform.Views do
     if is_nil(instance) do
       {:error, :instance_not_found}
     else
-      Repo.transaction(fn ->
-        with {:ok, definition} <-
-               fetch_definition_safe(instance.application_id, view.view_definition_id),
-             :ok <- require_allow_public(definition, access_mode),
-             {:ok, normalized_config} <-
-               call_validate_config(
-                 definition,
-                 view.application_instance_id,
-                 raw_config,
-                 access_mode
-               ),
-             final_attrs = Map.merge(stringify_keys(attrs), %{"config" => normalized_config}),
-             {:ok, updated} <- Store.update(id, final_attrs) do
-          _ = AuditLog.record(ctx, %{resource_type: "view", resource_id: id, action: "update"})
-          updated
-        else
-          {:error, reason} -> Repo.rollback(reason)
-        end
-      end)
+      case fetch_definition_safe(instance.application_id, view.view_definition_id) do
+        {:error, _} = err ->
+          err
+
+        {:ok, definition} ->
+          validate_fn = fn _locked_view ->
+            with :ok <- require_allow_public(definition, access_mode),
+                 {:ok, normalized_config} <-
+                   call_validate_config(
+                     definition,
+                     view.application_instance_id,
+                     raw_config,
+                     access_mode
+                   ) do
+              {:ok, Map.merge(stringify_keys(attrs), %{"config" => normalized_config})}
+            end
+          end
+
+          Repo.transaction(fn ->
+            with {:ok, updated} <- Store.update(id, validate_fn) do
+              case AuditLog.record(ctx, %{
+                     resource_type: "view",
+                     resource_id: id,
+                     action: "update"
+                   }) do
+                {:ok, _} -> updated
+                {:error, reason} -> Repo.rollback({:audit_failed, reason})
+              end
+            else
+              {:error, reason} -> Repo.rollback(reason)
+            end
+          end)
+      end
     end
   end
 
@@ -365,6 +393,13 @@ defmodule Contexla.Platform.Views do
   defp require_allow_public(_definition, mode) when mode not in [:public], do: :ok
   defp require_allow_public(%{allow_public: true}, :public), do: :ok
   defp require_allow_public(_definition, :public), do: {:error, :public_access_not_allowed}
+
+  # For authenticated audience and preview: a public-mode view whose definition
+  # disallows public access is a configuration error; treat as unavailable.
+  defp require_allow_public_for_public_mode(%{allow_public: false}, :public),
+    do: {:error, :unavailable}
+
+  defp require_allow_public_for_public_mode(_definition, _access_mode), do: :ok
 
   defp call_validate_config(definition, instance_id, config, access_mode) do
     try do

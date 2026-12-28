@@ -44,6 +44,7 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
      |> assign(:is_admin, ctx.role == :admin)
      |> assign(:definition, nil)
      |> assign(:settings_data, %{})
+     |> assign(:view_config, %{})
      |> assign(:form, build_new_form())}
   end
 
@@ -94,6 +95,7 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
          |> assign(:available_definitions, definitions)
          |> assign(:definition, definition)
          |> assign(:settings_data, settings_data)
+         |> assign(:view_config, view.config || %{})
          |> assign(:is_admin, ctx.role == :admin)
          |> assign(:form, build_edit_form(view))}
 
@@ -137,12 +139,13 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
   end
 
   @impl true
-  def handle_event("save", %{"view" => params}, socket) do
+  def handle_event("save", %{"view" => view_params} = all_params, socket) do
     ctx = socket.assigns.current_user_context
+    config_params = all_params["config"] || %{}
 
     case socket.assigns.mode do
-      :new -> handle_create(socket, ctx, params)
-      :edit -> handle_update(socket, ctx, socket.assigns.view.id, params)
+      :new -> handle_create(socket, ctx, view_params, config_params)
+      :edit -> handle_update(socket, ctx, socket.assigns.view.id, view_params, config_params)
     end
   end
 
@@ -195,14 +198,14 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
     end
   end
 
-  defp handle_create(socket, ctx, params) do
+  defp handle_create(socket, ctx, view_params, config_params) do
     attrs = %{
       "application_instance_id" => socket.assigns.selected_instance_id,
       "view_definition_id" => socket.assigns.selected_definition_id,
-      "name" => params["name"],
-      "slug" => params["slug"],
-      "config" => %{},
-      "access_mode" => params["access_mode"] || "authenticated"
+      "name" => view_params["name"],
+      "slug" => view_params["slug"],
+      "config" => config_params,
+      "access_mode" => view_params["access_mode"] || "authenticated"
     }
 
     case Views.create(ctx, attrs) do
@@ -217,7 +220,7 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
          put_flash(
            socket,
            :error,
-           "Selected View type not found. Select a valid instance and View type."
+           "Selected View not found. Select a valid instance and View."
          )}
 
       {:error, :instance_not_found} ->
@@ -231,12 +234,12 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
     end
   end
 
-  defp handle_update(socket, ctx, id, params) do
+  defp handle_update(socket, ctx, id, view_params, config_params) do
     attrs = %{
-      "name" => params["name"],
-      "slug" => params["slug"],
-      "access_mode" => params["access_mode"] || "authenticated",
-      "config" => socket.assigns.view.config
+      "name" => view_params["name"],
+      "slug" => view_params["slug"],
+      "access_mode" => view_params["access_mode"] || "authenticated",
+      "config" => config_params
     }
 
     case Views.update(ctx, id, attrs) do
@@ -244,6 +247,7 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
         {:noreply,
          socket
          |> assign(:view, updated)
+         |> assign(:view_config, updated.config || %{})
          |> assign(:form, build_edit_form(updated))
          |> put_flash(:success, "View settings saved.")}
 
@@ -374,7 +378,7 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
             <.form_layout>
               <.form_section
                 title="Application Instance"
-                description="Select the Application Instance and View type."
+                description="Select the Application Instance and View."
               >
                 <div>
                   <label class="mb-1.5 block text-sm font-medium text-text-muted">
@@ -397,13 +401,13 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
 
                 <div :if={@available_definitions != []}>
                   <label class="mb-1.5 block text-sm font-medium text-text-muted">
-                    View type
+                    View
                   </label>
                   <select
                     phx-change="select_definition"
                     class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary/50"
                   >
-                    <option value="">Select a View type…</option>
+                    <option value="">Select a View…</option>
                     <option
                       :for={defn <- @available_definitions}
                       value={defn.id}
@@ -448,22 +452,22 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
           </.form>
         </.panel>
 
-        <%!-- Application configuration --%>
-        <.panel :if={@mode == :edit && @view && @definition}>
-          <.form_layout>
-            <.form_section
-              title="Configuration"
-              description={"Settings provided by the #{@definition.label} view type."}
-            >
-              {@definition.module.settings(%{settings_data: @settings_data})}
-            </.form_section>
-          </.form_layout>
-        </.panel>
-
         <%!-- Edit View form --%>
         <.panel :if={@mode == :edit && @view}>
           <.form for={@form} id="view-edit-form" phx-change="validate" phx-submit="save">
             <.form_layout>
+              <%!-- Application-provided configuration, submitted with the form --%>
+              <.form_section
+                :if={@definition}
+                title="Configuration"
+                description={"Settings for #{@definition.label}."}
+              >
+                {@definition.module.settings(%{
+                  settings_data: @settings_data,
+                  config: @view_config
+                })}
+              </.form_section>
+
               <.form_section
                 title="Identity"
                 description="Update the display name, URL slug and access mode."

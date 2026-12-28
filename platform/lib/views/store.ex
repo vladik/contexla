@@ -27,8 +27,11 @@ defmodule Contexla.Platform.Views.Store do
   @doc """
   Update settings inside a row lock. Returns `{:error, :already_published}` if
   the view is currently published (checked inside the transaction).
+
+  `validate_fn.(locked_view)` is called on the locked row and must return
+  `{:ok, final_attrs}` to proceed or `{:error, reason}` to abort.
   """
-  def update(id, attrs) do
+  def update(id, validate_fn) when is_function(validate_fn, 1) do
     Repo.transaction(fn ->
       view =
         View
@@ -44,9 +47,15 @@ defmodule Contexla.Platform.Views.Store do
           Repo.rollback(:already_published)
 
         true ->
-          case view |> View.update_changeset(attrs) |> Repo.update() do
-            {:ok, updated} -> updated
-            {:error, cs} -> Repo.rollback(cs)
+          case validate_fn.(view) do
+            {:ok, final_attrs} ->
+              case view |> View.update_changeset(final_attrs) |> Repo.update() do
+                {:ok, updated} -> updated
+                {:error, cs} -> Repo.rollback(cs)
+              end
+
+            {:error, reason} ->
+              Repo.rollback(reason)
           end
       end
     end)
