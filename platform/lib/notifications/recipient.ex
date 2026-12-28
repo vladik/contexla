@@ -2,17 +2,19 @@ defmodule Contexla.Platform.Notifications.Recipient do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Secrets.EncryptedMap
-
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
   @valid_channels ~w(email webhook_url)
 
+  # signing_secret column exists in the DB (nullable) but is not part of this
+  # schema. The signing secret lives exclusively in the Secrets domain. The column
+  # will be dropped in the Phase 6 cleanup migration (20261229000004).
+  # address is kept: email recipients store their email address there.
+
   schema "notification_recipients" do
     field :channel, :string
     field :address, :string
-    field :signing_secret, EncryptedMap
     field :signing_prefix, :string
 
     belongs_to :group, Contexla.Platform.Notifications.Group
@@ -22,7 +24,7 @@ defmodule Contexla.Platform.Notifications.Recipient do
 
   def changeset(recipient, attrs) do
     recipient
-    |> cast(attrs, [:group_id, :channel, :address, :signing_secret, :signing_prefix])
+    |> cast(attrs, [:group_id, :channel, :address, :signing_prefix])
     |> validate_required([:group_id, :channel, :address])
     |> validate_inclusion(:channel, @valid_channels)
     |> validate_address()

@@ -3,8 +3,8 @@ defmodule Contexla.Platform.WebhooksTest do
   Regression tests for webhook endpoint creation.
 
   Verifies that the real endpoint URL and signing secret are stored exclusively
-  in the Secrets domain and that only a secured.local placeholder URL is
-  persisted in the webhooks row.
+  in the Secrets domain. The Endpoint schema no longer exposes url or
+  signing_secret fields — those columns are pending Phase 6 cleanup.
   """
 
   use Contexla.Platform.Test.Support.DataCase, async: true
@@ -27,20 +27,18 @@ defmodule Contexla.Platform.WebhooksTest do
   end
 
   describe "create_endpoint/3" do
-    test "stores a placeholder URL in the row, not the real URL" do
+    test "url is not stored in the endpoint struct" do
       ctx = admin_ctx()
       instance = create_instance(ctx)
-      real_url = "https://my-server.example.com/hooks/receive"
 
       {:ok, _raw_secret, endpoint} =
         Webhooks.create_endpoint(ctx, instance.id, %{
-          "url" => real_url,
+          "url" => "https://my-server.example.com/hooks/receive",
           "events" => ["operation.completed"]
         })
 
-      # Row URL must NOT be the real URL
-      refute endpoint.url == real_url
-      assert String.starts_with?(endpoint.url, "https://secured.local/")
+      # url is not a schema field — the struct must not expose it at all
+      refute Map.has_key?(endpoint, :url)
     end
 
     test "real URL is resolvable from the Secrets domain" do

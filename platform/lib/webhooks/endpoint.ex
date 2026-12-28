@@ -2,17 +2,18 @@ defmodule Contexla.Platform.Webhooks.Endpoint do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Contexla.Platform.Secrets.EncryptedMap
-
   @supported_events ~w(operation.completed operation.failed)
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
+  # url and signing_secret columns exist in the DB (Phase 5 migration left them
+  # nullable) but are not part of the schema. Real values live exclusively in the
+  # Secrets domain. These columns will be dropped in the Phase 6 cleanup migration
+  # (priv/repo/cleanup_migrations/20261229000003).
+
   schema "webhook_endpoints" do
     field :name, :string
-    field :url, :string
-    field :signing_secret, EncryptedMap
     field :signing_prefix, :string
     field :events, {:array, :string}, default: []
     field :enabled, :boolean, default: true
@@ -27,15 +28,12 @@ defmodule Contexla.Platform.Webhooks.Endpoint do
     endpoint
     |> cast(attrs, [
       :name,
-      :url,
-      :signing_secret,
       :signing_prefix,
       :events,
       :enabled,
       :application_instance_id
     ])
-    |> validate_required([:url, :events, :application_instance_id])
-    |> validate_format(:url, ~r/^https?:\/\/.+/, message: "must be a valid HTTP or HTTPS URL")
+    |> validate_required([:events, :application_instance_id])
     |> validate_length(:events, min: 1, message: "must select at least one event")
     |> validate_events()
   end

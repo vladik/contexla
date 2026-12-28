@@ -49,16 +49,13 @@ defmodule Contexla.Platform.Webhooks do
     prefix = String.slice(raw_secret, 0, 8)
     url = attrs["url"]
 
-    # Strip url and signing_secret: both are stored exclusively in Secrets.
-    # The signing_prefix (first 8 chars) remains for display/identification only.
-    # Sentinel placeholders satisfy DB NOT NULL constraints; real values live only
-    # in the Secrets slots "url" and "signing_secret".
+    # Strip url and signing_secret from caller-supplied attrs: both are stored
+    # exclusively in Secrets and are not schema fields. The signing_prefix (first
+    # 8 chars of the raw secret) is stored for display and log correlation.
     full_attrs =
       attrs
       |> Map.drop(["url", "signing_secret"])
       |> Map.merge(%{
-        "url" => "https://secured.local/#{prefix}",
-        "signing_secret" => %{},
         "application_instance_id" => instance_id,
         "signing_prefix" => prefix
       })

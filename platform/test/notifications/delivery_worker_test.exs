@@ -41,16 +41,16 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
       assert version == 1
     end
 
-    test "signing secret is not stored in signing_secret column", %{ctx: ctx, group: group} do
+    test "signing_secret is not a field on the Recipient struct", %{ctx: ctx, group: group} do
       {:ok, _raw_secret, recipient} =
         Notifications.add_recipient(ctx, group.id, %{
           "channel" => "webhook_url",
           "address" => "https://example.com/hook"
         })
 
-      # Column must be nil — secret lives exclusively in Secrets domain after Phase 4
+      # signing_secret is not a schema field — the struct must not expose it at all
       loaded = Recipients.get_by_id(recipient.id)
-      assert loaded.signing_secret == nil
+      refute Map.has_key?(loaded, :signing_secret)
     end
 
     test "disabled signing secret blocks delivery", %{ctx: ctx, group: group} do

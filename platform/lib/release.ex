@@ -15,6 +15,36 @@ defmodule Contexla.Platform.Release do
     end
   end
 
+  @doc """
+  Runs the Phase 6 destructive schema cleanup migrations.
+
+  These migrations drop legacy credential columns that have been superseded by
+  the Secrets domain. They are separated from `migrate_all/0` to prevent
+  accidental execution during ordinary startup, `mix ecto.migrate`, or CI.
+
+  Invoke only after the backfill verification SQL in
+  `docs/operations/secrets-backfill-verification.md` returns zero rows on the
+  target installation.
+
+      bin/contexla eval "Contexla.Platform.Release.cleanup_migrate()"
+  """
+  @spec cleanup_migrate() :: :ok
+  def cleanup_migrate do
+    load_app!()
+    path = Path.join(:code.priv_dir(@app), "repo/cleanup_migrations")
+
+    for repo <- Application.fetch_env!(@app, :ecto_repos) do
+      case Ecto.Migrator.with_repo(repo, fn repo ->
+             Ecto.Migrator.run(repo, path, :up, all: true)
+           end) do
+        {:ok, _versions, _apps} -> :ok
+        {:error, reason} -> raise "cleanup migration failed: #{error_code(reason)}"
+      end
+    end
+
+    :ok
+  end
+
   @spec bootstrap_admin() :: :ok
   def bootstrap_admin do
     start_app!()

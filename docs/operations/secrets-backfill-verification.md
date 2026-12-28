@@ -1,9 +1,13 @@
 # Secrets backfill verification
 
 Run these queries against the installation database before executing the Phase 6
-cleanup migrations (`20261229000001`–`20261229000004`). Every query must return
-zero rows or zero count. Any non-zero result indicates unprotected data that
-must be manually inspected and migrated before the cleanup can proceed.
+cleanup migrations. Every query must return zero rows or zero count. Any
+non-zero result indicates unprotected data that must be manually inspected and
+migrated before the cleanup can proceed.
+
+> **Type note:** `secret_usages.resource_id` is stored as `text`. All resource
+> table primary keys are `uuid`. Each query below casts the uuid with `::text`
+> to avoid a type mismatch error.
 
 ## 1. Legacy credentials table
 
@@ -15,7 +19,7 @@ SELECT COUNT(*) AS remaining_legacy_credentials
 FROM platform_credentials;
 ```
 
-If non-zero: check whether the browsing credential migration ran successfully.
+If non-zero: check whether migration 20261227000001 ran successfully.
 Rows left here represent credentials that failed to migrate — investigate each
 and manually create a Secrets entry or accept the loss of that credential.
 
@@ -30,7 +34,7 @@ SELECT c.id, c.name, c.connector_key
 FROM connections c
 LEFT JOIN secret_usages su
   ON su.resource_kind = 'connection'
-  AND su.resource_id = c.id
+  AND su.resource_id = c.id::text
   AND su.slot = 'credentials'
 WHERE c.credentials IS NOT NULL
   AND su.id IS NULL;
@@ -43,10 +47,8 @@ migration or manually assign a Secret to each listed connection.
 ## 3. Connection OAuth tokens
 
 ```sql
--- Expected: no unmitigated omissions — this slot is populated at runtime,
--- not by a one-time migration. Connections that have never completed an OAuth
--- flow legitimately have no oauth_tokens slot.
--- Informational only:
+-- Informational only: connections that have never completed an OAuth flow
+-- legitimately have no oauth_tokens slot.
 SELECT COUNT(*) AS connections_with_oauth_tokens
 FROM secret_usages
 WHERE resource_kind = 'connection' AND slot = 'oauth_tokens';
@@ -63,9 +65,10 @@ SELECT e.id
 FROM webhook_endpoints e
 LEFT JOIN secret_usages su
   ON su.resource_kind = 'webhook_endpoint'
-  AND su.resource_id = e.id
+  AND su.resource_id = e.id::text
   AND su.slot = 'url'
 WHERE e.url NOT LIKE 'https://secured.local/%'
+  AND e.url IS NOT NULL
   AND su.id IS NULL;
 ```
 
@@ -77,7 +80,7 @@ SELECT e.id
 FROM webhook_endpoints e
 LEFT JOIN secret_usages su
   ON su.resource_kind = 'webhook_endpoint'
-  AND su.resource_id = e.id
+  AND su.resource_id = e.id::text
   AND su.slot = 'signing_secret'
 WHERE e.signing_secret IS NOT NULL
   AND su.id IS NULL;
@@ -87,7 +90,11 @@ If non-zero: some endpoints have a signing secret in the legacy column without
 a Secrets entry. These endpoints' outgoing webhook calls would fail signature
 verification. Manually migrate or disable each listed endpoint.
 
-## 6. Notification recipient addresses
+## 6. Notification recipient addresses (webhook_url only)
+
+The `address` column is shared between email and webhook_url recipients. Email
+recipients' addresses are not moved to Secrets. Only webhook_url recipients'
+addresses must have a corresponding Secrets entry.
 
 ```sql
 -- Expected: 0 rows
@@ -95,9 +102,10 @@ SELECT r.id, r.channel
 FROM notification_recipients r
 LEFT JOIN secret_usages su
   ON su.resource_kind = 'notification_recipient'
-  AND su.resource_id = r.id
+  AND su.resource_id = r.id::text
   AND su.slot = 'address'
 WHERE r.channel = 'webhook_url'
+  AND r.address NOT LIKE 'https://secured.local/%'
   AND r.address IS NOT NULL
   AND su.id IS NULL;
 ```
@@ -106,32 +114,38 @@ WHERE r.channel = 'webhook_url'
 
 ```sql
 -- Expected: 0 rows
--- Note: disabled sentinels count as covered — the join finds any usage row,
--- including disabled ones.
 SELECT r.id
 FROM notification_recipients r
 LEFT JOIN secret_usages su
   ON su.resource_kind = 'notification_recipient'
-  AND su.resource_id = r.id
+  AND su.resource_id = r.id::text
   AND su.slot = 'signing_secret'
 WHERE r.channel = 'webhook_url'
   AND r.signing_secret IS NOT NULL
   AND su.id IS NULL;
 ```
 
-## 8. Browsing identity credentials
+## 8. Browsing identity authentication
+
+Identities that have credential configuration (`bearer_token_ref` or
+`basic_auth` in their config) must have a Secrets entry for the `authentication`
+slot.
 
 ```sql
--- Expected: 0 rows — identities with auth_mode set must have a Secrets entry.
-SELECT i.id, i.config->>'auth_mode' AS auth_mode
-FROM browsing_identities i
+-- Expected: 0 rows
+SELECT i.id
+FROM browsing_profiles_identity i
 LEFT JOIN secret_usages su
   ON su.resource_kind = 'browsing_identity'
-  AND su.resource_id = i.id
+  AND su.resource_id = i.id::text
   AND su.slot = 'authentication'
-WHERE i.config->>'auth_mode' IN ('bearer', 'basic')
+WHERE (i.config ? 'bearer_token_ref' OR i.config ? 'basic_auth')
   AND su.id IS NULL;
 ```
+
+If non-zero: these identity profiles have credential configuration that is not
+backed by a Secrets entry. The browsing execution will fail with a
+`credential_resolution_failed` error for affected profiles.
 
 ## 9. Disabled sentinel inventory
 
@@ -155,8 +169,16 @@ decommissioned).
 
 Once all queries above return zero rows or counts:
 
+**In a release:**
+
 ```
-mix ecto.migrate
+bin/contexla eval "Contexla.Platform.Release.cleanup_migrate()"
+```
+
+**During development:**
+
+```
+mix ecto.migrate --migrations-path priv/repo/cleanup_migrations
 ```
 
 Migrations 20261229000001–20261229000004 will run in sequence. Each migration

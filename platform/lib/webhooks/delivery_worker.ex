@@ -27,7 +27,7 @@ defmodule Contexla.Platform.Webhooks.DeliveryWorker do
   defp attempt_delivery(delivery, endpoint) do
     with {:ok, raw_hex} <- resolve_signing_secret(endpoint.id),
          {:ok, key} <- decode_key(raw_hex),
-         {:ok, url} <- resolve_delivery_url(endpoint.id, endpoint.url) do
+         {:ok, url} <- resolve_delivery_url(endpoint.id) do
       payload = build_payload(delivery)
       body = Jason.encode!(payload)
       signature = :crypto.mac(:hmac, :sha256, key, body) |> Base.encode16(case: :lower)
@@ -88,7 +88,7 @@ defmodule Contexla.Platform.Webhooks.DeliveryWorker do
     end
   end
 
-  defp resolve_delivery_url(endpoint_id, _fallback_url) do
+  defp resolve_delivery_url(endpoint_id) do
     case Secrets.resolve_for_use("webhook_endpoint", endpoint_id, "url") do
       {:ok, %{"url" => url}, _} when is_binary(url) and url != "" ->
         {:ok, url}

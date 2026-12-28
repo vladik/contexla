@@ -23,7 +23,8 @@ defmodule Contexla.Platform.Repo.Migrations.DropConnectionCredentialsColumn do
         from c in "connections",
           left_join: su in "secret_usages",
           on:
-            su.resource_kind == "connection" and su.resource_id == c.id and
+            su.resource_kind == "connection" and
+              su.resource_id == type(c.id, :string) and
               su.slot == "credentials",
           where: not is_nil(c.credentials) and is_nil(su.id),
           select: c.id
