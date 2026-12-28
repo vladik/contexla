@@ -26,10 +26,13 @@ and manually create a Secrets entry or accept the loss of that credential.
 ## 2. Connection credentials
 
 Every connection that has encrypted credentials in the legacy column must have a
-corresponding Secrets entry for the `credentials` slot.
+corresponding Secrets entry for the `credentials` slot. Connections configured
+with `auth_type = "none"` store a minimal encrypted value in the column
+(not NULL) and are expected to have a Secrets entry with that minimal payload —
+they are not "anonymous" in the sense of having no entry.
 
 ```sql
--- Expected: 0 rows
+-- Expected: 0 rows — connections with legacy credentials column but no Secret entry
 SELECT c.id, c.name, c.connector_key
 FROM connections c
 LEFT JOIN secret_usages su
@@ -40,18 +43,65 @@ WHERE c.credentials IS NOT NULL
   AND su.id IS NULL;
 ```
 
-If non-zero: the connection credential migration (20261227000002) did not
-process these connections. Check the migration log for errors; re-run the
-migration or manually assign a Secret to each listed connection.
+```sql
+-- Expected: 0 rows — connections with a disabled credentials Secret
+-- (these will fail hard at first dispatch under the fail-closed policy)
+SELECT c.id, c.name, c.connector_key
+FROM connections c
+JOIN secret_usages su
+  ON su.resource_kind = 'connection'
+  AND su.resource_id = c.id::text
+  AND su.slot = 'credentials'
+JOIN secrets s ON s.id = su.secret_id
+WHERE s.disabled_at IS NOT NULL;
+```
 
-## 3. Connection OAuth tokens
+If the first query returns non-zero: the connection credential migration
+(20261227000002) did not process these connections. Check the migration log
+for errors; re-run the migration or manually assign a Secret to each listed
+connection.
+
+If the second query returns non-zero: re-enable or reassign a valid Secret
+for each listed connection before proceeding.
+
+## 3. Connection OAuth credential slots
+
+Connections that have completed an OAuth2 client setup will have an `oauth_client`
+slot. Connections that have completed an OAuth2 token exchange will have an
+`oauth_tokens` slot. Neither slot is required; their absence is not an error.
+What is an error is having a slot with a disabled Secret.
 
 ```sql
--- Informational only: connections that have never completed an OAuth flow
--- legitimately have no oauth_tokens slot.
-SELECT COUNT(*) AS connections_with_oauth_tokens
+-- Expected: 0 rows — connections with a disabled oauth_client Secret
+SELECT c.id, c.name
+FROM connections c
+JOIN secret_usages su
+  ON su.resource_kind = 'connection'
+  AND su.resource_id = c.id::text
+  AND su.slot = 'oauth_client'
+JOIN secrets s ON s.id = su.secret_id
+WHERE s.disabled_at IS NOT NULL;
+```
+
+```sql
+-- Expected: 0 rows — connections with a disabled oauth_tokens Secret
+SELECT c.id, c.name
+FROM connections c
+JOIN secret_usages su
+  ON su.resource_kind = 'connection'
+  AND su.resource_id = c.id::text
+  AND su.slot = 'oauth_tokens'
+JOIN secrets s ON s.id = su.secret_id
+WHERE s.disabled_at IS NOT NULL;
+```
+
+```sql
+-- Informational: slot counts (no action required unless unexpectedly zero for
+-- a site that uses OAuth2 connections)
+SELECT slot, COUNT(*) AS count
 FROM secret_usages
-WHERE resource_kind = 'connection' AND slot = 'oauth_tokens';
+WHERE resource_kind = 'connection' AND slot IN ('oauth_client', 'oauth_tokens')
+GROUP BY slot;
 ```
 
 ## 4. Webhook endpoint URLs
