@@ -203,42 +203,48 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
     now = DateTime.utc_now(:second)
     since = DateTime.add(now, -hours * 3600, :second)
 
-    raw =
-      Runtime.repo!().all(
-        from(r in CheckResult,
-          where:
-            r.monitor_id == ^monitor_id and
-              r.checked_at >= ^since and
-              r.operation in @availability_operations,
-          select: {
+    # Subquery computes bucket_idx per row; outer query groups by it.
+    # Splitting into two queries avoids a PostgreSQL grouping_error — if the
+    # CAST(FLOOR(...)) expression appears in both SELECT and GROUP BY as separate
+    # Ecto fragments, Postgres sees the raw column (checked_at) as ungrouped.
+    inner =
+      from(r in CheckResult,
+        where:
+          r.monitor_id == ^monitor_id and
+            r.checked_at >= ^since and
+            r.operation in @availability_operations,
+        select: %{
+          bucket_idx:
             fragment(
-              "CAST(FLOOR(EXTRACT(EPOCH FROM (? - ?::timestamptz)) / ?) AS integer)",
+              "LEAST(CAST(FLOOR(EXTRACT(EPOCH FROM (? - ?::timestamptz)) / ?) AS integer), ?)",
               r.checked_at,
               ^since,
-              ^bucket_secs
+              ^bucket_secs,
+              ^(buckets - 1)
             ),
-            r.health_verdict
+          health_verdict: r.health_verdict
+        }
+      )
+
+    rows =
+      Runtime.repo!().all(
+        from(s in subquery(inner),
+          group_by: s.bucket_idx,
+          select: {
+            s.bucket_idx,
+            fragment(
+              "CASE MIN(CASE ? WHEN 'failed' THEN 0 WHEN 'degraded' THEN 1 WHEN 'healthy' THEN 2 ELSE 3 END) WHEN 0 THEN 'failed' WHEN 1 THEN 'degraded' WHEN 2 THEN 'healthy' ELSE 'unknown' END",
+              s.health_verdict
+            )
           }
         )
       )
 
-    by_bucket =
-      Enum.group_by(raw, fn {bucket_idx, _} -> bucket_idx end, fn {_, v} -> v end)
+    by_bucket = Map.new(rows, fn {idx, status_str} -> {idx, String.to_atom(status_str)} end)
 
     for i <- 0..(buckets - 1) do
       bstart = DateTime.add(since, i * bucket_secs, :second)
-      verdicts = Map.get(by_bucket, i, [])
-
-      status =
-        cond do
-          verdicts == [] -> :unknown
-          :failed in verdicts -> :failed
-          :degraded in verdicts -> :degraded
-          Enum.any?(verdicts, &(&1 == :healthy)) -> :healthy
-          true -> :unknown
-        end
-
-      %{bucket_start: bstart, status: status}
+      %{bucket_start: bstart, status: Map.get(by_bucket, i, :unknown)}
     end
   end
 

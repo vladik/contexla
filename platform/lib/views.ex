@@ -80,12 +80,7 @@ defmodule Contexla.Platform.Views do
     case fetch(ctx, id) do
       {:ok, view} ->
         instance = Instances.get(view.application_instance_id)
-        raw_config = attrs[:config] || attrs["config"] || view.config
-
-        access_mode =
-          normalize_access_mode(attrs[:access_mode] || attrs["access_mode"]) || view.access_mode
-
-        do_update(ctx, id, view, instance, raw_config, access_mode, attrs)
+        do_update(ctx, id, view, instance, attrs)
 
       error ->
         error
@@ -328,7 +323,7 @@ defmodule Contexla.Platform.Views do
   # Private helpers
   # ---------------------------------------------------------------------------
 
-  defp do_update(ctx, id, view, instance, raw_config, access_mode, attrs) do
+  defp do_update(ctx, id, view, instance, attrs) do
     if is_nil(instance) do
       {:error, :instance_not_found}
     else
@@ -338,13 +333,22 @@ defmodule Contexla.Platform.Views do
 
         {:ok, definition} ->
           validate_fn = fn locked_view ->
-            with :ok <- require_allow_public(definition, access_mode),
+            # Resolve effective values from attrs falling back to the locked row —
+            # never from pre-lock captures, so concurrent mutations are visible here.
+            effective_config =
+              attrs["config"] || attrs[:config] || locked_view.config
+
+            effective_access_mode =
+              normalize_access_mode(attrs["access_mode"] || attrs[:access_mode]) ||
+                locked_view.access_mode
+
+            with :ok <- require_allow_public(definition, effective_access_mode),
                  {:ok, normalized_config} <-
                    call_validate_config(
                      definition,
                      locked_view.application_instance_id,
-                     raw_config,
-                     access_mode
+                     effective_config,
+                     effective_access_mode
                    ) do
               {:ok, Map.merge(stringify_keys(attrs), %{"config" => normalized_config})}
             end

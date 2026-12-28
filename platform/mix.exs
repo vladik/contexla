@@ -41,6 +41,7 @@ defmodule Contexla.Platform.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
+      {:contexla_website_health, path: "../applications/website_health", only: :test},
       {:pbkdf2_elixir, "~> 2.0"},
       {:swoosh, "~> 1.19"},
       {:contexla_intelligence_provider_anthropic, path: "../intelligence/providers/anthropic"},
