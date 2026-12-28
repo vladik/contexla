@@ -1,5 +1,12 @@
+# Profiles control which services start:
+#   docker compose --profile full up -d      — PostgreSQL + SeaweedFS (default dev)
+#   docker compose --profile db up -d        — PostgreSQL only
+#   docker compose --profile storage up -d   — SeaweedFS only
+#   (omit profiles when using externally managed infrastructure)
+
 services:
   postgres:
+    profiles: ["db", "full"]
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: contexla
@@ -17,6 +24,7 @@ services:
     restart: unless-stopped
 
   seaweedfs:
+    profiles: ["storage", "full"]
     # SeaweedFS community edition — single-process mini mode (master + volume + S3).
     # Verify the exact version at https://github.com/seaweedfs/seaweedfs/releases
     # before first deployment. Do not use "latest" or "dev" images in production.
