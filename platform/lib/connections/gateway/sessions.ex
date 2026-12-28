@@ -14,6 +14,7 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
   use GenServer
   require Logger
 
+  alias Contexla.Platform.Connections.Gateway
   alias Contexla.Platform.Connections.Gateway.{Guard, Session, SessionSupervisor}
 
   @max_backoff_ms 300_000
@@ -102,11 +103,12 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
       # Only enter backoff if the sessions map still points to this exact pid
       # (it might have been replaced by a successful retry in between)
       if Map.get(state.sessions, connection_id) == pid and not is_nil(conn_def) do
-        {connection, definition} = conn_def
+        {_conn_id, connector_key} = conn_def
         backoff = backoff_ms(0)
 
         entry =
-          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff, connection, definition}
+          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff,
+           connection_id, connector_key}
 
         sessions = Map.put(state.sessions, connection_id, entry)
         Process.send_after(self(), {:retry_session, connection_id}, backoff)
@@ -122,27 +124,46 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
   @impl true
   def handle_info({:retry_session, connection_id}, state) do
     case Map.get(state.sessions, connection_id) do
-      {:backing_off, attempt, _retry_at, connection, definition} ->
-        case SessionSupervisor.start_session(connection, definition) do
-          {:ok, pid} ->
-            ref = Process.monitor(pid)
-            sessions = Map.put(state.sessions, connection_id, pid)
-            monitors = Map.put(state.monitors, ref, connection_id)
-            pid_info = Map.put(state.pid_info, pid, {connection, definition})
-            Guard.mark_recovered(connection_id)
-            {:noreply, %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
+      {:backing_off, attempt, _retry_at, ^connection_id, connector_key} ->
+        case Gateway.load_for_session(connection_id) do
+          {:ok, connection, definition} ->
+            case SessionSupervisor.start_session(connection, definition) do
+              {:ok, pid} ->
+                ref = Process.monitor(pid)
+                sessions = Map.put(state.sessions, connection_id, pid)
+                monitors = Map.put(state.monitors, ref, connection_id)
+                pid_info = Map.put(state.pid_info, pid, {connection_id, connector_key})
+                Guard.mark_recovered(connection_id)
+                {:noreply, %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
+
+              {:error, reason} ->
+                new_attempt = attempt + 1
+                backoff = backoff_ms(new_attempt)
+
+                Logger.warning(
+                  "Session retry failed for #{connection_id} (attempt #{new_attempt}): #{inspect(reason)}"
+                )
+
+                entry =
+                  {:backing_off, new_attempt, System.monotonic_time(:millisecond) + backoff,
+                   connection_id, connector_key}
+
+                sessions = Map.put(state.sessions, connection_id, entry)
+                Process.send_after(self(), {:retry_session, connection_id}, backoff)
+                {:noreply, %{state | sessions: sessions}}
+            end
 
           {:error, reason} ->
             new_attempt = attempt + 1
             backoff = backoff_ms(new_attempt)
 
             Logger.warning(
-              "Session retry failed for #{connection_id} (attempt #{new_attempt}): #{inspect(reason)}"
+              "Session retry load failed for #{connection_id} (attempt #{new_attempt}): #{inspect(reason)}"
             )
 
             entry =
               {:backing_off, new_attempt, System.monotonic_time(:millisecond) + backoff,
-               connection, definition}
+               connection_id, connector_key}
 
             sessions = Map.put(state.sessions, connection_id, entry)
             Process.send_after(self(), {:retry_session, connection_id}, backoff)
@@ -175,7 +196,7 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
         connector_state = Session.get_state(pid)
         sessions = Map.put(state.sessions, connection.id, pid)
         monitors = Map.put(state.monitors, ref, connection.id)
-        pid_info = Map.put(state.pid_info, pid, {connection, definition})
+        pid_info = Map.put(state.pid_info, pid, {connection.id, connection.connector_key})
 
         {:reply, {:ok, connector_state},
          %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
@@ -185,7 +206,8 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
         backoff = backoff_ms(0)
 
         entry =
-          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff, connection, definition}
+          {:backing_off, 0, System.monotonic_time(:millisecond) + backoff,
+           connection.id, connection.connector_key}
 
         sessions = Map.put(state.sessions, connection.id, entry)
         Process.send_after(self(), {:retry_session, connection.id}, backoff)

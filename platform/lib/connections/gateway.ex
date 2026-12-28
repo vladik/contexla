@@ -11,6 +11,7 @@ defmodule Contexla.Platform.Connections.Gateway do
   """
 
   alias Contexla.Platform.Connections.Connection
+  alias Contexla.Platform.Connections.ConnectionStore
   alias Contexla.Platform.Connections.Events, as: ConnectionEvents
   alias Contexla.Platform.Connections.OAuth
   alias Contexla.Platform.Connections.Gateway.{Guard, Sessions}
@@ -399,6 +400,30 @@ defmodule Contexla.Platform.Connections.Gateway do
         {:error, :not_found} ->
           {:error, {:unknown_connector, connection.connector_key}}
       end
+    end
+  end
+
+  @doc """
+  Loads a Connection with freshly resolved credentials and its connector definition.
+
+  Used by Sessions.handle_info({:retry_session, ...}) so that session retries
+  always use current credential values rather than the stale struct that was
+  stored when the session originally opened or failed.
+  """
+  @spec load_for_session(String.t()) ::
+          {:ok, Connection.t(), map()} | {:error, term()}
+  def load_for_session(connection_id) do
+    with {:ok, connection} <-
+           (case ConnectionStore.get(connection_id) do
+              nil -> {:error, :connection_not_found}
+              c -> {:ok, c}
+            end),
+         {:ok, connection} <- with_credentials(connection),
+         {:ok, definition} <- BundleRegistry.fetch_connector(connection.connector_key) do
+      {:ok, connection, definition}
+    else
+      {:error, :not_found} -> {:error, {:unknown_connector, nil}}
+      error -> error
     end
   end
 
