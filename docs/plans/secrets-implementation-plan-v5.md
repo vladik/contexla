@@ -3,13 +3,31 @@
 **Implementation plan v5 | December 27, 2026**
 
 Original baseline: `12f944eaf2c55b357bf080bd0cb0feaeef1b58fa`
-Latest reviewed revision: `fe879ca` (main; "Phase 3: credentials_secret_id rebind, SDK
-docs, gateway projection tests, Secret picker UI")
+Latest reviewed revision: `e48f644` (main; "Phase 5: conditional credential validation,
+atomic identity reads, deactivated-user guard, MCP error sanitization")
 
-**Status:** Phase 1 and Phase 2 implementation milestones accepted. Phase 3 core
-implementation complete (`65be93e`, 2026-12-27); five mandatory security corrections
-recorded in Phase 5 for completion before Phase 6 acceptance. Operational verification
-deliberately deferred to Phase 6; this is not a production-readiness sign-off.
+**Status:** Phase 5 implementation complete. All ten Phase 3/4 security corrections
+resolved; regression tests added for every corrected area. Phase 5 release-preparation
+deliverables complete (cleanup migrations, backfill verification, ADR, documentation, CI).
+Phase 6 operational testing has begun. No production deployment or destructive migrations
+until Phase 6 acceptance.
+
+**Phase 5 completion — commit index**
+
+| Commit | Description |
+|---|---|
+| `b58cb81` | Phase 5 round 1: webhook creation, API token ownership, migration guard, OAuth CAS identity, Connection admin-only mutations, inline credential validation, regression tests |
+| `e48f644` | Phase 5 round 2: conditional `show_when` credential validation, atomic `resolve_slot_with_identity`, OAuth snapshot, session PubSub timing, deactivated-user guard, MCP error sanitization, regression tests |
+| `<current>` | Phase 5 release-preparation: cleanup migrations (20261229000001–04), backfill verification SQL, ADR 0027, concepts/glossary updates, CI additions |
+
+**Remaining Phase 5 acceptance blockers (tracked for Phase 6 resolution)**
+
+| Area | Gap |
+|---|---|
+| Instance–Connection scope | `Services.connection_read/write` does not verify that the calling instance is authorized to use the connection. Phase 6 requires `instance_connection_assignments` or config-based scoping. Documented by regression test in `credential_secrets_test.exs`. |
+| Cached session reuse | Sessions that reconnect after a missed invalidation event may reuse stale cached credentials for one cycle before the next health-check detects rotation. Requires end-to-end verification in Phase 6. |
+| MCP error confidentiality | `inv.error` is now reduced to `error_code` before forwarding to MCP clients. Full suppression of internal error metadata should be verified end-to-end in Phase 6. |
+| Existing-Secret selection | The `:assign_existing` credential path trusts the admin to assign a compatible Secret; payload compatibility is not verified at assignment time. |
 
 ---
 
@@ -20,10 +38,10 @@ deliberately deferred to Phase 6; this is not a production-readiness sign-off.
 | 0 — Baseline and decisions | Accepted for development | Backup/restore, installed-data inventory and clean-release baseline deferred |
 | 1 — Secrets core | Complete | Standalone/fresh-install and legacy ciphertext compatibility verification deferred |
 | 2 — Browsing + Tools + Website Health | Complete for the accepted Basic/Bearer/anonymous scope | Full Website Health execution, shared rotation, leakage and migration verification deferred |
-| 3 — Connections | Core complete (`65be93e`); 5 corrections in Phase 5 | Deferred to final acceptance |
-| 4 — Notifications, Webhooks, Intelligence and settings | Core complete (`60e735e`); 5 corrections in Phase 5 | Deferred to final acceptance |
-| 5 — Cleanup and release preparation | Not started | Prepare cleanup; destructive migration only after verified backfill in Phase 6 |
-| 6 — Consolidated acceptance and release | Not started | Required before production deployment |
+| 3 — Connections | Complete (`b58cb81`, `e48f644`) | Deferred to Phase 6 acceptance |
+| 4 — Notifications, Webhooks, Intelligence and settings | Complete (`b58cb81`, `e48f644`) | Deferred to Phase 6 acceptance |
+| 5 — Cleanup and release preparation | Complete — cleanup migrations written (not yet run), backfill verification SQL ready, ADR 0027 written | Destructive migrations execute only after Phase 6 backfill verification |
+| 6 — Consolidated acceptance and release | In progress on disposable installation | Required before production deployment |
 
 **Development cadence:** finish the implementation of all remaining consumers before
 starting the platform/app acceptance campaign. Continue normal local compilation,

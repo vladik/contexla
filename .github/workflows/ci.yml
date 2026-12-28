@@ -29,6 +29,9 @@ jobs:
           - name: Content Integrity Monitor
             path: applications/content_integrity_monitor
             package: true
+          - name: Content Feeder
+            path: applications/content_feeder
+            package: true
           - name: Uptime Monitor
             path: applications/uptime_monitor
             package: true
@@ -37,6 +40,9 @@ jobs:
             package: true
           - name: Tool SDK
             path: tools/sdk
+          - name: HTML Parser Tool
+            path: tools/html_parser
+            tool: true
           - name: PDF Text Tool
             path: tools/pdf_text
             tool: true
@@ -51,12 +57,27 @@ jobs:
             tool: true
           - name: Connector SDK
             path: connectors/sdk
+          - name: Connector SDK HTTP
+            path: connectors/sdk_http
           - name: HTTP Connector
             path: connectors/http
+            connector: true
+          - name: Storage Connector
+            path: connectors/storage
             connector: true
           - name: Webhook Connector
             path: connectors/webhook
             connector: true
+          - name: Intelligence Provider SDK
+            path: intelligence/providers/sdk
+          - name: Intelligence Provider Anthropic
+            path: intelligence/providers/anthropic
+          - name: Intelligence Provider Ollama
+            path: intelligence/providers/ollama
+          - name: UI Kit
+            path: ui/kit
+          - name: UI Layout
+            path: ui/layout
     defaults:
       run:
         working-directory: ${{ matrix.path }}
@@ -137,6 +158,8 @@ jobs:
       MIX_ENV: prod
       DATABASE_URL: ecto://contexla:contexla_dev@localhost:5432/contexla_release
       SECRET_KEY_BASE: ci-only-secret-key-base-ci-only-secret-key-base-ci-only-secret-key-base
+      # CI-only 32-byte key (all zeros, base64). Never use in production.
+      CONTEXLA_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       CONTEXLA_ARTIFACTS_PATH: ${{ github.workspace }}/.tmp/release-artifacts
       PHX_HOST: localhost
       PORT: "4100"

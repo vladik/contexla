@@ -173,3 +173,34 @@ upfront ontology.
 A typed, directed connection between Resources, with provenance. Examples are
 `contains`, `depends_on`, `uses`, `integrates_with`, and `deployed_to`.
 
+## Secret
+
+A named, versioned, installation-level encrypted JSON object managed by the
+Secrets domain. The name is non-sensitive metadata used for display and picker
+selection. The entire JSON payload — all keys and values — is encrypted with
+AES-256-GCM. No type, schema, or provider field.
+
+A Secret is identified by its stable UUID, not its name. It exists once and may
+be used by any number of authorized consumers through Secret Usages. Rotating a
+Secret atomically updates all consumers on their next execution. A disabled
+Secret produces a hard error at resolution; it never causes silent fallback to
+anonymous execution.
+
+Secret values exist in memory only as necessary at trusted management,
+validation, and execution boundaries. The platform does not expose a "read
+secret" operation to Applications, Tools, Agents, or MCP clients.
+
+## Secret Usage
+
+An association between a Secret and a specific resource slot: `(resource_kind,
+resource_id, slot)`. Each domain execution path resolves the secret for its
+resource and slot name rather than accepting an opaque UUID from outside the
+domain.
+
+## Secret Slot
+
+A named credential position within a resource. Examples: `credentials`,
+`oauth_client`, and `oauth_tokens` on a Connection; `authentication` on a
+browsing identity profile; `signing_secret` on a webhook endpoint or
+notification recipient. Slot names are defined by the consuming domain.
+

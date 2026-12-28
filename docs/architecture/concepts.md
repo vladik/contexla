@@ -63,15 +63,35 @@ Applications may therefore support one-time assessments, recurring monitoring,
 synchronous gates, event-driven validation, durable transport, archives, or
 interactive investigations while sharing the same Operation and Run model.
 
+## Secret
+
+A Secret is a named, versioned, installation-level encrypted JSON object managed
+by the Secrets domain. The name is non-sensitive metadata; the entire JSON
+payload — all keys and values — is encrypted with AES-256-GCM. No type, schema,
+or provider field. A Secret is identified by its stable UUID.
+
+A Secret Usage associates a Secret with a specific resource slot:
+`(resource_kind, resource_id, slot)`. Rotating a Secret atomically updates all
+consumers on their next execution. A disabled Secret produces a hard error at
+resolution; it never causes silent fallback to anonymous execution.
+
+Secret values exist in memory only as necessary at trusted management,
+validation, and execution boundaries. The platform does not expose a "read
+secret" operation to Applications, Tools, Agents, or MCP clients. No secret
+value appears in LLM prompts, chat turns, approval input, or returned results.
+
 ## Connection
 
 A Connection is configured access to an external system or endpoint. It records
-the system type, endpoint and non-secret settings, references encrypted
-credentials, and can be shared by multiple Application Instances when policy
-allows.
+the system type, endpoint, and non-secret settings. Credentials live in the
+Secrets domain, not in the connection row. A Connection may carry up to three
+Secrets slots: `credentials` (auth headers, tokens), `oauth_client` (OAuth2
+client secret), and `oauth_tokens` (access and refresh tokens).
 
-Connections are installation-level platform resources; an Application Instance
-binds to them rather than copying credentials.
+Connections are installation-level platform resources. An Application Instance
+binds to them rather than copying credentials. Which Application Instances may
+use a given Connection is an authorization concern tracked separately from
+Connection configuration.
 
 ## Connector
 
