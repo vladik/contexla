@@ -196,13 +196,14 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
   defp apply_verdict(slot, %{health_verdict: :unknown} = cr, policy) do
     now = DateTime.utc_now(:second)
     stale_secs = Map.get(policy, "stale_after_seconds", @default_stale_seconds)
+    stale_after = if is_integer(stale_secs), do: DateTime.add(now, stale_secs), else: nil
 
     changes = %{
       health_state: :unknown,
       last_check_result_id: cr.id,
       execution_cycle_id: cr.execution_cycle_id,
       last_checked_at: now,
-      stale_after: DateTime.add(now, stale_secs)
+      stale_after: stale_after
       # consecutive counters preserved — unknown is not a signal
       # last_confirmed_verdict preserved
     }
@@ -219,6 +220,7 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
     failure_threshold = Map.get(policy, "failure_threshold", 1)
     recovery_threshold = Map.get(policy, "recovery_threshold", 1)
     stale_secs = Map.get(policy, "stale_after_seconds", @default_stale_seconds)
+    stale_after = if is_integer(stale_secs), do: DateTime.add(now, stale_secs), else: nil
 
     {new_successes, new_failures} =
       case verdict do
@@ -245,7 +247,7 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
       last_check_result_id: cr.id,
       execution_cycle_id: cr.execution_cycle_id,
       last_checked_at: now,
-      stale_after: DateTime.add(now, stale_secs)
+      stale_after: stale_after
     }
 
     changes =

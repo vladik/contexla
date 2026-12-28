@@ -47,26 +47,32 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
 
   @impl true
   def execute_operation("website_health.create_monitor", %Instance{} = instance, params) do
-    attrs =
-      params
-      |> Map.take([
-        "name",
-        "base_url",
-        "connection_id",
-        "browser_profile_ids",
-        "identity_id",
-        "routing_profile_id",
-        "global_checks",
-        "health_policy",
-        "execution_config",
-        "notification_policy",
-        "location_policy",
-        "retry_policy"
-      ])
+    base_url = String.trim(Map.get(params, "base_url", ""))
 
-    case Monitors.create(instance.id, attrs) do
-      {:ok, monitor} -> {:ok, %{"monitor_id" => monitor.id, "name" => monitor.name}}
-      {:error, reason} -> {:error, reason}
+    if base_url != "" and not valid_base_url?(base_url) do
+      {:error, {:invalid_base_url, "base_url must start with http:// or https://"}}
+    else
+      attrs =
+        params
+        |> Map.take([
+          "name",
+          "base_url",
+          "connection_id",
+          "browser_profile_ids",
+          "identity_id",
+          "routing_profile_id",
+          "global_checks",
+          "health_policy",
+          "execution_config",
+          "notification_policy",
+          "location_policy",
+          "retry_policy"
+        ])
+
+      case Monitors.create(instance.id, attrs) do
+        {:ok, monitor} -> {:ok, %{"monitor_id" => monitor.id, "name" => monitor.name}}
+        {:error, reason} -> {:error, reason}
+      end
     end
   end
 
@@ -479,6 +485,10 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
       _ ->
         {:error, :unsupported_check_type}
     end
+  end
+
+  defp valid_base_url?(url) do
+    String.starts_with?(url, "https://") or String.starts_with?(url, "http://")
   end
 
   defp deactivate_page_slots(page_id) do

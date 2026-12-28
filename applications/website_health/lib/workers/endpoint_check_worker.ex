@@ -42,23 +42,33 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
 
   @impl true
   def perform(%Job{args: %{"invocation_id" => inv_id} = args}) do
-    base = extract_base(args)
+    run_id = args["run_id"]
+    execution_cycle_id = args["execution_cycle_id"]
 
-    case Runtime.get_tool_invocation(base.actor_id, base.instance_id, inv_id) do
-      {:ok, %{status: :succeeded, output: output} = inv} ->
-        save_and_process(base, {:ok, output}, args, Map.get(inv, :location_tag))
+    # Guard: skip if this step was already completed on a prior attempt to prevent
+    # double-counting jobs_completed and duplicate HealthProcessor enqueues.
+    if is_binary(run_id) && is_binary(execution_cycle_id) &&
+         Runs.step_status(run_id, execution_cycle_id) in ["done", "failed"] do
+      :ok
+    else
+      base = extract_base(args)
 
-      {:ok, %{status: status} = inv} when status in [:failed, :timed_out, :cancelled] ->
-        error_reason = inv.execution_status || status
-        save_and_process(base, {:error, error_reason}, args, Map.get(inv, :location_tag))
+      case Runtime.get_tool_invocation(base.actor_id, base.instance_id, inv_id) do
+        {:ok, %{status: :succeeded, output: output} = inv} ->
+          save_and_process(base, {:ok, output}, args, Map.get(inv, :location_tag))
 
-      {:ok, _} ->
-        Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
-        :ok
+        {:ok, %{status: status} = inv} when status in [:failed, :timed_out, :cancelled] ->
+          error_reason = inv.execution_status || status
+          save_and_process(base, {:error, error_reason}, args, Map.get(inv, :location_tag))
 
-      {:error, reason} ->
-        Logger.warning("EndpointCheckWorker: get_tool_invocation failed: #{inspect(reason)}")
-        save_and_process(base, {:error, :invocation_lookup_failed}, args, nil)
+        {:ok, _} ->
+          Runtime.enqueue(__MODULE__, args, schedule_in: @poll_delay_seconds)
+          :ok
+
+        {:error, reason} ->
+          Logger.warning("EndpointCheckWorker: get_tool_invocation failed: #{inspect(reason)}")
+          save_and_process(base, {:error, :invocation_lookup_failed}, args, nil)
+      end
     end
   end
 

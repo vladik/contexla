@@ -6,22 +6,28 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SitemapWorker do
   alias Contexla.Applications.Sdk.Runtime
   alias Contexla.Applications.WebsiteHealth.{Monitors, Pages}
 
-  @max_pages 200
+  @max_pages 500
+  @max_body_bytes 524_288
 
   @impl true
   def perform(%Job{args: %{"monitor_id" => monitor_id, "instance_id" => instance_id}}) do
-    monitor = Monitors.get!(monitor_id)
-    base_url = String.trim(monitor.base_url || "")
+    case Monitors.get(monitor_id, instance_id) do
+      {:error, :not_found} ->
+        {:error, :monitor_not_found}
 
-    if base_url == "" do
-      Runtime.broadcast(
-        "website_health:#{instance_id}",
-        {:sitemap_error, monitor_id, "Monitor has no base URL configured"}
-      )
+      {:ok, monitor} ->
+        base_url = String.trim(monitor.base_url || "")
 
-      {:error, :no_base_url}
-    else
-      fetch_and_discover(monitor_id, instance_id, base_url)
+        if base_url == "" do
+          Runtime.broadcast(
+            "website_health:#{instance_id}",
+            {:sitemap_error, monitor_id, "Monitor has no base URL configured"}
+          )
+
+          {:error, :no_base_url}
+        else
+          fetch_and_discover(monitor_id, instance_id, base_url)
+        end
     end
   end
 
@@ -29,6 +35,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SitemapWorker do
     sitemap_url = String.trim_trailing(base_url, "/") <> "/sitemap.xml"
 
     case Req.get(sitemap_url, receive_timeout: 15_000) do
+      {:ok, %{status: 200, body: body}} when byte_size(body) > @max_body_bytes ->
+        msg = "Sitemap is too large (limit #{div(@max_body_bytes, 1024)} KB)"
+        Runtime.broadcast("website_health:#{instance_id}", {:sitemap_error, monitor_id, msg})
+        {:error, :sitemap_too_large}
+
       {:ok, %{status: 200, body: body}} ->
         paths = parse_sitemap(body, base_url)
         existing = Pages.list_for_monitor(monitor_id) |> Enum.map(& &1.path) |> MapSet.new()

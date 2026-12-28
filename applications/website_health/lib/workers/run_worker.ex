@@ -25,13 +25,20 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
         :ok
 
       {:ok, monitor} ->
-        pages = Pages.list_for_monitor(monitor_id)
+        case Runs.latest_for_monitor(monitor_id) do
+          %{status: :running} ->
+            Logger.info("WebsiteHealth RunWorker: monitor #{monitor_id} has an active run, skipping cycle")
+            :ok
 
-        if pages == [] do
-          create_no_pages_run(instance_id, actor_id, monitor_id)
-        else
-          browser_profile_ids = effective_browser_profiles(monitor)
-          fan_out(instance_id, actor_id, monitor, pages, browser_profile_ids)
+          _ ->
+            pages = Pages.list_for_monitor(monitor_id)
+
+            if pages == [] do
+              create_no_pages_run(instance_id, actor_id, monitor_id)
+            else
+              browser_profile_ids = effective_browser_profiles(monitor)
+              fan_out(instance_id, actor_id, monitor, pages, browser_profile_ids)
+            end
         end
     end
   end

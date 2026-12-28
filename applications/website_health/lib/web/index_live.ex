@@ -4,6 +4,21 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
   alias Contexla.Applications.Sdk.{Instance, Runtime}
   alias Contexla.Applications.WebsiteHealth.{Monitors, Runs}
 
+  @creation_intervals [
+    {"Manual only (no schedule)", "off"},
+    {"Every hour", "1h"},
+    {"Every 6 hours", "6h"},
+    {"Every 12 hours", "12h"},
+    {"Daily", "24h"}
+  ]
+
+  @creation_interval_to_cron %{
+    "1h" => "0 * * * *",
+    "6h" => "0 */6 * * *",
+    "12h" => "0 */12 * * *",
+    "24h" => "0 0 * * *"
+  }
+
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
     instance = Instance.from_session!(data)
@@ -18,6 +33,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
       |> assign(:show_new_monitor_form, false)
       |> assign(:connections, [])
       |> assign(:health_counts, %{})
+      |> assign(:creation_intervals, @creation_intervals)
       |> load_state()
 
     if Phoenix.LiveView.connected?(socket) do
@@ -67,35 +83,65 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
   def handle_event("create_monitor", %{"name" => name, "base_url" => base_url} = params, socket) do
     instance = socket.assigns.instance
     connection_id = Map.get(params, "connection_id", "")
+    mode = Map.get(params, "mode", "http")
+    interval = Map.get(params, "interval", "off")
+    trimmed_url = String.trim(base_url)
 
-    if String.trim(name) == "" do
-      {:noreply, put_flash(socket, :error, "Name is required.")}
-    else
-      case Runtime.invoke_operation(
-             instance.actor_id,
-             instance.id,
-             "website_health.create_monitor",
-             %{"name" => name, "base_url" => base_url, "connection_id" => connection_id},
-             approved: true
-           ) do
-        {:ok, %{"monitor_id" => monitor_id}, _} ->
-          socket =
-            socket
-            |> assign(:show_new_monitor_form, false)
-            |> load_state()
-            |> put_flash(:info, "Monitor created.")
+    cond do
+      String.trim(name) == "" ->
+        {:noreply, put_flash(socket, :error, "Name is required.")}
 
-          {:noreply,
-           push_navigate(socket,
-             to: "/applications/#{instance.id}/monitor?monitor_id=#{monitor_id}"
-           )}
+      trimmed_url != "" and
+          not (String.starts_with?(trimmed_url, "https://") or
+                 String.starts_with?(trimmed_url, "http://")) ->
+        {:noreply, put_flash(socket, :error, "Base URL must start with http:// or https://")}
 
-        {:error, reason, _} ->
-          {:noreply, put_flash(socket, :error, "Failed: #{inspect(reason)}")}
+      true ->
+        execution_config = if mode == "browser", do: %{"mode" => "browser"}, else: %{}
 
-        {:error, reason} ->
-          {:noreply, put_flash(socket, :error, "Could not create: #{inspect(reason)}")}
-      end
+        monitor_attrs =
+          %{"name" => name, "base_url" => trimmed_url, "execution_config" => execution_config}
+          |> then(fn a ->
+            if connection_id == "", do: a, else: Map.put(a, "connection_id", connection_id)
+          end)
+
+        case Runtime.invoke_operation(
+               instance.actor_id,
+               instance.id,
+               "website_health.create_monitor",
+               monitor_attrs,
+               approved: true
+             ) do
+          {:ok, %{"monitor_id" => monitor_id}, _} ->
+            cron = Map.get(@creation_interval_to_cron, interval)
+
+            if cron do
+              Runtime.invoke_operation(
+                instance.actor_id,
+                instance.id,
+                "website_health.update_schedule",
+                %{"monitor_id" => monitor_id, "cron_expression" => cron},
+                approved: true
+              )
+            end
+
+            socket =
+              socket
+              |> assign(:show_new_monitor_form, false)
+              |> load_state()
+              |> put_flash(:info, "Monitor created.")
+
+            {:noreply,
+             push_navigate(socket,
+               to: "/applications/#{instance.id}/monitor?monitor_id=#{monitor_id}"
+             )}
+
+          {:error, reason, _} ->
+            {:noreply, put_flash(socket, :error, "Failed: #{inspect(reason)}")}
+
+          {:error, reason} ->
+            {:noreply, put_flash(socket, :error, "Could not create: #{inspect(reason)}")}
+        end
     end
   end
 
@@ -161,6 +207,25 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
                 <option :for={conn <- @connections} value={conn.id}>{conn.name}</option>
               </select>
             </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-text-muted">Check mode</label>
+              <div class="flex gap-5">
+                <label class="flex cursor-pointer items-center gap-1.5 text-sm text-text">
+                  <input type="radio" name="mode" value="http" checked class="accent-primary" />
+                  HTTP checks
+                </label>
+                <label class="flex cursor-pointer items-center gap-1.5 text-sm text-text">
+                  <input type="radio" name="mode" value="browser" class="accent-primary" />
+                  Browser checks
+                </label>
+              </div>
+            </div>
+            <div>
+              <label class="mb-1 block text-xs font-medium text-text-muted">Check interval</label>
+              <select name="interval" class="w-full rounded border border-border bg-surface-raised px-3 py-1.5 text-sm text-text focus:outline-none focus:ring-1 focus:ring-primary">
+                <option :for={{label, val} <- @creation_intervals} value={val}>{label}</option>
+              </select>
+            </div>
             <div class="flex gap-2 justify-end">
               <.button type="button" phx-click="hide_new_monitor_form" variant="ghost" size="sm">
                 Cancel
@@ -193,7 +258,15 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
             >
               <span class={["h-2.5 w-2.5 rounded-full", monitor_dot(monitor)]} />
               <div class="min-w-0">
-                <div class="font-medium text-text">{monitor.name}</div>
+                <div class="flex items-center gap-1.5 font-medium text-text">
+                  {monitor.name}
+                  <span
+                    :if={monitor.operational_state == :paused}
+                    class="inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                  >
+                    Paused
+                  </span>
+                </div>
                 <div :if={monitor_summary_text(@health_counts, monitor.id)} class="text-xs text-text-muted">
                   {monitor_summary_text(@health_counts, monitor.id)}
                 </div>
