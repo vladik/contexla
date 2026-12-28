@@ -135,6 +135,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboard do
           avg_ms = Reports.avg_response_ms(monitor.id, hours: period_hours)
           failing_pages = Reports.failing_page_count(monitor.id)
           trend = Reports.compact_history(monitor.id, hours: period_hours, buckets: 30)
+          content_changes = Reports.content_change_count(monitor.id, hours: period_hours)
+          console_error_pages = Reports.console_error_page_count(monitor.id, hours: period_hours)
 
           %{
             id: monitor.id,
@@ -145,19 +147,23 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboard do
             failing_pages: failing_pages || 0,
             response_time_avg_ms: avg_ms,
             last_checked_at: monitor.last_checked_at,
-            trend: trend
+            trend: trend,
+            content_changes: content_changes,
+            console_error_pages: console_error_pages
           }
         end)
 
       failing_count = Enum.count(monitor_data, &(&1.status == :failed))
       degraded_count = Enum.count(monitor_data, &(&1.status == :degraded))
+      healthy_count = Enum.count(monitor_data, &(&1.status == :healthy))
 
       {:ok,
        %{
          monitors: monitor_data,
          period_hours: period_hours,
          failing_count: failing_count,
-         degraded_count: degraded_count
+         degraded_count: degraded_count,
+         healthy_count: healthy_count
        }}
     end
   end
@@ -190,8 +196,17 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboard do
             <span :if={@data.degraded_count > 0} class="font-medium text-yellow-600 dark:text-yellow-400">
               {@data.degraded_count} degraded
             </span>
-            <span :if={@data.failing_count == 0 && @data.degraded_count == 0} class="font-medium text-green-600 dark:text-green-400">
+            <span
+              :if={@data.failing_count == 0 && @data.degraded_count == 0 && @data.healthy_count > 0}
+              class="font-medium text-green-600 dark:text-green-400"
+            >
               All monitors healthy
+            </span>
+            <span
+              :if={@data.failing_count == 0 && @data.degraded_count == 0 && @data.healthy_count == 0}
+              class="text-text-muted"
+            >
+              No data yet
             </span>
           </div>
         </div>
@@ -215,6 +230,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboard do
                 <th class="px-4 py-3">Outage</th>
                 <th class="px-4 py-3">Avg response</th>
                 <th class="px-4 py-3">Failing pages</th>
+                <th class="px-4 py-3">Content changes</th>
+                <th class="px-4 py-3">Console errors</th>
                 <th class="px-4 py-3">Trend</th>
               </tr>
             </thead>
@@ -240,6 +257,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboard do
                 </td>
                 <td class="px-4 py-3 text-text">
                   {monitor.failing_pages}
+                </td>
+                <td class="px-4 py-3 text-text">
+                  {if monitor.content_changes > 0, do: monitor.content_changes, else: "—"}
+                </td>
+                <td class="px-4 py-3 text-text">
+                  {if monitor.console_error_pages > 0, do: monitor.console_error_pages, else: "—"}
                 </td>
                 <td class="px-4 py-3">
                   <.sparkline trend={monitor.trend} />
@@ -321,14 +344,18 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboard do
       else: {:error, "unknown config keys: #{Enum.join(unknown, ", ")}"}
   end
 
+  @max_monitors 20
+
   defp require_monitor_ids(config) do
     case config["monitor_ids"] do
       ids when is_list(ids) and ids != [] ->
         string_ids = Enum.filter(ids, &is_binary/1)
 
-        if length(string_ids) == length(ids),
-          do: {:ok, string_ids},
-          else: {:error, "monitor_ids must be strings"}
+        cond do
+          length(string_ids) != length(ids) -> {:error, "monitor_ids must be strings"}
+          length(ids) > @max_monitors -> {:error, "monitor_ids must not exceed #{@max_monitors}"}
+          true -> {:ok, string_ids}
+        end
 
       [] ->
         {:error, "monitor_ids must not be empty"}

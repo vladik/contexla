@@ -337,12 +337,12 @@ defmodule Contexla.Platform.Views do
           err
 
         {:ok, definition} ->
-          validate_fn = fn _locked_view ->
+          validate_fn = fn locked_view ->
             with :ok <- require_allow_public(definition, access_mode),
                  {:ok, normalized_config} <-
                    call_validate_config(
                      definition,
-                     view.application_instance_id,
+                     locked_view.application_instance_id,
                      raw_config,
                      access_mode
                    ) do

@@ -191,8 +191,9 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
   Returns a list of `%{bucket_start: DateTime, status: atom}` with `buckets` entries
   (default 20), suitable for sparklines and history bars.
 
-  Each bucket's status is the worst verdict observed within its window:
-  failed > degraded > healthy > unknown (empty).
+  Bucket status resolution: failed > degraded > healthy > unknown.
+  A bucket containing only unknown verdicts resolves to :unknown (not :healthy).
+  An empty bucket also resolves to :unknown.
   Only availability operations are included.
   """
   def compact_history(monitor_id, opts \\ []) do
@@ -202,32 +203,39 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
     now = DateTime.utc_now(:second)
     since = DateTime.add(now, -hours * 3600, :second)
 
-    results =
+    raw =
       Runtime.repo!().all(
         from(r in CheckResult,
           where:
             r.monitor_id == ^monitor_id and
               r.checked_at >= ^since and
               r.operation in @availability_operations,
-          select: {r.checked_at, r.health_verdict}
+          select: {
+            fragment(
+              "CAST(FLOOR(EXTRACT(EPOCH FROM (? - ?::timestamptz)) / ?) AS integer)",
+              r.checked_at,
+              ^since,
+              ^bucket_secs
+            ),
+            r.health_verdict
+          }
         )
       )
 
+    by_bucket =
+      Enum.group_by(raw, fn {bucket_idx, _} -> bucket_idx end, fn {_, v} -> v end)
+
     for i <- 0..(buckets - 1) do
       bstart = DateTime.add(since, i * bucket_secs, :second)
-      bend_ = DateTime.add(since, (i + 1) * bucket_secs, :second)
-
-      verdicts =
-        for {at, v} <- results,
-            DateTime.compare(at, bstart) != :lt and DateTime.compare(at, bend_) == :lt,
-            do: v
+      verdicts = Map.get(by_bucket, i, [])
 
       status =
         cond do
           verdicts == [] -> :unknown
           :failed in verdicts -> :failed
           :degraded in verdicts -> :degraded
-          true -> :healthy
+          Enum.any?(verdicts, &(&1 == :healthy)) -> :healthy
+          true -> :unknown
         end
 
       %{bucket_start: bstart, status: status}
@@ -253,7 +261,9 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
            )
          ) do
       nil -> nil
-      avg -> round(avg)
+      %Decimal{} = d -> d |> Decimal.round(0) |> Decimal.to_integer()
+      avg when is_integer(avg) -> avg
+      avg when is_float(avg) -> round(avg)
     end
   end
 
@@ -267,6 +277,44 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
         select: count(p.id)
       )
     )
+  end
+
+  @doc """
+  Count of content/assertion-based issues first observed within the time window.
+  These represent content integrity check failures (rule assertions, link changes, etc.).
+  """
+  def content_change_count(monitor_id, opts \\ []) do
+    hours = Keyword.get(opts, :hours, 24)
+    since = DateTime.add(DateTime.utc_now(:second), -hours * 3600, :second)
+
+    Runtime.repo!().one(
+      from(i in HealthIssue,
+        where:
+          i.monitor_id == ^monitor_id and
+            i.category == :assertion and
+            i.first_observed_at >= ^since,
+        select: count(i.id)
+      )
+    ) || 0
+  end
+
+  @doc """
+  Count of network/browser-related issues first observed within the time window.
+  These represent browser and network check failures affecting monitored pages.
+  """
+  def console_error_page_count(monitor_id, opts \\ []) do
+    hours = Keyword.get(opts, :hours, 24)
+    since = DateTime.add(DateTime.utc_now(:second), -hours * 3600, :second)
+
+    Runtime.repo!().one(
+      from(i in HealthIssue,
+        where:
+          i.monitor_id == ^monitor_id and
+            i.category == :network and
+            i.first_observed_at >= ^since,
+        select: count(i.id)
+      )
+    ) || 0
   end
 
   defp later_dt(a, b), do: if(DateTime.compare(a, b) == :lt, do: b, else: a)

@@ -108,12 +108,15 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboardTest do
               failing_pages: 0,
               response_time_avg_ms: 220,
               last_checked_at: ~U[2026-12-28 10:00:00Z],
-              trend: []
+              trend: [],
+              content_changes: 0,
+              console_error_pages: 0
             }
           ],
           period_hours: 24,
           failing_count: 0,
-          degraded_count: 0
+          degraded_count: 0,
+          healthy_count: 1
         },
         access_mode: :authenticated,
         preview: false,
@@ -125,6 +128,76 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboardTest do
       assert rendered =~ "99%"
       assert rendered =~ "220 ms"
       assert rendered =~ "All monitors healthy"
+    end
+
+    test "shows 'No data yet' instead of 'All monitors healthy' when all monitors are unknown" do
+      assigns = %{
+        name: "My Dashboard",
+        data: %{
+          monitors: [
+            %{
+              id: "m1",
+              label: "New Monitor",
+              status: :unknown,
+              availability_pct: nil,
+              outage_minutes: 0,
+              failing_pages: 0,
+              response_time_avg_ms: nil,
+              last_checked_at: nil,
+              trend: [],
+              content_changes: 0,
+              console_error_pages: 0
+            }
+          ],
+          period_hours: 24,
+          failing_count: 0,
+          degraded_count: 0,
+          healthy_count: 0
+        },
+        access_mode: :authenticated,
+        preview: false,
+        __changed__: %{}
+      }
+
+      rendered = Phoenix.LiveViewTest.rendered_to_string(HealthDashboard.render(assigns))
+      refute rendered =~ "All monitors healthy"
+      assert rendered =~ "No data yet"
+    end
+
+    test "shows content_changes and console_error_pages columns in table" do
+      assigns = %{
+        name: "My Dashboard",
+        data: %{
+          monitors: [
+            %{
+              id: "m1",
+              label: "Site",
+              status: :degraded,
+              availability_pct: 95,
+              outage_minutes: 10,
+              failing_pages: 2,
+              response_time_avg_ms: 300,
+              last_checked_at: nil,
+              trend: [],
+              content_changes: 3,
+              console_error_pages: 1
+            }
+          ],
+          period_hours: 24,
+          failing_count: 0,
+          degraded_count: 1,
+          healthy_count: 0
+        },
+        access_mode: :authenticated,
+        preview: false,
+        __changed__: %{}
+      }
+
+      rendered = Phoenix.LiveViewTest.rendered_to_string(HealthDashboard.render(assigns))
+      assert rendered =~ "Content changes"
+      assert rendered =~ "Console errors"
+      assert rendered =~ "3"
+      assert rendered =~ "1"
     end
 
     test "data map does not contain credentials or internal paths" do

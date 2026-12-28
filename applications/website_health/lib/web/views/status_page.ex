@@ -131,28 +131,30 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.StatusPage do
     if length(monitors) != length(monitor_ids) do
       {:error, :monitors_unavailable}
     else
-      monitor_data =
-        Enum.map(monitors, fn monitor ->
-          label =
-            if access_mode == :public,
-              do: Map.get(public_labels, monitor.id, monitor.name),
-              else: monitor.name
+      with :ok <- check_public_labels_present(access_mode, monitor_ids, public_labels) do
+        monitor_data =
+          Enum.map(monitors, fn monitor ->
+            label =
+              if access_mode == :public,
+                do: Map.get(public_labels, monitor.id),
+                else: monitor.name
 
-          availability = Reports.availability_pct(monitor.id, hours: period_hours)
-          history = Reports.compact_history(monitor.id, hours: period_hours, buckets: 20)
+            availability = Reports.availability_pct(monitor.id, hours: period_hours)
+            history = Reports.compact_history(monitor.id, hours: period_hours, buckets: 20)
 
-          %{
-            id: monitor.id,
-            label: label,
-            status: monitor.health_state || :unknown,
-            last_checked_at: monitor.last_checked_at,
-            availability_pct: availability,
-            history: history
-          }
-        end)
+            %{
+              id: monitor.id,
+              label: label,
+              status: monitor.health_state || :unknown,
+              last_checked_at: monitor.last_checked_at,
+              availability_pct: availability,
+              history: history
+            }
+          end)
 
-      overall = compute_overall_status(monitor_data)
-      {:ok, %{monitors: monitor_data, overall_status: overall, period_hours: period_hours}}
+        overall = compute_overall_status(monitor_data)
+        {:ok, %{monitors: monitor_data, overall_status: overall, period_hours: period_hours}}
+      end
     end
   end
 
@@ -299,14 +301,18 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.StatusPage do
       else: {:error, "unknown config keys: #{Enum.join(unknown, ", ")}"}
   end
 
+  @max_monitors 20
+
   defp require_monitor_ids(config) do
     case config["monitor_ids"] do
       ids when is_list(ids) and ids != [] ->
         string_ids = Enum.filter(ids, &is_binary/1)
 
-        if length(string_ids) == length(ids),
-          do: {:ok, string_ids},
-          else: {:error, "monitor_ids must be strings"}
+        cond do
+          length(string_ids) != length(ids) -> {:error, "monitor_ids must be strings"}
+          length(ids) > @max_monitors -> {:error, "monitor_ids must not exceed #{@max_monitors}"}
+          true -> {:ok, string_ids}
+        end
 
       [] ->
         {:error, "monitor_ids must not be empty"}
@@ -363,6 +369,18 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.StatusPage do
   defp validate_public_labels(config, _monitor_ids, _access_mode) do
     {:ok, config["public_labels"] || %{}}
   end
+
+  defp check_public_labels_present(:public, monitor_ids, public_labels) do
+    missing =
+      Enum.reject(monitor_ids, fn id ->
+        label = Map.get(public_labels, id)
+        is_binary(label) and String.trim(label) != ""
+      end)
+
+    if missing == [], do: :ok, else: {:error, :config_incomplete}
+  end
+
+  defp check_public_labels_present(_access_mode, _ids, _labels), do: :ok
 
   defp compute_overall_status([]), do: :unknown
 

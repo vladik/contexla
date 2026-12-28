@@ -31,10 +31,10 @@ defmodule Contexla.Platform.Web.ViewsController do
         |> assign(:page_title, view.name)
         |> render(:show,
           view_id: view.id,
-          view_name: view.name,
+          name: view.name,
           access_mode: view.access_mode,
           definition: definition,
-          presentation: presentation,
+          data: presentation,
           preview: false
         )
 
@@ -55,10 +55,10 @@ defmodule Contexla.Platform.Web.ViewsController do
         |> assign(:page_title, "Preview — #{view.name}")
         |> render(:show,
           view_id: view.id,
-          view_name: view.name,
+          name: view.name,
           access_mode: view.access_mode,
           definition: definition,
-          presentation: presentation,
+          data: presentation,
           preview: true
         )
 

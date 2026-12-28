@@ -305,7 +305,7 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestViewModule do
   def render(assigns) do
     ~H"""
     <div id="test-view-render">
-      Test view rendered. Loaded: {inspect(@presentation[:loaded])}.
+      Test view rendered. Loaded: {inspect(@data[:loaded])}.
     </div>
     """
   end

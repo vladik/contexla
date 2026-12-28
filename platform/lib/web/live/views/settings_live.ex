@@ -129,7 +129,28 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
 
   @impl true
   def handle_event("select_definition", %{"value" => definition_id}, socket) do
-    {:noreply, assign(socket, :selected_definition_id, definition_id)}
+    definition = Enum.find(socket.assigns.available_definitions, &(&1.id == definition_id))
+    instance_id = socket.assigns.selected_instance_id
+
+    settings_data =
+      if definition && instance_id != "" do
+        try do
+          case definition.module.settings_data(instance_id, %{}) do
+            {:ok, data} -> data
+            _ -> %{}
+          end
+        rescue
+          _ -> %{}
+        end
+      else
+        %{}
+      end
+
+    {:noreply,
+     socket
+     |> assign(:selected_definition_id, definition_id)
+     |> assign(:definition, definition)
+     |> assign(:settings_data, settings_data)}
   end
 
   @impl true
@@ -419,6 +440,18 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
                     </option>
                   </select>
                 </div>
+              </.form_section>
+
+              <%!-- Application-provided configuration, submitted with the form --%>
+              <.form_section
+                :if={@definition}
+                title="Configuration"
+                description={"Settings for #{@definition.label}."}
+              >
+                {@definition.module.settings(%{
+                  settings_data: @settings_data,
+                  config: %{}
+                })}
               </.form_section>
 
               <.form_section

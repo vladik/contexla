@@ -14,5 +14,11 @@
     </a>
   </div>
 
-  {@definition.module.render(%{presentation: @presentation})}
+  {@definition.module.render(%{
+    name: @name,
+    data: @data,
+    access_mode: @access_mode,
+    preview: @preview,
+    __changed__: %{}
+  })}
 </div>

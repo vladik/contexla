@@ -170,6 +170,39 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.StatusPageTest do
   end
 
   # ---------------------------------------------------------------------------
+  # render/1 — unknown bucket status (C3)
+  # ---------------------------------------------------------------------------
+
+  describe "render/1 — unknown-status edge cases" do
+    test "overall_status :unknown renders Unknown badge (not Operational)" do
+      assigns = %{
+        name: "Status",
+        data: %{
+          monitors: [
+            %{
+              id: "m1",
+              label: "Site",
+              status: :unknown,
+              last_checked_at: nil,
+              availability_pct: nil,
+              history: []
+            }
+          ],
+          overall_status: :unknown,
+          period_hours: 24
+        },
+        access_mode: :authenticated,
+        preview: false,
+        __changed__: %{}
+      }
+
+      rendered = Phoenix.LiveViewTest.rendered_to_string(StatusPage.render(assigns))
+      assert rendered =~ "Unknown"
+      refute rendered =~ "Operational"
+    end
+  end
+
+  # ---------------------------------------------------------------------------
   # settings/1 — pure rendering
   # ---------------------------------------------------------------------------
 
