@@ -20,18 +20,28 @@ Supply secrets through the process environment or an external secret manager,
 not a checked-in file:
 
 ```text
-DATABASE_URL                   PostgreSQL URL
-SECRET_KEY_BASE                unique Phoenix signing secret
-CONTEXLA_ARTIFACTS_PATH        durable absolute storage path
-PHX_HOST                       public host name
-PORT                           HTTP port, default 4100
-POOL_SIZE                      database pool size, default 10
-PHX_SERVER                     set to true only for the serving process
-CONTEXLA_APPLICATION_PACKAGES  optional semicolon-separated ebin|Entry.Module
-CONTEXLA_CONNECTOR_PACKAGES    optional semicolon-separated ebin|Entry.Module
-CONTEXLA_TOOL_PACKAGES         optional semicolon-separated ebin|Entry.Module
-CONTEXLA_INTEGRATION_PACKAGES  optional semicolon-separated ebin|Entry.Module
+DATABASE_URL                            PostgreSQL URL
+SECRET_KEY_BASE                         unique Phoenix signing secret
+CONTEXLA_ARTIFACTS_ENDPOINT            S3-compatible endpoint URL
+CONTEXLA_ARTIFACTS_BUCKET              S3 bucket name
+CONTEXLA_ARTIFACTS_REGION              S3 region (default: us-east-1)
+CONTEXLA_ARTIFACTS_ACCESS_KEY_ID       S3 access key
+CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY   S3 secret key
+PHX_HOST                               public host name
+PORT                                   HTTP port, default 4100
+POOL_SIZE                              database pool size, default 10
+PHX_SERVER                             set to true only for the serving process
+CONTEXLA_APPLICATION_PACKAGES          optional semicolon-separated ebin|Entry.Module
+CONTEXLA_CONNECTOR_PACKAGES            optional semicolon-separated ebin|Entry.Module
+CONTEXLA_TOOL_PACKAGES                 optional semicolon-separated ebin|Entry.Module
+CONTEXLA_INTEGRATION_PACKAGES          optional semicolon-separated ebin|Entry.Module
 ```
+
+For local development, start SeaweedFS with `docker compose --profile full up -d`; the
+default dev credentials are in `seaweedfs/s3.json`. For production, supply any
+S3-compatible endpoint. The bucket is created automatically on first use if the
+credentials have `PutBucket` permission; if the bucket is externally provisioned,
+no creation permission is required.
 
 Generate `SECRET_KEY_BASE` during deployment. Do not reuse it across customer
 installations. Package paths must be absolute and point to controlled,
@@ -42,8 +52,8 @@ checksum-verified package contents.
 Run these commands from the extracted release directory. On Windows use
 `bin\contexla.bat`; on Unix use `bin/contexla`.
 
-1. Configure `DATABASE_URL`, `SECRET_KEY_BASE`,
-   `CONTEXLA_ARTIFACTS_PATH`, and any curated package registrations.
+1. Configure `DATABASE_URL`, `SECRET_KEY_BASE`, the `CONTEXLA_ARTIFACTS_*` variables,
+   and any curated package registrations.
 2. Apply platform and registered Application migrations:
 
    ```powershell
@@ -75,7 +85,7 @@ The serving process never runs migrations implicitly.
 
 ## Upgrade order
 
-1. Verify a recoverable PostgreSQL and Artifact backup.
+1. Verify a recoverable PostgreSQL and S3 Artifact backup.
 2. Stop traffic and stop the old release.
 3. Retain the old release and exact trusted packages for rollback.
 4. Install the new release and curated package versions without overwriting the

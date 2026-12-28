@@ -22,27 +22,27 @@ the same machine (or as local containers). No BEAM clustering is configured.
 | Object storage | A locally-installed S3-compatible service — MinIO or SeaweedFS (see note below) |
 | Erlang/OTP | Bundled in the release; no separate install required |
 
-**Object storage note.** The platform's internal artifact store (`CONTEXLA_ARTIFACTS_PATH`)
-uses the local filesystem and always works without S3. Applications that upload binary
-outputs (e.g. Website Health screenshots) use the storage connector, which requires a
-running S3-compatible endpoint. For a Standalone install this means MinIO or SeaweedFS
-running on the same host. The installer wizard guides the operator through this setup
-as a conditional step depending on which applications are installed.
-
-MinIO and SeaweedFS are both free for commercial self-hosted use. MinIO is the simpler
-option for a single-node install; SeaweedFS has better performance for large object
-counts but requires more configuration.
+**Object storage note.** Platform Artifacts (screenshots, link reports, generated files)
+are stored in an S3-compatible object store. The bundled `compose.yaml` starts SeaweedFS
+Community Edition via the `storage` profile for local development. Production deployments
+provide any S3-compatible endpoint (AWS S3, Cloudflare R2, Backblaze B2, MinIO, SeaweedFS,
+etc.) via environment variables. No shared filesystem is required; any node that can reach
+the S3 endpoint can read and write Artifacts.
 
 ### Environment variables
 
 ```text
-DATABASE_URL                   postgresql://user:pass@localhost/contexla
-SECRET_KEY_BASE                (generate with: mix phx.gen.secret)
-CONTEXLA_ENCRYPTION_KEY      (generate with: :crypto.strong_rand_bytes(32) |> Base.encode64())
-CONTEXLA_ARTIFACTS_PATH        /srv/contexla/artifacts
-PHX_HOST                       your-domain.example.com
-PORT                           4100
-PHX_SERVER                     true
+DATABASE_URL                            postgresql://user:pass@localhost/contexla
+SECRET_KEY_BASE                         (generate with: mix phx.gen.secret)
+CONTEXLA_ENCRYPTION_KEY                 (generate with: :crypto.strong_rand_bytes(32) |> Base.encode64())
+CONTEXLA_ARTIFACTS_ENDPOINT            http://127.0.0.1:18333
+CONTEXLA_ARTIFACTS_BUCKET              contexla-artifacts
+CONTEXLA_ARTIFACTS_REGION              us-east-1
+CONTEXLA_ARTIFACTS_ACCESS_KEY_ID       <key from seaweedfs/s3.json>
+CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY   <secret from seaweedfs/s3.json>
+PHX_HOST                               your-domain.example.com
+PORT                                   4100
+PHX_SERVER                             true
 # Node role — omit or set to "all"
 # DNS_CLUSTER_QUERY             do not set
 ```
@@ -57,8 +57,8 @@ PHX_SERVER                     true
 | Oban cron | 3 jobs (Scheduler, Retention, CheckWorker); no distributed locking needed |
 | Guard (circuit breaker) | ETS table `:connection_guards`; in-process, correct on single node |
 | Sessions (connector sessions) | GenServer + ETS; in-process, correct on single node |
-| Storage connector | Points to local MinIO/SeaweedFS via custom `endpoint` field |
-| Artifact store | Local filesystem at `CONTEXLA_ARTIFACTS_PATH` |
+| Object storage | Local SeaweedFS via `CONTEXLA_ARTIFACTS_*` env vars |
+| Artifact store | S3 bucket at configured endpoint |
 | Node role | `all` (web + workers on the same process) |
 
 ### Installer flow — Standalone
@@ -102,14 +102,18 @@ separated: web nodes handle HTTP/LiveView; worker nodes run Oban queues.
 ### Environment variables (all nodes)
 
 ```text
-DATABASE_URL                   postgresql://user:pass@db-host/contexla
-SECRET_KEY_BASE                (same value on every node)
-CONTEXLA_ENCRYPTION_KEY      (same value on every node)
-CONTEXLA_ARTIFACTS_PATH        /mnt/shared/artifacts   ← must be shared storage or unused
-PHX_HOST                       your-domain.example.com
-PORT                           4100
-DNS_CLUSTER_QUERY              nodes.internal.example.com
-RELEASE_COOKIE                 (same random string on every node; generate with: openssl rand -hex 32)
+DATABASE_URL                            postgresql://user:pass@db-host/contexla
+SECRET_KEY_BASE                         (same value on every node)
+CONTEXLA_ENCRYPTION_KEY                 (same value on every node)
+CONTEXLA_ARTIFACTS_ENDPOINT            https://s3.amazonaws.com   # or any S3-compatible endpoint
+CONTEXLA_ARTIFACTS_BUCKET              contexla-artifacts
+CONTEXLA_ARTIFACTS_REGION              us-east-1
+CONTEXLA_ARTIFACTS_ACCESS_KEY_ID       <access key>
+CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY   <secret key>
+PHX_HOST                               your-domain.example.com
+PORT                                   4100
+DNS_CLUSTER_QUERY                      nodes.internal.example.com
+RELEASE_COOKIE                         (same random string on every node; generate with: openssl rand -hex 32)
 ```
 
 **Web nodes additionally:**
@@ -134,8 +138,8 @@ CONTEXLA_NODE_ROLE             worker
 | Oban cron | `Oban.Peers.Postgres` uses PostgreSQL advisory locks to elect one leader; only one node inserts cron jobs at any time — no duplicate firing |
 | Guard (circuit breaker) | ETS per-node; each node independently opens/closes its own circuit for each connection; there is no cross-node circuit synchronisation. This is acceptable: each node discovers and recovers from failures independently |
 | Sessions (connector sessions) | GenServer + ETS per-node; each node maintains its own session cache for stateful connectors. Multiple nodes may hold parallel sessions to the same upstream system |
-| Storage connector | Points to external S3-compatible service; `CONTEXLA_ARTIFACTS_PATH` should point to shared network storage if tools that emit artifacts are running on worker nodes |
-| Artifact store | Shared filesystem path (`CONTEXLA_ARTIFACTS_PATH`) or move artifact delivery to the storage connector (future) |
+| Object storage | External S3-compatible endpoint reachable by all nodes via `CONTEXLA_ARTIFACTS_*` env vars |
+| Artifact store | S3 bucket; no shared filesystem required — any node with network access to the endpoint can read and write |
 | Node role | `web` or `worker` (or `all` for a small cluster where both run together) |
 
 ### Known per-node limits
@@ -190,7 +194,7 @@ Oban Pro's Smart engine and is a future upgrade path.
 | Oban cron | Local | Postgres-elected leader | None — `Peers.Postgres` is Oban's default |
 | Guard / circuit breaker | Per-node | Per-node (independent) | None; document independent-state behaviour |
 | Sessions (connector) | Per-node | Per-node (independent) | None; document parallel-session behaviour |
-| Artifacts (platform tools) | Local filesystem | Shared filesystem or volume | Installer must prompt for path; docs cover shared mount |
+| Artifacts (platform) | Local SeaweedFS bucket | External S3 bucket | None — `CONTEXLA_ARTIFACTS_*` env vars abstract the backend |
 | Storage connector (apps) | Local MinIO/SeaweedFS | External S3 | None — custom `endpoint` field already supports any S3-compatible service |
 | Node role separation | N/A | `CONTEXLA_NODE_ROLE` | Already implemented in `runtime.exs`; installer wizard exposes the choice |
 | BEAM clustering | N/A | `DNS_CLUSTER_QUERY` + `RELEASE_COOKIE` | Already implemented; installer must prompt for DNS hostname and explain cookie requirement |
