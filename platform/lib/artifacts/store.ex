@@ -58,7 +58,7 @@ defmodule Contexla.Platform.Artifacts.Store do
 
   def download(id) do
     with {:ok, artifact} <- get(id),
-         {:ok, bytes} <- Storage.get_object(artifact.object_key) do
+         {:ok, bytes} <- Storage.get_object(artifact.object_key, artifact.size_bytes) do
       actual_size = byte_size(bytes)
       actual_sha256 = :crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower)
 

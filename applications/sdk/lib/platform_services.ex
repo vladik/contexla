@@ -117,7 +117,11 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
                       workflow_step_failed: 2,
                       topology: 0,
                       run_intelligence: 2,
-                      list_available_locations: 1
+                      list_available_locations: 1,
+                      get_artifact: 3,
+                      list_artifacts: 3,
+                      download_artifact: 3,
+                      store_artifact: 5
 
   @callback workflow_start(type :: String.t(), opts :: keyword()) ::
               {:ok, struct()} | {:error, term()}
@@ -173,4 +177,27 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
               {:ok, String.t()} | {:error, term()}
 
   @callback list_available_locations(tool_id :: binary()) :: [String.t()]
+
+  @callback get_artifact(actor_id :: binary(), instance_id :: binary(), artifact_id :: binary()) ::
+              {:ok, map()} | {:error, term()}
+
+  @callback list_artifacts(
+              actor_id :: binary(),
+              instance_id :: binary(),
+              resource_id :: String.t()
+            ) :: {:ok, [map()]} | {:error, term()}
+
+  @callback download_artifact(
+              actor_id :: binary(),
+              instance_id :: binary(),
+              artifact_id :: binary()
+            ) :: {:ok, binary(), map()} | {:error, term()}
+
+  @callback store_artifact(
+              actor_id :: binary(),
+              instance_id :: binary(),
+              resource_type :: String.t(),
+              resource_id :: String.t(),
+              attrs :: map()
+            ) :: {:ok, map()} | {:error, term()}
 end

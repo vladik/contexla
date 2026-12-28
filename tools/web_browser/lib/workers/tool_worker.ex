@@ -37,9 +37,13 @@ defmodule Contexla.Tools.WebBrowser.Workers.ToolWorker do
         max_attempts: max_attempts
       }) do
     case Package.execute(input, []) do
-      {:ok, output} = result ->
+      {:ok, _output} = result ->
         Runtime.complete_tool_invocation(invocation_id, result)
-        {:ok, output}
+        :ok
+
+      {:ok, _output, _files} = result ->
+        Runtime.complete_tool_invocation(invocation_id, result)
+        :ok
 
       {:error, _reason} = error ->
         if attempt >= max_attempts do

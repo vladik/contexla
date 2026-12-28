@@ -35,7 +35,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
         list_connections()
 
       "contexla.get_invocation" ->
-        get_invocation(Map.get(input, "invocation_id"))
+        get_invocation(ctx, Map.get(input, "invocation_id"))
 
       "contexla.get_approval" ->
         get_approval(Map.get(input, "request_id"))
@@ -221,30 +221,34 @@ defmodule Contexla.Platform.Intelligence.Tools do
     {:ok, text}
   end
 
-  defp get_invocation(nil), do: {:error, "Missing required argument: invocation_id"}
+  defp get_invocation(_ctx, nil), do: {:error, "Missing required argument: invocation_id"}
 
-  defp get_invocation(inv_id) do
+  defp get_invocation(%UserContext{user: user}, inv_id) do
     case Tools.fetch_by_id(inv_id) do
       {:ok, inv} ->
-        parts = [
-          "id=#{inv.id}",
-          "tool_id=#{inv.tool_id}",
-          "status=#{inv.status}",
-          "started_at=#{inv.started_at}",
-          "completed_at=#{inv.completed_at}"
-        ]
+        if inv.actor_user_id == user.id do
+          parts = [
+            "id=#{inv.id}",
+            "tool_id=#{inv.tool_id}",
+            "status=#{inv.status}",
+            "started_at=#{inv.started_at}",
+            "completed_at=#{inv.completed_at}"
+          ]
 
-        parts =
-          if inv.output,
-            do: parts ++ ["output=#{Jason.encode!(inv.output, pretty: true)}"],
-            else: parts
+          parts =
+            if inv.output,
+              do: parts ++ ["output=#{Jason.encode!(inv.output, pretty: true)}"],
+              else: parts
 
-        parts =
-          if inv.error,
-            do: parts ++ ["error_code=#{extract_invocation_error_code(inv.error)}"],
-            else: parts
+          parts =
+            if inv.error,
+              do: parts ++ ["error_code=#{extract_invocation_error_code(inv.error)}"],
+              else: parts
 
-        {:ok, Enum.join(parts, "\n")}
+          {:ok, Enum.join(parts, "\n")}
+        else
+          {:error, "Invocation not found: #{inv_id}"}
+        end
 
       {:error, :not_found} ->
         {:error, "Invocation not found: #{inv_id}"}
@@ -369,7 +373,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
                      input
                    ) do
                 {:ok, invocation} ->
-                  poll_invocation(invocation.id, deadline())
+                  poll_invocation(ctx, invocation.id, deadline())
 
                 {:error, {:version_mismatch, actual, _}} ->
                   {:error, "Tool version mismatch: registry has v#{actual}"}
@@ -387,13 +391,21 @@ defmodule Contexla.Platform.Intelligence.Tools do
     end
   end
 
-  defp poll_invocation(inv_id, deadline) do
+  defp poll_invocation(%UserContext{user: user} = ctx, inv_id, deadline) do
     case Tools.fetch_by_id(inv_id) do
-      {:ok, %{status: :succeeded, output: output}} ->
-        {:ok, Jason.encode!(output || %{}, pretty: true)}
+      {:ok, %{status: :succeeded, output: output} = inv} ->
+        if inv.actor_user_id == user.id do
+          {:ok, Jason.encode!(output || %{}, pretty: true)}
+        else
+          {:error, "Invocation not found: #{inv_id}"}
+        end
 
-      {:ok, %{status: :failed, error: error}} ->
-        {:error, "Tool failed: #{extract_invocation_error_code(error)}"}
+      {:ok, %{status: :failed, error: error} = inv} ->
+        if inv.actor_user_id == user.id do
+          {:error, "Tool failed: #{extract_invocation_error_code(error)}"}
+        else
+          {:error, "Invocation not found: #{inv_id}"}
+        end
 
       {:ok, %{status: status}} when status in [:timed_out, :cancelled] ->
         {:error, "Tool invocation #{status}"}
@@ -403,7 +415,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
           {:error, "Tool invocation timed out after #{div(@tool_poll_timeout_ms, 1000)}s"}
         else
           Process.sleep(@tool_poll_interval_ms)
-          poll_invocation(inv_id, deadline)
+          poll_invocation(ctx, inv_id, deadline)
         end
 
       {:error, :not_found} ->

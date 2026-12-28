@@ -3,7 +3,7 @@
   "toolId": "com.contexla.tool.web-browser",
   "name": "Web Browser",
   "icon": "hero-globe-alt",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "otpApplication": "web_browser",
   "entryModule": "Contexla.Tools.WebBrowser.Package",
   "sdkRequirement": "~> 0.1",
@@ -360,8 +360,7 @@
       "outputSchema": {
         "type": "object",
         "properties": {
-          "screenshot": { "type": "string", "description": "Base64-encoded PNG image." },
-          "content_type": { "type": "string", "description": "Always 'image/png'." },
+          "artifacts": { "type": "object", "description": "Map of name → artifact reference. 'screenshot' key contains artifact metadata (id, filename, content_type, size_bytes)." },
           "partial": { "type": "boolean", "description": "True if navigation timed out but a partial capture was returned." }
         }
       }
@@ -380,8 +379,7 @@
       "outputSchema": {
         "type": "object",
         "properties": {
-          "pdf": { "type": "string", "description": "Base64-encoded PDF document." },
-          "content_type": { "type": "string", "description": "Always 'application/pdf'." }
+          "artifacts": { "type": "object", "description": "Map of name → artifact reference. 'pdf' key contains artifact metadata (id, filename, content_type, size_bytes)." }
         }
       }
     },
@@ -701,7 +699,11 @@
           },
           "captures": {
             "type": "object",
-            "description": "Map of capture name to operation result. Present only when captures were requested."
+            "description": "Map of capture name to operation result. Screenshot and PDF captures have binary data stored as artifacts — capture entries contain metadata only."
+          },
+          "artifacts": {
+            "type": "object",
+            "description": "Map of name → artifact reference. Contains entries for screenshot/PDF captures and step failure screenshots. Each entry has id, filename, content_type, size_bytes."
           },
           "partial": {
             "type": "boolean",

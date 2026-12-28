@@ -7,6 +7,7 @@ defmodule Contexla.Platform.Applications.Services do
 
   alias Contexla.Platform.{
     AuditLog,
+    Artifacts,
     Connections,
     Notifications,
     Operations,
@@ -154,9 +155,17 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  def get_tool_invocation(_actor_id, _instance_id, invocation_id) do
+  def get_tool_invocation(actor_id, instance_id, invocation_id) do
     alias Contexla.Platform.Tools
-    Tools.fetch_by_id(invocation_id)
+
+    with :ok <- verify_actor_context(actor_id, instance_id),
+         {:ok, inv} <- Tools.fetch_by_id(invocation_id) do
+      if inv.application_instance_id == instance_id do
+        {:ok, inv}
+      else
+        {:error, :not_found}
+      end
+    end
   end
 
   def create_schedule(actor_id, instance_id, attrs) do
@@ -261,6 +270,71 @@ defmodule Contexla.Platform.Applications.Services do
 
   def list_available_locations(tool_id) do
     BundleRegistry.available_locations_for_tool(tool_id)
+  end
+
+  def get_artifact(actor_id, instance_id, artifact_id) do
+    with {:ok, ctx} <- ctx(actor_id) do
+      case Artifacts.get(ctx, artifact_id) do
+        {:ok, artifact} when artifact.application_instance_id == instance_id ->
+          {:ok, to_artifact_map(artifact)}
+
+        {:ok, _} ->
+          {:error, :not_found}
+
+        {:error, _} = err ->
+          err
+      end
+    end
+  end
+
+  def list_artifacts(actor_id, instance_id, resource_id) do
+    with {:ok, ctx} <- ctx(actor_id),
+         {:ok, artifacts} <- Artifacts.list_for_resource(ctx, "tool_invocation", resource_id) do
+      scoped = Enum.filter(artifacts, &(&1.application_instance_id == instance_id))
+      {:ok, Enum.map(scoped, &to_artifact_map/1)}
+    end
+  end
+
+  def download_artifact(actor_id, instance_id, artifact_id) do
+    with {:ok, ctx} <- ctx(actor_id) do
+      case Artifacts.get(ctx, artifact_id) do
+        {:ok, artifact} when artifact.application_instance_id == instance_id ->
+          case Artifacts.download(ctx, artifact_id) do
+            {:ok, bytes, downloaded} -> {:ok, bytes, to_artifact_map(downloaded)}
+            error -> error
+          end
+
+        {:ok, _} ->
+          {:error, :not_found}
+
+        {:error, _} = err ->
+          err
+      end
+    end
+  end
+
+  def store_artifact(actor_id, instance_id, resource_type, resource_id, attrs) do
+    with {:ok, ctx} <- ctx(actor_id) do
+      attrs_with_instance = Map.put(attrs, :instance_id, instance_id)
+
+      case Artifacts.create(ctx, resource_type, resource_id, attrs_with_instance) do
+        {:ok, artifact} -> {:ok, to_artifact_map(artifact)}
+        error -> error
+      end
+    end
+  end
+
+  defp to_artifact_map(artifact) do
+    %{
+      id: artifact.id,
+      filename: artifact.filename,
+      content_type: artifact.content_type,
+      size_bytes: artifact.size_bytes,
+      resource_type: artifact.resource_type,
+      resource_id: artifact.resource_id,
+      application_instance_id: artifact.application_instance_id,
+      inserted_at: artifact.inserted_at
+    }
   end
 
   defp build_gateway_endpoint(connection, path_template, entity_ref) do

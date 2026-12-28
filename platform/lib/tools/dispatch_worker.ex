@@ -31,7 +31,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
 
   require Logger
 
-  alias Contexla.Platform.{AuditLog, Browsing, BundleRegistry, Secrets, Tools}
+  alias Contexla.Platform.{AuditLog, Browsing, BundleRegistry, Tools}
   alias Contexla.Platform.Browsing.Services, as: BrowsingServices
 
   @web_browser_tool_id "com.contexla.tool.web-browser"
@@ -58,6 +58,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
         try do
           case definition.entry_module.execute(execution_input, []) do
             {:ok, output} when is_map(output) -> {:ok, output}
+            {:ok, output, files} when is_map(output) and is_list(files) -> {:ok, output, files}
             {:ok, _} -> {:error, :invalid_tool_result}
             {:error, _} = error -> error
             other -> {:error, {:unexpected_result, other}}
@@ -69,8 +70,12 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
         end
 
       case {result, attempt >= max_attempts} do
-        {{:ok, _} = ok, _} ->
+        {{:ok, _output} = ok, _} ->
           Tools.complete(inv_id, ok)
+          :ok
+
+        {{:ok, _output, _files} = ok_files, _} ->
+          Tools.complete(inv_id, ok_files)
           :ok
 
         {{:error, _} = error, true} ->
@@ -276,8 +281,7 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
             else
               with :ok <- require_authorized_origins(profile_id, authorized_origins),
                    :ok <- verify_target_origin(base_input, authorized_origins),
-                   {:ok, payload, _version} <-
-                     Secrets.resolve_for_use("browsing_identity", profile_id, "authentication"),
+                   {:ok, payload, _version} <- Browsing.resolve_identity_auth(profile_id),
                    :ok <- validate_auth_payload(payload) do
                 {:ok, Map.merge(base_input, build_browsing_auth(payload))}
               else

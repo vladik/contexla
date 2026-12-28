@@ -6,6 +6,8 @@ defmodule Contexla.Tools.Sdk.PlatformServices do
   application config. Tool OTP apps compile only against this contract.
   """
 
-  @callback complete_tool_invocation(binary(), {:ok, map()} | {:error, term()}) ::
-              :ok | {:error, term()}
+  @callback complete_tool_invocation(
+              binary(),
+              {:ok, map()} | {:ok, map(), [map()]} | {:error, term()}
+            ) :: :ok | {:error, term()}
 end

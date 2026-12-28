@@ -6,15 +6,16 @@ defmodule Contexla.Platform.Artifacts.Storage do
   end
 
   def check_health do
-    with {:ok, cfg} <- require_config(),
-         :ok <- ensure_bucket() do
+    with {:ok, cfg} <- require_config() do
       s3_config = build_s3_config(cfg)
+      provisioned = :persistent_term.get({__MODULE__, :provisioned}, false)
 
-      case ExAws.S3.list_objects_v2(cfg[:bucket], max_keys: 1) |> ExAws.request(s3_config) do
-        {:ok, _} -> :ok
-        # 403 means invalid credentials — not healthy
-        {:error, {:http_error, status, _}} -> {:error, {:http_status, status}}
-        {:error, _} -> {:error, :connection_unavailable}
+      with :ok <- if(provisioned, do: :ok, else: ensure_bucket_and_mark()) do
+        case ExAws.S3.list_objects_v2(cfg[:bucket], max_keys: 1) |> ExAws.request(s3_config) do
+          {:ok, _} -> :ok
+          {:error, {:http_error, status, _}} -> {:error, {:http_status, status}}
+          {:error, _} -> {:error, :connection_unavailable}
+        end
       end
     end
   end
@@ -46,13 +47,17 @@ defmodule Contexla.Platform.Artifacts.Storage do
     end
   end
 
-  def get_object(key) do
+  def get_object(key, expected_max_bytes \\ nil) do
     with {:ok, cfg} <- require_config() do
       s3_config = build_s3_config(cfg)
 
       case ExAws.S3.get_object(cfg[:bucket], key) |> ExAws.request(s3_config) do
         {:ok, %{status_code: status, body: body}} when status in 200..299 ->
-          {:ok, body}
+          if is_integer(expected_max_bytes) and byte_size(body) > expected_max_bytes do
+            {:error, :response_too_large}
+          else
+            {:ok, body}
+          end
 
         {:ok, %{status_code: 404}} ->
           {:error, :not_found}
@@ -85,6 +90,17 @@ defmodule Contexla.Platform.Artifacts.Storage do
   end
 
   # ── Private ──────────────────────────────────────────────────────────────────
+
+  defp ensure_bucket_and_mark do
+    case ensure_bucket() do
+      :ok ->
+        :persistent_term.put({__MODULE__, :provisioned}, true)
+        :ok
+
+      error ->
+        error
+    end
+  end
 
   defp require_config do
     case config() do

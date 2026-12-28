@@ -172,7 +172,9 @@ defmodule Contexla.Tools.Sdk.Tool do
   ports) before returning — including on the error path.
   """
   @callback execute(input :: map(), opts :: keyword()) ::
-              {:ok, output :: map()} | {:error, term()}
+              {:ok, output :: map()}
+              | {:ok, output :: map(), files :: [map()]}
+              | {:error, term()}
 
   @doc """
   Optional functional health check. Called by the platform after system

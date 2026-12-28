@@ -113,6 +113,10 @@ defmodule Contexla.Platform.Browsing do
     end)
   end
 
+  def resolve_identity_auth(profile_id) do
+    Secrets.resolve_for_use("browsing_identity", profile_id, "authentication")
+  end
+
   # ── Session profiles ─────────────────────────────────────────────────────────
 
   def list_session_profiles, do: Sessions.list()
