@@ -92,13 +92,17 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
          |> put_flash(:success, "View duplicated.")}
 
       {:error, %Ecto.Changeset{}} ->
-        {:noreply, assign(socket, duplicate_slug_error: "Invalid slug — use lowercase letters, numbers and hyphens.")}
+        {:noreply,
+         assign(socket,
+           duplicate_slug_error: "Invalid slug — use lowercase letters, numbers and hyphens."
+         )}
 
       {:error, :not_found} ->
         {:noreply, assign(socket, duplicate_id: nil, duplicate_slug_error: nil)}
 
       {:error, _} ->
-        {:noreply, assign(socket, duplicate_slug_error: "Could not duplicate. Try a different slug.")}
+        {:noreply,
+         assign(socket, duplicate_slug_error: "Could not duplicate. Try a different slug.")}
     end
   end
 
