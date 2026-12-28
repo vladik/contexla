@@ -2,6 +2,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
+  alias Contexla.Platform.Connections
   alias Contexla.Platform.Notifications
   alias Contexla.Platform.Webhooks
   alias Contexla.Platform.BundleRegistry
@@ -14,6 +15,17 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
     {:ok, definition} = BundleRegistry.fetch_application(instance.application_id)
     {:ok, settings_surface} = BundleRegistry.fetch_settings_surface(instance.application_id)
     {:ok, changeset} = Applications.change_instance_settings(ctx, instance.id)
+
+    is_admin = ctx.role == :admin
+
+    {assigned_connection_ids, all_connections} =
+      if is_admin do
+        ids = Applications.list_assigned_connections(ctx, instance_id)
+        conns = Connections.list_connections()
+        {ids, conns}
+      else
+        {[], []}
+      end
 
     {:ok,
      socket
@@ -38,7 +50,11 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
      |> assign(:selected_endpoint_id, nil)
      |> assign(:endpoint_deliveries, [])
      |> assign(:new_endpoint_secret, nil)
-     |> assign(:notification_groups_select, Notifications.list_for_select())}
+     |> assign(:notification_groups_select, Notifications.list_for_select())
+     |> assign(:is_admin, is_admin)
+     |> assign(:assigned_connection_ids, assigned_connection_ids)
+     |> assign(:all_connections, all_connections)
+     |> assign(:conn_assign_id, "")}
   end
 
   @impl true
@@ -185,6 +201,46 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   @impl true
   def handle_event("dismiss_endpoint_secret", _params, socket) do
     {:noreply, assign(socket, :new_endpoint_secret, nil)}
+  end
+
+  @impl true
+  def handle_event("assign_connection", %{"connection_id" => ""}, socket) do
+    {:noreply, socket}
+  end
+
+  def handle_event("assign_connection", %{"connection_id" => connection_id}, socket) do
+    ctx = socket.assigns.current_user_context
+    instance = socket.assigns.instance
+
+    case Applications.assign_connection(ctx, instance.id, connection_id) do
+      :ok ->
+        ids = Applications.list_assigned_connections(ctx, instance.id)
+
+        {:noreply,
+         socket
+         |> assign(:assigned_connection_ids, ids)
+         |> assign(:conn_assign_id, "")}
+
+      {:error, :unauthorized} ->
+        {:noreply,
+         put_flash(socket, :error, "Only administrators can manage Connection assignments.")}
+    end
+  end
+
+  @impl true
+  def handle_event("unassign_connection", %{"id" => connection_id}, socket) do
+    ctx = socket.assigns.current_user_context
+    instance = socket.assigns.instance
+
+    case Applications.unassign_connection(ctx, instance.id, connection_id) do
+      :ok ->
+        ids = Applications.list_assigned_connections(ctx, instance.id)
+        {:noreply, assign(socket, :assigned_connection_ids, ids)}
+
+      {:error, :unauthorized} ->
+        {:noreply,
+         put_flash(socket, :error, "Only administrators can manage Connection assignments.")}
+    end
   end
 
   @impl true
@@ -535,6 +591,70 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
               </div>
             </div>
             <UIButton.button type="submit" variant="primary" size="sm">Add endpoint</UIButton.button>
+          </form>
+        </.panel>
+
+        <.panel
+          :if={@is_admin}
+          title="Connections"
+          description="Authorize which Connections this Instance may access. Workers will reject any Connection not listed here."
+          icon="hero-link"
+        >
+          <div
+            :if={@assigned_connection_ids != []}
+            class="mb-4 divide-y divide-border rounded-xl border border-border"
+          >
+            <div
+              :for={conn_id <- @assigned_connection_ids}
+              class="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
+            >
+              <% conn = Enum.find(@all_connections, &(&1.id == conn_id)) %>
+              <div class="min-w-0 flex-1">
+                <span class="font-medium text-text">
+                  {if conn, do: conn.name, else: conn_id}
+                </span>
+                <span
+                  :if={conn}
+                  class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 text-xs text-text-muted"
+                >
+                  {conn.connector_key}
+                </span>
+              </div>
+              <UIButton.button
+                type="button"
+                phx-click="unassign_connection"
+                phx-value-id={conn_id}
+                variant="ghost"
+                size="sm"
+              >
+                Remove
+              </UIButton.button>
+            </div>
+          </div>
+          <p :if={@assigned_connection_ids == []} class="mb-4 text-sm text-text-muted">
+            No Connections assigned. Workers for this Instance cannot access any Connection.
+          </p>
+
+          <form phx-submit="assign_connection" class="flex items-end gap-3">
+            <div class="flex-1">
+              <label class="mb-1.5 block text-sm font-medium text-text-muted">
+                Add Connection
+              </label>
+              <select
+                name="connection_id"
+                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >
+                <option value="">Select a Connection…</option>
+                <option
+                  :for={conn <- @all_connections}
+                  :if={conn.id not in @assigned_connection_ids}
+                  value={conn.id}
+                >
+                  {conn.name} ({conn.connector_key})
+                </option>
+              </select>
+            </div>
+            <UIButton.button type="submit" variant="primary" size="sm">Assign</UIButton.button>
           </form>
         </.panel>
 

@@ -51,6 +51,29 @@ defmodule Contexla.Platform.Web.WebhookController do
     end)
   end
 
+  # Header names (lowercase) that must not be forwarded into Oban job args.
+  # These may carry bearer tokens, API keys, signatures, or session credentials.
+  @blocked_header_prefixes ~w(
+    authorization
+    x-api-key
+    x-auth-token
+    proxy-authorization
+    cookie
+    set-cookie
+    x-amz-security-token
+    x-forwarded-authorization
+  )
+
+  # Query parameter keys (lowercase) that must not be forwarded into Oban job args.
+  @blocked_param_keys ~w(
+    api_key apikey api-key
+    token access_token
+    secret
+    password
+    key
+    auth
+  )
+
   defp build_webhook_input(%{body: body, headers: headers, params: params}) do
     parsed_body =
       case Jason.decode(body) do
@@ -61,8 +84,21 @@ defmodule Contexla.Platform.Web.WebhookController do
 
     %{
       "body" => parsed_body,
-      "headers" => Map.new(headers),
-      "params" => params
+      "headers" => headers |> Map.new() |> filter_sensitive_headers(),
+      "params" => filter_sensitive_params(params)
     }
+  end
+
+  defp filter_sensitive_headers(headers) do
+    Map.reject(headers, fn {name, _} ->
+      lower = String.downcase(name)
+      Enum.any?(@blocked_header_prefixes, &String.starts_with?(lower, &1))
+    end)
+  end
+
+  defp filter_sensitive_params(params) do
+    Map.reject(params, fn {k, _} ->
+      String.downcase(k) in @blocked_param_keys
+    end)
   end
 end
