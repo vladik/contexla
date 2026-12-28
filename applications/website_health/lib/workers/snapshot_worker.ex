@@ -244,6 +244,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
     storage_ctx = %{
       connection_id: Map.get(args, "screenshot_storage_connection_id"),
+      instance_id: instance_id,
       monitor_id: monitor_id,
       page_id: page_id,
       run_id: run_id,
@@ -853,8 +854,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
 
   defp upload_to_storage(%{connection_id: nil}, _path, _binary), do: {:error, :no_connection}
 
-  defp upload_to_storage(%{connection_id: conn_id}, path, binary) do
-    Runtime.connection_write(conn_id, path, %{method: :put, payload: binary})
+  defp upload_to_storage(%{connection_id: conn_id, instance_id: instance_id}, path, binary) do
+    Runtime.connection_write(conn_id, path, %{method: :put, payload: binary}, nil, instance_id)
     |> then(fn
       {:ok, _} -> {:ok, path}
       err -> err
@@ -869,11 +870,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     if discovered_links == [] do
       output
     else
-      %{connection_id: conn_id, monitor_id: mid, page_id: pid, run_id: run_id} = storage_ctx
+      %{connection_id: conn_id, instance_id: inst_id, monitor_id: mid, page_id: pid, run_id: run_id} = storage_ctx
       path = "wh/#{mid}/#{pid}/#{run_id}/links.json"
       payload = Jason.encode!(%{"links" => discovered_links, "count" => length(discovered_links)})
 
-      case Runtime.connection_write(conn_id, path, %{method: :put, payload: payload}) do
+      case Runtime.connection_write(conn_id, path, %{method: :put, payload: payload}, nil, inst_id) do
         {:ok, _} ->
           artifact_keys = Map.get(output, "artifact_keys") || %{}
           Map.put(output, "artifact_keys", Map.put(artifact_keys, "links", path))

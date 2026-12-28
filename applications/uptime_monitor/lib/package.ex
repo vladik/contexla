@@ -100,10 +100,10 @@ defmodule Contexla.Applications.UptimeMonitor.Package do
 
   def execute_operation(_op, _instance, _input), do: {:error, :unsupported_operation}
 
-  defp probe(target, _instance) do
+  defp probe(target, instance) do
     t0 = System.monotonic_time(:millisecond)
 
-    result = Runtime.connection_read(target.connection_id, target.path, nil)
+    result = Runtime.connection_read(target.connection_id, target.path, nil, nil, instance.id)
 
     elapsed = System.monotonic_time(:millisecond) - t0
 
