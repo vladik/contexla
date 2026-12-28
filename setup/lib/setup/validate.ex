@@ -2,20 +2,24 @@ defmodule Contexla.Setup.Validate do
   @moduledoc "Infrastructure connectivity checks used by Setup."
 
   def check_postgresql(%{database_url: url}) when is_binary(url) do
-    opts = [url: url, timeout: 5_000]
-
-    case Postgrex.start_link(opts) do
-      {:ok, pid} ->
-        result = Postgrex.query(pid, "SELECT 1", [])
-        GenServer.stop(pid, :normal)
-
-        case result do
-          {:ok, _} -> :ok
-          {:error, reason} -> {:error, {:query_failed, reason}}
-        end
-
+    case parse_database_url(url) do
       {:error, reason} ->
-        {:error, {:connection_failed, reason}}
+        {:error, {:invalid_database_url, reason}}
+
+      {:ok, opts} ->
+        case Postgrex.start_link(opts ++ [timeout: 5_000]) do
+          {:ok, pid} ->
+            result = Postgrex.query(pid, "SELECT 1", [], timeout: 5_000)
+            GenServer.stop(pid, :normal)
+
+            case result do
+              {:ok, _} -> :ok
+              {:error, reason} -> {:error, {:query_failed, inspect(reason)}}
+            end
+
+          {:error, reason} ->
+            {:error, {:connection_failed, inspect(reason)}}
+        end
     end
   end
 
@@ -57,6 +61,36 @@ defmodule Contexla.Setup.Validate do
   end
 
   def ensure_bucket(_), do: {:error, :s3_config_incomplete}
+
+  @doc false
+  def parse_database_url(url) when is_binary(url) do
+    uri = URI.parse(url)
+
+    with true <- not is_nil(uri.host),
+         true <- not is_nil(uri.path) and uri.path != "" do
+      database = String.trim_leading(uri.path, "/")
+
+      {username, password} =
+        case uri.userinfo do
+          nil ->
+            {nil, nil}
+
+          info ->
+            case String.split(info, ":", parts: 2) do
+              [u, p] -> {u, p}
+              [u] -> {u, nil}
+            end
+        end
+
+      opts = [hostname: uri.host, database: database, username: username, password: password]
+      opts = if uri.port, do: Keyword.put(opts, :port, uri.port), else: opts
+      {:ok, opts}
+    else
+      _ -> {:error, "URL must have a host and database path (got: #{inspect(url)})"}
+    end
+  end
+
+  def parse_database_url(url), do: {:error, "expected a string, got: #{inspect(url)}"}
 
   defp build_ex_aws_config(%{
          artifacts_endpoint: endpoint,

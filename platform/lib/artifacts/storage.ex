@@ -57,53 +57,62 @@ defmodule Contexla.Platform.Artifacts.Storage do
           Application.get_env(:contexla, :artifacts, [])[:max_file_size_bytes] ||
           32 * 1024 * 1024
 
-      with :ok <- preflight_size_check(cfg, key, max_bytes, s3_config) do
-        case ExAws.S3.get_object(cfg[:bucket], key) |> ExAws.request(s3_config) do
-          {:ok, %{status_code: status, body: body}} when status in 200..299 ->
-            if byte_size(body) > max_bytes do
-              {:error, :response_too_large}
-            else
-              {:ok, body}
-            end
+      # Use a byte-range request: if the object exceeds max_bytes, S3 returns HTTP 206
+      # with a Content-Range header exposing the full size, letting us reject before
+      # the full body is loaded. No separate HEAD preflight needed.
+      range = "bytes=0-#{max_bytes}"
 
-          {:ok, %{status_code: 404}} ->
-            {:error, :not_found}
+      case ExAws.S3.get_object(cfg[:bucket], key, range: range) |> ExAws.request(s3_config) do
+        {:ok, %{status_code: 206, body: body, headers: headers}} ->
+          total = parse_content_range_total(headers)
 
-          {:ok, %{status_code: status}} ->
-            {:error, {:http_status, status}}
+          if total && total > max_bytes do
+            {:error, {:file_too_large, total, max_bytes}}
+          else
+            {:ok, body}
+          end
 
-          {:error, {:http_error, 404, _}} ->
-            {:error, :not_found}
+        {:ok, %{status_code: status, body: body}} when status in 200..299 ->
+          actual = byte_size(body)
 
-          {:error, {:http_error, status, _}} ->
-            {:error, {:http_status, status}}
+          if actual > max_bytes do
+            {:error, {:file_too_large, actual, max_bytes}}
+          else
+            {:ok, body}
+          end
 
-          {:error, _} ->
-            {:error, :connection_unavailable}
-        end
+        {:ok, %{status_code: 404}} ->
+          {:error, :not_found}
+
+        {:ok, %{status_code: status}} ->
+          {:error, {:http_status, status}}
+
+        {:error, {:http_error, 404, _}} ->
+          {:error, :not_found}
+
+        {:error, {:http_error, status, _}} ->
+          {:error, {:http_status, status}}
+
+        {:error, _} ->
+          {:error, :connection_unavailable}
       end
     end
   end
 
-  defp preflight_size_check(cfg, key, max_bytes, s3_config) do
-    case ExAws.S3.head_object(cfg[:bucket], key) |> ExAws.request(s3_config) do
-      {:ok, %{headers: headers}} ->
-        case List.keyfind(headers, "content-length", 0) do
-          {_, v} ->
-            size = String.to_integer(v)
-            if size > max_bytes, do: {:error, :response_too_large}, else: :ok
+  defp parse_content_range_total(headers) do
+    Enum.find_value(headers, fn {k, v} ->
+      if String.downcase(to_string(k)) == "content-range", do: v
+    end)
+    |> then(fn
+      nil ->
+        nil
 
-          nil ->
-            :ok
+      value ->
+        case Regex.run(~r{/(\d+)$}, value) do
+          [_, n] -> String.to_integer(n)
+          _ -> nil
         end
-
-      {:error, {:http_error, 404, _}} ->
-        {:error, :not_found}
-
-      {:error, _} ->
-        # HEAD failure is non-fatal; the subsequent GET will surface any real error.
-        :ok
-    end
+    end)
   end
 
   def delete_object(key) do

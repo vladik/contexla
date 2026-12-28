@@ -157,6 +157,34 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorkerTest do
                )
     end
 
+    test "visual_regression: nil artifact_id in evidence returns screenshot_artifact_required" do
+      # The function reads screenshot_id from evidence["artifacts"]["screenshot"]["id"],
+      # not from assertion_result["artifact_id"]. Both nil and absent produce the same guard.
+      check_result = %{
+        evidence: %{
+          "assertion_results" => [
+            %{
+              "type" => "visual_regression",
+              "passed" => false,
+              "current_hash" => "sha256:abc123",
+              "selector" => nil
+            }
+          ]
+        }
+      }
+
+      assert {:error, :screenshot_artifact_required} =
+               Package.build_baseline_from_check_result(
+                 "visual_regression",
+                 nil,
+                 check_result,
+                 nil
+               )
+    end
+
+    # screenshot_hash_mismatch requires Runtime.get_artifact with a live artifact — covered
+    # by S3 integration tests (tagged :s3), not exercisable in pure unit tests.
+
     test "link_set_changed baseline accepted without artifact" do
       check_result = %{
         evidence: %{
