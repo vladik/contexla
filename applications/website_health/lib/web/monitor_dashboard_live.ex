@@ -913,6 +913,19 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                 <div class="min-w-0">
                   <div class="text-sm font-medium text-text">{change.page_name}</div>
                   <div class="text-xs text-text-muted">{content_check_label(change.check_type, change.selector)}</div>
+                  <div class="mt-0.5 flex gap-2">
+                    <a
+                      :if={change[:screenshot_artifact_id]}
+                      href={"/artifacts/#{change.screenshot_artifact_id}/download?disposition=inline"}
+                      target="_blank"
+                      class="text-xs text-primary hover:underline"
+                    >View screenshot</a>
+                    <a
+                      :if={change[:links_artifact_id]}
+                      href={"/artifacts/#{change.links_artifact_id}/download"}
+                      class="text-xs text-primary hover:underline"
+                    >Download links</a>
+                  </div>
                 </div>
                 <button
                   phx-click="accept_content_change"
@@ -1767,8 +1780,10 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     pages
     |> Enum.flat_map(fn page ->
       case Map.get(latest, page.id) do
-        %{id: check_result_id, evidence: %{"assertion_results" => results}}
+        %{id: check_result_id, evidence: %{"assertion_results" => results} = evidence}
         when is_list(results) ->
+          artifacts = Map.get(evidence, "artifacts") || %{}
+
           results
           |> Enum.filter(fn r ->
             r["type"] in [
@@ -1780,13 +1795,18 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
               r["passed"] == false
           end)
           |> Enum.map(fn r ->
+            screenshot_id = get_in(artifacts, ["screenshot", "id"])
+            links_id = get_in(artifacts, ["inspected_links", "id"])
+
             %{
               page_id: page.id,
               page_name: page.name,
               check_type: r["type"],
               current_hash: r["current_hash"],
               selector: r["selector"],
-              check_result_id: check_result_id
+              check_result_id: check_result_id,
+              screenshot_artifact_id: if(r["type"] == "visual_regression", do: screenshot_id),
+              links_artifact_id: if(r["type"] == "link_set_changed", do: links_id)
             }
           end)
 

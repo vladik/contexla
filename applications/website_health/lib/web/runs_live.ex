@@ -175,6 +175,20 @@ defmodule Contexla.Applications.WebsiteHealth.Web.RunsLive do
                 <span :if={map_size(perf) > 0} class="text-xs text-text-muted">
                   {perf_summary(perf)}
                 </span>
+                <% artifacts = get_in(check.evidence || %{}, ["artifacts"]) || %{} %>
+                <div :if={map_size(artifacts) > 0} class="mt-1 flex flex-wrap gap-2">
+                  <a
+                    :if={get_in(artifacts, ["screenshot", "id"])}
+                    href={"/artifacts/#{get_in(artifacts, ["screenshot", "id"])}/download?disposition=inline"}
+                    target="_blank"
+                    class="text-xs text-primary hover:underline"
+                  >Screenshot</a>
+                  <a
+                    :if={get_in(artifacts, ["inspected_links", "id"])}
+                    href={"/artifacts/#{get_in(artifacts, ["inspected_links", "id"])}/download"}
+                    class="text-xs text-primary hover:underline"
+                  >Link report</a>
+                </div>
               </div>
               <span class="font-mono text-xs text-text-muted">{check.browser_profile_id || "default"}</span>
               <span class="text-right text-xs text-text-muted">
