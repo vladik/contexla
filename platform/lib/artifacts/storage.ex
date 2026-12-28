@@ -27,7 +27,11 @@ defmodule Contexla.Platform.Artifacts.Storage do
       case ExAws.S3.put_bucket(cfg[:bucket], cfg[:region] || "us-east-1")
            |> ExAws.request(s3_config) do
         {:ok, _} -> :ok
+        # Bucket already exists (owned by us or another account in same region)
         {:error, {:http_error, 409, _}} -> :ok
+        # No PutBucket permission — bucket is externally provisioned; connectivity
+        # will be verified by the subsequent list_objects call in check_health.
+        {:error, {:http_error, 403, _}} -> :ok
         {:error, {:http_error, status, _}} -> {:error, {:http_status, status}}
         {:error, _} -> {:error, :connection_unavailable}
       end

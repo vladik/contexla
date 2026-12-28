@@ -77,13 +77,45 @@ defmodule Contexla.Platform.Tools.DispatchWorker do
             {:error, reason} -> {:error, reason}
           end
 
-        {{:ok, _output, _files} = ok_files, _} ->
+        {{:ok, _output, _files} = ok_files, false} ->
           case Tools.complete(inv_id, ok_files) do
-            {:ok, _} -> :ok
-            {:error, :not_running} -> :ok
-            {:error, :not_found} -> {:discard, :invocation_not_found}
-            {:error, :completion_failed} -> {:error, :completion_failed}
-            {:error, reason} -> {:error, reason}
+            {:ok, _} ->
+              :ok
+
+            {:error, :not_running} ->
+              :ok
+
+            {:error, :not_found} ->
+              {:discard, :invocation_not_found}
+
+            {:error, :completion_failed} ->
+              # Files uploaded but DB write failed; reset to pending so the next
+              # Oban attempt can re-enter mark_running_if_pending and retry cleanly.
+              Tools.reset_for_retry(inv_id)
+              {:error, :completion_failed}
+
+            {:error, reason} ->
+              {:error, reason}
+          end
+
+        {{:ok, _output, _files} = ok_files, true} ->
+          case Tools.complete(inv_id, ok_files) do
+            {:ok, _} ->
+              :ok
+
+            {:error, :not_running} ->
+              :ok
+
+            {:error, :not_found} ->
+              {:discard, :invocation_not_found}
+
+            {:error, :completion_failed} ->
+              # Terminal attempt — cannot retry; mark failed so the invocation is not stuck :running.
+              Tools.complete(inv_id, {:error, %{"reason" => "completion_failed"}})
+              :ok
+
+            {:error, reason} ->
+              {:error, reason}
           end
 
         {{:error, _} = error, true} ->

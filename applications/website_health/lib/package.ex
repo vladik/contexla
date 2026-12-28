@@ -387,9 +387,8 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     selector = Map.get(params, "selector")
 
     with {:ok, check_result} <- Pages.get_check_result(check_result_id, page_id, instance.id),
-         {:ok, baseline} <- build_baseline_from_check_result(check_type, check_result) do
-      baseline = if selector, do: Map.put(baseline, :selector, selector), else: baseline
-
+         {:ok, baseline} <-
+           build_baseline_from_check_result(check_type, selector, check_result, instance) do
       case Pages.set_content_baselines(page_id, instance.id, [baseline]) do
         {:ok, _} -> {:ok, %{"updated" => true}}
         {:error, reason} -> {:error, reason}
@@ -401,10 +400,14 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
 
   # --- Slot deactivation helpers ---
 
-  defp build_baseline_from_check_result(check_type, check_result) do
+  defp build_baseline_from_check_result(check_type, selector, check_result, instance) do
     evidence = check_result.evidence || %{}
     assertion_results = Map.get(evidence, "assertion_results") || []
-    result = Enum.find(assertion_results, fn r -> r["type"] == check_type end)
+
+    result =
+      Enum.find(assertion_results, fn r ->
+        r["type"] == check_type and r["selector"] == selector
+      end)
 
     case {check_type, result} do
       {_, nil} ->
@@ -416,14 +419,20 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
         screenshot_id = get_in(artifacts, ["screenshot", "id"])
 
         if current_hash do
-          baseline = %{type: check_type, baseline_hash: current_hash}
+          case verify_artifact_access(screenshot_id, instance) do
+            {:ok, verified_id} ->
+              baseline = %{type: check_type, baseline_hash: current_hash}
 
-          baseline =
-            if screenshot_id,
-              do: Map.put(baseline, :baseline_artifact_id, screenshot_id),
-              else: baseline
+              baseline =
+                if verified_id,
+                  do: Map.put(baseline, :baseline_artifact_id, verified_id),
+                  else: baseline
 
-          {:ok, baseline}
+              {:ok, baseline}
+
+            {:error, reason} ->
+              {:error, reason}
+          end
         else
           {:error, :missing_hash}
         end
@@ -432,13 +441,24 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
         current_hash = r["current_hash"]
 
         if current_hash do
-          {:ok, %{type: check_type, baseline_hash: current_hash}}
+          baseline = %{type: check_type, baseline_hash: current_hash}
+          baseline = if selector, do: Map.put(baseline, :selector, selector), else: baseline
+          {:ok, baseline}
         else
           {:error, :missing_hash}
         end
 
       _ ->
         {:error, :unsupported_check_type}
+    end
+  end
+
+  defp verify_artifact_access(nil, _instance), do: {:ok, nil}
+
+  defp verify_artifact_access(artifact_id, instance) do
+    case Runtime.get_artifact(instance.actor_id, instance.id, artifact_id) do
+      {:ok, _} -> {:ok, artifact_id}
+      {:error, _} -> {:error, :screenshot_artifact_unavailable}
     end
   end
 

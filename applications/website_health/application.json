@@ -272,6 +272,22 @@
             "monitor_id": {"type": "string"}
           }
         }
+      },
+      {
+        "id": "website_health.accept_content_change",
+        "name": "Accept content change",
+        "description": "Accept a detected content change as the new baseline for a monitoring check. The hash is derived server-side from the recorded check result.",
+        "inputSchema": {
+          "type": "object",
+          "required": ["page_id", "check_result_id", "check_type"],
+          "additionalProperties": false,
+          "properties": {
+            "page_id": {"type": "string"},
+            "check_result_id": {"type": "string"},
+            "check_type": {"type": "string", "enum": ["content_hash", "link_set_changed", "visual_regression", "content_region"]},
+            "selector": {"type": "string", "description": "Required for selector-scoped checks (content_hash, content_region)."}
+          }
+        }
       }
     ],
     "queries": [

@@ -327,7 +327,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp maybe_put_assertions(input, _), do: input
 
   # Adds explicit capture requests for check types that need them.
-  # accessibility_critical requires the accessibility capture; visual_regression requires screenshot.
   defp maybe_put_captures(input, all_checks) do
     captures =
       []
@@ -339,6 +338,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       |> then(fn c ->
         if Enum.any?(all_checks, fn ch -> ch["type"] == "visual_regression" end),
           do: [%{"name" => "screenshot", "operation" => "screenshot"} | c],
+          else: c
+      end)
+      |> then(fn c ->
+        if Enum.any?(all_checks, fn ch -> ch["type"] == "link_set_changed" end),
+          do: [%{"name" => "inspect_links", "operation" => "inspect_links"} | c],
           else: c
       end)
 
@@ -666,30 +670,55 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
   defp apply_content_checks(output, [], _storage_ctx), do: {output, []}
 
   defp apply_content_checks(output, content_checks, storage_ctx) do
-    links = get_in(output, ["captures", "inspect_links", "links"]) || []
-    link_hash = compute_link_hash(links)
+    inspect_links_data = get_in(output, ["captures", "inspect_links"])
+
+    {links, links_available} =
+      case inspect_links_data do
+        nil -> {[], false}
+        data -> {Map.get(data, "links") || [], true}
+      end
+
+    link_hash = if links_available, do: compute_link_hash(links), else: nil
 
     {synthetic, baselines} =
       Enum.reduce(content_checks, {[], []}, fn check, {results, baselines} ->
         case check["type"] do
           "link_set_changed" ->
-            baseline = check["baseline_hash"]
-
-            if is_nil(baseline) do
-              # First run: auto-capture baseline silently; page stays healthy.
-              {results, [%{type: "link_set_changed", baseline_hash: link_hash} | baselines]}
-            else
-              passed = link_hash == baseline
-
-              result =
-                %{"type" => "link_set_changed", "passed" => passed, "current_hash" => link_hash}
-                |> then(fn r ->
-                  if passed,
-                    do: r,
-                    else: Map.merge(r, %{"baseline_hash" => baseline, "links" => links})
-                end)
+            if is_nil(link_hash) do
+              result = %{
+                "type" => "link_set_changed",
+                "passed" => nil,
+                "reason" => "capture_not_available"
+              }
 
               {[result | results], baselines}
+            else
+              baseline = check["baseline_hash"]
+
+              if is_nil(baseline) do
+                # First run: auto-capture baseline silently; page stays healthy.
+                {results, [%{type: "link_set_changed", baseline_hash: link_hash} | baselines]}
+              else
+                passed = link_hash == baseline
+
+                result =
+                  %{
+                    "type" => "link_set_changed",
+                    "passed" => passed,
+                    "current_hash" => link_hash
+                  }
+                  |> then(fn r ->
+                    if passed,
+                      do: r,
+                      else:
+                        Map.merge(r, %{
+                          "baseline_hash" => baseline,
+                          "links" => Enum.map(links, fn l -> l["href"] || "" end)
+                        })
+                  end)
+
+                {[result | results], baselines}
+              end
             end
 
           "accessibility_critical" ->
@@ -779,13 +808,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     {enriched, Enum.reverse(baselines)}
   end
 
-  defp compute_link_hash([]) do
-    "sha256:" <> Base.encode16(:crypto.hash(:sha256, ""), case: :lower)
-  end
-
   defp compute_link_hash(links) do
     links
-    |> Enum.map(fn l -> l |> to_string() |> String.trim() |> String.downcase() end)
+    |> Enum.map(fn l -> (l["href"] || l[:href] || "") |> String.trim() |> String.downcase() end)
+    |> Enum.reject(&(&1 == ""))
     |> Enum.sort()
     |> Enum.uniq()
     |> Enum.join("\n")
@@ -859,11 +885,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       } = storage_ctx
 
       payload = Jason.encode!(%{"links" => discovered_links, "count" => length(discovered_links)})
-      resource_type = "com.contexla.application.website-health/crawl_result"
+      resource_type = "com.contexla.application.website-health/inspected_links"
       resource_id = "#{mid}:#{pid}:#{run_id}"
 
       case Runtime.store_artifact(actor_id, instance_id, resource_type, resource_id, %{
-             filename: "links.json",
+             filename: "inspected_links.json",
              content_type: "application/json",
              bytes: payload
            }) do
@@ -873,14 +899,20 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
           Map.put(
             output,
             "artifacts",
-            Map.put(artifacts, "crawl_result", %{
+            Map.put(artifacts, "inspected_links", %{
               "id" => artifact.id,
               "filename" => artifact.filename
             })
           )
 
-        _ ->
-          output
+        {:error, _} ->
+          artifact_errors = Map.get(output, "artifact_errors") || %{}
+
+          Map.put(
+            output,
+            "artifact_errors",
+            Map.put(artifact_errors, "inspected_links", "storage_failed")
+          )
       end
     end
   end
@@ -926,7 +958,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
       "failed_network_requests" => failed_network_requests,
       "performance" => performance,
       "artifacts" => Map.get(output, "artifacts") || %{},
-      "artifact_keys" => Map.get(output, "artifact_keys") || %{}
+      "artifact_keys" => Map.get(output, "artifact_keys") || %{},
+      "artifact_errors" => Map.get(output, "artifact_errors") || %{}
     }
 
     {health_verdict, response_time_ms, evidence}
