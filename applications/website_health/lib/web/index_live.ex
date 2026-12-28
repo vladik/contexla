@@ -2,7 +2,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
   use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.WebsiteHealth.{Monitors, Runs}
+  alias Contexla.Applications.WebsiteHealth.{HealthSlots, Monitors, Runs}
 
   @creation_intervals [
     {"Manual only (no schedule)", "off"},
@@ -293,7 +293,14 @@ defmodule Contexla.Applications.WebsiteHealth.Web.IndexLive do
 
   defp load_state(socket) do
     instance = socket.assigns.instance
-    monitors = Monitors.list(instance.id)
+
+    monitors =
+      instance.id
+      |> Monitors.list()
+      |> Enum.map(fn m ->
+        Map.put(m, :health_state, HealthSlots.compute_monitor_health_state(m.id))
+      end)
+
     page_counts = Monitors.page_counts(instance.id)
     health_counts = Monitors.page_health_counts(instance.id)
 

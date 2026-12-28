@@ -4,6 +4,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   alias Contexla.Applications.Sdk.{Instance, Runtime, Browsing}
 
   alias Contexla.Applications.WebsiteHealth.{
+    HealthSlots,
     Monitors,
     Pages,
     Reports,
@@ -1613,8 +1614,20 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   # ── Private helpers ───────────────────────────────────────────────────────
 
   defp load_state(socket) do
-    monitor = socket.assigns.monitor
-    pages = Pages.list_for_monitor(monitor.id)
+    monitor =
+      socket.assigns.monitor
+      |> Map.put(
+        :health_state,
+        HealthSlots.compute_monitor_health_state(socket.assigns.monitor.id)
+      )
+
+    pages =
+      monitor.id
+      |> Pages.list_for_monitor()
+      |> Enum.map(fn p ->
+        Map.put(p, :health_state, HealthSlots.compute_page_health_state(p.id))
+      end)
+
     latest = Pages.latest_results_for_monitor(monitor.id)
     history = Pages.history_per_page(monitor.id, hours: 24)
     latest_run = Runs.latest_for_monitor(monitor.id)
@@ -1626,6 +1639,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     broken_counts = compute_broken_counts(latest)
 
     socket
+    |> assign(:monitor, monitor)
     |> assign(:pages, pages)
     |> assign(:latest, latest)
     |> assign(:history, history)

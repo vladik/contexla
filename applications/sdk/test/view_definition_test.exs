@@ -22,7 +22,13 @@ defmodule Contexla.Applications.Sdk.Test.ViewDefinitionTest do
   @base_surfaces [
     %Surface{id: :new, path: "new", module: __MODULE__, role: :new},
     %Surface{id: :home, path: "home", module: __MODULE__, role: :instance, default: true},
-    %Surface{id: :settings, path: "settings", module: __MODULE__, role: :instance, kind: :settings}
+    %Surface{
+      id: :settings,
+      path: "settings",
+      module: __MODULE__,
+      role: :instance,
+      kind: :settings
+    }
   ]
 
   defmodule ValidAppWithViews do
