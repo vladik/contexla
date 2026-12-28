@@ -2,30 +2,41 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
   @moduledoc """
   Runs one Endpoint Probe check for a single (monitor, page, operation) combination.
 
-  Supports operations: http_check, inspect_certificate, resolve_dns, check_domain_expiry.
+  Supports operations: http_check, inspect_certificate, resolve_dns.
 
   Uses the async request_tool → poll pattern:
   - First run (no invocation_id): requests the tool, reschedules.
-  - Subsequent runs: polls the invocation, then saves a CheckResult and enqueues
-    HealthProcessorWorker to run the state machine.
+  - Subsequent runs: polls the invocation, then saves a CheckResult and (for
+    non-informational operations) enqueues HealthProcessorWorker to run the state machine.
+
+  DNS (resolve_dns) and certificate (inspect_certificate) results are saved as evidence
+  but are informational — they do not enter the health state machine and do not open
+  health issues or affect website health state.
 
   Worker failure on the final attempt (invocation failed/timed_out/cancelled) saves
   a CheckResult with health_verdict: :unknown so the state machine treats it as an
   infrastructure failure rather than a successful passing check.
+
+  When a run_id is present in job args, this worker atomically increments
+  jobs_completed on the Run and enqueues AggregateWorker when it is the last job.
   """
 
   use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
 
   require Logger
 
-  alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.WebsiteHealth.CheckResult
-  alias Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker
+  alias Contexla.Applications.Sdk.{Runtime, Worker}
+  alias Contexla.Applications.WebsiteHealth.{CheckResult, Runs}
+  alias Contexla.Applications.WebsiteHealth.Workers.{AggregateWorker, HealthProcessorWorker}
 
   @tool_id "com.contexla.tool.endpoint-probe"
   @tool_version "0.1.0"
   @poll_delay_seconds 5
   @queue_timeout_seconds 60
+
+  # Operations whose results are saved for evidence but do not enter the health
+  # state machine (no slots, no issues, no health state changes).
+  @informational_operations ~w(resolve_dns inspect_certificate)
 
   # --- Poll leg (invocation_id present) ---
 
@@ -116,23 +127,20 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
     }
   end
 
-  defp build_tool_input(%{operation: "check_domain_expiry", domain: domain}) do
-    %{"operation" => "check_domain_expiry", "domain" => domain}
-  end
-
   # --- Result interpretation: probe output → health_verdict ---
 
-  defp interpret_result("http_check", {:ok, %{"status_code" => code, "response_time_ms" => rt}}) do
+  @doc false
+  def interpret_result("http_check", {:ok, %{"status_code" => code, "response_time_ms" => rt}}) do
     verdict = if code in 200..299, do: :healthy, else: :failed
     {verdict, rt, nil}
   end
 
-  defp interpret_result("http_check", {:ok, %{"status_code" => code}}) do
+  def interpret_result("http_check", {:ok, %{"status_code" => code}}) do
     verdict = if code in 200..299, do: :healthy, else: :failed
     {verdict, nil, if(verdict == :failed, do: "HTTP #{code}")}
   end
 
-  defp interpret_result("inspect_certificate", {:ok, %{"days_until_expiry" => days}}) do
+  def interpret_result("inspect_certificate", {:ok, %{"days_until_expiry" => days}}) do
     verdict =
       cond do
         days <= 7 -> :failed
@@ -143,33 +151,14 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
     {verdict, nil, nil}
   end
 
-  defp interpret_result("resolve_dns", {:ok, %{"count" => count}}) do
+  def interpret_result("resolve_dns", {:ok, %{"count" => count}}) do
     if count > 0, do: {:healthy, nil, nil}, else: {:failed, nil, "No DNS records found"}
   end
 
-  defp interpret_result("check_domain_expiry", {:ok, %{"available" => true}}) do
-    {:failed, nil, "Domain is not registered"}
-  end
-
-  defp interpret_result(
-         "check_domain_expiry",
-         {:ok, %{"available" => false, "days_until_expiry" => days}}
-       ) do
-    verdict =
-      cond do
-        is_nil(days) -> :healthy
-        days <= 7 -> :failed
-        days <= 30 -> :degraded
-        true -> :healthy
-      end
-
-    {verdict, nil, nil}
-  end
-
-  defp interpret_result(_op, {:ok, _output}), do: {:healthy, nil, nil}
-  defp interpret_result(_op, {:error, :timed_out}), do: {:unknown, nil, "check_timeout"}
-  defp interpret_result(_op, {:error, :cancelled}), do: {:unknown, nil, "check_cancelled"}
-  defp interpret_result(_op, {:error, reason}), do: {:unknown, nil, to_string(reason)}
+  def interpret_result(_op, {:ok, _output}), do: {:healthy, nil, nil}
+  def interpret_result(_op, {:error, :timed_out}), do: {:unknown, nil, "check_timeout"}
+  def interpret_result(_op, {:error, :cancelled}), do: {:unknown, nil, "check_cancelled"}
+  def interpret_result(_op, {:error, reason}), do: {:unknown, nil, to_string(reason)}
 
   # --- Save check result + enqueue health processor ---
 
@@ -207,7 +196,20 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
          |> CheckResult.changeset(check_attrs)
          |> Runtime.repo!().insert() do
       {:ok, check_result} ->
+        run_id = args["run_id"]
+
+        if run_id do
+          step_status = if health_verdict == :healthy, do: :done, else: :failed
+          Runs.update_step(run_id, execution_cycle_id, step_status)
+        end
+
         enqueue_processor(check_result, base)
+
+        if run_id do
+          complete_endpoint_step(run_id, base.instance_id, base.actor_id)
+        else
+          :ok
+        end
 
       {:error, reason} ->
         Logger.error("EndpointCheckWorker: failed to record check: #{inspect(reason)}")
@@ -229,8 +231,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
     %{"operation" => base.operation}
     |> maybe_put("url", base[:url])
     |> maybe_put("hostname", base[:hostname])
-    |> maybe_put("domain", base[:domain])
     |> maybe_put("port", base[:port])
+  end
+
+  # DNS and certificate results are informational: saved as evidence, not health state.
+  defp enqueue_processor(_check_result, %{operation: op}) when op in @informational_operations do
+    :ok
   end
 
   defp enqueue_processor(check_result, base) do
@@ -246,6 +252,40 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
     :ok
   end
 
+  # Atomically increments jobs_completed on the Run and enqueues AggregateWorker
+  # when this is the last endpoint job to complete.
+  defp complete_endpoint_step(run_id, instance_id, actor_id) do
+    repo = Runtime.repo!()
+    run_schema = Contexla.Applications.WebsiteHealth.Run
+
+    Ecto.Multi.new()
+    |> Ecto.Multi.run(:run, fn repo, _ ->
+      import Ecto.Query, only: [from: 2]
+      repo.update_all(from(r in run_schema, where: r.id == ^run_id), inc: [jobs_completed: 1])
+
+      case repo.get(run_schema, run_id) do
+        nil -> {:error, :run_not_found}
+        run -> {:ok, run}
+      end
+    end)
+    |> Ecto.Multi.run(:maybe_aggregate, fn _repo, %{run: run} ->
+      if run.jobs_completed >= run.jobs_total do
+        Queue.enqueue(
+          AggregateWorker.new(%{
+            "run_id" => run_id,
+            "instance_id" => instance_id,
+            "actor_id" => actor_id,
+            "monitor_id" => run.monitor_id
+          })
+        )
+      else
+        {:ok, :not_last}
+      end
+    end)
+    |> repo.transaction()
+    |> Worker.normalize_transaction()
+  end
+
   defp extract_base(args) do
     %{
       instance_id: args["instance_id"],
@@ -255,7 +295,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
       operation: args["operation"],
       url: args["url"],
       hostname: args["hostname"],
-      domain: args["domain"],
       port: args["port"],
       record_type: args["record_type"],
       timeout_ms: args["timeout_ms"],
@@ -286,7 +325,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.EndpointCheckWorker do
     |> maybe_put("redirect_count", output["redirect_count"])
     |> maybe_put("ssl_expiry_days", output["days_until_expiry"])
     |> maybe_put("dns_records", output["records"])
-    |> maybe_put("domain_expiry_date", output["expiry_date"])
   end
 
   defp build_evidence(_op, {:error, reason}) do

@@ -13,7 +13,7 @@
   "queues": [
     {"name": "website_health_default", "concurrency": 5}
   ],
-  "tools": ["com.contexla.tool.web-browser"],
+  "tools": ["com.contexla.tool.web-browser", "com.contexla.tool.endpoint-probe"],
   "surfaces": [
     {
       "id": "new",

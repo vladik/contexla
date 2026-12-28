@@ -104,30 +104,36 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
   def execute_operation("website_health.delete_monitor", %Instance{} = instance, %{
         "monitor_id" => monitor_id
       }) do
-    deactivate_monitor_slots(monitor_id)
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      deactivate_monitor_slots(monitor_id)
 
-    ScheduledOperations.delete_for_monitor(monitor_id)
+      ScheduledOperations.delete_for_monitor(monitor_id)
 
-    schedules = Runtime.list_schedules(monitor_id, instance.id)
+      schedules = Runtime.list_schedules(monitor_id, instance.id)
 
-    Enum.each(schedules, fn s -> Runtime.delete_schedule(instance.actor_id, instance.id, s.id) end)
+      Enum.each(schedules, fn s ->
+        Runtime.delete_schedule(instance.actor_id, instance.id, s.id)
+      end)
 
-    case Monitors.delete(monitor_id, instance.id) do
-      {:ok, _} -> {:ok, %{"deleted" => true}}
-      {:error, reason} -> {:error, reason}
+      case Monitors.delete(monitor_id, instance.id) do
+        {:ok, _} -> {:ok, %{"deleted" => true}}
+        {:error, reason} -> {:error, reason}
+      end
     end
   end
 
   def execute_operation("website_health.run_monitor", %Instance{} = instance, %{
         "monitor_id" => monitor_id
       }) do
-    Runtime.enqueue(RunWorker, %{
-      "instance_id" => instance.id,
-      "actor_id" => instance.actor_id,
-      "monitor_id" => monitor_id
-    })
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      Runtime.enqueue(RunWorker, %{
+        "instance_id" => instance.id,
+        "actor_id" => instance.actor_id,
+        "monitor_id" => monitor_id
+      })
 
-    {:ok, %{"queued" => true}}
+      {:ok, %{"queued" => true}}
+    end
   end
 
   # Defensive fallback: schedule fires without monitor_id (e.g. created by an older code version).
@@ -157,13 +163,15 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
       }) do
     alias Contexla.Applications.WebsiteHealth.Workers.SitemapWorker
 
-    Runtime.enqueue(SitemapWorker, %{
-      "monitor_id" => monitor_id,
-      "instance_id" => instance.id,
-      "actor_id" => instance.actor_id
-    })
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      Runtime.enqueue(SitemapWorker, %{
+        "monitor_id" => monitor_id,
+        "instance_id" => instance.id,
+        "actor_id" => instance.actor_id
+      })
 
-    {:ok, %{"queued" => true}}
+      {:ok, %{"queued" => true}}
+    end
   end
 
   # --- Page operations ---
@@ -173,9 +181,11 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
     url = Map.get(params, "url")
     attrs = %{"name" => name, "path" => path, "url" => url}
 
-    case Pages.add(monitor_id, instance.id, attrs) do
-      {:ok, page} -> {:ok, %{"page_id" => page.id, "name" => page.name}}
-      {:error, reason} -> {:error, reason}
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      case Pages.add(monitor_id, instance.id, attrs) do
+        {:ok, page} -> {:ok, %{"page_id" => page.id, "name" => page.name}}
+        {:error, reason} -> {:error, reason}
+      end
     end
   end
 
@@ -195,13 +205,15 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
       }) do
     alias Contexla.Applications.WebsiteHealth.Workers.ProposeChecksWorker
 
-    Runtime.enqueue(ProposeChecksWorker, %{
-      "page_id" => page_id,
-      "instance_id" => instance.id,
-      "actor_id" => instance.actor_id
-    })
+    with {:ok, _page} <- Pages.get(page_id, instance.id) do
+      Runtime.enqueue(ProposeChecksWorker, %{
+        "page_id" => page_id,
+        "instance_id" => instance.id,
+        "actor_id" => instance.actor_id
+      })
 
-    {:ok, %{"queued" => true}}
+      {:ok, %{"queued" => true}}
+    end
   end
 
   def execute_operation(
@@ -247,39 +259,45 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
         "monitor_id" => monitor_id,
         "cron_expression" => cron
       }) do
-    schedules = Runtime.list_schedules(monitor_id, instance.id)
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      schedules = Runtime.list_schedules(monitor_id, instance.id)
 
-    result =
-      case schedules do
-        [%{id: schedule_id} | _] ->
-          Runtime.update_schedule(instance.actor_id, instance.id, schedule_id, %{
-            cron_expression: cron,
-            args: %{"monitor_id" => monitor_id}
-          })
+      result =
+        case schedules do
+          [%{id: schedule_id} | _] ->
+            Runtime.update_schedule(instance.actor_id, instance.id, schedule_id, %{
+              cron_expression: cron,
+              args: %{"monitor_id" => monitor_id}
+            })
 
-        [] ->
-          Runtime.create_schedule(instance.actor_id, instance.id, %{
-            operation_id: "website_health.run_monitor",
-            cron_expression: cron,
-            resource_id: monitor_id,
-            args: %{"monitor_id" => monitor_id}
-          })
+          [] ->
+            Runtime.create_schedule(instance.actor_id, instance.id, %{
+              operation_id: "website_health.run_monitor",
+              cron_expression: cron,
+              resource_id: monitor_id,
+              args: %{"monitor_id" => monitor_id}
+            })
+        end
+
+      case result do
+        {:ok, _} -> {:ok, %{"scheduled" => true}}
+        {:error, reason} -> {:error, reason}
       end
-
-    case result do
-      {:ok, _} -> {:ok, %{"scheduled" => true}}
-      {:error, reason} -> {:error, reason}
     end
   end
 
   def execute_operation("website_health.delete_schedule", %Instance{} = instance, %{
         "monitor_id" => monitor_id
       }) do
-    schedules = Runtime.list_schedules(monitor_id, instance.id)
+    with {:ok, _monitor} <- Monitors.get(monitor_id, instance.id) do
+      schedules = Runtime.list_schedules(monitor_id, instance.id)
 
-    Enum.each(schedules, fn s -> Runtime.delete_schedule(instance.actor_id, instance.id, s.id) end)
+      Enum.each(schedules, fn s ->
+        Runtime.delete_schedule(instance.actor_id, instance.id, s.id)
+      end)
 
-    {:ok, %{"deleted" => true}}
+      {:ok, %{"deleted" => true}}
+    end
   end
 
   # --- Query operations ---

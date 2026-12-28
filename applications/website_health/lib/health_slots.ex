@@ -5,8 +5,8 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
   alias Contexla.Applications.WebsiteHealth.HealthSlot
 
   # Default stale window. Slots not checked within this window transition to :unknown
-  # during the next monitor run. Configurable per-schedule in Phase 2.
-  @default_stale_seconds 7_200
+  # during the next monitor run. Override per-monitor via health_policy["stale_after_seconds"].
+  @default_stale_seconds 86_400
 
   # Nullable dimension fields — used to build exact-match queries with IS NULL support
   @nullable_dims [
@@ -74,10 +74,18 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
   end
 
   def update_from_check(slot, check_result, policy) do
-    if slot.execution_cycle_id && slot.execution_cycle_id == check_result.execution_cycle_id do
-      {:ok, slot, :no_change}
-    else
-      apply_verdict(slot, check_result, policy)
+    cond do
+      slot.execution_cycle_id == check_result.execution_cycle_id ->
+        {:ok, slot, :no_change}
+
+      # Discard delayed older observations — a result checked before the slot's
+      # last_checked_at carries stale state and must not overwrite a newer verdict.
+      not is_nil(slot.last_checked_at) and not is_nil(check_result.checked_at) and
+          DateTime.compare(check_result.checked_at, slot.last_checked_at) == :lt ->
+        {:ok, slot, :no_change}
+
+      true ->
+        apply_verdict(slot, check_result, policy)
     end
   end
 
@@ -185,15 +193,16 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
 
   # --- Internal ---
 
-  defp apply_verdict(slot, %{health_verdict: :unknown} = cr, _policy) do
+  defp apply_verdict(slot, %{health_verdict: :unknown} = cr, policy) do
     now = DateTime.utc_now(:second)
+    stale_secs = Map.get(policy, "stale_after_seconds", @default_stale_seconds)
 
     changes = %{
       health_state: :unknown,
       last_check_result_id: cr.id,
       execution_cycle_id: cr.execution_cycle_id,
       last_checked_at: now,
-      stale_after: DateTime.add(now, @default_stale_seconds)
+      stale_after: DateTime.add(now, stale_secs)
       # consecutive counters preserved — unknown is not a signal
       # last_confirmed_verdict preserved
     }
@@ -209,6 +218,7 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
     now = DateTime.utc_now(:second)
     failure_threshold = Map.get(policy, "failure_threshold", 1)
     recovery_threshold = Map.get(policy, "recovery_threshold", 1)
+    stale_secs = Map.get(policy, "stale_after_seconds", @default_stale_seconds)
 
     {new_successes, new_failures} =
       case verdict do
@@ -235,7 +245,7 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
       last_check_result_id: cr.id,
       execution_cycle_id: cr.execution_cycle_id,
       last_checked_at: now,
-      stale_after: DateTime.add(now, @default_stale_seconds)
+      stale_after: DateTime.add(now, stale_secs)
     }
 
     changes =

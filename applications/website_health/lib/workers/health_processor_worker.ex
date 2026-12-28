@@ -3,11 +3,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
   Processes a completed check result through the health state machine.
 
   Steps:
-  1. Upsert the HealthSlot for the check's execution dimensions.
-  2. Apply the state machine transition based on health_verdict.
-  3. Recompute page and monitor health_state from all active slots.
-  4. Open, update, or recover HealthIssues based on the verdict.
-  5. Send notifications on issue open or recovery.
+  1. Guard: skip if monitor or page no longer exists (stale job after deletion).
+  2. Upsert the HealthSlot for the check's execution dimensions.
+  3. Apply the state machine transition based on health_verdict.
+  4. Recompute page and monitor health_state from all active slots.
+  5. Open, update, or recover HealthIssues based on the verdict.
+  6. Send notifications on issue open or recovery.
   """
 
   use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 3
@@ -38,42 +39,61 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
     check_result = repo.get!(CheckResult, cr_id)
 
-    dims = %{
-      monitor_id: monitor_id,
-      page_id: page_id,
-      instance_id: instance_id,
-      operation: operation,
-      browser_profile_id: check_result.browser_profile_id,
-      session_profile_id: check_result.session_profile_id,
-      scenario_id: check_result.scenario_id,
-      identity_id: check_result.identity_id,
-      location_id: check_result.location_id,
-      backend_identity: check_result.backend_identity
-    }
+    with {:ok, monitor} <- Monitors.get(monitor_id, instance_id),
+         :ok <- verify_page_exists(page_id, instance_id) do
+      policy = monitor.health_policy || %{}
 
-    monitor = Monitors.get!(monitor_id)
-    policy = monitor.health_policy || %{}
+      dims = %{
+        monitor_id: monitor_id,
+        page_id: page_id,
+        instance_id: instance_id,
+        operation: operation,
+        browser_profile_id: check_result.browser_profile_id,
+        session_profile_id: check_result.session_profile_id,
+        scenario_id: check_result.scenario_id,
+        identity_id: check_result.identity_id,
+        location_id: check_result.location_id,
+        backend_identity: check_result.backend_identity
+      }
 
-    with {:ok, slot} <- HealthSlots.get_or_create(dims),
-         {:ok, updated_slot, change} <- HealthSlots.update_from_check(slot, check_result, policy) do
-      if change == :state_updated do
-        recompute_aggregates(monitor_id, page_id)
+      with {:ok, slot} <- HealthSlots.get_or_create(dims),
+           {:ok, updated_slot, change} <-
+             HealthSlots.update_from_check(slot, check_result, policy) do
+        if change == :state_updated do
+          recompute_aggregates(monitor_id, page_id)
 
-        if updated_slot.active do
-          process_issues(
-            updated_slot.health_state,
-            check_result,
-            slot.id,
-            monitor_id,
-            instance_id,
-            page_id,
-            operation,
-            actor_id
-          )
+          if updated_slot.active do
+            process_issues(
+              updated_slot.health_state,
+              check_result,
+              slot.id,
+              monitor,
+              instance_id,
+              page_id,
+              operation,
+              actor_id
+            )
+          end
         end
-      end
 
-      run_stale_detection(monitor_id)
+        run_stale_detection(monitor_id)
+      end
+    else
+      {:error, :not_found} ->
+        # Monitor or page was deleted while this job was queued — nothing to process.
+        :ok
+
+      {:error, :page_not_found} ->
+        :ok
+    end
+  end
+
+  defp verify_page_exists(nil, _instance_id), do: :ok
+
+  defp verify_page_exists(page_id, instance_id) do
+    case Pages.get(page_id, instance_id) do
+      {:ok, _} -> :ok
+      {:error, :not_found} -> {:error, :page_not_found}
     end
   end
 
@@ -120,7 +140,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
          slot_state,
          check_result,
          slot_id,
-         monitor_id,
+         monitor,
          instance_id,
          page_id,
          operation,
@@ -131,7 +151,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
         open_infrastructure_issue(
           check_result,
           slot_id,
-          monitor_id,
+          monitor,
           instance_id,
           page_id,
           operation,
@@ -147,7 +167,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
         open_operation_issue(
           check_result,
           slot_id,
-          monitor_id,
+          monitor,
           instance_id,
           page_id,
           operation,
@@ -156,7 +176,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
         )
 
       {:healthy, _} ->
-        recover_issues(monitor_id, page_id, operation, slot_id, actor_id)
+        recover_issues(monitor, page_id, operation, slot_id, actor_id)
     end
 
     :ok
@@ -165,12 +185,14 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
   defp open_infrastructure_issue(
          check_result,
          slot_id,
-         monitor_id,
+         monitor,
          instance_id,
          page_id,
          operation,
          actor_id
        ) do
+    monitor_id = monitor.id
+
     fingerprint =
       HealthIssues.compute_fingerprint(monitor_id, page_id, operation, "infrastructure", nil)
 
@@ -196,7 +218,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
     case HealthIssues.open_or_update(attrs) do
       {:ok, issue, :opened} ->
-        notify_opened(issue, monitor_id, actor_id)
+        notify_opened(issue, monitor, actor_id)
 
       _ ->
         :ok
@@ -206,13 +228,15 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
   defp open_operation_issue(
          check_result,
          slot_id,
-         monitor_id,
+         monitor,
          instance_id,
          page_id,
          operation,
          verdict,
          actor_id
        ) do
+    monitor_id = monitor.id
+
     # For endpoint checks without explicit assertion_results, treat the probe verdict
     # as a single assertion keyed by operation name.
     fingerprint =
@@ -228,8 +252,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
     category =
       cond do
-        operation == "inspect_certificate" -> :ssl
-        operation == "resolve_dns" -> :dns
         verdict == :degraded -> :performance
         true -> :assertion
       end
@@ -253,15 +275,16 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
     case HealthIssues.open_or_update(attrs) do
       {:ok, issue, :opened} ->
-        notify_opened(issue, monitor_id, actor_id)
+        notify_opened(issue, monitor, actor_id)
 
       _ ->
         :ok
     end
   end
 
-  defp recover_issues(monitor_id, page_id, operation, slot_id, actor_id) do
-    # Attempt recovery of both the operation issue and the infrastructure issue
+  defp recover_issues(monitor, page_id, operation, slot_id, actor_id) do
+    monitor_id = monitor.id
+
     op_fingerprint =
       HealthIssues.compute_fingerprint(
         monitor_id,
@@ -276,20 +299,19 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
     for fp <- [op_fingerprint, infra_fingerprint] do
       case HealthIssues.maybe_recover(monitor_id, fp, slot_id) do
-        {:ok, :recovered, issue} -> notify_recovered(issue, monitor_id, actor_id)
+        {:ok, :recovered, issue} -> notify_recovered(issue, monitor, actor_id)
         _ -> :ok
       end
     end
 
     # Also recover any remaining open issues that list this slot as contributing
     HealthIssues.recover_all_for_slot(monitor_id, slot_id)
-    |> Enum.each(fn {:ok, :recovered, issue} -> notify_recovered(issue, monitor_id, actor_id) end)
+    |> Enum.each(fn {:ok, :recovered, issue} -> notify_recovered(issue, monitor, actor_id) end)
   end
 
   # --- Notifications ---
 
-  defp notify_opened(issue, monitor_id, _actor_id) do
-    monitor = Monitors.get!(monitor_id)
+  defp notify_opened(issue, monitor, _actor_id) do
     group_id = get_in(monitor.notification_policy, ["group_id"])
 
     subject = "New #{severity_label(issue.severity)} issue: #{category_label(issue.category)}"
@@ -301,12 +323,11 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
     Runtime.notify(group_id, subject, body, %{
       "issue_id" => issue.id,
-      "monitor_id" => monitor_id
+      "monitor_id" => monitor.id
     })
   end
 
-  defp notify_recovered(issue, monitor_id, _actor_id) do
-    monitor = Monitors.get!(monitor_id)
+  defp notify_recovered(issue, monitor, _actor_id) do
     group_id = get_in(monitor.notification_policy, ["group_id"])
 
     subject = "Recovered: #{category_label(issue.category)}"
@@ -318,7 +339,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.HealthProcessorWorker do
 
     Runtime.notify(group_id, subject, body, %{
       "issue_id" => issue.id,
-      "monitor_id" => monitor_id
+      "monitor_id" => monitor.id
     })
   end
 

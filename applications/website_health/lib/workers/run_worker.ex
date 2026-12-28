@@ -1,7 +1,10 @@
 defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   @moduledoc "Creates a Run for a single Monitor and fans out one SnapshotWorker per (page × profile)."
 
-  use Contexla.Applications.Sdk.Worker, queue: :website_health_default, max_attempts: 1
+  use Contexla.Applications.Sdk.Worker,
+    queue: :website_health_default,
+    max_attempts: 1,
+    unique: [period: 300, states: [:available, :scheduled, :executing], keys: [:monitor_id]]
 
   require Logger
 
@@ -13,15 +16,23 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   def perform(%Job{
         args: %{"instance_id" => instance_id, "actor_id" => actor_id, "monitor_id" => monitor_id}
       }) do
-    monitor = Monitors.get!(monitor_id)
-    pages = Pages.list_for_monitor(monitor_id)
-    browser_profile_ids = monitor.browser_profile_ids || []
+    case Monitors.get(monitor_id, instance_id) do
+      {:error, :not_found} ->
+        {:error, :monitor_not_found}
 
-    if pages == [] do
-      Logger.info("WebsiteHealth RunWorker: no pages for monitor #{monitor_id}, skipping")
-      :ok
-    else
-      fan_out(instance_id, actor_id, monitor, pages, browser_profile_ids)
+      {:ok, %{operational_state: :paused} = monitor} ->
+        Logger.info("WebsiteHealth RunWorker: monitor #{monitor.id} is paused, skipping cycle")
+        :ok
+
+      {:ok, monitor} ->
+        pages = Pages.list_for_monitor(monitor_id)
+
+        if pages == [] do
+          create_no_pages_run(instance_id, actor_id, monitor_id)
+        else
+          browser_profile_ids = effective_browser_profiles(monitor)
+          fan_out(instance_id, actor_id, monitor, pages, browser_profile_ids)
+        end
     end
   end
 
@@ -50,27 +61,82 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
     end
   end
 
+  # Derives effective browser profile IDs from monitor config.
+  #   - explicit browser_profile_ids take precedence
+  #   - execution_config["mode"] == "browser" with no profiles → [nil] (browser with nil/default profile)
+  #   - otherwise → [] (HTTP-only endpoint checks only)
+  @doc false
+  def effective_browser_profiles(%{browser_profile_ids: ids}) when is_list(ids) and ids != [] do
+    ids
+  end
+
+  def effective_browser_profiles(%{execution_config: %{"mode" => "browser"}}) do
+    [nil]
+  end
+
+  def effective_browser_profiles(_monitor) do
+    []
+  end
+
+  # Creates a Run immediately marked failed when the monitor has no pages configured.
+  defp create_no_pages_run(instance_id, actor_id, monitor_id) do
+    Logger.info(
+      "WebsiteHealth RunWorker: no pages for monitor #{monitor_id}, creating failed run"
+    )
+
+    case Runs.create(instance_id, actor_id, 0, %{}, monitor_id: monitor_id) do
+      {:ok, run} -> Runs.mark_failed(run.id, "no_pages_configured")
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   defp fan_out(instance_id, actor_id, monitor, pages, browser_profile_ids) do
     base_url = monitor.base_url || ""
-    # triples: {page, browser_profile_id, requested_location | nil}
+
+    # Stable epoch-based reference for endpoint execution_cycle_ids.
+    # Created once per fan-out so all endpoint checks in this cycle share the same prefix.
+    run_ref = "#{monitor.id}:#{System.system_time(:millisecond)}"
+
+    # triples: {page, browser_profile_id | nil, requested_location | nil}
     triples =
       for page <- pages,
           profile_id <- browser_profile_ids,
           location <- locations_for_page(page, monitor),
           do: {page, profile_id, location}
 
-    jobs_total = length(triples)
+    {http_specs, cert_specs, dns_specs} =
+      build_endpoint_specs(instance_id, actor_id, monitor, pages, run_ref, base_url)
+
+    all_endpoint_specs = http_specs ++ cert_specs ++ dns_specs
+
+    endpoint_steps =
+      Map.new(all_endpoint_specs, fn spec -> {spec["execution_cycle_id"], "pending"} end)
 
     if triples == [] do
-      enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, nil, base_url)
-      :ok
+      # HTTP-only: create a Run tracking only endpoint checks
+      endpoint_total = length(all_endpoint_specs)
+
+      case Runs.create(instance_id, actor_id, endpoint_total, endpoint_steps,
+             monitor_id: monitor.id
+           ) do
+        {:error, reason} ->
+          {:error, reason}
+
+        {:ok, run} ->
+          enqueue_endpoint_jobs(all_endpoint_specs, run.id)
+          :ok
+      end
     else
-      initial_steps =
+      # Browser + endpoint: create Run tracking both browser and endpoint jobs
+      browser_steps =
         for {page, profile_id, location} <- triples,
             into: %{},
-            do: {"#{page.id}:#{profile_id}:#{location || "any"}", "pending"}
+            do: {"#{page.id}:#{profile_id || "default"}:#{location || "any"}", "pending"}
 
-      case Runs.create(instance_id, actor_id, jobs_total, initial_steps, monitor_id: monitor.id) do
+      all_steps = Map.merge(browser_steps, endpoint_steps)
+      jobs_total = length(triples) + length(all_endpoint_specs)
+
+      case Runs.create(instance_id, actor_id, jobs_total, all_steps, monitor_id: monitor.id) do
         {:error, reason} ->
           {:error, reason}
 
@@ -108,7 +174,7 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
                 end)
 
               with {:ok, _} <- Workflow.fan_out(wf_run.id, jobs) do
-                enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, run, base_url)
+                enqueue_endpoint_jobs(all_endpoint_specs, run.id)
                 :ok
               end
           end
@@ -116,15 +182,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
     end
   end
 
-  defp enqueue_endpoint_checks(instance_id, actor_id, monitor, pages, run, base_url) do
-    # Stable reference for execution_cycle_id — when no browser Run exists (HTTP-only
-    # monitors), fall back to monitor + epoch so cycle IDs remain unique per fan-out.
-    run_ref = if run, do: run.id, else: "#{monitor.id}:#{System.system_time(:millisecond)}"
-
-    # Resolve all page URLs up front so we can derive hostnames once
+  # Builds endpoint job arg maps (without run_id — added during enqueue).
+  defp build_endpoint_specs(instance_id, actor_id, monitor, pages, run_ref, base_url) do
     urls = Enum.map(pages, fn page -> {page, page.url || build_url(base_url, page.path)} end)
 
-    # All unique hostnames (any scheme) — used for DNS
     all_hostnames =
       urls
       |> Enum.map(fn {_, url} ->
@@ -136,7 +197,6 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
       |> Enum.reject(&is_nil/1)
       |> Enum.uniq()
 
-    # HTTPS hostnames only — used for cert checks
     https_hostnames =
       urls
       |> Enum.map(fn {_, url} ->
@@ -148,11 +208,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
       |> Enum.reject(&is_nil/1)
       |> Enum.uniq()
 
-    # http_check fans out per (page × location) so each location gets an independent probe
-    http_jobs =
+    http_specs =
       for {page, url} <- urls,
           location <- locations_for_page(page, monitor) do
-        EndpointCheckWorker.new(%{
+        %{
           "instance_id" => instance_id,
           "actor_id" => actor_id,
           "monitor_id" => monitor.id,
@@ -161,12 +220,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
           "url" => url,
           "requested_location" => location,
           "execution_cycle_id" => "#{run_ref}:#{page.id}:#{location || "any"}:http_check"
-        })
+        }
       end
 
-    cert_jobs =
+    cert_specs =
       Enum.map(https_hostnames, fn hostname ->
-        EndpointCheckWorker.new(%{
+        %{
           "instance_id" => instance_id,
           "actor_id" => actor_id,
           "monitor_id" => monitor.id,
@@ -176,12 +235,12 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
           "port" => 443,
           "backend_identity" => "#{hostname}:443",
           "execution_cycle_id" => "#{run_ref}:#{hostname}:cert"
-        })
+        }
       end)
 
-    dns_jobs =
+    dns_specs =
       Enum.map(all_hostnames, fn hostname ->
-        EndpointCheckWorker.new(%{
+        %{
           "instance_id" => instance_id,
           "actor_id" => actor_id,
           "monitor_id" => monitor.id,
@@ -191,33 +250,15 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
           "record_type" => "A",
           "backend_identity" => "#{hostname}:dns",
           "execution_cycle_id" => "#{run_ref}:#{hostname}:dns"
-        })
+        }
       end)
 
-    domain_jobs =
-      all_hostnames
-      |> Enum.map(&apex_domain/1)
-      |> Enum.uniq()
-      |> Enum.map(fn domain ->
-        EndpointCheckWorker.new(%{
-          "instance_id" => instance_id,
-          "actor_id" => actor_id,
-          "monitor_id" => monitor.id,
-          "page_id" => nil,
-          "operation" => "check_domain_expiry",
-          "domain" => domain,
-          "backend_identity" => "#{domain}:rdap",
-          "execution_cycle_id" => "#{run_ref}:#{domain}:rdap"
-        })
-      end)
-
-    Enum.each(http_jobs ++ cert_jobs ++ dns_jobs ++ domain_jobs, &Queue.enqueue/1)
+    {http_specs, cert_specs, dns_specs}
   end
 
-  # Strips subdomains: "app.example.com" → "example.com".
-  # Handles the common case; full PSL support is Phase 2.
-  defp apex_domain(hostname) do
-    parts = String.split(hostname, ".")
-    if length(parts) >= 2, do: parts |> Enum.take(-2) |> Enum.join("."), else: hostname
+  defp enqueue_endpoint_jobs(specs, run_id) do
+    Enum.each(specs, fn spec ->
+      Queue.enqueue(EndpointCheckWorker.new(Map.put(spec, "run_id", run_id)))
+    end)
   end
 end
