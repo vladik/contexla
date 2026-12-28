@@ -3,13 +3,13 @@ defmodule Contexla.Platform.Web.Plugs.ApiAuth do
 
   import Plug.Conn
 
-  alias Contexla.Platform.Api.Tokens
+  alias Contexla.Platform.Identity.ApiTokens
 
   def init(opts), do: opts
 
   def call(conn, _opts) do
     with ["Bearer " <> raw_token] <- get_req_header(conn, "authorization"),
-         {:ok, token} <- Tokens.authenticate(raw_token) do
+         {:ok, token} <- ApiTokens.verify(raw_token) do
       assign(conn, :api_token, token)
     else
       _ ->
