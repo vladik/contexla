@@ -119,7 +119,7 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
                       run_intelligence: 2,
                       list_available_locations: 1,
                       get_artifact: 3,
-                      list_artifacts: 3,
+                      list_artifacts: 4,
                       download_artifact: 3,
                       store_artifact: 5
 
@@ -184,6 +184,7 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   @callback list_artifacts(
               actor_id :: binary(),
               instance_id :: binary(),
+              resource_type :: String.t(),
               resource_id :: String.t()
             ) :: {:ok, [map()]} | {:error, term()}
 

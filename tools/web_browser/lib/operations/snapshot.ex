@@ -4,8 +4,10 @@ defmodule Contexla.Tools.WebBrowser.Operations.Snapshot do
   def run(params, _opts) do
     case PlaywrightServer.call("snapshot", params) do
       {:ok, output} ->
-        {cleaned, files} = extract_binary_data(output)
-        {:ok, cleaned, files}
+        case extract_binary_data(output) do
+          {:ok, cleaned, files} -> {:ok, cleaned, files}
+          {:error, _} = err -> err
+        end
 
       {:error, _} = err ->
         err
@@ -13,72 +15,105 @@ defmodule Contexla.Tools.WebBrowser.Operations.Snapshot do
   end
 
   defp extract_binary_data(output) do
-    {output, capture_files} = extract_captures(output)
-    {output, step_files} = extract_step_screenshots(output)
-    {output, capture_files ++ step_files}
+    with {:ok, output, capture_files} <- extract_captures(output),
+         {:ok, output, step_files} <- extract_step_screenshots(output) do
+      {:ok, output, capture_files ++ step_files}
+    end
   end
 
   defp extract_captures(%{"captures" => captures} = output) when is_map(captures) do
-    {cleaned_captures, files} =
-      Enum.reduce(captures, {%{}, []}, fn {name, result}, {caps, fs} ->
-        {cleaned_result, file} = extract_binary_from_result(name, result)
-        files = if file, do: [file | fs], else: fs
-        {Map.put(caps, name, cleaned_result), files}
+    result =
+      Enum.reduce_while(captures, {:ok, %{}, []}, fn {name, capture_result}, {:ok, caps, fs} ->
+        case extract_binary_from_result(name, capture_result) do
+          {:ok, cleaned_result, nil} ->
+            {:cont, {:ok, Map.put(caps, name, cleaned_result), fs}}
+
+          {:ok, cleaned_result, file} ->
+            {:cont, {:ok, Map.put(caps, name, cleaned_result), [file | fs]}}
+
+          {:error, _} = err ->
+            {:halt, err}
+        end
       end)
 
-    {Map.put(output, "captures", cleaned_captures), files}
+    case result do
+      {:ok, cleaned_captures, files} ->
+        {:ok, Map.put(output, "captures", cleaned_captures), files}
+
+      {:error, _} = err ->
+        err
+    end
   end
 
-  defp extract_captures(output), do: {output, []}
+  defp extract_captures(output), do: {:ok, output, []}
 
   defp extract_step_screenshots(%{"step_results" => steps} = output) when is_list(steps) do
-    {cleaned_steps, files} =
+    result =
       steps
       |> Enum.with_index()
-      |> Enum.reduce({[], []}, fn {step, idx}, {cleaned, fs} ->
+      |> Enum.reduce_while({:ok, [], []}, fn {step, idx}, {:ok, cleaned, fs} ->
         case Map.pop(step, "screenshot") do
           {nil, step} ->
-            {[step | cleaned], fs}
+            {:cont, {:ok, [step | cleaned], fs}}
 
           {b64, step} ->
             case Base.decode64(b64) do
               {:ok, bytes} ->
                 name = "step_#{idx}_failure"
-                file = %{name: name, filename: "#{name}.png", content_type: "image/png", bytes: bytes}
-                {[step | cleaned], [file | fs]}
+
+                file = %{
+                  name: name,
+                  filename: "#{name}.png",
+                  content_type: "image/png",
+                  bytes: bytes
+                }
+
+                {:cont, {:ok, [step | cleaned], [file | fs]}}
 
               :error ->
-                {[step | cleaned], fs}
+                {:halt, {:error, {:invalid_base64, "step #{idx} failure screenshot"}}}
             end
         end
       end)
 
-    {Map.put(output, "step_results", Enum.reverse(cleaned_steps)), files}
+    case result do
+      {:ok, cleaned_steps, files} ->
+        {:ok, Map.put(output, "step_results", Enum.reverse(cleaned_steps)), files}
+
+      {:error, _} = err ->
+        err
+    end
   end
 
-  defp extract_step_screenshots(output), do: {output, []}
+  defp extract_step_screenshots(output), do: {:ok, output, []}
 
   defp extract_binary_from_result(name, %{"screenshot" => b64} = result) do
     case Base.decode64(b64) do
       {:ok, bytes} ->
         file = %{name: name, filename: "#{name}.png", content_type: "image/png", bytes: bytes}
-        {Map.drop(result, ["screenshot"]), file}
+        {:ok, Map.drop(result, ["screenshot"]), file}
 
       :error ->
-        {result, nil}
+        {:error, {:invalid_base64, "capture '#{name}' screenshot"}}
     end
   end
 
   defp extract_binary_from_result(name, %{"pdf" => b64} = result) do
     case Base.decode64(b64) do
       {:ok, bytes} ->
-        file = %{name: name, filename: "#{name}.pdf", content_type: "application/pdf", bytes: bytes}
-        {Map.drop(result, ["pdf"]), file}
+        file = %{
+          name: name,
+          filename: "#{name}.pdf",
+          content_type: "application/pdf",
+          bytes: bytes
+        }
+
+        {:ok, Map.drop(result, ["pdf"]), file}
 
       :error ->
-        {result, nil}
+        {:error, {:invalid_base64, "capture '#{name}' pdf"}}
     end
   end
 
-  defp extract_binary_from_result(_name, result), do: {result, nil}
+  defp extract_binary_from_result(_name, result), do: {:ok, result, nil}
 end

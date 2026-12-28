@@ -134,6 +134,64 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def get_tool_invocation(actor_id, instance_id, invocation_id),
     do: platform().get_tool_invocation(actor_id, instance_id, invocation_id)
 
+  @doc """
+  Retrieves artifact metadata for an artifact owned by the given instance.
+  Returns `{:ok, map()}` where the map has keys: id, filename, content_type,
+  size_bytes, sha256, resource_type, resource_id, application_instance_id, inserted_at.
+  """
+  @spec get_artifact(binary(), binary(), binary()) :: {:ok, map()} | {:error, term()}
+  def get_artifact(actor_id, instance_id, artifact_id) do
+    svc = platform()
+
+    if function_exported?(svc, :get_artifact, 3),
+      do: svc.get_artifact(actor_id, instance_id, artifact_id),
+      else: {:error, :not_supported}
+  end
+
+  @doc """
+  Lists artifacts for a resource owned by the given instance.
+  `resource_type` and `resource_id` identify the owning resource
+  (e.g. `"tool_invocation"` and `invocation.id`).
+  """
+  @spec list_artifacts(binary(), binary(), String.t(), String.t()) ::
+          {:ok, [map()]} | {:error, term()}
+  def list_artifacts(actor_id, instance_id, resource_type, resource_id) do
+    svc = platform()
+
+    if function_exported?(svc, :list_artifacts, 4),
+      do: svc.list_artifacts(actor_id, instance_id, resource_type, resource_id),
+      else: {:ok, []}
+  end
+
+  @doc """
+  Downloads artifact bytes. Returns `{:ok, bytes, metadata}` where `metadata` is
+  the same map as returned by `get_artifact/3`.
+  """
+  @spec download_artifact(binary(), binary(), binary()) ::
+          {:ok, binary(), map()} | {:error, term()}
+  def download_artifact(actor_id, instance_id, artifact_id) do
+    svc = platform()
+
+    if function_exported?(svc, :download_artifact, 3),
+      do: svc.download_artifact(actor_id, instance_id, artifact_id),
+      else: {:error, :not_supported}
+  end
+
+  @doc """
+  Stores an artifact on behalf of an application instance.
+  `resource_type` must be prefixed with the application's manifest ID.
+  `attrs` must include `:filename`, `:content_type`, and `:bytes`.
+  """
+  @spec store_artifact(binary(), binary(), String.t(), String.t(), map()) ::
+          {:ok, map()} | {:error, term()}
+  def store_artifact(actor_id, instance_id, resource_type, resource_id, attrs) do
+    svc = platform()
+
+    if function_exported?(svc, :store_artifact, 5),
+      do: svc.store_artifact(actor_id, instance_id, resource_type, resource_id, attrs),
+      else: {:error, :not_supported}
+  end
+
   @spec connection_read(
           binary() | nil,
           String.t(),
@@ -142,11 +200,20 @@ defmodule Contexla.Applications.Sdk.Runtime do
           binary() | nil
         ) ::
           {:ok, map()} | {:error, term()}
-  def connection_read(connection_id, path_template, entity_ref \\ nil, actor_id \\ nil, instance_id \\ nil)
-  def connection_read(nil, _path_template, _entity_ref, _actor_id, _instance_id), do: {:error, :no_connection}
+  def connection_read(
+        connection_id,
+        path_template,
+        entity_ref \\ nil,
+        actor_id \\ nil,
+        instance_id \\ nil
+      )
+
+  def connection_read(nil, _path_template, _entity_ref, _actor_id, _instance_id),
+    do: {:error, :no_connection}
 
   def connection_read(connection_id, path_template, entity_ref, actor_id, instance_id),
-    do: platform().connection_read(connection_id, path_template, entity_ref, actor_id, instance_id)
+    do:
+      platform().connection_read(connection_id, path_template, entity_ref, actor_id, instance_id)
 
   @doc """
   Fetches all pages from a paginated connection endpoint.
@@ -173,8 +240,16 @@ defmodule Contexla.Applications.Sdk.Runtime do
              truncated: boolean()
            }}
           | {:error, term()}
-  def connection_read_all(connection_id, path_template, opts \\ [], actor_id \\ nil, instance_id \\ nil)
-  def connection_read_all(nil, _path_template, _opts, _actor_id, _instance_id), do: {:error, :no_connection}
+  def connection_read_all(
+        connection_id,
+        path_template,
+        opts \\ [],
+        actor_id \\ nil,
+        instance_id \\ nil
+      )
+
+  def connection_read_all(nil, _path_template, _opts, _actor_id, _instance_id),
+    do: {:error, :no_connection}
 
   def connection_read_all(connection_id, path_template, opts, actor_id, instance_id),
     do: platform().connection_read_all(connection_id, path_template, opts, actor_id, instance_id)
@@ -224,7 +299,9 @@ defmodule Contexla.Applications.Sdk.Runtime do
         ) ::
           {:ok, map()} | {:error, term()}
   def connection_write(connection_id, path_template, params, actor_id \\ nil, instance_id \\ nil)
-  def connection_write(nil, _path_template, _params, _actor_id, _instance_id), do: {:error, :no_connection}
+
+  def connection_write(nil, _path_template, _params, _actor_id, _instance_id),
+    do: {:error, :no_connection}
 
   def connection_write(connection_id, path_template, params, actor_id, instance_id),
     do: platform().connection_write(connection_id, path_template, params, actor_id, instance_id)

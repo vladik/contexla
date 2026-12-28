@@ -125,8 +125,60 @@ defmodule Contexla.Platform.ToolsCompleteTest do
       {:ok, updated} = Tools.fetch_by_id(inv.id)
       # Storage is not configured in test — artifact creation fails → invocation marked failed
       assert updated.status == :failed
-      assert updated.error["reason"] =~ "artifact_storage_failed"
-      assert updated.error["reason"] =~ "shot"
+      assert updated.error["reason"] == "artifact_storage_failed"
+      assert updated.error["files"] == ["shot"]
+    end
+
+    test "duplicate file names return validation error and mark invocation failed" do
+      user = user_fixture()
+      instance_id = insert_app_instance(user.id)
+      inv = insert_invocation(user.id, instance_id)
+
+      files = [
+        %{name: "shot", filename: "a.png", content_type: "image/png", bytes: "bytes1"},
+        %{name: "shot", filename: "b.png", content_type: "image/png", bytes: "bytes2"}
+      ]
+
+      result = Tools.complete(inv.id, {:ok, %{}, files})
+      assert {:ok, _} = result
+
+      {:ok, updated} = Tools.fetch_by_id(inv.id)
+      assert updated.status == :failed
+      assert updated.error["reason"] == "invalid_file_entry"
+      assert updated.error["detail"] =~ "duplicate"
+    end
+
+    test "missing bytes in file entry marks invocation failed with validation error" do
+      user = user_fixture()
+      instance_id = insert_app_instance(user.id)
+      inv = insert_invocation(user.id, instance_id)
+
+      files = [
+        %{name: "shot", filename: "a.png", content_type: "image/png", bytes: nil}
+      ]
+
+      result = Tools.complete(inv.id, {:ok, %{}, files})
+      assert {:ok, _} = result
+
+      {:ok, updated} = Tools.fetch_by_id(inv.id)
+      assert updated.status == :failed
+      assert updated.error["reason"] == "invalid_file_entry"
+    end
+
+    test "not_running invocation is rejected without storing any artifacts" do
+      user = user_fixture()
+      instance_id = insert_app_instance(user.id)
+      inv = insert_invocation(user.id, instance_id)
+
+      # Finalize the invocation so it is no longer :running
+      Tools.complete(inv.id, {:ok, %{"pre" => "done"}})
+
+      files = [
+        %{name: "shot", filename: "shot.png", content_type: "image/png", bytes: "bytes"}
+      ]
+
+      # Second completion attempt should be rejected
+      assert {:error, :not_running} = Tools.complete(inv.id, {:ok, %{}, files})
     end
   end
 

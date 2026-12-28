@@ -94,6 +94,15 @@ defmodule Contexla.Platform.Artifacts do
     Store.create_system(resource_type, resource_id, instance_id, filename, content_type, bytes)
   end
 
+  @doc """
+  Trusted internal delete — for compensating partial artifact uploads on failure.
+  Best-effort: S3 deletion failure is tolerated (the orphaned object can be
+  cleaned up by lifecycle rules). DB record is always removed when S3 succeeds.
+  """
+  def delete_trusted(id) do
+    Store.delete_system(id)
+  end
+
   # ── Private ──────────────────────────────────────────────────────────────────
 
   defp do_create(ctx, resource_type, resource_id, instance_id, attrs) do

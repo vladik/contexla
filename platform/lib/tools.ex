@@ -34,43 +34,65 @@ defmodule Contexla.Platform.Tools do
     max_agg =
       Application.get_env(:contexla, :artifacts, [])[:max_file_size_bytes] || 32 * 1024 * 1024
 
-    cond do
-      length(files) > max_files ->
-        complete(
-          id,
-          {:error, %{"reason" => "too_many_files", "count" => length(files), "max" => max_files}}
+    with :ok <- check_file_limits(files, max_files, max_agg),
+         :ok <- validate_file_entries(files),
+         {:ok, inv} <- fetch_by_id(id),
+         :ok <- require_running(inv) do
+      instance_id = inv.application_instance_id
+
+      case store_all_or_compensate(files, id, instance_id) do
+        {:ok, refs, artifact_ids} ->
+          enriched = if map_size(refs) > 0, do: Map.put(output, "artifacts", refs), else: output
+
+          case Invocations.mark_completed_if_running(id,
+                 status: :succeeded,
+                 output: enriched,
+                 execution_status: :completed
+               ) do
+            {:ok, :completed} ->
+              {:ok, :completed}
+
+            {:ok, :already_resolved} ->
+              delete_artifacts(artifact_ids)
+              {:ok, :already_resolved}
+          end
+
+        {:error, partial_ids, failed_name} ->
+          delete_artifacts(partial_ids)
+
+          Invocations.mark_completed_if_running(id,
+            status: :failed,
+            error: %{"reason" => "artifact_storage_failed", "files" => [failed_name]},
+            execution_status: :worker_crashed
+          )
+      end
+    else
+      {:error, {:file_count_exceeded, _, _}} ->
+        Invocations.mark_completed_if_running(id,
+          status: :failed,
+          error: %{"reason" => "too_many_files"},
+          execution_status: :worker_crashed
         )
 
-      aggregate_size(files) > max_agg ->
-        complete(
-          id,
-          {:error,
-           %{
-             "reason" => "aggregate_size_exceeded",
-             "size" => aggregate_size(files),
-             "max" => max_agg
-           }}
+      {:error, {:aggregate_size_exceeded, _, _}} ->
+        Invocations.mark_completed_if_running(id,
+          status: :failed,
+          error: %{"reason" => "aggregate_size_exceeded"},
+          execution_status: :worker_crashed
         )
 
-      true ->
-        case fetch_by_id(id) do
-          {:ok, inv} ->
-            instance_id = inv.application_instance_id
-            {refs, failed} = store_files(files, id, instance_id)
+      {:error, {:validation_failed, detail}} ->
+        Invocations.mark_completed_if_running(id,
+          status: :failed,
+          error: %{"reason" => "invalid_file_entry", "detail" => detail},
+          execution_status: :worker_crashed
+        )
 
-            if failed == [] do
-              enriched =
-                if map_size(refs) > 0, do: Map.put(output, "artifacts", refs), else: output
+      {:error, :not_running} = err ->
+        err
 
-              complete(id, {:ok, enriched})
-            else
-              names = Enum.map(failed, fn {name, _} -> name end)
-              complete(id, {:error, %{"reason" => "artifact_storage_failed", "files" => names}})
-            end
-
-          {:error, :not_found} ->
-            {:error, :not_found}
-        end
+      {:error, :not_found} = err ->
+        err
     end
   end
 
@@ -107,8 +129,74 @@ defmodule Contexla.Platform.Tools do
   defp execution_status_for(%{"reason" => "credential_resolution_failed"}), do: :credential_error
   defp execution_status_for(_), do: :worker_crashed
 
-  defp store_files(files, invocation_id, instance_id) do
-    Enum.reduce(files, {%{}, []}, fn file, {refs, errs} ->
+  defp require_running(%Invocation{status: :running}), do: :ok
+  defp require_running(_), do: {:error, :not_running}
+
+  defp check_file_limits(files, max_files, max_agg) do
+    count = length(files)
+
+    if count > max_files do
+      {:error, {:file_count_exceeded, count, max_files}}
+    else
+      total =
+        Enum.reduce(files, 0, fn f, acc ->
+          b = f[:bytes] || f["bytes"]
+          if is_binary(b), do: acc + byte_size(b), else: acc
+        end)
+
+      if total > max_agg,
+        do: {:error, {:aggregate_size_exceeded, total, max_agg}},
+        else: :ok
+    end
+  end
+
+  defp validate_file_entries(files) do
+    names = Enum.map(files, fn f -> f[:name] || f["name"] end)
+
+    cond do
+      Enum.any?(names, &is_nil/1) ->
+        {:error, {:validation_failed, "file name is required"}}
+
+      length(Enum.uniq(names)) != length(names) ->
+        dup =
+          names
+          |> Enum.sort()
+          |> Enum.chunk_by(& &1)
+          |> Enum.find(fn g -> length(g) > 1 end)
+          |> hd()
+
+        {:error, {:validation_failed, "duplicate file name: #{dup}"}}
+
+      true ->
+        validate_file_binaries(files)
+    end
+  end
+
+  defp validate_file_binaries(files) do
+    Enum.reduce_while(files, :ok, fn file, :ok ->
+      name = file[:name] || file["name"]
+      bytes = file[:bytes] || file["bytes"]
+      filename = file[:filename] || file["filename"]
+      content_type = file[:content_type] || file["content_type"]
+
+      cond do
+        not is_binary(bytes) ->
+          {:halt, {:error, {:validation_failed, "file '#{name}': bytes must be a binary"}}}
+
+        not is_binary(filename) or filename == "" ->
+          {:halt, {:error, {:validation_failed, "file '#{name}': filename is required"}}}
+
+        not is_binary(content_type) or content_type == "" ->
+          {:halt, {:error, {:validation_failed, "file '#{name}': content_type is required"}}}
+
+        true ->
+          {:cont, :ok}
+      end
+    end)
+  end
+
+  defp store_all_or_compensate(files, invocation_id, instance_id) do
+    Enum.reduce_while(files, {:ok, %{}, []}, fn file, {:ok, refs, stored_ids} ->
       name = file[:name] || file["name"]
       filename = file[:filename] || file["filename"]
       content_type = file[:content_type] || file["content_type"]
@@ -130,18 +218,17 @@ defmodule Contexla.Platform.Tools do
             "size_bytes" => artifact.size_bytes
           }
 
-          {Map.put(refs, name, ref), errs}
+          {:cont, {:ok, Map.put(refs, name, ref), [artifact.id | stored_ids]}}
 
-        {:error, reason} ->
-          {refs, [{name, reason} | errs]}
+        {:error, _reason} ->
+          {:halt, {:error, stored_ids, name}}
       end
     end)
   end
 
-  defp aggregate_size(files) do
-    Enum.reduce(files, 0, fn file, acc ->
-      bytes = file[:bytes] || file["bytes"] || ""
-      acc + byte_size(bytes)
+  defp delete_artifacts(ids) do
+    Enum.each(ids, fn artifact_id ->
+      _ = Artifacts.delete_trusted(artifact_id)
     end)
   end
 end

@@ -129,7 +129,8 @@ defmodule Contexla.Platform.Applications.Services do
     location = Keyword.get(opts, :location)
     queue_timeout_seconds = Keyword.get(opts, :queue_timeout_seconds)
 
-    with :ok <- validate_tool_input(tool_id, input),
+    with :ok <- verify_actor_context(actor_id, instance_id),
+         :ok <- validate_tool_input(tool_id, input),
          {:ok, definition} <- BundleRegistry.fetch_tool(tool_id),
          :ok <- check_tool_version(definition, tool_version),
          :ok <- check_location(location, tool_id),
@@ -272,6 +273,8 @@ defmodule Contexla.Platform.Applications.Services do
     BundleRegistry.available_locations_for_tool(tool_id)
   end
 
+  def get_artifact(_actor_id, nil, _artifact_id), do: {:error, :instance_id_required}
+
   def get_artifact(actor_id, instance_id, artifact_id) do
     with {:ok, ctx} <- ctx(actor_id) do
       case Artifacts.get(ctx, artifact_id) do
@@ -287,13 +290,18 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
-  def list_artifacts(actor_id, instance_id, resource_id) do
+  def list_artifacts(_actor_id, nil, _resource_type, _resource_id),
+    do: {:error, :instance_id_required}
+
+  def list_artifacts(actor_id, instance_id, resource_type, resource_id) do
     with {:ok, ctx} <- ctx(actor_id),
-         {:ok, artifacts} <- Artifacts.list_for_resource(ctx, "tool_invocation", resource_id) do
+         {:ok, artifacts} <- Artifacts.list_for_resource(ctx, resource_type, resource_id) do
       scoped = Enum.filter(artifacts, &(&1.application_instance_id == instance_id))
       {:ok, Enum.map(scoped, &to_artifact_map/1)}
     end
   end
+
+  def download_artifact(_actor_id, nil, _artifact_id), do: {:error, :instance_id_required}
 
   def download_artifact(actor_id, instance_id, artifact_id) do
     with {:ok, ctx} <- ctx(actor_id) do
@@ -313,8 +321,13 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
+  def store_artifact(_actor_id, nil, _resource_type, _resource_id, _attrs),
+    do: {:error, :instance_id_required}
+
   def store_artifact(actor_id, instance_id, resource_type, resource_id, attrs) do
-    with {:ok, ctx} <- ctx(actor_id) do
+    with {:ok, ctx} <- ctx(actor_id),
+         {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
+         :ok <- verify_resource_type_namespace(resource_type, instance.application_id) do
       attrs_with_instance = Map.put(attrs, :instance_id, instance_id)
 
       case Artifacts.create(ctx, resource_type, resource_id, attrs_with_instance) do
@@ -330,6 +343,7 @@ defmodule Contexla.Platform.Applications.Services do
       filename: artifact.filename,
       content_type: artifact.content_type,
       size_bytes: artifact.size_bytes,
+      sha256: artifact.sha256,
       resource_type: artifact.resource_type,
       resource_id: artifact.resource_id,
       application_instance_id: artifact.application_instance_id,
@@ -416,6 +430,12 @@ defmodule Contexla.Platform.Applications.Services do
     end
   end
 
+  defp verify_resource_type_namespace(resource_type, application_id) do
+    if String.starts_with?(resource_type, application_id),
+      do: :ok,
+      else: {:error, :resource_type_not_in_namespace}
+  end
+
   # Verifies actor and instance both exist when provided, and that the actor
   # is a member of the instance when both are supplied. nil means system/background.
   defp verify_actor_context(nil, nil), do: :ok
@@ -431,6 +451,9 @@ defmodule Contexla.Platform.Applications.Services do
     case Repo.get(User, actor_id) do
       nil ->
         {:error, :actor_not_found}
+
+      %User{deactivated_at: da} when not is_nil(da) ->
+        {:error, :actor_deactivated}
 
       user ->
         if is_binary(instance_id) do
@@ -449,6 +472,7 @@ defmodule Contexla.Platform.Applications.Services do
   defp ctx(actor_id) do
     case Repo.get(User, actor_id) do
       nil -> {:error, :actor_not_found}
+      %User{deactivated_at: da} when not is_nil(da) -> {:error, :actor_deactivated}
       user -> {:ok, UserContext.for_user(user)}
     end
   end

@@ -11,7 +11,14 @@ defmodule Contexla.Tools.WebBrowser.Operations.Screenshot do
         case Base.decode64(b64) do
           {:ok, bytes} ->
             meta = Map.drop(result, ["screenshot"])
-            file = %{name: "screenshot", filename: "screenshot.png", content_type: "image/png", bytes: bytes}
+
+            file = %{
+              name: "screenshot",
+              filename: "screenshot.png",
+              content_type: "image/png",
+              bytes: bytes
+            }
+
             {:ok, meta, [file]}
 
           :error ->

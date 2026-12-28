@@ -70,6 +70,17 @@ defmodule Contexla.Platform.Artifacts.Store do
     end
   end
 
+  def delete_system(id) do
+    with {:ok, artifact} <- get(id) do
+      _ = Storage.delete_object(artifact.object_key)
+
+      case Repo.delete(artifact) do
+        {:ok, _} -> :ok
+        {:error, reason} -> {:error, reason}
+      end
+    end
+  end
+
   def delete(%UserContext{user: %User{}} = ctx, id) do
     with {:ok, artifact} <- get(id) do
       case Storage.delete_object(artifact.object_key) do

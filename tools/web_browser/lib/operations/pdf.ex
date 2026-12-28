@@ -7,7 +7,14 @@ defmodule Contexla.Tools.WebBrowser.Operations.Pdf do
         case Base.decode64(b64) do
           {:ok, bytes} ->
             meta = Map.drop(result, ["pdf"])
-            file = %{name: "pdf", filename: "document.pdf", content_type: "application/pdf", bytes: bytes}
+
+            file = %{
+              name: "pdf",
+              filename: "document.pdf",
+              content_type: "application/pdf",
+              bytes: bytes
+            }
+
             {:ok, meta, [file]}
 
           :error ->
