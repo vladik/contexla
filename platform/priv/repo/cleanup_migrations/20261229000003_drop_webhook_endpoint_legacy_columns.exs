@@ -29,7 +29,7 @@ defmodule Contexla.Platform.Repo.Migrations.DropWebhookEndpointLegacyColumns do
         from e in "webhook_endpoints",
           left_join: su in "secret_usages",
           on:
-            su.resource_kind == "webhook_endpoint" and
+            su.resource_type == "webhook_endpoint" and
               su.resource_id == type(e.id, :string) and
               su.slot == "url",
           where: not like(e.url, ^"#{@placeholder_prefix}%") and is_nil(su.id),
@@ -54,7 +54,7 @@ defmodule Contexla.Platform.Repo.Migrations.DropWebhookEndpointLegacyColumns do
         from e in "webhook_endpoints",
           left_join: su in "secret_usages",
           on:
-            su.resource_kind == "webhook_endpoint" and
+            su.resource_type == "webhook_endpoint" and
               su.resource_id == type(e.id, :string) and
               su.slot == "signing_secret",
           where: not is_nil(e.signing_secret) and is_nil(su.id),

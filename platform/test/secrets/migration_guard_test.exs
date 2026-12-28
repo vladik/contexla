@@ -61,7 +61,7 @@ defmodule Contexla.Platform.Secrets.MigrationGuardTest do
         from r in "notification_recipients",
           left_join: su in "secret_usages",
           on:
-            su.resource_kind == "notification_recipient" and
+            su.resource_type == "notification_recipient" and
               su.resource_id == type(r.id, :string) and
               su.slot == "address",
           where:
@@ -250,7 +250,7 @@ defmodule Contexla.Platform.Secrets.MigrationGuardTest do
           from c in "connections",
             join: su in "secret_usages",
             on:
-              su.resource_kind == "connection" and
+              su.resource_type == "connection" and
                 su.resource_id == type(c.id, :string) and
                 su.slot == "credentials",
             join: s in "secrets",

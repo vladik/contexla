@@ -418,7 +418,7 @@ defmodule Contexla.Platform.Connections do
       case %Usage{}
            |> Usage.changeset(%{
              secret_id: secret.id,
-             resource_kind: "connection",
+             resource_type: "connection",
              resource_id: connection_id,
              slot: "oauth_tokens",
              created_by_user_id: nil

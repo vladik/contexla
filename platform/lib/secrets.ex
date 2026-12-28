@@ -75,19 +75,19 @@ defmodule Contexla.Platform.Secrets do
 
   # ── Usage assignment ────────────────────────────────────────────────────────
 
-  defdelegate assign(ctx, secret_id, resource_kind, resource_id, slot), to: Usages
-  defdelegate unassign(ctx, resource_kind, resource_id, slot), to: Usages
-  defdelegate unassign_resource(resource_kind, resource_id), to: Usages
+  defdelegate assign(ctx, secret_id, resource_type, resource_id, slot), to: Usages
+  defdelegate unassign(ctx, resource_type, resource_id, slot), to: Usages
+  defdelegate unassign_resource(resource_type, resource_id), to: Usages
   defdelegate list_usages(ctx, secret_id), to: Usages, as: :list_for_secret
-  defdelegate resolve_for_use(resource_kind, resource_id, slot), to: Usages
-  defdelegate resolve_slot_with_identity(resource_kind, resource_id, slot), to: Usages
-  defdelegate get_usage_for_slot(resource_kind, resource_id, slot), to: Usages, as: :get_for_slot
+  defdelegate resolve_for_use(resource_type, resource_id, slot), to: Usages
+  defdelegate resolve_slot_with_identity(resource_type, resource_id, slot), to: Usages
+  defdelegate get_usage_for_slot(resource_type, resource_id, slot), to: Usages, as: :get_for_slot
 
-  defdelegate system_replace_for_use(resource_kind, resource_id, slot, payload, expected_version),
+  defdelegate system_replace_for_use(resource_type, resource_id, slot, payload, expected_version),
     to: Usages
 
   defdelegate system_replace_for_use(
-                resource_kind,
+                resource_type,
                 resource_id,
                 slot,
                 payload,
@@ -96,14 +96,14 @@ defmodule Contexla.Platform.Secrets do
               ),
               to: Usages
 
-  defdelegate replace_for_slot(ctx, resource_kind, resource_id, slot, payload), to: Usages
+  defdelegate replace_for_slot(ctx, resource_type, resource_id, slot, payload), to: Usages
 
   # ── Private ─────────────────────────────────────────────────────────────────
 
   defp invalidate_connection_sessions(secret_id) do
     connection_ids =
       from(u in Usage,
-        where: u.secret_id == ^secret_id and u.resource_kind == "connection",
+        where: u.secret_id == ^secret_id and u.resource_type == "connection",
         select: u.resource_id
       )
       |> Repo.all()

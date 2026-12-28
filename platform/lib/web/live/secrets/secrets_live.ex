@@ -282,7 +282,7 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
               <table class="w-full text-sm">
                 <thead>
                   <tr class="text-left text-gray-500 border-b">
-                    <th class="pb-2 pr-4">Resource kind</th>
+                    <th class="pb-2 pr-4">Resource type</th>
                     <th class="pb-2 pr-4">Resource ID</th>
                     <th class="pb-2 pr-4">Slot</th>
                     <th class="pb-2">Assigned</th>
@@ -290,7 +290,7 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
                 </thead>
                 <tbody>
                   <tr :for={u <- @usages} class="border-b border-gray-100">
-                    <td class="py-2 pr-4 font-mono text-xs">{u.resource_kind}</td>
+                    <td class="py-2 pr-4 font-mono text-xs">{u.resource_type}</td>
                     <td class="py-2 pr-4 font-mono text-xs">{u.resource_id}</td>
                     <td class="py-2 pr-4">{u.slot}</td>
                     <td class="py-2 text-gray-400 text-xs">{u.inserted_at}</td>

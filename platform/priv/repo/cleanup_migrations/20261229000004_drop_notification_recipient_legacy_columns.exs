@@ -27,7 +27,7 @@ defmodule Contexla.Platform.Repo.Migrations.DropNotificationRecipientLegacyColum
         from r in "notification_recipients",
           left_join: su in "secret_usages",
           on:
-            su.resource_kind == "notification_recipient" and
+            su.resource_type == "notification_recipient" and
               su.resource_id == type(r.id, :string) and
               su.slot == "signing_secret",
           where: r.channel == "webhook_url" and not is_nil(r.signing_secret) and is_nil(su.id),

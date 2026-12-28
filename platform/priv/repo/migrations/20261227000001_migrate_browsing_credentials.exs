@@ -7,7 +7,34 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
 
   alias Contexla.Platform.Repo
   alias Contexla.Platform.Browsing.Profiles.Identity
-  alias Contexla.Platform.Secrets.{Secret, Usage}
+  alias Contexla.Platform.Secrets.Secret
+  alias __MODULE__.MigrationUsage, as: Usage
+
+  # Migration-local Usage schema: hardcodes resource_kind field so this migration
+  # stays compatible with the original DB column even after the rename migration runs.
+  defmodule MigrationUsage do
+    @moduledoc false
+    use Ecto.Schema
+    import Ecto.Changeset
+
+    @primary_key {:id, :binary_id, autogenerate: true}
+    @foreign_key_type :binary_id
+
+    schema "secret_usages" do
+      field(:secret_id, :binary_id)
+      field(:resource_kind, :string)
+      field(:resource_id, :string)
+      field(:slot, :string)
+      timestamps(type: :utc_datetime, updated_at: false)
+    end
+
+    def changeset(usage, attrs) do
+      usage
+      |> cast(attrs, [:secret_id, :resource_kind, :resource_id, :slot])
+      |> validate_required([:secret_id, :resource_kind, :resource_id, :slot])
+      |> unique_constraint([:resource_kind, :resource_id, :slot])
+    end
+  end
 
   # Inline schema — avoids dependency on Credentials.Credential which is removed in Phase 5.
   defmodule LocalCredential do

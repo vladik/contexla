@@ -104,7 +104,7 @@ defmodule Contexla.Platform.Repo.Migrations.DropConnectionCredentialsColumn do
         from c in "connections",
           join: su in "secret_usages",
           on:
-            su.resource_kind == "connection" and
+            su.resource_type == "connection" and
               su.resource_id == type(c.id, :string) and
               su.slot == "credentials",
           join: s in "secrets",
@@ -132,7 +132,7 @@ defmodule Contexla.Platform.Repo.Migrations.DropConnectionCredentialsColumn do
         from c in "connections",
           join: su in "secret_usages",
           on:
-            su.resource_kind == "connection" and
+            su.resource_type == "connection" and
               su.resource_id == type(c.id, :string) and
               su.slot == "oauth_client",
           join: s in "secrets",
@@ -167,7 +167,7 @@ defmodule Contexla.Platform.Repo.Migrations.DropConnectionCredentialsColumn do
     repo.exists?(
       from su in "secret_usages",
         where:
-          su.resource_kind == "connection" and
+          su.resource_type == "connection" and
             su.resource_id == type(^connection_id, :string) and
             su.slot == ^slot
     )
