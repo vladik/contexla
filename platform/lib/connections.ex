@@ -435,20 +435,15 @@ defmodule Contexla.Platform.Connections do
   # error rather than a confusing connection failure at first use.
 
   defp validate_credential_secret_payload({:assign_existing, "credentials", secret_id}, conn_attrs) do
-    required = required_credential_fields(conn_attrs)
+    case SecretStore.get(secret_id) do
+      {:ok, secret} ->
+        payload = secret.encrypted_value || %{}
+        required = required_credential_fields(conn_attrs, payload)
+        missing = Enum.filter(required, &blank_credential_value?(Map.get(payload, &1)))
+        if missing == [], do: :ok, else: {:error, {:missing_credential_fields, missing}}
 
-    if required == [] do
-      :ok
-    else
-      case SecretStore.get(secret_id) do
-        {:ok, secret} ->
-          payload = secret.encrypted_value || %{}
-          missing = Enum.filter(required, &blank_credential_value?(Map.get(payload, &1)))
-          if missing == [], do: :ok, else: {:error, {:missing_credential_fields, missing}}
-
-        {:error, :not_found} ->
-          {:error, {:secret_not_found, secret_id}}
-      end
+      {:error, :not_found} ->
+        {:error, {:secret_not_found, secret_id}}
     end
   end
 
