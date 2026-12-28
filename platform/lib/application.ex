@@ -18,6 +18,11 @@ defmodule Contexla.Platform.Application do
     Contexla.Platform.Connections.Events.EventHandler.attach()
     Contexla.Platform.Execution.Jobs.attach()
 
+    # Best-effort bucket provisioning at startup. Treats "already exists" and
+    # "no create permission" (externally provisioned bucket) as success.
+    # Connectivity is verified independently by diagnostics.
+    _ = Contexla.Platform.Artifacts.Storage.ensure_bucket()
+
     children = [
       Contexla.Platform.Telemetry,
       Contexla.Platform.Repo,

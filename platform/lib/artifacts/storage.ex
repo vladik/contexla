@@ -8,14 +8,11 @@ defmodule Contexla.Platform.Artifacts.Storage do
   def check_health do
     with {:ok, cfg} <- require_config() do
       s3_config = build_s3_config(cfg)
-      provisioned = :persistent_term.get({__MODULE__, :provisioned}, false)
 
-      with :ok <- if(provisioned, do: :ok, else: ensure_bucket_and_mark()) do
-        case ExAws.S3.list_objects_v2(cfg[:bucket], max_keys: 1) |> ExAws.request(s3_config) do
-          {:ok, _} -> :ok
-          {:error, {:http_error, status, _}} -> {:error, {:http_status, status}}
-          {:error, _} -> {:error, :connection_unavailable}
-        end
+      case ExAws.S3.list_objects_v2(cfg[:bucket], max_keys: 1) |> ExAws.request(s3_config) do
+        {:ok, _} -> :ok
+        {:error, {:http_error, status, _}} -> {:error, {:http_status, status}}
+        {:error, _} -> {:error, :connection_unavailable}
       end
     end
   end
@@ -94,17 +91,6 @@ defmodule Contexla.Platform.Artifacts.Storage do
   end
 
   # ── Private ──────────────────────────────────────────────────────────────────
-
-  defp ensure_bucket_and_mark do
-    case ensure_bucket() do
-      :ok ->
-        :persistent_term.put({__MODULE__, :provisioned}, true)
-        :ok
-
-      error ->
-        error
-    end
-  end
 
   defp require_config do
     case config() do

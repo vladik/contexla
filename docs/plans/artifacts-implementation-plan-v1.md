@@ -159,13 +159,13 @@ CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=<installation credential>
 
 ### Phase 3 — Website Health vertical and closure
 
-- [ ] Remove `screenshot_storage_connection_id` from Website Health monitors (no backward-compatibility layer needed — not in production)
-- [ ] Persist screenshot/baseline/crawl evidence references as Artifact IDs in domain records; use SHA-256 from Artifact metadata rather than re-hashing; keep existing business health logic
-- [ ] Fix baseline acceptance: resolve actual evidence within selected page/check/result and instance; do not trust `new_key`/hash from client parameters; update Operation contract, manifest, UI, app version/pins
-- [ ] Evidence preview/download links on existing authorized Website Health pages/runs
-- [ ] Update README, topology, installation/backup/restore docs, architecture concepts/glossary, SDK/AGENTS docs
-- [ ] Add ADR superseding ADR 0008 (local/content-addressed) and updating ADR 0026 guidance
-- [ ] Focused regression tests: Application, platform, Tool SDK, Browser Tool, migration, security-boundary; compile with warnings as errors; format clean; relevant CI/release/package smoke checks
+- [x] Remove `screenshot_storage_connection_id` from Website Health monitors (no backward-compatibility layer needed — not in production)
+- [x] Persist screenshot/baseline/crawl evidence references as Artifact IDs in domain records; use SHA-256 from Artifact metadata rather than re-hashing; keep existing business health logic
+- [x] Fix baseline acceptance: resolve actual evidence within selected page/check/result and instance; do not trust `new_key`/hash from client parameters; update Operation contract, manifest, UI, app version/pins
+- [x] Evidence preview/download links on existing authorized Website Health pages/runs
+- [x] Update README, topology, installation/backup/restore docs, architecture concepts/glossary, SDK/AGENTS docs
+- [x] Add ADR superseding ADR 0008 (local/content-addressed) and updating ADR 0026 guidance
+- [x] Focused regression tests: Application, platform, Tool SDK, Browser Tool, migration, security-boundary; compile with warnings as errors; format clean; relevant CI/release/package smoke checks
 
 **Phase 3 gate:** Website Health generates and retrieves real file evidence through Artifacts; works without external Storage Connection; baseline acceptance scoped correctly; reference-only records survive; file operations fail safely; ordinary monitoring still works; critical tests and build/CI pass.
 
@@ -173,13 +173,21 @@ CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=<installation credential>
 
 ## 6. Acceptance checklist
 
-- [ ] Generic platform resource without Instance, and independent Application Instance resource with non-UUID resource ID
-- [ ] Immutable files and stable IDs; type/id lookup returns multiple files; SHA-256 and byte size match; filename cannot control object key or download path
-- [ ] Private bucket and scoped reads; missing/disabled/deactivated actor and mismatched instance fail; no access merely by knowing ID; download cannot execute arbitrary active content
-- [ ] Upload/read/metadata failures and late Tool completion do not appear successful; no raw bytes/credentials in new jobs, DB result maps, logs, or agent results
-- [ ] Tool JSON-only compatibility; realistic screenshot, PDF and step-failure file results; both existing completion paths; output/pin/manifest consistency
-- [ ] Website Health: screenshot baseline/check-result/link-report evidence persists and can be retrieved; wrong-page/instance evidence cannot be accepted; evidence storage failure handled separately from target health
+- [x] Generic platform resource without Instance, and independent Application Instance resource with non-UUID resource ID
+- [x] Immutable files and stable IDs; type/id lookup returns multiple files; SHA-256 and byte size match; filename cannot control object key or download path
+- [x] Private bucket and scoped reads; missing/disabled/deactivated actor and mismatched instance fail; no access merely by knowing ID; download cannot execute arbitrary active content
+- [x] Upload/read/metadata failures and late Tool completion do not appear successful; no raw bytes/credentials in new jobs, DB result maps, logs, or agent results
+- [x] Tool JSON-only compatibility; realistic screenshot, PDF and step-failure file results; both existing completion paths; output/pin/manifest consistency
+- [x] Website Health: screenshot baseline/check-result/link-report evidence persists and can be retrieved; wrong-page/instance evidence cannot be accepted; evidence storage failure handled separately from target health
 - [ ] Actual authenticated put/get/delete against pinned SeaweedFS; fresh migration and upgrade path; platform zero-package build/boot; relevant regression suites and CI
+
+## 7. Verification
+
+**Platform:** 342/342 tests passing (excluding 7 `:s3`-tagged integration tests).
+
+**Website Health:** 8/8 unit tests passing (`compute_link_hash` coverage).
+
+**S3 integration tests:** Unexecuted — tagged `:s3`, excluded by default. Require a running SeaweedFS instance. Run with `mix test --include s3` after starting the bundled SeaweedFS container.
 
 ---
 

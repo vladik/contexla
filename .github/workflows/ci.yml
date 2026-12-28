@@ -160,7 +160,6 @@ jobs:
       SECRET_KEY_BASE: ci-only-secret-key-base-ci-only-secret-key-base-ci-only-secret-key-base
       # CI-only 32-byte key (all zeros, base64). Never use in production.
       CONTEXLA_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      CONTEXLA_ARTIFACTS_PATH: ${{ github.workspace }}/.tmp/release-artifacts
       PHX_HOST: localhost
       PORT: "4100"
       CONTEXLA_ADMIN_EMAIL: admin@ci.invalid

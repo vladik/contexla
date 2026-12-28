@@ -19,7 +19,7 @@ the same machine (or as local containers). No BEAM clustering is configured.
 |---|---|
 | OS | Linux 64-bit (Ubuntu 22.04 / Debian 12 recommended) or Windows Server 2022 |
 | PostgreSQL | 15+ installed locally (e.g. `apt install postgresql`) or via Docker |
-| Object storage | A locally-installed S3-compatible service — MinIO or SeaweedFS (see note below) |
+| Object storage | An S3-compatible endpoint — cloud-hosted (AWS S3, Cloudflare R2, Backblaze B2) or self-hosted (MinIO, SeaweedFS) — or the bundled SeaweedFS container for local development (see note below) |
 | Erlang/OTP | Bundled in the release; no separate install required |
 
 **Object storage note.** Platform Artifacts (screenshots, link reports, generated files)
@@ -38,7 +38,7 @@ CONTEXLA_ENCRYPTION_KEY                 (generate with: :crypto.strong_rand_byte
 CONTEXLA_ARTIFACTS_ENDPOINT            http://127.0.0.1:18333
 CONTEXLA_ARTIFACTS_BUCKET              contexla-artifacts
 CONTEXLA_ARTIFACTS_REGION              us-east-1
-CONTEXLA_ARTIFACTS_ACCESS_KEY_ID       <key from seaweedfs/s3.json>
+CONTEXLA_ARTIFACTS_ACCESS_KEY_ID       <key from seaweedfs.json>
 CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY   <secret from seaweedfs/s3.json>
 PHX_HOST                               your-domain.example.com
 PORT                                   4100
@@ -57,7 +57,7 @@ PHX_SERVER                             true
 | Oban cron | 3 jobs (Scheduler, Retention, CheckWorker); no distributed locking needed |
 | Guard (circuit breaker) | ETS table `:connection_guards`; in-process, correct on single node |
 | Sessions (connector sessions) | GenServer + ETS; in-process, correct on single node |
-| Object storage | Local SeaweedFS via `CONTEXLA_ARTIFACTS_*` env vars |
+| Object storage | S3-compatible endpoint via `CONTEXLA_ARTIFACTS_*` env vars (SeaweedFS bundled for local dev) |
 | Artifact store | S3 bucket at configured endpoint |
 | Node role | `all` (web + workers on the same process) |
 

@@ -418,23 +418,32 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
         artifacts = Map.get(evidence, "artifacts") || %{}
         screenshot_id = get_in(artifacts, ["screenshot", "id"])
 
-        if current_hash do
-          case verify_artifact_access(screenshot_id, instance) do
-            {:ok, verified_id} ->
-              baseline = %{type: check_type, baseline_hash: current_hash}
+        cond do
+          is_nil(current_hash) ->
+            {:error, :missing_hash}
 
-              baseline =
-                if verified_id,
-                  do: Map.put(baseline, :baseline_artifact_id, verified_id),
-                  else: baseline
+          is_nil(screenshot_id) ->
+            # Visual regression baseline requires a screenshot artifact — accepting
+            # a hash-only baseline would allow attaching an arbitrary hash with no
+            # corresponding verified image.
+            {:error, :screenshot_artifact_required}
 
-              {:ok, baseline}
+          true ->
+            case Runtime.get_artifact(instance.actor_id, instance.id, screenshot_id) do
+              {:ok, %{sha256: sha256}} when "sha256:" <> sha256 == current_hash ->
+                {:ok,
+                 %{
+                   type: check_type,
+                   baseline_hash: current_hash,
+                   baseline_artifact_id: screenshot_id
+                 }}
 
-            {:error, reason} ->
-              {:error, reason}
-          end
-        else
-          {:error, :missing_hash}
+              {:ok, _} ->
+                {:error, :screenshot_hash_mismatch}
+
+              {:error, _} ->
+                {:error, :screenshot_artifact_unavailable}
+            end
         end
 
       {t, r} when t in ["link_set_changed", "content_hash", "content_region"] ->
@@ -450,15 +459,6 @@ defmodule Contexla.Applications.WebsiteHealth.Package do
 
       _ ->
         {:error, :unsupported_check_type}
-    end
-  end
-
-  defp verify_artifact_access(nil, _instance), do: {:ok, nil}
-
-  defp verify_artifact_access(artifact_id, instance) do
-    case Runtime.get_artifact(instance.actor_id, instance.id, artifact_id) do
-      {:ok, _} -> {:ok, artifact_id}
-      {:error, _} -> {:error, :screenshot_artifact_unavailable}
     end
   end
 

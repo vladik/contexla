@@ -808,7 +808,8 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.SnapshotWorker do
     {enriched, Enum.reverse(baselines)}
   end
 
-  defp compute_link_hash(links) do
+  @doc false
+  def compute_link_hash(links) do
     links
     |> Enum.map(fn l -> (l["href"] || l[:href] || "") |> String.trim() |> String.downcase() end)
     |> Enum.reject(&(&1 == ""))
