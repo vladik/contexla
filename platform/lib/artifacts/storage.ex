@@ -6,12 +6,13 @@ defmodule Contexla.Platform.Artifacts.Storage do
   end
 
   def check_health do
-    with {:ok, cfg} <- require_config() do
+    with {:ok, cfg} <- require_config(),
+         :ok <- ensure_bucket() do
       s3_config = build_s3_config(cfg)
 
       case ExAws.S3.list_objects_v2(cfg[:bucket], max_keys: 1) |> ExAws.request(s3_config) do
         {:ok, _} -> :ok
-        {:error, {:http_error, 403, _}} -> :ok
+        # 403 means invalid credentials — not healthy
         {:error, {:http_error, status, _}} -> {:error, {:http_status, status}}
         {:error, _} -> {:error, :connection_unavailable}
       end

@@ -103,43 +103,56 @@ defmodule Contexla.Platform.Artifacts.Store do
   # ── Private ──────────────────────────────────────────────────────────────────
 
   defp do_create(resource_type, resource_id, instance_id, filename, content_type, bytes, audit_fn) do
-    id = Ecto.UUID.generate()
-    object_key = "artifacts/#{id}"
-    sha256 = :crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower)
     size_bytes = byte_size(bytes)
 
-    with :ok <- Storage.put_object(object_key, bytes, content_type) do
-      result =
-        Repo.transaction(fn ->
-          attrs = %{
-            id: id,
-            resource_type: resource_type,
-            resource_id: resource_id,
-            application_instance_id: instance_id,
-            object_key: object_key,
-            filename: filename,
-            content_type: content_type,
-            size_bytes: size_bytes,
-            sha256: sha256
-          }
+    max_bytes =
+      Application.get_env(:contexla, :artifacts, [])[:max_file_size_bytes] || 32 * 1024 * 1024
 
-          case Artifact.insert_changeset(attrs) |> Repo.insert() do
-            {:ok, artifact} ->
-              audit_fn.(artifact.id, size_bytes)
-              artifact
+    if size_bytes > max_bytes do
+      {:error, {:file_too_large, size_bytes, max_bytes}}
+    else
+      id = Ecto.UUID.generate()
+      object_key = "artifacts/#{id}"
+      sha256 = :crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower)
 
-            {:error, changeset} ->
-              Repo.rollback(changeset)
+      with :ok <- Storage.put_object(object_key, bytes, content_type) do
+        result =
+          try do
+            Repo.transaction(fn ->
+              attrs = %{
+                id: id,
+                resource_type: resource_type,
+                resource_id: resource_id,
+                application_instance_id: instance_id,
+                object_key: object_key,
+                filename: filename,
+                content_type: content_type,
+                size_bytes: size_bytes,
+                sha256: sha256
+              }
+
+              case Artifact.insert_changeset(attrs) |> Repo.insert() do
+                {:ok, artifact} ->
+                  audit_fn.(artifact.id, size_bytes)
+                  artifact
+
+                {:error, changeset} ->
+                  Repo.rollback(changeset)
+              end
+            end)
+          rescue
+            e -> {:error, {:registration_exception, e}}
           end
-        end)
 
-      case result do
-        {:ok, artifact} ->
-          {:ok, artifact}
+        case result do
+          {:ok, artifact} ->
+            {:ok, artifact}
 
-        {:error, _} = err ->
-          _ = Storage.delete_object(object_key)
-          err
+          {:error, _} = err ->
+            # Upload succeeded but registration failed — remove the orphaned object.
+            _ = Storage.delete_object(object_key)
+            err
+        end
       end
     end
   end

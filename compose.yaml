@@ -23,7 +23,7 @@ services:
     image: chrislusf/seaweedfs:3.73
     command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
     ports:
-      - "${SEAWEEDFS_S3_PORT:-18333}:8333"
+      - "127.0.0.1:${SEAWEEDFS_S3_PORT:-18333}:8333"
     volumes:
       - contexla_seaweedfs:/data
       - ./seaweedfs:/etc/seaweedfs:ro

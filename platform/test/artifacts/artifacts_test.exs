@@ -79,6 +79,36 @@ defmodule Contexla.Platform.ArtifactsTest do
       assert {:error, :not_configured} = result
     end
 
+    test "admin with valid instance_id preserves the instance scope" do
+      admin = admin_fixture()
+      instance_id = insert_app_instance(admin.id)
+      ctx = user_context_fixture(admin)
+
+      result =
+        Artifacts.create(ctx, "tool_invocation", "res-#{System.unique_integer()}", %{
+          instance_id: instance_id,
+          filename: "out.png",
+          content_type: "image/png",
+          bytes: "data"
+        })
+
+      # Storage not configured — but we must NOT get :unauthorized or :instance_not_found
+      assert {:error, :not_configured} = result
+    end
+
+    test "admin with nonexistent instance_id returns instance_not_found" do
+      ctx = admin_ctx()
+      fake_id = Ecto.UUID.generate()
+
+      assert {:error, :instance_not_found} =
+               Artifacts.create(ctx, "tool_invocation", "res-1", %{
+                 instance_id: fake_id,
+                 filename: "file.png",
+                 content_type: "image/png",
+                 bytes: "data"
+               })
+    end
+
     test "non-admin without instance_id returns unauthorized" do
       ctx = user_ctx()
 
@@ -90,12 +120,13 @@ defmodule Contexla.Platform.ArtifactsTest do
                })
     end
 
-    test "non-admin with instance_id reaches Storage (not unauthorized)" do
+    test "non-admin with valid instance_id reaches Storage (not unauthorized)" do
+      admin = admin_fixture()
+      instance_id = insert_app_instance(admin.id)
       ctx = user_ctx()
-      instance_id = Ecto.UUID.generate()
 
       result =
-        Artifacts.create(ctx, "tool_invocation", "res-1", %{
+        Artifacts.create(ctx, "tool_invocation", "res-#{System.unique_integer()}", %{
           instance_id: instance_id,
           filename: "out.pdf",
           content_type: "application/pdf",
@@ -103,6 +134,35 @@ defmodule Contexla.Platform.ArtifactsTest do
         })
 
       assert {:error, :not_configured} = result
+    end
+
+    test "non-admin with nonexistent instance_id returns instance_not_found" do
+      ctx = user_ctx()
+      fake_id = Ecto.UUID.generate()
+
+      assert {:error, :instance_not_found} =
+               Artifacts.create(ctx, "tool_invocation", "res-1", %{
+                 instance_id: fake_id,
+                 filename: "file.png",
+                 content_type: "image/png",
+                 bytes: "data"
+               })
+    end
+
+    test "file exceeding max size returns file_too_large before Storage is called" do
+      ctx = admin_ctx()
+
+      max_bytes =
+        Application.get_env(:contexla, :artifacts, [])[:max_file_size_bytes] || 32 * 1024 * 1024
+
+      oversized = :binary.copy(<<0>>, max_bytes + 1)
+
+      assert {:error, {:file_too_large, _, _}} =
+               Artifacts.create(ctx, "platform", "size-test", %{
+                 filename: "big.bin",
+                 content_type: "application/octet-stream",
+                 bytes: oversized
+               })
     end
   end
 

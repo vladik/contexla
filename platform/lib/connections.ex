@@ -471,7 +471,7 @@ defmodule Contexla.Platform.Connections do
 
   defp validate_credential_secret_payload(_, _), do: :ok
 
-  defp required_credential_fields(conn_attrs, cred_map \\ %{}) do
+  defp required_credential_fields(conn_attrs, cred_map) do
     connector_key =
       Map.get(conn_attrs, "connector_key") || Map.get(conn_attrs, :connector_key)
 

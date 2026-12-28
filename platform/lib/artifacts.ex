@@ -9,15 +9,27 @@ defmodule Contexla.Platform.Artifacts do
   which bypasses UserContext and records a system audit entry.
   """
 
+  import Ecto.Query, only: [from: 2]
+
+  alias Contexla.Platform.{Repo}
   alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.Artifacts.Store
 
   @doc """
   Creates an Artifact for the given resource. Requires admin when instance_id is nil.
   attrs must include: filename (string), content_type (string), bytes (binary).
+  Optional: instance_id (UUID string) — verified to exist before use.
   """
   def create(%UserContext{role: :admin} = ctx, resource_type, resource_id, attrs) do
-    do_create(ctx, resource_type, resource_id, nil, attrs)
+    case Map.fetch(attrs, :instance_id) do
+      {:ok, instance_id} when not is_nil(instance_id) ->
+        with :ok <- verify_instance_exists(instance_id) do
+          do_create(ctx, resource_type, resource_id, instance_id, attrs)
+        end
+
+      _ ->
+        do_create(ctx, resource_type, resource_id, nil, attrs)
+    end
   end
 
   def create(
@@ -27,7 +39,9 @@ defmodule Contexla.Platform.Artifacts do
         %{instance_id: instance_id} = attrs
       )
       when not is_nil(instance_id) do
-    do_create(ctx, resource_type, resource_id, instance_id, attrs)
+    with :ok <- verify_instance_exists(instance_id) do
+      do_create(ctx, resource_type, resource_id, instance_id, attrs)
+    end
   end
 
   def create(%UserContext{}, _resource_type, _resource_id, _attrs),
@@ -87,5 +101,16 @@ defmodule Contexla.Platform.Artifacts do
     content_type = Map.fetch!(attrs, :content_type)
     bytes = Map.fetch!(attrs, :bytes)
     Store.create(ctx, resource_type, resource_id, instance_id, filename, content_type, bytes)
+  end
+
+  defp verify_instance_exists(instance_id) do
+    case Repo.one(
+           from i in "application_instances",
+             where: i.id == type(^instance_id, :binary_id),
+             select: i.id
+         ) do
+      nil -> {:error, :instance_not_found}
+      _ -> :ok
+    end
   end
 end
