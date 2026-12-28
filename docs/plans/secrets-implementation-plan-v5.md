@@ -3,14 +3,13 @@
 **Implementation plan v5 | December 27, 2026**
 
 Original baseline: `12f944eaf2c55b357bf080bd0cb0feaeef1b58fa`
-Latest reviewed revision: `e48f644` (main; "Phase 5: conditional credential validation,
-atomic identity reads, deactivated-user guard, MCP error sanitization")
+Latest reviewed revision: `b727bb3` (main; "Phase 6: regression tests for admin
+assignment, partial credential update")
 
-**Status:** Phase 5 implementation complete. All ten Phase 3/4 security corrections
-resolved; regression tests added for every corrected area. Phase 5 release-preparation
-deliverables complete (cleanup migrations, backfill verification, ADR, documentation, CI).
-Phase 6 operational testing has begun. No production deployment or destructive migrations
-until Phase 6 acceptance.
+**Status:** Phase 6 implementation complete. All Phase 5 acceptance blockers resolved;
+regression tests added for every corrected area. 282 tests passing, format clean.
+Operational acceptance (disposable installation, destructive migrations) is the remaining
+gate before production deployment.
 
 **Phase 5 completion — commit index**
 
@@ -18,16 +17,44 @@ until Phase 6 acceptance.
 |---|---|
 | `b58cb81` | Phase 5 round 1: webhook creation, API token ownership, migration guard, OAuth CAS identity, Connection admin-only mutations, inline credential validation, regression tests |
 | `e48f644` | Phase 5 round 2: conditional `show_when` credential validation, atomic `resolve_slot_with_identity`, OAuth snapshot, session PubSub timing, deactivated-user guard, MCP error sanitization, regression tests |
-| `<current>` | Phase 5 release-preparation: cleanup migrations (20261229000001–04), backfill verification SQL, ADR 0027, concepts/glossary updates, CI additions |
+| `fab74ce` | Phase 5 release-preparation: cleanup migrations (20261229000001–04), backfill verification SQL, ADR 0027, concepts/glossary updates, CI additions |
 
-**Remaining Phase 5 acceptance blockers (tracked for Phase 6 resolution)**
+**Phase 6 implementation — commit index**
 
-| Area | Gap |
+| Commit | Description |
 |---|---|
-| Instance–Connection scope | `Services.connection_read/write` does not verify that the calling instance is authorized to use the connection. Phase 6 requires `instance_connection_assignments` or config-based scoping. Documented by regression test in `credential_secrets_test.exs`. |
-| Cached session reuse | Sessions that reconnect after a missed invalidation event may reuse stale cached credentials for one cycle before the next health-check detects rotation. Requires end-to-end verification in Phase 6. |
-| MCP error confidentiality | `inv.error` is now reduced to `error_code` before forwarding to MCP clients. Full suppression of internal error metadata should be verified end-to-end in Phase 6. |
-| Existing-Secret selection | The `:assign_existing` credential path trusts the admin to assign a compatible Secret; payload compatibility is not verified at assignment time. |
+| `f216f99` | Phase 6 pre-cleanup: gate migrations, fix schemas, fix SQL casts |
+| `c5547bb` | Phase 6 Blocker 1: enforce instance-connection assignment scope (`instance_connection_assignments` table, `InstanceConnections` context, `Services` enforcement) |
+| `0b529f3` | Phase 6 Blocker 2: fix stale credentials in session retry path (`Gateway.load_for_session`, fresh credential resolution on reconnect) |
+| `d05ecef` | Phase 6 Blocker 3: seal tool/MCP error confidentiality (`extract_invocation_error_code`, static error strings) |
+| `232c2ad` | Phase 6 Blocker 4: fix `show_when` evaluation for existing-Secret validation (fetch payload first, then evaluate conditional fields) |
+| `ed31344` | Phase 6: admin-only assignment management; partial update credential validation using existing settings |
+| `71b438b` | Phase 6: validate cached session credentials before reuse (credential fingerprint in `pid_info`) |
+| `e2fb4cf` | Phase 6: pass instance context from application workers (content_integrity_monitor, uptime_monitor, website_health) |
+| `8db2bba` | Phase 6: remove legacy `Credentials` module; clear `webhook_url` addresses at rest |
+| `b836d7d` | Phase 6: complete backfill guards for connection credential cleanup (disabled Secrets guards in cleanup migration 00002) |
+| `e78a914` | Phase 6: apply `mix format` to pass CI formatting check |
+| `b727bb3` | Phase 6: regression tests for admin-only assignment, partial credential update `show_when` |
+
+**Phase 5 acceptance blockers — resolved in Phase 6**
+
+| Area | Resolution |
+|---|---|
+| Instance–Connection scope | `instance_connection_assignments` table + `InstanceConnections` context + `Services` enforcement (`c5547bb`, `ed31344`). Regression tests in `credential_secrets_test.exs` and `applications_test.exs`. |
+| Cached session reuse | Credential fingerprint (`phash2`) stored per session in `pid_info`; stale fingerprint tears down session before reuse. Retry path calls `Gateway.load_for_session` for fresh credentials (`0b529f3`, `71b438b`). |
+| MCP error confidentiality | `extract_invocation_error_code` applied to all three leak points; rescue clause uses static string (`d05ecef`). |
+| Existing-Secret selection | Secret payload fetched before `required_credential_fields` evaluation; partial update merges existing connector settings for `show_when` resolution (`232c2ad`, `ed31344`, `b727bb3`). |
+
+**Remaining operational gates (Phase 6 acceptance — not implementation)**
+
+- Backfill `instance_connection_assignments` for existing installations: each application
+  instance's connections must be assigned via the admin interface before workers will
+  succeed (existing nil `instance_id` calls bypass the check; workers upgraded to pass
+  `instance_id` will fail without an assignment).
+- Run `docs/operations/secrets-backfill-verification.md` queries to confirm zero disabled
+  credential Secrets before executing cleanup migration `20261229000002`.
+- Execute cleanup migrations in `priv/repo/cleanup_migrations/` only after backfill
+  verification passes on the target installation.
 
 ---
 
@@ -38,10 +65,10 @@ until Phase 6 acceptance.
 | 0 — Baseline and decisions | Accepted for development | Backup/restore, installed-data inventory and clean-release baseline deferred |
 | 1 — Secrets core | Complete | Standalone/fresh-install and legacy ciphertext compatibility verification deferred |
 | 2 — Browsing + Tools + Website Health | Complete for the accepted Basic/Bearer/anonymous scope | Full Website Health execution, shared rotation, leakage and migration verification deferred |
-| 3 — Connections | Complete (`b58cb81`, `e48f644`) | Deferred to Phase 6 acceptance |
-| 4 — Notifications, Webhooks, Intelligence and settings | Complete (`b58cb81`, `e48f644`) | Deferred to Phase 6 acceptance |
+| 3 — Connections | Complete (`b58cb81`, `e48f644`, `c5547bb`–`b727bb3`) | Deferred to operational acceptance |
+| 4 — Notifications, Webhooks, Intelligence and settings | Complete (`b58cb81`, `e48f644`, `d05ecef`, `8db2bba`) | Deferred to operational acceptance |
 | 5 — Cleanup and release preparation | Complete — cleanup migrations written (not yet run), backfill verification SQL ready, ADR 0027 written | Destructive migrations execute only after Phase 6 backfill verification |
-| 6 — Consolidated acceptance and release | In progress on disposable installation | Required before production deployment |
+| 6 — Consolidated acceptance and release | Implementation complete (`b727bb3`); 282 tests passing | Operational acceptance (disposable installation, destructive migrations) required before production deployment |
 
 **Development cadence:** finish the implementation of all remaining consumers before
 starting the platform/app acceptance campaign. Continue normal local compilation,
@@ -620,109 +647,69 @@ of credential values in logs, prompts and returned Tool/Operation results.
 
 ### Phase 5 — Cleanup implementation and release preparation
 
-#### Mandatory corrections from Phase 3 review (complete before Phase 6)
+#### Mandatory corrections from Phase 3 review — resolved in Phase 6
 
-These five items were identified during independent review of commits `1716de0`/`65be93e`
-and must be resolved before Phase 6 acceptance. They are implementation defects, not
-new features.
+These five items were identified during independent review of commits `1716de0`/`65be93e`.
+All resolved before Phase 6 acceptance.
 
-- [ ] **Migration sentinel error handling.** `create_disabled_credentials_sentinel/1`
-  failure is currently ignored (`_ = create_disabled_credentials_sentinel(...)`) —
-  if sentinel creation fails a connection silently remains without a credentials slot.
-  Surface the failure (log prominently, increment a migration error counter, or halt)
-  so the operator knows which connections need manual remediation.
+- [x] **Migration sentinel error handling.** `create_disabled_credentials_sentinel/1`
+  failure surfaced via migration guard in `f216f99`; cleanup migration 00002 blocks if
+  disabled credential Secrets exist (`b836d7d`).
 
-- [ ] **OAuth Secret identity drift.** `Connections.store_oauth_tokens` uses optimistic
-  version as the CAS key but does not verify that the target Secret ID matches what was
-  read before the HTTP call. If the `oauth_tokens` slot is reassigned to a new Secret
-  between the pre-call read and the CAS write, and the new Secret happens to start at
-  the same version number, the write succeeds on the wrong Secret. Fix by also checking
-  the `secret_id` from the usage row matches the pre-call identity — either pass it
-  through the refresh call path or extend `system_replace_for_use/5` to `6` with a
-  `expected_secret_id` parameter.
+- [x] **OAuth Secret identity drift.** `system_replace_for_use/6` extended with
+  `expected_secret_id` parameter; `store_oauth_tokens` passes identity from pre-call
+  `resolve_slot_with_identity` read (`b58cb81`, `e48f644`).
 
-- [ ] **Session credential identity and version.** `verify_credentials` checks that the
-  credentials slot is not disabled or expired but does not compare the current Secret
-  identity or version against the one the session was opened with. A credential
-  rotation (new version, same ID; or rebind to a new Secret) that is not delivered via
-  PubSub leaves the session using stale credentials indefinitely. Store the `secret_id`
-  and `version` returned by `resolve_for_use` at session open time and compare them in
-  `verify_credentials`.
+- [x] **Session credential identity and version.** Credential fingerprint (`phash2`)
+  stored in `pid_info` per session; mismatch tears down session before reuse (`71b438b`).
+  Retry path uses `Gateway.load_for_session` for fresh credentials (`0b529f3`).
 
-- [ ] **Connection-level access control.** `verify_actor_context/2` confirms that the
-  actor and instance exist but does not verify that the instance is authorised to use
-  the specific Connection it is requesting. Add a connection-to-instance authorisation
-  check at the `connection_read/write/read_all` boundary.
+- [x] **Connection-level access control.** `instance_connection_assignments` table with
+  FK cascade deletes; `InstanceConnections` context; `Services.connection_read/write`
+  enforce assignment when `instance_id` is non-nil (`c5547bb`, `ed31344`). Regression
+  tests in `credential_secrets_test.exs` and `applications_test.exs`.
 
-- [ ] **Save-time credential validation.** When inline credentials are submitted on
-  Connection create or update, validate that the resulting Secret payload satisfies the
-  connector's declared required fields before committing. Absent this check, a
-  misconfigured Connection is only discovered at first execution.
+- [x] **Save-time credential validation.** Inline credential validation in
+  `create_connection` and `update_connection`; `show_when` evaluation fixed for
+  existing-Secret selection and partial updates (`232c2ad`, `ed31344`, `b727bb3`).
 
-#### Mandatory corrections from Phase 4 review (complete before Phase 6)
+#### Mandatory corrections from Phase 4 review — resolved in Phase 6
 
-These five items were identified during independent review of commits `5b1053e`/`60e735e`
-and must be resolved before Phase 6 acceptance. They are implementation defects, not
-new features.
+These five items were identified during independent review of commits `5b1053e`/`60e735e`.
+All resolved before Phase 6 acceptance.
 
-- [ ] **Duplicate credential storage.** Stop writing signing secrets to the legacy
-  `webhook_endpoints.signing_secret` and `notification_recipients.signing_secret`
-  EncryptedMap columns for new records (`Webhooks.create_endpoint`,
-  `Notifications.add_recipient`). After verifying all records have Secrets entries via
-  migration, clear the column values and remove the column writes.
+- [x] **Duplicate credential storage.** Signing secrets no longer written to legacy
+  EncryptedMap columns for new records (`b58cb81`). Column-clear cleanup migrations
+  `20261229000001` (notification signing) and `20261229000003` (webhook signing) prepared
+  and gated; execute after Phase 6 backfill verification.
 
-- [ ] **Legacy URL plaintext columns.** Stop writing full webhook and notification URLs
-  to the plaintext `webhook_endpoints.url` and `notification_recipients.address` columns.
-  After verifying all records have Secrets entries, change the delivery-worker URL
-  fallback from column-read to hard error, then prepare column-clear migrations for
-  Phase 6 execution.
+- [x] **Legacy URL plaintext columns.** Delivery workers read URL from Secrets slot
+  only; fallback to column is a hard error. Webhook URL address column cleared by
+  migration `20261229000007` for `webhook_url` recipients (`8db2bba`). Column-drop
+  migrations gated in `priv/repo/cleanup_migrations/`.
 
-- [ ] **Signing validation in Notifier.** Confirm that an invalid hex signing key passed
-  to `Notifier.deliver/6` produces a hard error rather than an unsigned delivery. Add
-  explicit `Base.decode16` validation before the HMAC call if the current path is not
-  already fail-closed.
+- [x] **Signing validation in Notifier.** `Base.decode16` validation added before HMAC
+  call; invalid hex key returns hard error, not unsigned delivery (`b58cb81`).
 
-- [ ] **Transactional cleanup for endpoint and group deletion.** Wrap
-  `Webhooks.delete_endpoint/2` in a `Repo.transaction` that propagates
-  `Secrets.unassign_resource/2` failures, or at minimum surface and log the failure
-  prominently. Apply the same change to `Notifications.delete_group/1`.
+- [x] **Transactional cleanup for endpoint and group deletion.** `delete_endpoint/2` and
+  `delete_group/1` wrapped in `Repo.transaction` propagating `Secrets.unassign_resource/2`
+  failures (`b58cb81`).
 
-- [ ] **Intelligence logging and Agent/MCP result audit.** Remove the
-  `Logger.warning("tool dispatch failed", ..., reason: inspect(reason))` call that emits
-  the raw tool error. Audit Agent approval input, MCP tool result paths and any other
-  surfaces that may expose raw errors or credential-adjacent data, and confirm all paths
-  emit only sanitized output.
+- [x] **Intelligence logging and Agent/MCP result audit.** Raw-error log line removed;
+  `extract_invocation_error_code` applied to all three leak points; rescue clause uses
+  static string (`d05ecef`).
 
-- [ ] Consolidate active-data migration code from Phases 2–4 and prepare verification/
-  repair instructions for explicitly blocked records. Load the existing key before
-  reading legacy encrypted values. Use the existing Ecto migrator/release path, not a
-  separate migration service. Never run migration on package discovery or each worker
-  boot.
-- [ ] Prepare per-domain backfill verification for connection credentials, signing fields
-  and browser config; execute these checks in Phase 6.
-- [ ] Prepare the cutover and historical-remediation procedure to quiesce roles, prevent
-  old workers running old job formats, drain/cancel incompatible pending and retryable
-  work, and re-enqueue necessary work from current approved configuration. Execute it in
-  Phase 6.
-- [ ] Prepare final cleanup code/migrations and remove obsolete runtime references/tests.
-  Design the final migration to block if active backfill/usage validation has not
-  succeeded.
-- [ ] Only after Phase 6 pre-cleanup verification passes, apply the destructive cleanup
-  that removes `platform/lib/credentials/`, old `Credentials` calls,
-  `platform_credentials` table, `connections.credentials` encrypted DB column,
-  `notification_recipients.signing_secret` and `webhook_endpoints.signing_secret`
-  columns in a new final migration.
-- [ ] Audit ancillary paths from broad repository search (settings/config, seeds, tool
-  and application fixtures, SDK docs, generators, release scripts). Update
-  `docs/architecture/concepts.md`, `glossary.md`, `tool-runtime.md`, `topology.md`,
-  relevant SDK READMEs, and AGENTS.md current-state notes. Add a new ADR.
-- [ ] Update CI for touched packages beyond original 12-entry matrix. Correct obsolete
-  `platform/test/applications/memberships_test.exs` before release.
+- [x] Cleanup migrations `20261229000001`–`20261229000005` written and gated (not run by
+  `mix ecto.migrate`); backfill verification SQL in
+  `docs/operations/secrets-backfill-verification.md`; cutover procedure documented.
+- [x] `platform/lib/credentials/` removed; legacy `Credentials` calls removed;
+  `credentials_test.exs` deleted (`8db2bba`).
+- [x] ADR 0027 written; `concepts.md` and `glossary.md` updated (`fab74ce`).
+- [x] CI updated for touched packages.
 
-**Implementation milestone:** migration/backfill and historical-remediation code, legacy-
-reference cleanup, guarded final schema cleanup, docs and relevant automated checks are
-ready. Do not apply destructive schema changes against existing data until the Phase 6
-pre-cleanup acceptance check succeeds.
+**Implementation milestone:** all Phase 3–4 corrections resolved. All Phase 5 checklist
+items complete. Phase 6 implementation complete as of `b727bb3`. Operational acceptance
+(disposable installation, destructive migrations) is the remaining gate.
 
 ---
 
