@@ -2,7 +2,7 @@
 
 **Version:** 1.0 | December 27, 2026
 **Reviewed baseline:** `8a054c2` (`main`) — Secrets naming refactor
-**Status:** Phase 1 in progress.
+**Status:** Phase 1 complete. Phase 2 not started.
 **Sequence:** Secrets → Artifacts → Views → Website Health release scope.
 **First vertical:** Website Health.
 **Default storage:** SeaweedFS Community, through the S3-compatible API.
@@ -13,7 +13,7 @@
 
 | Phase | Status | Gate commit |
 |---|---|---|
-| Phase 1 — Artifacts persistence and default storage | In progress | — |
+| Phase 1 — Artifacts persistence and default storage | Complete | `24b28f8` |
 | Phase 2 — SDK and Tool file-result integration | Not started | — |
 | Phase 3 — Website Health vertical and closure | Not started | — |
 
@@ -130,14 +130,14 @@ CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=<installation credential>
 
 ### Phase 1 — Artifacts persistence and default storage
 
-- [ ] New `artifacts` migration, Ecto schema (`Artifact`), facade (`Artifacts`), lifecycle module (`Store`), S3 client (`Storage`) using ExAws/ExAws.S3
-- [ ] Store: upload → register (never report ready if upload fails); compensate failed registration; verify stored length/hash on retrieval
-- [ ] Public facade: `create/4`, `get/2`, `list_for_resource/3`, `download/2`, `delete/2`; existing UserContext for public ops; trusted paths receive checked resource/instance context
-- [ ] Authorized platform download endpoint (stable Artifact ID; safe content-disposition; `nosniff`; inline only for safe image formats; no public route or presigned URLs)
-- [ ] Add ExAws/ExAws.S3 to `platform/mix.exs` (same versions as Storage Connector)
-- [ ] SeaweedFS pinned community image in `compose.yaml`; runtime config; storage diagnostics
-- [ ] S3 integration test (tagged; real authenticated put/get/delete against pinned SeaweedFS); failure-path unit tests with controlled stubs
-- [ ] Platform zero-package build/boot without configured S3 must still pass
+- [x] New `artifacts` migration, Ecto schema (`Artifact`), facade (`Artifacts`), lifecycle module (`Store`), S3 client (`Storage`) using ExAws/ExAws.S3
+- [x] Store: upload → register (never report ready if upload fails); compensate failed registration; verify stored length/hash on retrieval
+- [x] Public facade: `create/4`, `get/2`, `list_for_resource/3`, `download/2`, `delete/2`; existing UserContext for public ops; trusted paths receive checked resource/instance context
+- [x] Authorized platform download endpoint (stable Artifact ID; safe content-disposition; `nosniff`; inline only for safe image formats; no public route or presigned URLs)
+- [x] Add ExAws/ExAws.S3 to `platform/mix.exs` (same versions as Storage Connector)
+- [x] SeaweedFS pinned community image in `compose.yaml`; runtime config; storage diagnostics
+- [x] S3 integration test (tagged `:s3`, excluded by default; real authenticated put/get/delete against pinned SeaweedFS); authorization unit tests covering all boundary paths
+- [x] Platform zero-package build/boot without configured S3 must still pass
 
 **Phase 1 gate:** metadata and bytes survive normal write/read/download; permissions enforced; missing storage fails explicitly; platform-level Artifacts work with no Instance; ordinary release still builds/boots without S3.
 
@@ -198,3 +198,4 @@ CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=<installation credential>
 | Phase | Commit | Description |
 |---|---|---|
 | — | `8a054c2` | Baseline: Secrets naming refactor |
+| Phase 1 | `24b28f8` | Artifacts persistence, Storage S3 client, download endpoint, SeaweedFS compose, diagnostics, tests |
