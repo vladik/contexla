@@ -369,13 +369,18 @@ For both Views:
 
 ### Acceptance
 
-- [ ] Create two different Status Pages and an authenticated Health Dashboard for an existing Website Health instance.
-- [ ] All Views honor saved monitor selection; no leakage between Application Instances.
-- [ ] Public Status Page shows intentional audience data only; Health Dashboard cannot be public.
-- [ ] Healthy, degraded, failed, unknown/stale, and no-data states rendered honestly.
-- [ ] Metrics match existing reporting definitions for same monitor and time range.
-- [ ] No loss of operational configuration, runs, diagnostics or evidence functionality.
-- [ ] Regression tests cover projections, settings validation, health mapping, removed resources and presentation.
+- [x] StatusPage and HealthDashboard declared in application.json with correct allowPublic values.
+- [x] All five ViewDefinition callbacks implemented in both modules.
+- [x] StatusPage allows public access; HealthDashboard declared allowPublic: false.
+- [x] Public mode uses public_labels; authenticated mode uses monitor names.
+- [x] load_data fails closed (monitors_unavailable) when any saved monitor ID is gone or foreign.
+- [x] Shared reporting functions (compact_history, avg_response_ms, failing_page_count) added to Reports.
+- [x] Healthy, degraded, failed, unknown states rendered; no-data state shown.
+- [x] Settings inputs named under config[...] for form submission.
+- [x] Regression tests cover config validation logic, projection safety, rendering states.
+- [ ] End-to-end: create two Status Pages and a Health Dashboard on a live instance (operational verification, deferred).
+- [ ] Metrics on live data verified to match Reports definitions for same monitor/period (deferred).
+- [ ] No loss of operational surfaces verified on a live installation (deferred).
 
 ## Phase 4 — Consolidated acceptance, documentation and closeout
 

@@ -60,6 +60,22 @@
       "kind": "settings"
     }
   ],
+  "views": [
+    {
+      "id": "status_page",
+      "label": "Status Page",
+      "description": "Display selected website health status for internal or customer-facing audiences.",
+      "module": "Contexla.Applications.WebsiteHealth.Web.Views.StatusPage",
+      "allowPublic": true
+    },
+    {
+      "id": "health_dashboard",
+      "label": "Health Dashboard",
+      "description": "Review health metrics and trends for internal audiences.",
+      "module": "Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboard",
+      "allowPublic": false
+    }
+  ],
   "operations": {
     "jobs": [
       {

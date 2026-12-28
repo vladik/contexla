@@ -2,7 +2,7 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
   import Ecto.Query
 
   alias Contexla.Applications.Sdk.Runtime
-  alias Contexla.Applications.WebsiteHealth.{CheckResult, HealthIssue}
+  alias Contexla.Applications.WebsiteHealth.{CheckResult, HealthIssue, Page}
 
   # Operations that represent page/endpoint availability. Cert, DNS, and domain-expiry
   # checks are infrastructure signals, not availability signals, so they are excluded.
@@ -184,6 +184,89 @@ defmodule Contexla.Applications.WebsiteHealth.Reports do
 
       row |> Map.put(:days_remaining, days) |> Map.delete(:evidence)
     end)
+  end
+
+  @doc """
+  Compact bucketed status history for a monitor over a time window.
+  Returns a list of `%{bucket_start: DateTime, status: atom}` with `buckets` entries
+  (default 20), suitable for sparklines and history bars.
+
+  Each bucket's status is the worst verdict observed within its window:
+  failed > degraded > healthy > unknown (empty).
+  Only availability operations are included.
+  """
+  def compact_history(monitor_id, opts \\ []) do
+    hours = Keyword.get(opts, :hours, 24)
+    buckets = Keyword.get(opts, :buckets, 20)
+    bucket_secs = div(hours * 3600, buckets)
+    now = DateTime.utc_now(:second)
+    since = DateTime.add(now, -hours * 3600, :second)
+
+    results =
+      Runtime.repo!().all(
+        from(r in CheckResult,
+          where:
+            r.monitor_id == ^monitor_id and
+              r.checked_at >= ^since and
+              r.operation in @availability_operations,
+          select: {r.checked_at, r.health_verdict}
+        )
+      )
+
+    for i <- 0..(buckets - 1) do
+      bstart = DateTime.add(since, i * bucket_secs, :second)
+      bend_ = DateTime.add(since, (i + 1) * bucket_secs, :second)
+
+      verdicts =
+        for {at, v} <- results,
+            DateTime.compare(at, bstart) != :lt and DateTime.compare(at, bend_) == :lt,
+            do: v
+
+      status =
+        cond do
+          verdicts == [] -> :unknown
+          :failed in verdicts -> :failed
+          :degraded in verdicts -> :degraded
+          true -> :healthy
+        end
+
+      %{bucket_start: bstart, status: status}
+    end
+  end
+
+  @doc """
+  Average response time in milliseconds for availability operations over a time window.
+  Returns an integer or nil when no results exist.
+  """
+  def avg_response_ms(monitor_id, opts \\ []) do
+    hours = Keyword.get(opts, :hours, 24)
+    since = DateTime.add(DateTime.utc_now(:second), -hours * 3600, :second)
+
+    case Runtime.repo!().one(
+           from(r in CheckResult,
+             where:
+               r.monitor_id == ^monitor_id and
+                 r.checked_at >= ^since and
+                 r.operation in @availability_operations and
+                 not is_nil(r.response_time_ms),
+             select: avg(r.response_time_ms)
+           )
+         ) do
+      nil -> nil
+      avg -> round(avg)
+    end
+  end
+
+  @doc """
+  Count of pages in a failed or degraded health state for a monitor.
+  """
+  def failing_page_count(monitor_id) do
+    Runtime.repo!().one(
+      from(p in Page,
+        where: p.monitor_id == ^monitor_id and p.health_state in [:failed, :degraded],
+        select: count(p.id)
+      )
+    )
   end
 
   defp later_dt(a, b), do: if(DateTime.compare(a, b) == :lt, do: b, else: a)
