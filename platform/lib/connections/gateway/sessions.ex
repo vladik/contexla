@@ -128,8 +128,8 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
         Guard.mark_unavailable(connection_id, :session_crashed)
         {:noreply, %{state | sessions: sessions}}
       else
-        sessions = Map.delete(state.sessions, connection_id)
-        {:noreply, %{state | sessions: sessions}}
+        # pid was already replaced — the sessions entry belongs to the new session
+        {:noreply, state}
       end
     end
   end

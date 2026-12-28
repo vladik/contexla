@@ -227,3 +227,38 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestShowWhenConnector d
      }}
   end
 end
+
+# Minimal connector for inbound webhook filter regression tests.
+# Implements validate_webhook/2 (always accepts) so Gateway.receive_webhook/2
+# returns :ok for connections using this connector_key.
+defmodule Contexla.Platform.Test.Support.PackageFixtures.TestWebhookConnector do
+  @behaviour Contexla.Connectors.Sdk.Connector
+
+  @impl true
+  def connector_key, do: "test_webhook"
+
+  @impl true
+  def connector_version, do: "1.0.0"
+
+  @impl true
+  def label, do: "Test Webhook Connector"
+
+  def __manifest__ do
+    %{
+      "connectorId" => "com.contexla.test.webhook_connector",
+      "connectorKey" => "test_webhook",
+      "name" => "Test Webhook Connector",
+      "version" => "1.0.0",
+      "otpApplication" => "contexla",
+      "capabilities" => ["receive"]
+    }
+  end
+
+  @impl true
+  def capabilities, do: [:receive]
+
+  @impl true
+  def settings_fields, do: []
+
+  def validate_webhook(_connection, _request), do: :ok
+end

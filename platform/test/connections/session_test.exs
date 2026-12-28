@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Connections.SessionTest do
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
   alias Contexla.Platform.{Connections, Secrets}
-  alias Contexla.Platform.Connections.Gateway.Session
+  alias Contexla.Platform.Connections.Gateway.{Session, Sessions}
 
   # ── Minimal test connector ────────────────────────────────────────────────────
 
@@ -311,6 +311,88 @@ defmodule Contexla.Platform.Connections.SessionTest do
       fp_after = :erlang.phash2(creds_after)
 
       refute fp_before == fp_after
+    end
+  end
+
+  # ── Sessions cache: cached session reuse ─────────────────────────────────────
+
+  describe "Sessions cache: cached session reuse" do
+    setup do
+      ctx = admin_ctx()
+      {:ok, conn} = create_bearer_conn(ctx)
+
+      # Populate connection.credentials by resolving from Secrets —
+      # this mimics what Gateway.with_credentials/1 does before calling
+      # Sessions.get_or_open. The Sessions fingerprint is based on this field.
+      {:ok, creds, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      conn_with_creds = %{conn | credentials: creds}
+
+      definition = %{entry_module: TestConnector, health_check_interval_ms: 60_000}
+
+      on_exit(fn -> Sessions.close(conn.id) end)
+
+      %{conn: conn, conn_with_creds: conn_with_creds, ctx: ctx, definition: definition}
+    end
+
+    test "consecutive get_or_open calls return the same cached session pid", %{
+      conn_with_creds: conn_with_creds,
+      definition: definition
+    } do
+      {:ok, _state} = Sessions.get_or_open(conn_with_creds, definition)
+
+      sessions_state = :sys.get_state(Sessions)
+      pid1 = sessions_state.sessions[conn_with_creds.id]
+      assert is_pid(pid1)
+
+      {:ok, _state2} = Sessions.get_or_open(conn_with_creds, definition)
+
+      sessions_state2 = :sys.get_state(Sessions)
+      pid2 = sessions_state2.sessions[conn_with_creds.id]
+
+      # Second call must reuse the cached session, not start a new process
+      assert pid1 == pid2
+    end
+
+    test "credential rotation causes stale detection and session replacement", %{
+      conn: conn,
+      conn_with_creds: conn_with_creds,
+      ctx: _ctx,
+      definition: definition
+    } do
+      {:ok, _state} = Sessions.get_or_open(conn_with_creds, definition)
+
+      sessions_state = :sys.get_state(Sessions)
+      pid1 = sessions_state.sessions[conn.id]
+      assert is_pid(pid1)
+      ref = Process.monitor(pid1)
+
+      # Rotate credentials — changes the fingerprint visible to Sessions
+      {:ok, _, version} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+
+      {:ok, _} =
+        Secrets.system_replace_for_use(
+          "connection",
+          conn.id,
+          "credentials",
+          %{"auth_type" => "bearer", "token" => "rotated-#{System.unique_integer()}"},
+          version
+        )
+
+      {:ok, new_creds, _} = Secrets.resolve_for_use("connection", conn.id, "credentials")
+      conn_with_new_creds = %{conn | credentials: new_creds}
+
+      # get_or_open with updated fingerprint triggers stale detection:
+      # Sessions closes the old session and opens a fresh one
+      {:ok, _state2} = Sessions.get_or_open(conn_with_new_creds, definition)
+
+      # Old session was terminated
+      assert_receive {:DOWN, ^ref, :process, ^pid1, _}, 2000
+
+      # New session is running and is a different process
+      sessions_state2 = :sys.get_state(Sessions)
+      pid2 = sessions_state2.sessions[conn.id]
+      assert is_pid(pid2)
+      assert pid1 != pid2
     end
   end
 end

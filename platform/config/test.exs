@@ -6,7 +6,8 @@ config :pbkdf2_elixir, :rounds, 1
 config :contexla,
   application_packages: [Contexla.Platform.Test.Support.PackageFixtures.TestApplication],
   connector_packages: [
-    Contexla.Platform.Test.Support.PackageFixtures.TestShowWhenConnector
+    Contexla.Platform.Test.Support.PackageFixtures.TestShowWhenConnector,
+    Contexla.Platform.Test.Support.PackageFixtures.TestWebhookConnector
   ]
 
 config :contexla, Oban, testing: :manual, queues: false
