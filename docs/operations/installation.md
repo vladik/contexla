@@ -38,10 +38,9 @@ CONTEXLA_INTEGRATION_PACKAGES          optional semicolon-separated ebin|Entry.M
 ```
 
 For local development, start SeaweedFS with `docker compose --profile full up -d`; the
-default dev credentials are in `seaweedfs/s3.json`. For production, supply any
-S3-compatible endpoint. The bucket is created automatically on first use if the
-credentials have `PutBucket` permission; if the bucket is externally provisioned,
-no creation permission is required.
+default dev credentials are in `setup/examples/seaweedfs.json`. For production, supply any
+S3-compatible endpoint. Run `setup/` once to provision the bucket before starting the
+platform; the platform itself does not create buckets at startup.
 
 Generate `SECRET_KEY_BASE` during deployment. Do not reuse it across customer
 installations. Package paths must be absolute and point to controlled,
@@ -49,7 +48,14 @@ checksum-verified package contents.
 
 ## First installation
 
-Run these commands from the extracted release directory. On Windows use
+Run Setup first from the `setup/` directory to validate infrastructure, provision
+the storage bucket, and generate security keys:
+
+```sh
+cd setup && mix deps.get && mix run -e "Contexla.Setup.run_wizard()"
+```
+
+Then run these commands from the extracted release directory. On Windows use
 `bin\contexla.bat`; on Unix use `bin/contexla`.
 
 1. Configure `DATABASE_URL`, `SECRET_KEY_BASE`, the `CONTEXLA_ARTIFACTS_*` variables,
@@ -57,7 +63,7 @@ Run these commands from the extracted release directory. On Windows use
 2. Apply platform and registered Application migrations:
 
    ```powershell
-   .\bin\contexla.bat eval "Contexla.Release.migrate_all()"
+   .\bin\contexla.bat eval "Contexla.Platform.Release.migrate_all()"
    ```
 
 3. Bootstrap the one initial administrator from a unique temporary password:
@@ -65,7 +71,7 @@ Run these commands from the extracted release directory. On Windows use
    ```powershell
    $env:CONTEXLA_ADMIN_EMAIL = "admin@example.org"
    $env:CONTEXLA_ADMIN_PASSWORD = "a unique temporary password"
-   .\bin\contexla.bat eval "Contexla.Release.bootstrap_admin()"
+   .\bin\contexla.bat eval "Contexla.Platform.Release.bootstrap_admin()"
    Remove-Item Env:CONTEXLA_ADMIN_PASSWORD
    ```
 
@@ -74,7 +80,7 @@ Run these commands from the extracted release directory. On Windows use
 4. Run bounded diagnostics:
 
    ```powershell
-   .\bin\contexla.bat eval "Contexla.Release.diagnostics()"
+   .\bin\contexla.bat eval "Contexla.Platform.Release.diagnostics()"
    ```
 
 5. Set `PHX_SERVER=true` and start the release under the host's service manager.

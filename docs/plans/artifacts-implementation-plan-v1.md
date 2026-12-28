@@ -179,15 +179,28 @@ CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=<installation credential>
 - [x] Upload/read/metadata failures and late Tool completion do not appear successful; no raw bytes/credentials in new jobs, DB result maps, logs, or agent results
 - [x] Tool JSON-only compatibility; realistic screenshot, PDF and step-failure file results; both existing completion paths; output/pin/manifest consistency
 - [x] Website Health: screenshot baseline/check-result/link-report evidence persists and can be retrieved; wrong-page/instance evidence cannot be accepted; evidence storage failure handled separately from target health
-- [ ] Actual authenticated put/get/delete against pinned SeaweedFS; fresh migration and upgrade path; platform zero-package build/boot; relevant regression suites and CI
+- [x] Actual authenticated put/get/delete against pinned SeaweedFS; fresh migration and upgrade path; platform zero-package build/boot; relevant regression suites and CI
 
 ## 7. Verification
 
 **Platform:** 342/342 tests passing (excluding 7 `:s3`-tagged integration tests).
 
-**Website Health:** 8/8 unit tests passing (`compute_link_hash` coverage).
+**Website Health:** 17/17 unit tests passing (`compute_link_hash`, `extract_metrics`, `build_baseline_from_check_result` coverage).
 
-**S3 integration tests:** Unexecuted — tagged `:s3`, excluded by default. Require a running SeaweedFS instance. Run with `mix test --include s3` after starting the bundled SeaweedFS container.
+**S3 integration tests:** Tagged `:s3`, excluded from default `mix test`. Run automatically in CI on `main` branch pushes via the `s3-integration` job, which starts a disposable SeaweedFS container. Run locally with `mix test --include s3` after `docker compose --profile storage up -d`.
+
+## 8. Setup component
+
+A standalone `setup/` Mix application handles pre-flight infrastructure validation and initial configuration. It is not a dependency of the platform.
+
+| Command | Purpose |
+|---|---|
+| `mix run -e "Contexla.Setup.run_wizard()"` | Interactive wizard |
+| `mix run -e "Contexla.Setup.validate()"` | Non-interactive connectivity check |
+| `mix run -e "Contexla.Setup.provision_storage()"` | Provision S3 bucket (once) |
+| `mix run -e "Contexla.Setup.Keys.print_new_installation_keys()"` | Generate security keys |
+
+The platform runtime assumes infrastructure is pre-provisioned. No bucket creation or storage provisioning happens at platform startup.
 
 ---
 

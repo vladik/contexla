@@ -10,15 +10,16 @@ See ADR 0026 for the decision rationale and naming background.
 
 ## Topology: Standalone
 
-One server hosts everything. PostgreSQL and an S3-compatible object store run on
-the same machine (or as local containers). No BEAM clustering is configured.
+One server runs the platform. PostgreSQL and an S3-compatible object store can be
+provided by managed cloud services, local containers, or locally installed software.
+No BEAM clustering is configured.
 
 ### Infrastructure prerequisites
 
 | Component | Requirement |
 |---|---|
 | OS | Linux 64-bit (Ubuntu 22.04 / Debian 12 recommended) or Windows Server 2022 |
-| PostgreSQL | 15+ installed locally (e.g. `apt install postgresql`) or via Docker |
+| PostgreSQL | 15+, managed cloud service or locally installed (`apt install postgresql`, Docker, etc.) |
 | Object storage | An S3-compatible endpoint — cloud-hosted (AWS S3, Cloudflare R2, Backblaze B2) or self-hosted (MinIO, SeaweedFS) — or the bundled SeaweedFS container for local development (see note below) |
 | Erlang/OTP | Bundled in the release; no separate install required |
 
@@ -39,7 +40,7 @@ CONTEXLA_ARTIFACTS_ENDPOINT            http://127.0.0.1:18333
 CONTEXLA_ARTIFACTS_BUCKET              contexla-artifacts
 CONTEXLA_ARTIFACTS_REGION              us-east-1
 CONTEXLA_ARTIFACTS_ACCESS_KEY_ID       <key from seaweedfs.json>
-CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY   <secret from seaweedfs/s3.json>
+CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY   <secret from setup/examples/seaweedfs.json>
 PHX_HOST                               your-domain.example.com
 PORT                                   4100
 PHX_SERVER                             true
@@ -63,23 +64,17 @@ PHX_SERVER                             true
 
 ### Installer flow — Standalone
 
-1. **Confirm topology.** Select "Standalone" when prompted.
-2. **Confirm PostgreSQL.** Either accept the local install option (the installer
-   checks for `psql` and creates the database) or supply an existing `DATABASE_URL`.
-3. **Configure object storage.** If any of the installed applications require a
-   storage connection (the installer detects this), the operator chooses:
-   - Install MinIO locally (the installer prints the MinIO setup commands and
-     the `mc` alias for the default bucket), or
-   - Provide an existing S3-compatible endpoint and credentials.
-   - Skip for now (storage-dependent application features will not function until
-     a storage connection is added in Settings → Connections).
-4. **Generate secrets.** The installer generates `SECRET_KEY_BASE` and
-   `CONTEXLA_ENCRYPTION_KEY` and writes them to a local `.env` file.
-5. **Run migrations.** `bin/contexla eval "Contexla.Release.migrate_all()"`.
-6. **Bootstrap admin.** Set `CONTEXLA_ADMIN_EMAIL` and `CONTEXLA_ADMIN_PASSWORD`,
-   run `bin/contexla eval "Contexla.Release.bootstrap_admin()"`.
-7. **Run diagnostics.** `bin/contexla eval "Contexla.Release.diagnostics()"`.
-8. **Start the service.** Register as a systemd unit (Linux) or Windows Service.
+1. **Run Setup.** From the `setup/` directory: `mix run -e "Contexla.Setup.run_wizard()"`.
+   The wizard validates PostgreSQL and S3 connectivity, provisions the storage bucket,
+   and generates `SECRET_KEY_BASE` and `CONTEXLA_ENCRYPTION_KEY`.
+2. **Configure environment.** Set all `CONTEXLA_ARTIFACTS_*`, `DATABASE_URL`,
+   `SECRET_KEY_BASE`, `CONTEXLA_ENCRYPTION_KEY`, `PHX_HOST`, and `PORT` variables
+   on the target host.
+3. **Run migrations.** `bin/contexla eval "Contexla.Platform.Release.migrate_all()"`.
+4. **Bootstrap admin.** Set `CONTEXLA_ADMIN_EMAIL` and `CONTEXLA_ADMIN_PASSWORD`,
+   run `bin/contexla eval "Contexla.Platform.Release.bootstrap_admin()"`.
+5. **Run diagnostics.** `bin/contexla eval "Contexla.Platform.Release.diagnostics()"`.
+6. **Start the service.** Register as a systemd unit (Linux) or Windows Service.
 
 ---
 
@@ -163,24 +158,21 @@ Oban Pro's Smart engine and is a future upgrade path.
 
 ### Installer flow — Distributed
 
-1. **Confirm topology.** Select "Distributed" when prompted.
-2. **Supply PostgreSQL.** Provide the external `DATABASE_URL`. The installer verifies
-   connectivity and reports the PostgreSQL version.
-3. **Configure object storage.** Supply bucket, region, endpoint, and credentials
-   for the external S3-compatible service. The installer runs a probe write.
-4. **Configure DNS clustering.** Supply the `DNS_CLUSTER_QUERY` hostname. The
-   installer explains that the same hostname must resolve to every node IP, and that
-   the same `RELEASE_COOKIE` value must be set on every node.
-5. **Generate shared secrets.** The installer generates `SECRET_KEY_BASE` and
-   `CONTEXLA_ENCRYPTION_KEY` and prints them once. The operator must distribute
-   these to every node's environment before starting the cluster.
-6. **Run migrations (once, from any node).** `bin/contexla eval "Contexla.Release.migrate_all()"`.
-7. **Bootstrap admin (once, from any node).** Same as Standalone.
-8. **Run diagnostics (from each node).** `bin/contexla eval "Contexla.Release.diagnostics()"`.
-9. **Start services.** Web nodes with `PHX_SERVER=true`; worker nodes without.
-   Register under the host's service manager on each server.
-10. **Verify clustering.** Check that `DNS_CLUSTER_QUERY` resolves to all running
-    nodes and that LiveView sessions survive a node restart.
+1. **Run Setup on the first node.** From `setup/`: `mix run -e "Contexla.Setup.run_wizard()"`.
+   Supply the shared PostgreSQL URL and S3 endpoint. The wizard validates connectivity,
+   provisions the bucket, and generates `SECRET_KEY_BASE` and `CONTEXLA_ENCRYPTION_KEY`.
+2. **Distribute shared secrets.** Copy `SECRET_KEY_BASE`, `CONTEXLA_ENCRYPTION_KEY`,
+   and `RELEASE_COOKIE` to every node's environment. These must be identical on all nodes.
+3. **Configure environment on each node.** Set `DATABASE_URL`, all `CONTEXLA_ARTIFACTS_*`
+   variables, `PHX_HOST`, `PORT`, `DNS_CLUSTER_QUERY`, and `RELEASE_COOKIE`. Web nodes
+   set `PHX_SERVER=true`; worker nodes do not.
+4. **Run migrations (once, from any node).** `bin/contexla eval "Contexla.Platform.Release.migrate_all()"`.
+5. **Bootstrap admin (once, from any node).** Set `CONTEXLA_ADMIN_EMAIL` and
+   `CONTEXLA_ADMIN_PASSWORD`, then run `bin/contexla eval "Contexla.Platform.Release.bootstrap_admin()"`.
+6. **Run diagnostics (from each node).** `bin/contexla eval "Contexla.Platform.Release.diagnostics()"`.
+7. **Start services.** Register under the host's service manager on each server.
+8. **Verify clustering.** Check that `DNS_CLUSTER_QUERY` resolves to all running
+   nodes and that LiveView sessions survive a node restart.
 
 ---
 
@@ -194,7 +186,7 @@ Oban Pro's Smart engine and is a future upgrade path.
 | Oban cron | Local | Postgres-elected leader | None — `Peers.Postgres` is Oban's default |
 | Guard / circuit breaker | Per-node | Per-node (independent) | None; document independent-state behaviour |
 | Sessions (connector) | Per-node | Per-node (independent) | None; document parallel-session behaviour |
-| Artifacts (platform) | Local SeaweedFS bucket | External S3 bucket | None — `CONTEXLA_ARTIFACTS_*` env vars abstract the backend |
+| Artifacts (platform) | S3-compatible bucket (SeaweedFS bundled for dev) | S3-compatible bucket (cloud or self-hosted) | None — `CONTEXLA_ARTIFACTS_*` env vars abstract the backend |
 | Storage connector (apps) | Local MinIO/SeaweedFS | External S3 | None — custom `endpoint` field already supports any S3-compatible service |
 | Node role separation | N/A | `CONTEXLA_NODE_ROLE` | Already implemented in `runtime.exs`; installer wizard exposes the choice |
 | BEAM clustering | N/A | `DNS_CLUSTER_QUERY` + `RELEASE_COOKIE` | Already implemented; installer must prompt for DNS hostname and explain cookie requirement |
