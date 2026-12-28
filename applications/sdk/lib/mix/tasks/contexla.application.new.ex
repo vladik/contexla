@@ -11,8 +11,6 @@ defmodule Mix.Tasks.Contexla.Application.New do
     mix.exs
     lib/package.ex
     lib/application.ex
-    lib/processors/example.ex
-    lib/pipelines/example.ex
     lib/workers/run_worker.ex
     lib/workers/notify_worker.ex
     lib/web/new_live.ex

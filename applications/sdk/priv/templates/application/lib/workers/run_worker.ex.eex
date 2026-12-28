@@ -8,17 +8,12 @@ defmodule <%= module %>.Workers.RunWorker do
 
   ## Pattern 1 — Single job (default)
 
-  All processing steps run inside this one job via a Pipeline.
-  If any step fails, the whole job retries from step 1.
+  All processing steps run inside this one job. If any step fails,
+  the whole job retries from step 1 (up to max_attempts times).
 
   Choose this when:
   - Steps complete in seconds, not minutes
   - Re-running every step from scratch on retry is acceptable
-
-  Real-world examples:
-  - Validate and normalize an uploaded CSV row
-  - Enrich a lead record with a fast external lookup
-  - Run a rules engine over a document and store the findings
 
   ## Pattern 2 — Multi-job chaining
 
@@ -29,12 +24,6 @@ defmodule <%= module %>.Workers.RunWorker do
   Choose this when:
   - Any step is expensive or slow
   - A later failure should not re-run earlier completed steps
-  - Intermediate results are too large to pass through job args
-
-  Real-world examples:
-  - Ingest → Analyze → Notify
-  - Import CSV → Validate → Report
-  - Crawl page → Extract → Index
 
   ## Pattern 3 — Tool invocation
 
@@ -42,16 +31,7 @@ defmodule <%= module %>.Workers.RunWorker do
   Tools run in their own OTP app and Oban queue. This worker re-enqueues
   itself to poll for the result.
 
-  Choose this when:
-  - A step requires an external capability managed by the platform
-  - The tool may run on a different machine
-
   See `Runtime.request_tool/6` for full documentation.
-
-  ## Unique constraint
-
-  At most one RunWorker per record_id can be queued or running at a time,
-  preventing duplicate runs for the same record.
   """
 
   use Contexla.Applications.Sdk.Worker,
@@ -64,18 +44,15 @@ defmodule <%= module %>.Workers.RunWorker do
     ]
 
   alias Contexla.Applications.Sdk.{Runtime, Worker}
-  alias <%= module %>.Pipelines.Example, as: ExamplePipeline
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"record_id" => record_id}}) do
     # ── Single-job pattern ────────────────────────────────────────────────
     # Run all steps in this job. Fast, simple. If any step fails, Oban
     # retries the whole job from step 1 (up to max_attempts times).
-    # Remove this block when switching to the multi-job pattern below.
     input = load(record_id)
-    context = %{record_id: record_id}
 
-    with {:ok, result} <- ExamplePipeline.run(input, context) do
+    with {:ok, result} <- process(input) do
       persist(record_id, result)
     end
 
@@ -86,9 +63,8 @@ defmodule <%= module %>.Workers.RunWorker do
     # alias <%= module %>.Workers.NotifyWorker
     #
     # input = load(record_id)
-    # context = %{record_id: record_id}
     #
-    # with {:ok, result} <- ExamplePipeline.run(input, context) do
+    # with {:ok, result} <- process(input) do
     #   Ecto.Multi.new()
     #   |> Ecto.Multi.run(:save, fn _repo, _changes -> persist(record_id, result) end)
     #   |> Background.Queue.in_multi(:next, NotifyWorker.new(%{"record_id" => record_id}))
@@ -100,10 +76,6 @@ defmodule <%= module %>.Workers.RunWorker do
 
   # ── Pattern 3: Tool invocation (async, polling) ───────────────────────────
   # Uncomment both clauses below and remove the perform/1 above.
-  # Replace "com.example.tool.id" and "0.1.0" with the actual tool coordinates.
-  # Replace load_tool_input/1 with whatever the tool needs.
-  #
-  # First execution: request the tool, persist the invocation ID, reschedule.
   #
   # def perform(%Oban.Job{args: %{"record_id" => record_id} = args})
   #     when not is_map_key(args, "invocation_id") do
@@ -122,18 +94,12 @@ defmodule <%= module %>.Workers.RunWorker do
   #   :ok
   # end
   #
-  # Subsequent executions: check status, re-poll or continue.
-  #
   # def perform(%Oban.Job{args: %{"record_id" => record_id, "invocation_id" => inv_id}}) do
   #   {:ok, inv} = Runtime.get_tool_invocation(actor_id, instance_id, inv_id)
   #
   #   case inv.status do
-  #     :succeeded ->
-  #       process_result(record_id, inv.output)
-  #
-  #     :failed ->
-  #       {:error, :tool_failed}
-  #
+  #     :succeeded -> process_result(record_id, inv.output)
+  #     :failed -> {:error, :tool_failed}
   #     _pending_or_running ->
   #       Runtime.enqueue(__MODULE__,
   #         %{"record_id" => record_id, "invocation_id" => inv_id},
@@ -148,5 +114,6 @@ defmodule <%= module %>.Workers.RunWorker do
   end
 
   defp load(_record_id), do: %{"value" => "example"}
+  defp process(input), do: {:ok, input}
   defp persist(_record_id, _output), do: :ok
 end

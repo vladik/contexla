@@ -12,5 +12,5 @@ mix test
 mix contexla.application.package
 ```
 
-This project depends on the Application SDK and `contexla_ui`, never on the
+This project depends on the Application SDK and `contexla_ui_layout`, never on the
 Contexla platform or another concrete Application.

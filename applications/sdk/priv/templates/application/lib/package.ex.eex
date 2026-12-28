@@ -48,8 +48,6 @@ defmodule <%= package_module %> do
   @impl true
   def execute_operation("<%= project %>.run", %Instance{} = _instance, %{"record_id" => record_id}) do
     # Job: enqueue RunWorker for durable async processing.
-    # RunWorker uses a Pipeline by default (single job). To chain to a
-    # second worker, see the multi-job pattern in workers/run_worker.ex.
     RunWorker.enqueue(record_id)
   end
 
