@@ -91,23 +91,37 @@ defmodule Contexla.Applications.WebsiteHealth.HealthSlots do
 
   @doc "Recomputes the aggregate health_state for a page from its active slots."
   def compute_page_health_state(page_id) do
+    now = DateTime.utc_now(:second)
+
     from(s in HealthSlot,
       where: s.page_id == ^page_id and s.active == true,
-      select: s.health_state
+      select: %{state: s.health_state, stale_after: s.stale_after}
     )
     |> Runtime.repo!().all()
+    |> Enum.map(&effective_state(&1, now))
     |> aggregate_states()
   end
 
   @doc "Recomputes the aggregate health_state for a monitor from all its active slots."
   def compute_monitor_health_state(monitor_id) do
+    now = DateTime.utc_now(:second)
+
     from(s in HealthSlot,
       where: s.monitor_id == ^monitor_id and s.active == true,
-      select: s.health_state
+      select: %{state: s.health_state, stale_after: s.stale_after}
     )
     |> Runtime.repo!().all()
+    |> Enum.map(&effective_state(&1, now))
     |> aggregate_states()
   end
+
+  # Treats a slot as :unknown if its stale_after deadline has passed.
+  # This means staleness is detected at read time, even when no new checks arrive.
+  defp effective_state(%{stale_after: sa, state: state}, now) when not is_nil(sa) do
+    if DateTime.compare(sa, now) == :lt, do: :unknown, else: state
+  end
+
+  defp effective_state(%{state: state}, _now), do: state
 
   @doc "Deactivates a slot and records the reason (e.g. 'configuration_removed')."
   def deactivate(slot_id, reason) do

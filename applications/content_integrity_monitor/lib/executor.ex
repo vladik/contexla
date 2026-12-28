@@ -164,7 +164,13 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
   end
 
   defp fetch_scope_via_http(scope_source, instance_id) do
-    case Runtime.connection_read(scope_source.connection_id, scope_source.url, nil, nil, instance_id) do
+    case Runtime.connection_read(
+           scope_source.connection_id,
+           scope_source.url,
+           nil,
+           nil,
+           instance_id
+         ) do
       {:ok, acquisition} -> extract_entity_ids(acquisition.data, scope_source)
       {:error, reason} -> {:error, reason}
     end
@@ -242,7 +248,13 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
   defp start_bulk_source_checks(_run, _source, []), do: :ok
 
   defp start_bulk_source_checks(run, source, checks) do
-    case Runtime.connection_read(source.connection_id, source.url, nil, nil, run.application_instance_id) do
+    case Runtime.connection_read(
+           source.connection_id,
+           source.url,
+           nil,
+           nil,
+           run.application_instance_id
+         ) do
       {:ok, acquisition} ->
         ref_field = source.ref_field || "id"
 
@@ -282,7 +294,13 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
   defp start_entity_check(run, %SourceCheck{} = check) do
     source = Enum.find(run.monitor.sources, &(&1.id == check.source_id))
 
-    case Runtime.connection_read(source.connection_id, source.url, check.ref_id, nil, run.application_instance_id) do
+    case Runtime.connection_read(
+           source.connection_id,
+           source.url,
+           check.ref_id,
+           nil,
+           run.application_instance_id
+         ) do
       {:ok, acquisition} -> extract_and_record(run, check, acquisition)
       {:error, reason} -> fail_check(check, reason)
     end
@@ -369,7 +387,13 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
   defp start_source_check(_run, %SourceCheck{status: status}) when status != :pending, do: :ok
 
   defp start_source_check(run, %SourceCheck{} = check) do
-    case Runtime.connection_read(check.source.connection_id, check.source.url, nil, nil, run.application_instance_id) do
+    case Runtime.connection_read(
+           check.source.connection_id,
+           check.source.url,
+           nil,
+           nil,
+           run.application_instance_id
+         ) do
       {:ok, acquisition} -> extract_and_record(run, check, acquisition)
       {:error, reason} -> fail_check(check, reason)
     end

@@ -2,7 +2,14 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
   use Contexla.UI.Layout, :live_view
 
   alias Contexla.Applications.Sdk.{Instance, Runtime}
-  alias Contexla.Applications.ContentFeeder.{Feed, Feeds, Package, Workers.FetchWorker, Workers.DeliveryWorker}
+
+  alias Contexla.Applications.ContentFeeder.{
+    Feed,
+    Feeds,
+    Package,
+    Workers.FetchWorker,
+    Workers.DeliveryWorker
+  }
 
   @impl true
   def mount(_params, %{"instance" => data}, socket) do
@@ -73,7 +80,9 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
 
         sel ->
           entries = Feeds.list_entries(sel.id, limit: 20)
-          pending_review = if sel.require_approval, do: Feeds.list_pending_review_entries(sel.id), else: []
+
+          pending_review =
+            if sel.require_approval, do: Feeds.list_pending_review_entries(sel.id), else: []
 
           assign(socket,
             entries: entries,
@@ -136,6 +145,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
         if saved_feed.cron_expression do
           Package.ensure_scheduler_schedule(instance.actor_id, instance.id)
         end
+
         feeds = Feeds.list_feeds(instance.id)
         {:noreply, assign(socket, feeds: feeds, show_form: false, editing_feed: nil)}
 
@@ -150,6 +160,7 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
     {entries, runs, pending_review, delivery_counts, run_delivery_counts} =
       if feed do
         runs = Feeds.list_runs(feed.id, limit: 10)
+
         {
           Feeds.list_entries(feed.id, limit: 20),
           runs,
@@ -209,7 +220,14 @@ defmodule Contexla.Applications.ContentFeeder.Web.FeedsLive do
     entry = Feeds.get_entry!(entry_id)
     {:ok, approved} = Feeds.mark_entry_pending(entry)
     feed = socket.assigns.selected_feed
-    DeliveryWorker.enqueue(approved, feed, socket.assigns.instance.id, socket.assigns.instance.actor_id)
+
+    DeliveryWorker.enqueue(
+      approved,
+      feed,
+      socket.assigns.instance.id,
+      socket.assigns.instance.actor_id
+    )
+
     pending_review = Feeds.list_pending_review_entries(feed.id)
     {:noreply, assign(socket, pending_review: pending_review)}
   end

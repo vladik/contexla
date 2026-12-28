@@ -27,7 +27,10 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
       {:ok, monitor} ->
         case Runs.latest_for_monitor(monitor_id) do
           %{status: :running} ->
-            Logger.info("WebsiteHealth RunWorker: monitor #{monitor_id} has an active run, skipping cycle")
+            Logger.info(
+              "WebsiteHealth RunWorker: monitor #{monitor_id} has an active run, skipping cycle"
+            )
+
             :ok
 
           _ ->
@@ -69,16 +72,30 @@ defmodule Contexla.Applications.WebsiteHealth.Workers.RunWorker do
   end
 
   # Derives effective browser profile IDs from monitor config.
-  #   - explicit browser_profile_ids take precedence
-  #   - execution_config["mode"] == "browser" with no profiles → [nil] (browser with nil/default profile)
-  #   - otherwise → [] (HTTP-only endpoint checks only)
+  # Explicit mode takes precedence over profile list:
+  #   - mode == "http" → [] regardless of browser_profile_ids
+  #   - mode == "browser" with named profiles → those profiles
+  #   - mode == "browser" with no profiles → [nil] (default browser execution)
+  #   - no explicit mode: infer from browser_profile_ids (non-empty → browser, else http)
   @doc false
-  def effective_browser_profiles(%{browser_profile_ids: ids}) when is_list(ids) and ids != [] do
+  def effective_browser_profiles(%{execution_config: %{"mode" => "http"}}) do
+    []
+  end
+
+  def effective_browser_profiles(%{
+        execution_config: %{"mode" => "browser"},
+        browser_profile_ids: ids
+      })
+      when is_list(ids) and ids != [] do
     ids
   end
 
   def effective_browser_profiles(%{execution_config: %{"mode" => "browser"}}) do
     [nil]
+  end
+
+  def effective_browser_profiles(%{browser_profile_ids: ids}) when is_list(ids) and ids != [] do
+    ids
   end
 
   def effective_browser_profiles(_monitor) do

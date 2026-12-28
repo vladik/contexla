@@ -56,67 +56,67 @@ defmodule Contexla.Connectors.Http.Package do
   def read(%{resource: path}, state) do
     with {:ok, url} <- resolve_url(state, path),
          {:ok, auth_opts} <- HttpHelpers.auth_options(state.credentials) do
-    options =
-      [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
-      |> Keyword.merge(auth_opts)
-      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+      options =
+        [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
+        |> Keyword.merge(auth_opts)
+        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
-    case Req.get(options) do
-      {:ok, %Req.Response{status: status, body: body} = response}
-      when status in 200..299 and is_binary(body) and byte_size(body) <= @max_bytes ->
-        media_type = content_type(response)
+      case Req.get(options) do
+        {:ok, %Req.Response{status: status, body: body} = response}
+        when status in 200..299 and is_binary(body) and byte_size(body) <= @max_bytes ->
+          media_type = content_type(response)
 
-        {:ok,
-         %{
-           data: maybe_parse_json(body, media_type),
-           raw: body,
-           media_type: media_type,
-           checksum: :crypto.hash(:sha256, body) |> Base.encode16(case: :lower),
-           excerpt: safe_excerpt(body),
-           fetched_at: DateTime.utc_now(:second)
-         }}
+          {:ok,
+           %{
+             data: maybe_parse_json(body, media_type),
+             raw: body,
+             media_type: media_type,
+             checksum: :crypto.hash(:sha256, body) |> Base.encode16(case: :lower),
+             excerpt: safe_excerpt(body),
+             fetched_at: DateTime.utc_now(:second)
+           }}
 
-      {:ok, %Req.Response{status: status}} when status in 200..299 ->
-        {:error, :response_too_large}
+        {:ok, %Req.Response{status: status}} when status in 200..299 ->
+          {:error, :response_too_large}
 
-      {:ok, %Req.Response{status: status}} ->
-        {:error, {:http_status, status}}
+        {:ok, %Req.Response{status: status}} ->
+          {:error, {:http_status, status}}
 
-      {:error, _reason} ->
-        {:error, :connection_unavailable}
-    end
+        {:error, _reason} ->
+          {:error, :connection_unavailable}
+      end
     end
   end
 
   @impl true
   def write(%{resource: path, payload: payload} = params, state) do
     method = Map.get(params, :method, :post)
+
     with {:ok, url} <- resolve_url(state, path),
          {:ok, auth_opts} <- HttpHelpers.auth_options(state.credentials) do
+      options =
+        [
+          url: url,
+          method: method,
+          retry: false,
+          receive_timeout: 60_000,
+          body: encode_payload(payload),
+          decode_body: false
+        ]
+        |> Keyword.merge(payload_content_type(payload))
+        |> Keyword.merge(auth_opts)
+        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
-    options =
-      [
-        url: url,
-        method: method,
-        retry: false,
-        receive_timeout: 60_000,
-        body: encode_payload(payload),
-        decode_body: false
-      ]
-      |> Keyword.merge(payload_content_type(payload))
-      |> Keyword.merge(auth_opts)
-      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+      case Req.request(options) do
+        {:ok, %Req.Response{status: status}} when status in 200..299 ->
+          {:ok, %{ref: nil, written_at: DateTime.utc_now(:second)}}
 
-    case Req.request(options) do
-      {:ok, %Req.Response{status: status}} when status in 200..299 ->
-        {:ok, %{ref: nil, written_at: DateTime.utc_now(:second)}}
+        {:ok, %Req.Response{status: status}} ->
+          {:error, {:http_status, status}}
 
-      {:ok, %Req.Response{status: status}} ->
-        {:error, {:http_status, status}}
-
-      {:error, _reason} ->
-        {:error, :connection_unavailable}
-    end
+        {:error, _reason} ->
+          {:error, :connection_unavailable}
+      end
     end
   end
 
@@ -124,38 +124,38 @@ defmodule Contexla.Connectors.Http.Package do
   def fetch_page(%{resource: path}, cursor, state) do
     with {:ok, url} <- page_url(state, path, cursor),
          {:ok, auth_opts} <- HttpHelpers.auth_options(state.credentials) do
-    options =
-      [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
-      |> Keyword.merge(auth_opts)
-      |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
+      options =
+        [url: url, retry: false, receive_timeout: 30_000, decode_body: false]
+        |> Keyword.merge(auth_opts)
+        |> Keyword.merge(Application.get_env(:contexla, :req_options, []))
 
-    case Req.get(options) do
-      {:ok, %Req.Response{status: status, body: body, headers: resp_headers}}
-      when status in 200..299 and is_binary(body) and byte_size(body) <= @max_bytes ->
-        items =
-          case Jason.decode(body) do
-            {:ok, list} when is_list(list) -> list
-            {:ok, item} -> [item]
-            _ -> []
-          end
+      case Req.get(options) do
+        {:ok, %Req.Response{status: status, body: body, headers: resp_headers}}
+        when status in 200..299 and is_binary(body) and byte_size(body) <= @max_bytes ->
+          items =
+            case Jason.decode(body) do
+              {:ok, list} when is_list(list) -> list
+              {:ok, item} -> [item]
+              _ -> []
+            end
 
-        {:ok,
-         %{
-           items: items,
-           next_cursor: parse_next_cursor(resp_headers, cursor, items),
-           raw: body,
-           fetched_at: DateTime.utc_now(:second)
-         }}
+          {:ok,
+           %{
+             items: items,
+             next_cursor: parse_next_cursor(resp_headers, cursor, items),
+             raw: body,
+             fetched_at: DateTime.utc_now(:second)
+           }}
 
-      {:ok, %Req.Response{status: status}} when status in 200..299 ->
-        {:error, :response_too_large}
+        {:ok, %Req.Response{status: status}} when status in 200..299 ->
+          {:error, :response_too_large}
 
-      {:ok, %Req.Response{status: status}} ->
-        {:error, {:http_status, status}}
+        {:ok, %Req.Response{status: status}} ->
+          {:error, {:http_status, status}}
 
-      {:error, _reason} ->
-        {:error, :connection_unavailable}
-    end
+        {:error, _reason} ->
+          {:error, :connection_unavailable}
+      end
     end
   end
 
