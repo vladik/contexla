@@ -55,17 +55,30 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
   def handle_call({:get_or_open, connection, definition}, _from, state) do
     case Map.get(state.sessions, connection.id) do
       pid when is_pid(pid) ->
-        case (try do
-                {:ok, Session.get_state(pid)}
-              catch
-                :exit, _ -> :dead
-              end) do
-          {:ok, connector_state} ->
-            {:reply, {:ok, connector_state}, state}
+        incoming_fp = cred_fingerprint(connection)
 
-          :dead ->
-            state = %{state | sessions: Map.delete(state.sessions, connection.id)}
-            open_new_session(connection, definition, state)
+        stale? =
+          case Map.get(state.pid_info, pid) do
+            {_, _, stored_fp} -> stored_fp != incoming_fp
+            _ -> false
+          end
+
+        if stale? do
+          state = do_close_session(connection.id, state)
+          open_new_session(connection, definition, state)
+        else
+          case (try do
+                  {:ok, Session.get_state(pid)}
+                catch
+                  :exit, _ -> :dead
+                end) do
+            {:ok, connector_state} ->
+              {:reply, {:ok, connector_state}, state}
+
+            :dead ->
+              state = %{state | sessions: Map.delete(state.sessions, connection.id)}
+              open_new_session(connection, definition, state)
+          end
         end
 
       {:backing_off, _, _, _, _} ->
@@ -103,7 +116,7 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
       # Only enter backoff if the sessions map still points to this exact pid
       # (it might have been replaced by a successful retry in between)
       if Map.get(state.sessions, connection_id) == pid and not is_nil(conn_def) do
-        {_conn_id, connector_key} = conn_def
+        {_conn_id, connector_key, _fp} = conn_def
         backoff = backoff_ms(0)
 
         entry =
@@ -132,7 +145,7 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
                 ref = Process.monitor(pid)
                 sessions = Map.put(state.sessions, connection_id, pid)
                 monitors = Map.put(state.monitors, ref, connection_id)
-                pid_info = Map.put(state.pid_info, pid, {connection_id, connector_key})
+                pid_info = Map.put(state.pid_info, pid, {connection_id, connector_key, cred_fingerprint(connection)})
                 Guard.mark_recovered(connection_id)
                 {:noreply, %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
 
@@ -196,7 +209,7 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
         connector_state = Session.get_state(pid)
         sessions = Map.put(state.sessions, connection.id, pid)
         monitors = Map.put(state.monitors, ref, connection.id)
-        pid_info = Map.put(state.pid_info, pid, {connection.id, connection.connector_key})
+        pid_info = Map.put(state.pid_info, pid, {connection.id, connection.connector_key, cred_fingerprint(connection)})
 
         {:reply, {:ok, connector_state},
          %{state | sessions: sessions, monitors: monitors, pid_info: pid_info}}
@@ -214,6 +227,10 @@ defmodule Contexla.Platform.Connections.Gateway.Sessions do
         Guard.mark_unavailable(connection.id, :session_open_failed)
         {:reply, {:error, {:session_unavailable, reason}}, %{state | sessions: sessions}}
     end
+  end
+
+  defp cred_fingerprint(connection) do
+    :erlang.phash2(connection.credentials)
   end
 
   defp backoff_ms(attempt) do
