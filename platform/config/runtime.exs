@@ -36,6 +36,15 @@ if key = System.get_env("CONTEXLA_MCP_API_KEY") do
   config :contexla, mcp_api_key: key
 end
 
+if endpoint = System.get_env("CONTEXLA_ARTIFACTS_ENDPOINT") do
+  config :contexla, :artifacts_storage,
+    endpoint: endpoint,
+    bucket: System.get_env("CONTEXLA_ARTIFACTS_BUCKET", "contexla-artifacts"),
+    region: System.get_env("CONTEXLA_ARTIFACTS_REGION", "us-east-1"),
+    access_key_id: System.get_env("CONTEXLA_ARTIFACTS_ACCESS_KEY_ID"),
+    secret_access_key: System.get_env("CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY")
+end
+
 if value = System.get_env("CONTEXLA_CONNECTOR_PACKAGES") do
   config :contexla, connector_packages: parse_packages.(value)
 end

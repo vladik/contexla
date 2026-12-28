@@ -1,0 +1,20 @@
+{
+  "identities": [
+    {
+      "name": "contexla-dev",
+      "credentials": [
+        {
+          "accessKey": "contexladev",
+          "secretKey": "contexladev"
+        }
+      ],
+      "actions": [
+        "Admin",
+        "Read",
+        "Write",
+        "List",
+        "Tagging"
+      ]
+    }
+  ]
+}

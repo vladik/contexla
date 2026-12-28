@@ -77,7 +77,11 @@ defmodule Contexla.Platform.MixProject do
       {:jason, "~> 1.2"},
       {:req, "~> 0.7"},
       {:dns_cluster, "~> 0.2.0"},
-      {:bandit, "~> 1.5"}
+      {:bandit, "~> 1.5"},
+      {:ex_aws, "~> 2.5"},
+      {:ex_aws_s3, "~> 2.5"},
+      {:hackney, "~> 4.0"},
+      {:sweet_xml, "~> 0.7"}
     ]
   end
 

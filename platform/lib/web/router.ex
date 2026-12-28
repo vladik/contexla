@@ -149,6 +149,8 @@ defmodule Contexla.Platform.Web.Router do
 
     get "/applications/:instance_id", ApplicationSurfaceController, :show_default
     get "/applications/:instance_id/:surface", ApplicationSurfaceController, :show
+
+    get "/artifacts/:id/download", ArtifactController, :download
   end
 
   scope "/", Contexla.Platform.Web do

@@ -93,3 +93,10 @@ config :contexla_intelligence_provider_anthropic,
 config :contexla_intelligence_provider_ollama,
   base_url: "http://localhost:11434",
   models: ["qwen2.5:14b"]
+
+config :contexla, :artifacts_storage,
+  endpoint: "http://localhost:18333",
+  bucket: "contexla-dev-artifacts",
+  region: "us-east-1",
+  access_key_id: "contexladev",
+  secret_access_key: "contexladev"

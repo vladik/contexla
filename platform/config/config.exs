@@ -60,6 +60,10 @@ config :contexla_application_sdk,
 config :contexla_tool_sdk,
   services: %{platform: Contexla.Platform.Tools.Services}
 
+config :contexla, :artifacts,
+  max_file_size_bytes: 32 * 1024 * 1024,
+  max_files_per_invocation: 10
+
 # Configure the endpoint
 config :contexla, Contexla.Platform.Web.Endpoint,
   url: [host: "localhost"],

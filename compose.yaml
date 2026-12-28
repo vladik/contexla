@@ -16,5 +16,24 @@ services:
       retries: 10
     restart: unless-stopped
 
+  seaweedfs:
+    # SeaweedFS community edition — single-process mini mode (master + volume + S3).
+    # Verify the exact version at https://github.com/seaweedfs/seaweedfs/releases
+    # before first deployment. Do not use "latest" or "dev" images in production.
+    image: chrislusf/seaweedfs:3.73
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "${SEAWEEDFS_S3_PORT:-18333}:8333"
+    volumes:
+      - contexla_seaweedfs:/data
+      - ./seaweedfs:/etc/seaweedfs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9333/cluster/status || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
 volumes:
   contexla_postgres:
+  contexla_seaweedfs:
