@@ -42,7 +42,7 @@ defmodule Contexla.Platform.MixProject do
   defp deps do
     [
       {:contexla_cli, path: "../cli"},
-      {:contexla_website_health, path: "../applications/website_health", only: :test},
+      {:contexla_website_health, path: "../applications/website_health"},
       {:pbkdf2_elixir, "~> 2.0"},
       {:swoosh, "~> 1.19"},
       {:contexla_intelligence_provider_anthropic, path: "../intelligence/providers/anthropic"},

@@ -43,6 +43,45 @@ try {
     }
     Copy-Item (Join-Path $root "cli\examples\seaweedfs.json") $examplesDir -Force
 
+    $wh = Get-ChildItem -Path (Join-Path $releasePath "lib") -Filter "contexla_website_health-*" -Directory | Select-Object -First 1
+    if ($wh) {
+      $websiteHealthEbin = "lib/$($wh.Name)/ebin"
+    } else {
+      $websiteHealthEbin = "lib/contexla_website_health-0.1.0/ebin"
+    }
+
+    $sampleConfigPath = Join-Path $examplesDir ".env.contexla.sample"
+    $sampleConfig = @"
+# Contexla sample environment configuration
+# Copy to the persistent config location:
+#   Windows: %PROGRAMDATA%\Contexla\contexla@127.0.0.1\.env.contexla
+#   Linux:   /etc/contexla/contexla@127.0.0.1/.env.contexla
+# Then run: contexla config
+
+DATABASE_URL=ecto://user:password@localhost/contexla
+SECRET_KEY_BASE=
+CONTEXLA_ENCRYPTION_KEY=
+PORT=4100
+
+# Artifact storage (S3-compatible)
+CONTEXLA_ARTIFACTS_ENDPOINT=http://localhost:18333
+CONTEXLA_ARTIFACTS_BUCKET=contexla-artifacts
+CONTEXLA_ARTIFACTS_REGION=us-east-1
+CONTEXLA_ARTIFACTS_ACCESS_KEY_ID=
+CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=
+
+# Website Health application (included in release)
+CONTEXLA_APPLICATION_PACKAGES=$websiteHealthEbin|Contexla.Applications.WebsiteHealth.Package
+
+# Node role: all | web | worker (default: all)
+CONTEXLA_NODE_ROLE=all
+
+# Topology: standalone | distributed (default: standalone)
+CONTEXLA_TOPOLOGY=standalone
+"@
+    Set-Content -Path $sampleConfigPath -Value $sampleConfig -Encoding utf8
+    Write-Host "Sample configuration: examples\.env.contexla.sample"
+
     Write-Host "Creating distribution ZIP: $zipPath"
     Compress-Archive -Path "$releasePath\*" -DestinationPath $zipPath -Force
     Write-Host "Distribution package: $zipPath"

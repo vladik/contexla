@@ -23,6 +23,7 @@ defmodule Contexla.Platform.Application do
       Contexla.Platform.Repo,
       {DNSCluster, query: Application.get_env(:contexla, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Contexla.PubSub},
+      Contexla.Platform.InstallationGuard,
       {Oban, Application.fetch_env!(:contexla, Oban)},
       {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
       Contexla.Platform.Connections.OAuth.StateStore,
@@ -37,44 +38,7 @@ defmodule Contexla.Platform.Application do
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Contexla.Supervisor]
-
-    case Supervisor.start_link(children, opts) do
-      {:ok, pid} ->
-        case verify_initialized() do
-          :ok -> {:ok, pid}
-          {:error, reason} -> {:error, reason}
-        end
-
-      err ->
-        err
-    end
-  end
-
-  defp verify_initialized do
-    cli_mode = System.get_env("CONTEXLA_CLI") == "1"
-    dev_mode = Application.get_env(:contexla, :dev_routes, false)
-
-    if not dev_mode and not cli_mode do
-      case Contexla.Platform.System.Settings.get("installation.id") do
-        id when is_binary(id) and id != "" ->
-          :ok
-
-        _ ->
-          require Logger
-
-          Logger.error("""
-
-          Contexla is not initialized. Run the configuration wizard:
-
-              contexla config
-
-          """)
-
-          {:error, :not_initialized}
-      end
-    else
-      :ok
-    end
+    Supervisor.start_link(children, opts)
   end
 
   # Tell Phoenix to update the endpoint configuration
