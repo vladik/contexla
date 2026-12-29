@@ -9,34 +9,50 @@ defmodule Contexla.Platform.Application do
 
   @impl true
   def start(_type, _args) do
-    Contexla.Platform.Secrets.EncryptionKey.ensure_loaded!()
+    cli_mode? = System.get_env("CONTEXLA_CLI") == "1"
+
+    unless cli_mode? do
+      Contexla.Platform.Secrets.EncryptionKey.ensure_loaded!()
+      Contexla.Platform.Connections.Events.EventHandler.attach()
+      Contexla.Platform.Execution.Jobs.attach()
+    end
 
     if @dev do
       :logger.add_handler_filter(:default, :econnaborted, {&drop_econnaborted/2, []})
     end
 
-    Contexla.Platform.Connections.Events.EventHandler.attach()
-    Contexla.Platform.Execution.Jobs.attach()
+    children =
+      if cli_mode? do
+        [
+          Contexla.Platform.Telemetry,
+          Contexla.Platform.Repo,
+          {DNSCluster, query: Application.get_env(:contexla, :dns_cluster_query) || :ignore},
+          {Phoenix.PubSub, name: Contexla.PubSub},
+          Contexla.Platform.EnvironmentGuard,
+          {Oban, Application.fetch_env!(:contexla, Oban)},
+          {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
+          Contexla.Platform.BundleRegistry.Installer,
+          Contexla.Platform.BundleRegistry.Store
+        ]
+      else
+        [
+          Contexla.Platform.Telemetry,
+          Contexla.Platform.Repo,
+          {DNSCluster, query: Application.get_env(:contexla, :dns_cluster_query) || :ignore},
+          {Phoenix.PubSub, name: Contexla.PubSub},
+          Contexla.Platform.EnvironmentGuard,
+          {Oban, Application.fetch_env!(:contexla, Oban)},
+          {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
+          Contexla.Platform.Connections.OAuth.StateStore,
+          Contexla.Platform.Connections.Gateway.Guard,
+          Contexla.Platform.Connections.Gateway.SessionSupervisor,
+          Contexla.Platform.Connections.Gateway.Sessions,
+          Contexla.Platform.BundleRegistry.Installer,
+          Contexla.Platform.BundleRegistry.Store,
+          Contexla.Platform.Web.Endpoint
+        ]
+      end
 
-    children = [
-      Contexla.Platform.Telemetry,
-      Contexla.Platform.Repo,
-      {DNSCluster, query: Application.get_env(:contexla, :dns_cluster_query) || :ignore},
-      {Phoenix.PubSub, name: Contexla.PubSub},
-      Contexla.Platform.EnvironmentGuard,
-      {Oban, Application.fetch_env!(:contexla, Oban)},
-      {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
-      Contexla.Platform.Connections.OAuth.StateStore,
-      Contexla.Platform.Connections.Gateway.Guard,
-      Contexla.Platform.Connections.Gateway.SessionSupervisor,
-      Contexla.Platform.Connections.Gateway.Sessions,
-      Contexla.Platform.BundleRegistry.Installer,
-      Contexla.Platform.BundleRegistry.Store,
-      Contexla.Platform.Web.Endpoint
-    ]
-
-    # See https://elixir.hexdocs.pm/Supervisor.html
-    # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Contexla.Supervisor]
     Supervisor.start_link(children, opts)
   end

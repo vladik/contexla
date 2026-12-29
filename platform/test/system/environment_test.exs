@@ -30,4 +30,25 @@ defmodule Contexla.Platform.System.EnvironmentTest do
       assert Environment.generate_id() != Environment.generate_id()
     end
   end
+
+  describe "parse_database_url/1" do
+    test "parses ecto:// URL with port" do
+      assert {:ok, opts} =
+               Environment.parse_database_url("ecto://user:pass@host:5432/mydb")
+
+      assert opts[:hostname] == "host"
+      assert opts[:database] == "mydb"
+      assert opts[:username] == "user"
+      assert opts[:password] == "pass"
+      assert opts[:port] == 5432
+    end
+
+    test "returns error for URL with no path" do
+      assert {:error, _} = Environment.parse_database_url("ecto://localhost")
+    end
+
+    test "returns error for non-string" do
+      assert {:error, _} = Environment.parse_database_url(42)
+    end
+  end
 end

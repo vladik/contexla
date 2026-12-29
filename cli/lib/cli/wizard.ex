@@ -117,24 +117,35 @@ defmodule Contexla.Cli.Wizard do
         1
 
       {:ok, env_map} ->
-        Enum.each(env_map, fn {k, v} -> System.put_env(k, v) end)
-        config = build_config_from_env()
+        case env_map["CONTEXLA_BACKUP_ACKNOWLEDGED"] do
+          "true" ->
+            Enum.each(env_map, fn {k, v} -> System.put_env(k, v) end)
+            config = build_config_from_env()
 
-        case verify_upgrade_prerequisites(config) do
-          :ok ->
-            Output.print("Automated upgrade from #{path}")
-
-            case reconfigure_repo!(config.database_url) do
+            case verify_upgrade_prerequisites(config) do
               :ok ->
-                run_upgrade_migrations(config)
+                Output.print("Automated upgrade from #{path}")
+
+                case reconfigure_repo!(config.database_url) do
+                  :ok ->
+                    run_upgrade_migrations(config)
+
+                  {:error, reason} ->
+                    Output.error("Failed to reconfigure database: #{format_error(reason)}")
+                    1
+                end
 
               {:error, reason} ->
-                Output.error("Failed to reconfigure database: #{format_error(reason)}")
+                Output.error("Pre-upgrade check failed: #{format_error(reason)}")
                 1
             end
 
-          {:error, reason} ->
-            Output.error("Pre-upgrade check failed: #{format_error(reason)}")
+          _ ->
+            Output.error(
+              "CONTEXLA_BACKUP_ACKNOWLEDGED=true is required in the env file for automated upgrade."
+            )
+
+            Output.print("Add this after confirming a current backup exists.")
             1
         end
     end
@@ -250,14 +261,18 @@ defmodule Contexla.Cli.Wizard do
     if confirm_new_environment(config) do
       {email, password} = collect_admin_credentials()
       id = apply(Contexla.Platform.System.Environment, :generate_id, [])
+      bundled = detect_bundled_registrations()
+      set_bundled_envs(bundled)
 
-      with :ok <- run_migrations(config),
+      with :ok <- maybe_reload_bundle_registry(bundled),
+           :ok <- run_migrations(config),
+           :ok <- apply(Contexla.Platform.System.Environment, :verify_schema, [config]),
            :ok <- write_markers(config, id),
            :ok <- bootstrap_admin(email, password),
            :ok <- apply(Contexla.Platform.System.Environment, :mark_complete, [config]) do
         {secret_key_base, encryption_key} = keys
 
-        case write_config_file(config, secret_key_base, encryption_key) do
+        case write_config_file(config, secret_key_base, encryption_key, bundled) do
           :ok ->
             Output.success("Configuration saved to #{config_path()}.")
             Output.print("Start the platform: .\\start.bat")
@@ -351,7 +366,12 @@ defmodule Contexla.Cli.Wizard do
         :ok ->
           {secret_key_base, encryption_key} = keys
 
-          case write_config_file(config, secret_key_base, encryption_key) do
+          case write_config_file(
+                 config,
+                 secret_key_base,
+                 encryption_key,
+                 detect_bundled_registrations()
+               ) do
             :ok ->
               Output.success("Configuration saved to #{config_path()}.")
               Output.print("Start the platform: .\\start.bat")
@@ -394,7 +414,12 @@ defmodule Contexla.Cli.Wizard do
         Output.success("Environment pair verified.")
         {secret_key_base, encryption_key} = keys
 
-        case write_config_file(config, secret_key_base, encryption_key) do
+        case write_config_file(
+               config,
+               secret_key_base,
+               encryption_key,
+               detect_bundled_registrations()
+             ) do
           :ok ->
             Output.success("Configuration saved to #{config_path()}.")
             Output.print("Start the platform: .\\start.bat")
@@ -522,21 +547,15 @@ defmodule Contexla.Cli.Wizard do
 
     with :ok <- reconfigure_repo!(config.database_url) do
       migration_fun = fn ->
-        suspend_workers()
-
-        result =
-          try do
-            apply(Contexla.Platform.Release, :migrate_all, [])
-            Output.success("Migrations complete.")
-            :ok
-          rescue
-            e ->
-              Output.error("Migration failed: #{Exception.message(e)}")
-              {:error, :migration_failed}
-          end
-
-        resume_workers()
-        result
+        try do
+          apply(Contexla.Platform.Release, :migrate_all, [])
+          Output.success("Migrations complete.")
+          :ok
+        rescue
+          e ->
+            Output.error("Migration failed: #{Exception.message(e)}")
+            {:error, :migration_failed}
+        end
       end
 
       case apply(Contexla.Platform.System.Environment, :with_migration_lock, [
@@ -638,19 +657,26 @@ defmodule Contexla.Cli.Wizard do
   defp confirm_upgrade do
     Output.print("""
 
-    Warning: This will apply database migrations to the environment.
-    Ensure you have a current backup of the database before proceeding.
+    Warning: This will apply database migrations to the platform.
+    Ensure you have a current backup of the database and S3 bucket.
+    Ensure no users are actively accessing the platform (maintenance window).
     """)
 
-    answer = IO.gets("  Proceed with upgrade? [y/N]: ") |> String.trim()
-    String.downcase(answer) == "y"
+    backup = IO.gets("  Confirm you have a current backup? [y/N]: ") |> String.trim()
+
+    if String.downcase(backup) != "y" do
+      false
+    else
+      maint = IO.gets("  Confirm maintenance window is active? [y/N]: ") |> String.trim()
+      String.downcase(maint) == "y"
+    end
   end
 
   defp run_upgrade_migrations(config) do
     Output.step("Running upgrade migrations...")
-    apply(Contexla.Platform.System.Settings, :set, ["environment.complete", "false"])
 
     upgrade_fun = fn ->
+      apply(Contexla.Platform.System.Settings, :set, ["environment.complete", "false"])
       suspend_workers()
 
       outcome =
@@ -673,13 +699,16 @@ defmodule Contexla.Cli.Wizard do
       outcome
     end
 
-    result =
-      apply(Contexla.Platform.System.Environment, :with_migration_lock, [config, upgrade_fun])
-
-    case result do
+    case apply(Contexla.Platform.System.Environment, :with_migration_lock, [config, upgrade_fun]) do
       {:error, :migration_lock_held} ->
         Output.error("Another upgrade migration is already in progress.")
-        apply(Contexla.Platform.System.Settings, :set, ["environment.complete", "true"])
+        1
+
+      {:error, _reason} ->
+        Output.print(
+          "environment.complete has been cleared. The guard will block startup until resolved."
+        )
+
         1
 
       :ok ->
@@ -694,13 +723,6 @@ defmodule Contexla.Cli.Wizard do
             Output.print("environment.complete cleared. Resolve before restarting.")
             1
         end
-
-      {:error, _reason} ->
-        Output.print(
-          "environment.complete has been cleared. The guard will block startup until resolved."
-        )
-
-        1
     end
   end
 
@@ -714,12 +736,16 @@ defmodule Contexla.Cli.Wizard do
     enc = Keys.generate_encryption_key()
     keys = {skb, enc}
     set_keys_in_env(keys)
+    bundled = detect_bundled_registrations()
+    set_bundled_envs(bundled)
 
-    with :ok <- run_migrations(config),
+    with :ok <- maybe_reload_bundle_registry(bundled),
+         :ok <- run_migrations(config),
+         :ok <- apply(Contexla.Platform.System.Environment, :verify_schema, [config]),
          :ok <- write_markers(config, id),
          :ok <- bootstrap_admin_automated(config),
          :ok <- apply(Contexla.Platform.System.Environment, :mark_complete, [config]) do
-      write_config_automated(config, keys)
+      write_config_automated(config, keys, bundled)
     else
       {:error, reason} ->
         Output.error("Lifecycle failed: #{format_error(reason)}")
@@ -743,7 +769,7 @@ defmodule Contexla.Cli.Wizard do
         enc = System.get_env("CONTEXLA_ENCRYPTION_KEY")
 
         if is_binary(skb) and skb != "" and is_binary(enc) and enc != "" do
-          write_config_automated(config, {skb, enc})
+          write_config_automated(config, {skb, enc}, detect_bundled_registrations())
         else
           Output.error("SECRET_KEY_BASE and CONTEXLA_ENCRYPTION_KEY are required for #{mode}.")
 
@@ -792,12 +818,12 @@ defmodule Contexla.Cli.Wizard do
     1
   end
 
-  defp write_config_automated(config, {secret_key_base, encryption_key}) do
+  defp write_config_automated(config, {secret_key_base, encryption_key}, bundled) do
     path = config_path()
     dir = Path.dirname(path)
 
     with :ok <- File.mkdir_p(dir) do
-      case do_write_config_file(path, config, secret_key_base, encryption_key) do
+      case do_write_config_file(path, config, secret_key_base, encryption_key, bundled) do
         :ok ->
           Output.success("Configuration written to #{path}.")
           Output.success("Environment lifecycle complete.")
@@ -969,13 +995,13 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
-  defp write_config_file(config, secret_key_base, encryption_key) do
+  defp write_config_file(config, secret_key_base, encryption_key, bundled) do
     path = config_path()
     dir = Path.dirname(path)
 
     with :ok <- File.mkdir_p(dir),
          :ok <- maybe_confirm_overwrite(path) do
-      do_write_config_file(path, config, secret_key_base, encryption_key)
+      do_write_config_file(path, config, secret_key_base, encryption_key, bundled)
     end
   end
 
@@ -1002,9 +1028,62 @@ defmodule Contexla.Cli.Wizard do
     end)
   end
 
-  defp do_write_config_file(path, config, secret_key_base, encryption_key) do
-    bundled = detect_bundled_registrations()
+  defp set_bundled_envs([]), do: :ok
 
+  defp set_bundled_envs(bundled) do
+    parse = fn str ->
+      str
+      |> String.split(";", trim: true)
+      |> Enum.map(fn reg ->
+        case String.split(reg, "|", parts: 2) do
+          [ebin, mod] -> %{ebin: Path.expand(ebin), entry_module: mod}
+          _ -> %{ebin: "", entry_module: reg}
+        end
+      end)
+    end
+
+    app_str =
+      bundled
+      |> Enum.filter(&(elem(&1, 0) == :application))
+      |> Enum.map_join(";", &elem(&1, 1))
+
+    tool_str =
+      bundled
+      |> Enum.filter(&(elem(&1, 0) == :tool))
+      |> Enum.map_join(";", &elem(&1, 1))
+
+    if app_str != "" do
+      System.put_env("CONTEXLA_APPLICATION_PACKAGES", app_str)
+      Application.put_env(:contexla, :application_packages, parse.(app_str))
+    end
+
+    if tool_str != "" do
+      System.put_env("CONTEXLA_TOOL_PACKAGES", tool_str)
+      Application.put_env(:contexla, :tool_packages, parse.(tool_str))
+    end
+
+    :ok
+  end
+
+  defp maybe_reload_bundle_registry([]), do: :ok
+
+  defp maybe_reload_bundle_registry(_bundled) do
+    case Process.whereis(Contexla.Supervisor) do
+      nil ->
+        :ok
+
+      _sup ->
+        Supervisor.terminate_child(Contexla.Supervisor, Contexla.Platform.BundleRegistry.Store)
+
+        case Supervisor.restart_child(Contexla.Supervisor, Contexla.Platform.BundleRegistry.Store) do
+          {:ok, _} -> :ok
+          {:ok, _, _} -> :ok
+          {:error, reason} -> {:error, {:bundle_registry_restart_failed, reason}}
+        end
+    end
+  end
+
+  defp do_write_config_file(path, config, secret_key_base, encryption_key, bundled) do
     app_packages =
       bundled
       |> Enum.filter(&(elem(&1, 0) == :application))
@@ -1234,6 +1313,9 @@ defmodule Contexla.Cli.Wizard do
 
       :admin_credentials_missing ->
         "admin credentials required (CONTEXLA_ADMIN_EMAIL, CONTEXLA_ADMIN_PASSWORD)"
+
+      {:bundle_registry_restart_failed, r} ->
+        "bundle registry restart failed — #{inspect(r)}"
 
       :unrelated_bucket ->
         "bucket contains data not owned by this environment"

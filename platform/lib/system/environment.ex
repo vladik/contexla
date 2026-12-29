@@ -210,7 +210,8 @@ defmodule Contexla.Platform.System.Environment do
     end
   end
 
-  defp parse_database_url(url) when is_binary(url) do
+  @doc false
+  def parse_database_url(url) when is_binary(url) do
     uri = URI.parse(url)
 
     with true <- not is_nil(uri.host),
@@ -237,14 +238,15 @@ defmodule Contexla.Platform.System.Environment do
     end
   end
 
-  defp parse_database_url(url), do: {:error, "expected a string, got: #{inspect(url)}"}
+  def parse_database_url(url), do: {:error, "expected a string, got: #{inspect(url)}"}
 
-  defp build_ex_aws_config(%{
-         artifacts_endpoint: endpoint,
-         artifacts_access_key_id: key_id,
-         artifacts_secret_access_key: secret,
-         artifacts_region: region
-       }) do
+  @doc false
+  def build_ex_aws_config(%{
+        artifacts_endpoint: endpoint,
+        artifacts_access_key_id: key_id,
+        artifacts_secret_access_key: secret,
+        artifacts_region: region
+      }) do
     uri = URI.parse(endpoint || "")
 
     [

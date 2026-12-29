@@ -94,4 +94,33 @@ defmodule Contexla.Cli.WizardTest do
       File.rm(path)
     end
   end
+
+  describe "run_upgrade_from_file/1 — CONTEXLA_BACKUP_ACKNOWLEDGED" do
+    test "returns 1 when CONTEXLA_BACKUP_ACKNOWLEDGED is missing" do
+      path = System.tmp_dir!() |> Path.join("upgrade_ack_test_#{System.unique_integer()}.env")
+
+      File.write!(path, """
+      DATABASE_URL=ecto://user:pass@localhost/db
+      PORT=4100
+      """)
+
+      result = Contexla.Cli.Wizard.run_upgrade_from_file(path)
+      assert result == 1
+      File.rm(path)
+    end
+
+    test "returns 1 when CONTEXLA_BACKUP_ACKNOWLEDGED is not 'true'" do
+      path = System.tmp_dir!() |> Path.join("upgrade_ack_test_#{System.unique_integer()}.env")
+
+      File.write!(path, """
+      DATABASE_URL=ecto://user:pass@localhost/db
+      CONTEXLA_BACKUP_ACKNOWLEDGED=yes
+      PORT=4100
+      """)
+
+      result = Contexla.Cli.Wizard.run_upgrade_from_file(path)
+      assert result == 1
+      File.rm(path)
+    end
+  end
 end

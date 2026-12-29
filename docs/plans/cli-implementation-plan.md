@@ -15,7 +15,7 @@ terminal experience for new and existing installations.
   the same `contexla` Mix release. No separate binary.
 - **No circular dependency**: `cli/` does not `import` or alias `Contexla.*` platform
   modules. DB and S3 operations use raw Postgrex and ExAws directly.
-- **OTP Application mode**: `contexla_cli` is listed as `:load` in the release, so it
+- **OTP Application mode**: `contexla_cli` is listed as `:temporary` in the release, so it
   is available on the BEAM but no supervisor starts during normal platform boot.
 - **Entry point**: `bin/contexla eval "Contexla.Cli.main(System.argv())"` from root
   launcher scripts. `System.argv()` in an eval context receives args after `--`.
@@ -36,7 +36,6 @@ cli/
       keys.ex                # Security key generation (ported from setup/)
       validate.ex            # Infrastructure connectivity checks (ported from setup/)
       port_check.ex          # TCP socket bind check
-      installation.ex        # Installation ID, ownership marker, pair verification
       wizard.ex              # Interactive wizard (Phase 2 implementation)
   test/
     test_helper.exs
@@ -44,7 +43,6 @@ cli/
     validate_test.exs
     keys_test.exs
     port_check_test.exs
-    installation_test.exs
   examples/
     seaweedfs.json
 ```
@@ -80,7 +78,7 @@ contexla --version | version
 - [x] `cli/lib/cli/application.ex` — `use Application`, empty supervisor
 - [x] `cli/lib/cli.ex` — `main/1` delegates to `Command.dispatch/1`
 - [x] Add `{:contexla_cli, path: "../cli"}` to `platform/mix.exs` deps
-- [x] Add `contexla_cli: :load` to `platform/mix.exs` release apps
+- [x] Add `contexla_cli: :temporary` to `platform/mix.exs` release apps
 
 ### 1.1 Command dispatch
 
@@ -164,11 +162,12 @@ contexla --version | version
 - [x] CI `setup:` job replaced with `cli:` job; `register_environment` step added to release smoke test
 - [x] Windows ZIP distribution via `scripts/build-release.ps1 -Distribution`
 
-## Phase 3 — Upgrade command (deferred)
+## Phase 3 — Upgrade command (complete)
 
-- `upgrade` command: backup, `Contexla.Release.migrate_all()` via `eval`, verify, rollback
-- Pre-upgrade checks: pair verification, version matrix
-- Windows ZIP distribution and `scripts/build-release.ps1` `-Distribution` flag
+- [x] `upgrade` command: backup acknowledgment, `Contexla.Release.migrate_all()`, schema verify
+- [x] Pre-upgrade checks: pair verification, environment health
+- [x] Automated mode: `--config <file>`, `CONTEXLA_BACKUP_ACKNOWLEDGED=true` required
+- [x] Windows ZIP distribution via `scripts/build-release.ps1 -Distribution`
 
 ---
 
@@ -192,3 +191,4 @@ Optional:
 |---|---|
 | `PORT` | `4100` |
 | `CONTEXLA_ARTIFACTS_REGION` | `us-east-1` |
+| `CONTEXLA_BACKUP_ACKNOWLEDGED` | Required for `upgrade --config` mode; must be `true` |

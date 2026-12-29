@@ -48,68 +48,60 @@ checksum-verified package contents.
 
 ## First installation
 
-Run the CLI configuration wizard from the extracted release directory to validate
-infrastructure, provision the storage bucket, and generate security keys:
+Run the CLI configuration wizard from the extracted release directory. The wizard
+validates infrastructure, provisions the storage bucket, runs platform and package
+migrations, registers bundled packages, bootstraps the initial administrator, and
+writes the platform configuration file:
 
 ```powershell
 .\contexla.bat config
 ```
 
-The wizard writes configuration to `.env.contexla`. Load the file into your environment
-before proceeding. On Windows use `bin\contexla.bat` for release commands; on Unix use
-`bin/contexla`.
+After the wizard completes, start the platform service:
 
-1. Load the generated `.env.contexla` into the process environment. Set `DATABASE_URL`,
-   `SECRET_KEY_BASE`, the `CONTEXLA_ARTIFACTS_*` variables, and any curated package
-   registrations.
-2. Apply platform and registered Application migrations:
+```powershell
+.\start.bat
+```
 
-   ```powershell
-   .\bin\contexla.bat eval "Contexla.Platform.Release.migrate_all()"
-   ```
+For unattended environments, use automated mode with an env file containing
+`CONTEXLA_CONFIG_MODE=new` and all required fields including `CONTEXLA_ADMIN_EMAIL`
+and `CONTEXLA_ADMIN_PASSWORD`:
 
-3. Bootstrap the one initial administrator from a unique temporary password:
-
-   ```powershell
-   $env:CONTEXLA_ADMIN_EMAIL = "admin@example.org"
-   $env:CONTEXLA_ADMIN_PASSWORD = "a unique temporary password"
-   .\bin\contexla.bat eval "Contexla.Platform.Release.bootstrap_admin()"
-   Remove-Item Env:CONTEXLA_ADMIN_PASSWORD
-   ```
-
-   Bootstrap refuses to run once any user exists. The administrator must change
-   the temporary password at first login.
-4. Run bounded diagnostics:
-
-   ```powershell
-   .\bin\contexla.bat eval "Contexla.Platform.Release.diagnostics()"
-   ```
-
-5. Set `PHX_SERVER=true` and start the release under the host's service manager.
-6. Verify `/health/live`, `/health/ready`, login, and the installed Application
-   definitions expected for that customer distribution.
+```powershell
+.\contexla.bat config --config .env.contexla
+```
 
 The serving process never runs migrations implicitly.
 
-## Upgrade order
+## Upgrade
+
+The upgrade command requires explicit backup and maintenance window acknowledgment,
+verifies environment health, runs platform and registered package migrations under
+an advisory lock, and verifies the schema before marking the environment complete:
+
+```powershell
+.\contexla.bat upgrade
+```
+
+For unattended environments, add `CONTEXLA_BACKUP_ACKNOWLEDGED=true` to the env file:
+
+```powershell
+.\contexla.bat upgrade --config .env.contexla
+```
+
+Manual upgrade order when bypassing the wizard:
 
 1. Verify a recoverable PostgreSQL and S3 Artifact backup.
 2. Stop traffic and stop the old release.
 3. Retain the old release and exact trusted packages for rollback.
-4. Install the new release and curated package versions without overwriting the
-   old directory.
+4. Install the new release and curated package versions without overwriting the old directory.
 5. Apply the same runtime configuration and run `migrate_all/0`.
 6. Run `diagnostics/0`, then start the serving process.
-7. Verify health, authentication, Application definitions, and one bounded
-   smoke action before restoring traffic.
+7. Verify health, authentication, Application definitions, and one bounded smoke action before restoring traffic.
 
-Application Instances are pinned to an exact Application version. A new package
-version does not silently repin existing Instances; an explicit compatibility
-and upgrade mechanism is required before such an upgrade can be offered.
+Application Instances are pinned to an exact Application version. A new package version does not silently repin existing Instances; an explicit compatibility and upgrade mechanism is required before such an upgrade can be offered.
 
-Database migrations may make binary rollback unsafe. Restore the coordinated
-pre-upgrade backup when the release notes do not explicitly support database
-downgrade.
+Database migrations may make binary rollback unsafe. Restore the coordinated pre-upgrade backup when the release notes do not explicitly support database downgrade.
 
 ## Breaking changes
 

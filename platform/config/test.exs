@@ -4,6 +4,7 @@ import Config
 config :pbkdf2_elixir, :rounds, 1
 
 config :contexla,
+  dev_routes: true,
   application_packages: [Contexla.Platform.Test.Support.PackageFixtures.TestApplication],
   connector_packages: [
     Contexla.Platform.Test.Support.PackageFixtures.TestShowWhenConnector,
