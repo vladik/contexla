@@ -43,6 +43,43 @@ defmodule Contexla.Cli.WizardTest do
     end
   end
 
+  describe "run_from_file/1 — CONTEXLA_INSTALL_MODE" do
+    test "returns 1 when CONTEXLA_INSTALL_MODE is missing" do
+      path = System.tmp_dir!() |> Path.join("wizard_test_#{System.unique_integer()}.env")
+
+      File.write!(path, """
+      DATABASE_URL=ecto://user:pass@localhost/db
+      CONTEXLA_ARTIFACTS_ENDPOINT=http://localhost:9000
+      CONTEXLA_ARTIFACTS_BUCKET=test
+      CONTEXLA_ARTIFACTS_ACCESS_KEY_ID=key
+      CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=secret
+      PORT=4100
+      """)
+
+      result = Contexla.Cli.Wizard.run_from_file(path)
+      assert result == 1
+      File.rm(path)
+    end
+
+    test "returns 1 when CONTEXLA_INSTALL_MODE is invalid" do
+      path = System.tmp_dir!() |> Path.join("wizard_test_#{System.unique_integer()}.env")
+
+      File.write!(path, """
+      CONTEXLA_INSTALL_MODE=deploy
+      DATABASE_URL=ecto://user:pass@localhost/db
+      CONTEXLA_ARTIFACTS_ENDPOINT=http://localhost:9000
+      CONTEXLA_ARTIFACTS_BUCKET=test
+      CONTEXLA_ARTIFACTS_ACCESS_KEY_ID=key
+      CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=secret
+      PORT=4100
+      """)
+
+      result = Contexla.Cli.Wizard.run_from_file(path)
+      assert result == 1
+      File.rm(path)
+    end
+  end
+
   describe "run_upgrade_from_file/1" do
     test "returns 1 when file does not exist" do
       result = Contexla.Cli.Wizard.run_upgrade_from_file("/nonexistent/path/.env.contexla")

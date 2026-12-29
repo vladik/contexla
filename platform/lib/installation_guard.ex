@@ -13,21 +13,27 @@ defmodule Contexla.Platform.InstallationGuard do
       id = Contexla.Platform.System.Settings.get("installation.id")
       complete = Contexla.Platform.System.Settings.get("installation.complete")
 
-      if is_binary(id) and id != "" and complete == "true" do
-        :ignore
-      else
-        require Logger
+      cond do
+        not (is_binary(id) and id != "" and complete == "true") ->
+          require Logger
 
-        Logger.error("""
+          Logger.error("""
 
-        Contexla is not fully initialized. Run the configuration wizard before starting:
+          Contexla is not fully initialized. Run the configuration wizard before starting:
 
-            contexla config
+              contexla config
 
-        """)
+          """)
 
-        Process.sleep(200)
-        System.halt(1)
+          Process.sleep(200)
+          System.halt(1)
+
+        not s3_pair_ok?(id) ->
+          Process.sleep(200)
+          System.halt(1)
+
+        true ->
+          :ignore
       end
     else
       :ignore
@@ -37,5 +43,75 @@ defmodule Contexla.Platform.InstallationGuard do
   defp should_check? do
     not Application.get_env(:contexla, :dev_routes, false) and
       System.get_env("CONTEXLA_CLI") != "1"
+  end
+
+  defp s3_pair_ok?(db_id) do
+    require Logger
+
+    case build_s3_config() do
+      nil ->
+        Logger.warning("InstallationGuard: S3 configuration missing — skipping pair check")
+        true
+
+      config ->
+        case Contexla.Cli.Installation.read_s3_id(config) do
+          {:ok, ^db_id} ->
+            true
+
+          {:ok, other_id} ->
+            Logger.error("""
+
+            Contexla installation pair mismatch.
+            DB installation ID:  #{db_id}
+            S3 installation ID:  #{other_id}
+
+            The database and S3 bucket belong to different installations.
+            Run: contexla config
+
+            """)
+
+            false
+
+          {:error, :not_found} ->
+            Logger.error("""
+
+            Contexla S3 ownership marker not found.
+            Run: contexla config
+
+            """)
+
+            false
+
+          {:error, reason} ->
+            Logger.warning(
+              "InstallationGuard: S3 pair check failed (#{inspect(reason)}) — continuing startup"
+            )
+
+            true
+        end
+    end
+  end
+
+  defp build_s3_config do
+    endpoint = System.get_env("CONTEXLA_ARTIFACTS_ENDPOINT")
+    bucket = System.get_env("CONTEXLA_ARTIFACTS_BUCKET")
+    region = System.get_env("CONTEXLA_ARTIFACTS_REGION") || "us-east-1"
+    access_key_id = System.get_env("CONTEXLA_ARTIFACTS_ACCESS_KEY_ID")
+    secret_access_key = System.get_env("CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY")
+
+    if is_binary(endpoint) and endpoint != "" and
+         is_binary(bucket) and bucket != "" and
+         is_binary(access_key_id) and access_key_id != "" and
+         is_binary(secret_access_key) and secret_access_key != "" do
+      %{
+        artifacts_endpoint: endpoint,
+        artifacts_bucket: bucket,
+        artifacts_region: region,
+        artifacts_access_key_id: access_key_id,
+        artifacts_secret_access_key: secret_access_key
+      }
+    else
+      nil
+    end
   end
 end

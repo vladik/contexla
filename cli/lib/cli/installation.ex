@@ -110,6 +110,43 @@ defmodule Contexla.Cli.Installation do
     end
   end
 
+  @migration_lock_key 7_348_291_204
+
+  @doc """
+  Execute `fun/0` while holding a PostgreSQL advisory lock.
+
+  Prevents concurrent migrations from running against the same database.
+  Returns `{:error, :migration_lock_held}` if another process holds the lock.
+  The lock is released when the internal connection closes after `fun` returns.
+  """
+  def with_migration_lock(%{database_url: _} = config, fun) when is_function(fun, 0) do
+    case open_pg(config) do
+      {:error, reason} ->
+        {:error, reason}
+
+      {:ok, pid} ->
+        result = do_with_lock(pid, fun)
+        GenServer.stop(pid, :normal)
+        result
+    end
+  end
+
+  @doc """
+  Verify that schema_migrations exists and contains at least one entry.
+  Returns `:ok | {:error, reason}`
+  """
+  def verify_schema(%{database_url: _} = config) do
+    case open_pg(config) do
+      {:ok, pid} ->
+        result = pg_verify_schema(pid)
+        GenServer.stop(pid, :normal)
+        result
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
   @complete_key "installation.complete"
 
   @doc """
@@ -182,6 +219,40 @@ defmodule Contexla.Cli.Installation do
          ) do
       {:ok, _} -> :ok
       {:error, r} -> {:error, {:query_failed, inspect(r)}}
+    end
+  end
+
+  defp do_with_lock(pid, fun) do
+    case Postgrex.query(
+           pid,
+           "SELECT pg_try_advisory_lock($1)",
+           [@migration_lock_key],
+           timeout: 5_000
+         ) do
+      {:ok, %{rows: [[true]]}} ->
+        fun.()
+
+      {:ok, %{rows: [[false]]}} ->
+        {:error, :migration_lock_held}
+
+      {:error, r} ->
+        {:error, {:query_failed, inspect(r)}}
+    end
+  end
+
+  defp pg_verify_schema(pid) do
+    case Postgrex.query(pid, "SELECT COUNT(*) FROM schema_migrations", [], timeout: 5_000) do
+      {:ok, %{rows: [[count]]}} when count > 0 ->
+        :ok
+
+      {:ok, %{rows: [[0]]}} ->
+        {:error, :schema_empty}
+
+      {:error, %{postgres: %{code: :undefined_table}}} ->
+        {:error, :schema_migrations_missing}
+
+      {:error, r} ->
+        {:error, {:query_failed, inspect(r)}}
     end
   end
 end

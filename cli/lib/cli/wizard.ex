@@ -3,6 +3,12 @@ defmodule Contexla.Cli.Wizard do
 
   alias Contexla.Cli.{Installation, Keys, Output, PortCheck, Validate}
 
+  @bundled_apps [
+    {:application, Contexla.Applications.WebsiteHealth.Package},
+    {:tool, Contexla.Tools.EndpointProbe.Package},
+    {:tool, Contexla.Tools.WebBrowser.Package}
+  ]
+
   # ---------------------------------------------------------------------------
   # Interactive wizard entry point
   # ---------------------------------------------------------------------------
@@ -35,29 +41,45 @@ defmodule Contexla.Cli.Wizard do
 
       {:ok, env_map} ->
         Enum.each(env_map, fn {k, v} -> System.put_env(k, v) end)
-        config = build_config_from_map(env_map)
+        mode_str = env_map["CONTEXLA_INSTALL_MODE"] || System.get_env("CONTEXLA_INSTALL_MODE")
 
-        case validate_required_full(config, env_map) do
-          {:error, :missing_required, keys} ->
-            Output.error("Missing required configuration: #{Enum.join(keys, ", ")}")
+        case parse_install_mode(mode_str) do
+          {:error, :missing} ->
+            Output.error("CONTEXLA_INSTALL_MODE is required (new|reconfigure|add_node)")
             1
 
-          :ok ->
-            case validate_port(config) do
-              :ok ->
-                with :ok <- Validate.check_postgresql(config),
-                     :ok <- Validate.check_s3(config) do
-                  db_state = Validate.check_database_state(config)
-                  bucket_state = Validate.check_bucket_state(config)
-                  run_lifecycle_automated(config, db_state, bucket_state)
-                else
-                  {:error, reason} ->
-                    Output.error("Validation failed: #{format_error(reason)}")
-                    1
-                end
+          {:error, :invalid} ->
+            Output.error(
+              "Invalid CONTEXLA_INSTALL_MODE=#{mode_str}. Use: new, reconfigure, add_node"
+            )
 
-              code when is_integer(code) ->
-                code
+            1
+
+          {:ok, mode} ->
+            config = build_config_from_map(env_map)
+
+            case validate_required_full(config, env_map, mode) do
+              {:error, :missing_required, keys} ->
+                Output.error("Missing required configuration: #{Enum.join(keys, ", ")}")
+                1
+
+              :ok ->
+                case validate_port(config) do
+                  :ok ->
+                    with :ok <- Validate.check_postgresql(config),
+                         :ok <- Validate.check_s3(config) do
+                      db_state = Validate.check_database_state(config)
+                      bucket_state = Validate.check_bucket_state(config)
+                      run_lifecycle_automated(config, mode, db_state, bucket_state)
+                    else
+                      {:error, reason} ->
+                        Output.error("Validation failed: #{format_error(reason)}")
+                        1
+                    end
+
+                  code when is_integer(code) ->
+                    code
+                end
             end
         end
     end
@@ -84,9 +106,9 @@ defmodule Contexla.Cli.Wizard do
   end
 
   @doc """
-  Non-interactive upgrade from an env file. Loads configuration, verifies
-  installation health, and runs migrations without prompting for confirmation.
-  Returns an exit code integer.
+  Non-interactive upgrade from an env file. Loads configuration, reconfigures
+  the database connection to match the file, verifies installation health, and
+  runs migrations. Returns an exit code integer.
   """
   def run_upgrade_from_file(path) do
     case read_env_file(path) do
@@ -101,7 +123,15 @@ defmodule Contexla.Cli.Wizard do
         case verify_upgrade_prerequisites(config) do
           :ok ->
             Output.print("Automated upgrade from #{path}")
-            run_upgrade_migrations(config)
+
+            case reconfigure_repo!(config.database_url) do
+              :ok ->
+                run_upgrade_migrations(config)
+
+              {:error, reason} ->
+                Output.error("Failed to reconfigure database: #{format_error(reason)}")
+                1
+            end
 
           {:error, reason} ->
             Output.error("Pre-upgrade check failed: #{format_error(reason)}")
@@ -132,18 +162,29 @@ defmodule Contexla.Cli.Wizard do
     case Validate.check_database_state(config) do
       :fresh ->
         Output.print("Fresh database detected.")
-        validate_s3_then(config, fn -> run_new_installation(config) end)
+        {:ok, keys} = collect_or_generate_keys(:new)
+        set_keys_in_env(keys)
+        validate_s3_then(config, fn -> run_new_installation(config, keys) end)
 
       {:owned_contexla, id} ->
         Output.print("Existing Contexla installation (ID: #{id}).")
         mode = select_mode_for_existing(id)
 
-        validate_s3_then(config, fn ->
-          case mode do
-            :reconfigure -> run_reconfigure(config, id)
-            :add_node -> run_add_node(config, id)
-          end
-        end)
+        case collect_or_generate_keys(mode) do
+          {:ok, keys} ->
+            set_keys_in_env(keys)
+
+            validate_s3_then(config, fn ->
+              case mode do
+                :reconfigure -> run_reconfigure(config, id, keys)
+                :add_node -> run_add_node(config, id, keys)
+              end
+            end)
+
+          {:error, reason} ->
+            Output.error("Key validation failed: #{format_error(reason)}")
+            1
+        end
 
       :unowned_contexla ->
         Output.error("Database has Contexla schema but no installation ID.")
@@ -184,10 +225,10 @@ defmodule Contexla.Cli.Wizard do
   # Private — installation modes
   # ---------------------------------------------------------------------------
 
-  defp run_new_installation(config) do
+  defp run_new_installation(config, keys) do
     case Validate.check_bucket_state(config) do
       :fresh ->
-        run_new_installation_proceed(config)
+        run_new_installation_proceed(config, keys)
 
       :claimed ->
         Output.error("S3 bucket is already claimed by another installation.")
@@ -205,7 +246,7 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
-  defp run_new_installation_proceed(config) do
+  defp run_new_installation_proceed(config, keys) do
     if confirm_new_installation(config) do
       {email, password} = collect_admin_credentials()
       id = Installation.generate_id()
@@ -214,7 +255,22 @@ defmodule Contexla.Cli.Wizard do
            :ok <- write_markers(config, id),
            :ok <- bootstrap_admin(email, password),
            :ok <- Installation.mark_complete(config) do
-        run_finish(config, :new)
+        {secret_key_base, encryption_key} = keys
+
+        case write_config_file(config, secret_key_base, encryption_key) do
+          :ok ->
+            Output.success("Configuration saved to #{config_path()}.")
+            Output.print("Start the platform: .\\start.bat")
+            0
+
+          {:skip, path} ->
+            Output.print("Existing #{path} was not overwritten.")
+            0
+
+          {:error, reason} ->
+            Output.error("Failed to write configuration: #{inspect(reason)}")
+            1
+        end
       else
         {:error, reason} ->
           Output.error("Installation failed: #{format_error(reason)}")
@@ -252,55 +308,102 @@ defmodule Contexla.Cli.Wizard do
 
   defp mask_url(_), do: "[database]"
 
-  defp run_reconfigure(config, existing_id) do
-    Output.print("Reconfiguring installation #{existing_id}...")
+  defp run_reconfigure(config, existing_id, keys) do
+    if confirm_reconfigure_identity(existing_id) do
+      result =
+        case Validate.check_bucket_state(config) do
+          :fresh ->
+            Output.error("S3 bucket is unclaimed — cannot safely reconfigure.")
+            Output.print("Reconfiguration requires the existing bucket with its ownership marker.")
+            Output.print("If the bucket was replaced, contact support before proceeding.")
+            {:error, :unclaimed_bucket}
 
-    result =
-      case Validate.check_bucket_state(config) do
-        :fresh ->
-          Output.error("S3 bucket is unclaimed — cannot safely reconfigure.")
-          Output.print("Reconfiguration requires the existing bucket with its ownership marker.")
-          Output.print("If the bucket was replaced, contact support before proceeding.")
-          {:error, :unclaimed_bucket}
+          :claimed ->
+            case Installation.verify_pair(config) do
+              :ok ->
+                Output.success("S3 ownership verified.")
+                :ok
 
-        :claimed ->
-          case Installation.verify_pair(config) do
+              {:error, :mismatch} ->
+                Output.error("S3 marker belongs to a different installation. Aborting.")
+                {:error, :mismatch}
+
+              {:error, reason} ->
+                Output.error("S3 verification failed: #{format_error(reason)}")
+                {:error, reason}
+            end
+
+          :nonempty ->
+            Output.error("S3 bucket contains data but has no ownership marker.")
+            Output.print("Cannot safely reconfigure against an unrelated bucket.")
+            {:error, :unrelated_bucket}
+
+          {:error, reason} ->
+            Output.error("Bucket check failed: #{format_error(reason)}")
+            {:error, reason}
+        end
+
+      case result do
+        :ok ->
+          {secret_key_base, encryption_key} = keys
+
+          case write_config_file(config, secret_key_base, encryption_key) do
             :ok ->
-              Output.success("S3 ownership verified.")
-              :ok
+              Output.success("Configuration saved to #{config_path()}.")
+              Output.print("Start the platform: .\\start.bat")
+              0
 
-            {:error, :mismatch} ->
-              Output.error("S3 marker belongs to a different installation. Aborting.")
-              {:error, :mismatch}
+            {:skip, path} ->
+              Output.print("Existing #{path} was not overwritten.")
+              0
 
             {:error, reason} ->
-              Output.error("S3 verification failed: #{format_error(reason)}")
-              {:error, reason}
+              Output.error("Failed to write configuration: #{inspect(reason)}")
+              1
           end
 
-        :nonempty ->
-          Output.error("S3 bucket contains data but has no ownership marker.")
-          Output.print("Cannot safely reconfigure against an unrelated bucket.")
-          {:error, :unrelated_bucket}
-
-        {:error, reason} ->
-          Output.error("Bucket check failed: #{format_error(reason)}")
-          {:error, reason}
+        {:error, _} ->
+          1
       end
-
-    case result do
-      :ok -> run_finish(config, :reconfigure)
-      {:error, _} -> 1
+    else
+      Output.print("Reconfiguration cancelled.")
+      0
     end
   end
 
-  defp run_add_node(config, existing_id) do
+  defp confirm_reconfigure_identity(id) do
+    Output.print("""
+
+    You are about to reconfigure installation: #{id}
+    Ensure you have a current backup of the database and S3 bucket before proceeding.
+    """)
+
+    answer = IO.gets("  Type the installation ID to confirm: ") |> String.trim()
+    answer == id
+  end
+
+  defp run_add_node(config, existing_id, keys) do
     Output.print("Configuring additional node for installation #{existing_id}...")
 
     case Installation.verify_pair(config) do
       :ok ->
         Output.success("Installation pair verified.")
-        run_finish(config, :add_node)
+        {secret_key_base, encryption_key} = keys
+
+        case write_config_file(config, secret_key_base, encryption_key) do
+          :ok ->
+            Output.success("Configuration saved to #{config_path()}.")
+            Output.print("Start the platform: .\\start.bat")
+            0
+
+          {:skip, path} ->
+            Output.print("Existing #{path} was not overwritten.")
+            0
+
+          {:error, reason} ->
+            Output.error("Failed to write configuration: #{inspect(reason)}")
+            1
+        end
 
       {:error, :mismatch} ->
         Output.error("DB and S3 installation IDs do not match. Aborting.")
@@ -357,18 +460,86 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
+  defp suspend_workers do
+    case Process.whereis(Contexla.Supervisor) do
+      nil ->
+        :ok
+
+      _sup ->
+        case Supervisor.terminate_child(Contexla.Supervisor, Oban) do
+          :ok ->
+            :ok
+
+          {:error, :not_found} ->
+            :ok
+
+          {:error, reason} ->
+            require Logger
+            Logger.warning("Could not terminate Oban during migration: #{inspect(reason)}")
+            :ok
+        end
+    end
+  end
+
+  defp resume_workers do
+    case Process.whereis(Contexla.Supervisor) do
+      nil ->
+        :ok
+
+      _sup ->
+        case Supervisor.restart_child(Contexla.Supervisor, Oban) do
+          {:ok, _} ->
+            :ok
+
+          {:ok, _, _} ->
+            :ok
+
+          {:error, :running} ->
+            :ok
+
+          {:error, :not_found} ->
+            :ok
+
+          {:error, reason} ->
+            require Logger
+            Logger.warning("Could not restart Oban after migration: #{inspect(reason)}")
+            :ok
+        end
+    end
+  end
+
+  defp set_keys_in_env({secret_key_base, encryption_key}) do
+    System.put_env("SECRET_KEY_BASE", secret_key_base)
+    System.put_env("CONTEXLA_ENCRYPTION_KEY", encryption_key)
+  end
+
   defp run_migrations(config) do
     Output.step("Running database migrations...")
 
     with :ok <- reconfigure_repo!(config.database_url) do
-      try do
-        apply(Contexla.Platform.Release, :migrate_all, [])
-        Output.success("Migrations complete.")
-        :ok
-      rescue
-        e ->
-          Output.error("Migration failed: #{Exception.message(e)}")
-          {:error, :migration_failed}
+      case Installation.with_migration_lock(config, fn ->
+             suspend_workers()
+
+             result =
+               try do
+                 apply(Contexla.Platform.Release, :migrate_all, [])
+                 Output.success("Migrations complete.")
+                 :ok
+               rescue
+                 e ->
+                   Output.error("Migration failed: #{Exception.message(e)}")
+                   {:error, :migration_failed}
+               end
+
+             resume_workers()
+             result
+           end) do
+        {:error, :migration_lock_held} ->
+          Output.error("Cannot acquire migration lock — another migration may be running.")
+          {:error, :migration_lock_held}
+
+        other ->
+          other
       end
     end
   end
@@ -406,30 +577,6 @@ defmodule Contexla.Cli.Wizard do
     after
       System.delete_env("CONTEXLA_ADMIN_EMAIL")
       System.delete_env("CONTEXLA_ADMIN_PASSWORD")
-    end
-  end
-
-  defp run_finish(config, installation_type) do
-    case collect_or_generate_keys(installation_type) do
-      {:ok, {secret_key_base, encryption_key}} ->
-        case write_config_file(config, secret_key_base, encryption_key) do
-          :ok ->
-            Output.success("Configuration saved to #{config_path()}.")
-            Output.print("Start the platform: .\\start.bat")
-            0
-
-          {:skip, path} ->
-            Output.print("Existing #{path} was not overwritten.")
-            0
-
-          {:error, reason} ->
-            Output.error("Failed to write configuration: #{inspect(reason)}")
-            1
-        end
-
-      {:error, reason} ->
-        Output.error("Key validation failed: #{format_error(reason)}")
-        1
     end
   end
 
@@ -480,41 +627,64 @@ defmodule Contexla.Cli.Wizard do
   end
 
   defp confirm_upgrade do
-    answer = IO.gets("Proceed with database upgrade? [Y/n]: ") |> String.trim()
-    String.downcase(answer) in ["", "y", "yes"]
+    Output.print("""
+
+    Warning: This will apply database migrations to the installation.
+    Ensure you have a current backup of the database before proceeding.
+    """)
+
+    answer = IO.gets("  Proceed with upgrade? [y/N]: ") |> String.trim()
+    String.downcase(answer) == "y"
   end
 
-  defp run_upgrade_migrations(_config) do
-    # DATABASE_URL is loaded from env.bat before the BEAM starts — the Repo
-    # is already connected to the production database. No reconfiguration needed.
+  defp run_upgrade_migrations(config) do
     Output.step("Running upgrade migrations...")
-
-    # Clear completion marker so the guard blocks startup if migration fails mid-run
     apply(Contexla.Platform.System.Settings, :set, ["installation.complete", "false"])
 
     result =
-      try do
-        apply(Contexla.Platform.Release, :migrate_all, [])
-        :ok
-      rescue
-        e ->
-          Output.error("Migration failed: #{Exception.message(e)}")
-          Output.print("The database may be in a partially upgraded state.")
+      Installation.with_migration_lock(config, fn ->
+        suspend_workers()
 
-          Output.print(
-            "Do not start the platform. Resolve the failure, then run: contexla upgrade"
-          )
+        outcome =
+          try do
+            apply(Contexla.Platform.Release, :migrate_all, [])
+            :ok
+          rescue
+            e ->
+              Output.error("Migration failed: #{Exception.message(e)}")
+              Output.print("The database may be in a partially upgraded state.")
 
-          :error
-      end
+              Output.print(
+                "Do not start the platform. Resolve the failure, then run: contexla upgrade"
+              )
+
+              {:error, :migration_failed}
+          end
+
+        resume_workers()
+        outcome
+      end)
 
     case result do
-      :ok ->
+      {:error, :migration_lock_held} ->
+        Output.error("Another upgrade migration is already in progress.")
         apply(Contexla.Platform.System.Settings, :set, ["installation.complete", "true"])
-        Output.success("Upgrade complete.")
-        0
+        1
 
-      :error ->
+      :ok ->
+        case Installation.verify_schema(config) do
+          :ok ->
+            apply(Contexla.Platform.System.Settings, :set, ["installation.complete", "true"])
+            Output.success("Upgrade complete.")
+            0
+
+          {:error, reason} ->
+            Output.error("Post-upgrade schema verification failed: #{format_error(reason)}")
+            Output.print("installation.complete cleared. Resolve before restarting.")
+            1
+        end
+
+      {:error, _reason} ->
         Output.print(
           "installation.complete has been cleared. The guard will block startup until resolved."
         )
@@ -527,15 +697,18 @@ defmodule Contexla.Cli.Wizard do
   # Private — automated lifecycle
   # ---------------------------------------------------------------------------
 
-  defp run_lifecycle_automated(config, :fresh, :fresh) do
+  defp run_lifecycle_automated(config, :new, :fresh, :fresh) do
     id = Installation.generate_id()
+    skb = Keys.generate_secret_key_base()
+    enc = Keys.generate_encryption_key()
+    keys = {skb, enc}
+    set_keys_in_env(keys)
 
     with :ok <- run_migrations(config),
          :ok <- write_markers(config, id),
          :ok <- bootstrap_admin_automated(config),
          :ok <- Installation.mark_complete(config) do
-      Output.success("Installation lifecycle complete.")
-      0
+      write_config_automated(config, keys)
     else
       {:error, reason} ->
         Output.error("Lifecycle failed: #{format_error(reason)}")
@@ -543,18 +716,30 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
-  defp run_lifecycle_automated(_config, :fresh, :nonempty) do
+  defp run_lifecycle_automated(_config, :new, :fresh, :nonempty) do
     Output.error("S3 bucket is nonempty — refusing new installation. Use a fresh bucket.")
     1
   end
 
-  defp run_lifecycle_automated(config, {:owned_contexla, id}, _bucket_state) do
-    Output.print("Existing installation (ID: #{id}). Verifying pair...")
+  defp run_lifecycle_automated(config, mode, {:owned_contexla, _id}, _bucket_state)
+       when mode in [:reconfigure, :add_node] do
+    Output.print("Verifying installation pair...")
 
     case Installation.verify_pair(config) do
       :ok ->
         Output.success("Installation pair verified.")
-        0
+        skb = System.get_env("SECRET_KEY_BASE")
+        enc = System.get_env("CONTEXLA_ENCRYPTION_KEY")
+
+        if is_binary(skb) and skb != "" and is_binary(enc) and enc != "" do
+          write_config_automated(config, {skb, enc})
+        else
+          Output.error(
+            "SECRET_KEY_BASE and CONTEXLA_ENCRYPTION_KEY are required for #{mode}."
+          )
+
+          1
+        end
 
       {:error, :mismatch} ->
         Output.error("DB and S3 installation IDs do not match.")
@@ -566,7 +751,7 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
-  defp run_lifecycle_automated(_config, :unowned_contexla, _bucket_state) do
+  defp run_lifecycle_automated(_config, _mode, :unowned_contexla, _bucket_state) do
     Output.error(
       "Database has Contexla schema but no installation ID — refusing automated adoption."
     )
@@ -575,19 +760,49 @@ defmodule Contexla.Cli.Wizard do
     1
   end
 
-  defp run_lifecycle_automated(_config, _, :claimed) do
+  defp run_lifecycle_automated(_config, _mode, _db_state, :claimed) do
     Output.error("S3 bucket is already claimed by another installation.")
     1
   end
 
-  defp run_lifecycle_automated(_config, {:error, reason}, _) do
+  defp run_lifecycle_automated(_config, _mode, {:error, reason}, _bucket_state) do
     Output.error("Database state check failed: #{format_error(reason)}")
     1
   end
 
-  defp run_lifecycle_automated(_config, _, {:error, reason}) do
+  defp run_lifecycle_automated(_config, _mode, _db_state, {:error, reason}) do
     Output.error("Bucket state check failed: #{format_error(reason)}")
     1
+  end
+
+  defp run_lifecycle_automated(_config, mode, db_state, bucket_state) do
+    Output.error(
+      "Cannot #{mode}: database=#{inspect(db_state)}, bucket=#{inspect(bucket_state)}."
+    )
+
+    1
+  end
+
+  defp write_config_automated(config, {secret_key_base, encryption_key}) do
+    path = config_path()
+    dir = Path.dirname(path)
+
+    with :ok <- File.mkdir_p(dir) do
+      case do_write_config_file(path, config, secret_key_base, encryption_key) do
+        :ok ->
+          Output.success("Configuration written to #{path}.")
+          Output.success("Installation lifecycle complete.")
+          0
+
+        {:error, reason} ->
+          Output.error("Failed to write configuration: #{inspect(reason)}")
+          1
+      end
+    else
+      {:error, reason} ->
+        Output.error("Failed to create config directory: #{inspect(reason)}")
+        1
+    end
   end
 
   defp bootstrap_admin_automated(config) do
@@ -760,8 +975,42 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
+  defp detect_bundled_registrations do
+    Enum.flat_map(@bundled_apps, fn {type, module} ->
+      case :code.which(module) do
+        :non_existing ->
+          []
+
+        beam_path ->
+          ebin = beam_path |> List.to_string() |> Path.dirname()
+          entry = module |> Module.split() |> Enum.join(".")
+          [{type, "#{ebin}|#{entry}"}]
+      end
+    end)
+  end
+
   defp do_write_config_file(path, config, secret_key_base, encryption_key) do
-    content = """
+    bundled = detect_bundled_registrations()
+
+    app_packages =
+      bundled
+      |> Enum.filter(&(elem(&1, 0) == :application))
+      |> Enum.map_join(";", &elem(&1, 1))
+
+    tool_packages =
+      bundled
+      |> Enum.filter(&(elem(&1, 0) == :tool))
+      |> Enum.map_join(";", &elem(&1, 1))
+
+    bundled_lines =
+      [
+        if(app_packages != "", do: "CONTEXLA_APPLICATION_PACKAGES=#{app_packages}", else: nil),
+        if(tool_packages != "", do: "CONTEXLA_TOOL_PACKAGES=#{tool_packages}", else: nil)
+      ]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.join("\n")
+
+    base_content = """
     # Contexla environment configuration
     # Generated #{DateTime.utc_now() |> DateTime.to_iso8601()}
     DATABASE_URL=#{config.database_url || ""}
@@ -776,6 +1025,9 @@ defmodule Contexla.Cli.Wizard do
     CONTEXLA_NODE_ROLE=#{Map.get(config, :node_role, "all")}
     CONTEXLA_TOPOLOGY=#{Map.get(config, :topology, "standalone")}
     """
+
+    content =
+      if bundled_lines != "", do: base_content <> bundled_lines <> "\n", else: base_content
 
     case File.write(path, content, [:write]) do
       :ok ->
@@ -831,7 +1083,14 @@ defmodule Contexla.Cli.Wizard do
     }
   end
 
-  defp validate_required_full(config, env_map) do
+  defp parse_install_mode(nil), do: {:error, :missing}
+  defp parse_install_mode(""), do: {:error, :missing}
+  defp parse_install_mode("new"), do: {:ok, :new}
+  defp parse_install_mode("reconfigure"), do: {:ok, :reconfigure}
+  defp parse_install_mode("add_node"), do: {:ok, :add_node}
+  defp parse_install_mode(_), do: {:error, :invalid}
+
+  defp validate_required_full(config, env_map, mode) do
     required = [
       {:database_url, "DATABASE_URL"},
       {:artifacts_endpoint, "CONTEXLA_ARTIFACTS_ENDPOINT"},
@@ -840,21 +1099,30 @@ defmodule Contexla.Cli.Wizard do
       {:artifacts_secret_access_key, "CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY"}
     ]
 
-    also_required = ["SECRET_KEY_BASE", "CONTEXLA_ENCRYPTION_KEY"]
-
     config_missing =
       Enum.flat_map(required, fn {key, name} ->
         val = Map.get(config, key)
         if is_nil(val) or val == "", do: [name], else: []
       end)
 
-    env_missing =
-      Enum.reject(also_required, fn k ->
-        v = env_map[k] || System.get_env(k)
-        not is_nil(v) and v != ""
-      end)
+    mode_specific_missing =
+      case mode do
+        :new ->
+          ["CONTEXLA_ADMIN_EMAIL", "CONTEXLA_ADMIN_PASSWORD"]
+          |> Enum.reject(fn k ->
+            v = env_map[k] || System.get_env(k)
+            not is_nil(v) and v != ""
+          end)
 
-    all_missing = config_missing ++ env_missing
+        _ ->
+          ["SECRET_KEY_BASE", "CONTEXLA_ENCRYPTION_KEY"]
+          |> Enum.reject(fn k ->
+            v = env_map[k] || System.get_env(k)
+            not is_nil(v) and v != ""
+          end)
+      end
+
+    all_missing = config_missing ++ mode_specific_missing
 
     if all_missing == [], do: :ok, else: {:error, :missing_required, all_missing}
   end
@@ -935,6 +1203,18 @@ defmodule Contexla.Cli.Wizard do
 
       :migration_failed ->
         "database migration failed"
+
+      :migration_lock_held ->
+        "another migration is running — wait for it to complete"
+
+      {:lock_error, r} ->
+        "migration lock error — #{r}"
+
+      :schema_empty ->
+        "schema_migrations table is empty after migration"
+
+      :schema_migrations_missing ->
+        "schema_migrations table not found after migration"
 
       :bootstrap_failed ->
         "admin bootstrap failed"

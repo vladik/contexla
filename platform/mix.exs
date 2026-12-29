@@ -93,7 +93,7 @@ defmodule Contexla.Platform.MixProject do
     [
       contexla: [
         include_executables_for: [:unix, :windows],
-        applications: [runtime_tools: :permanent, contexla_cli: :load]
+        applications: [runtime_tools: :permanent, contexla_cli: :temporary]
       ]
     ]
   end

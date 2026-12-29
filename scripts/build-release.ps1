@@ -13,8 +13,12 @@ $env:MIX_ENV = $Environment
 Push-Location $platform
 try {
   if (-not $SkipDependencyFetch) {
+    # Temporarily relax error handling so advisory-only stderr output (exit 0) doesn't terminate
+    $prevEA = $ErrorActionPreference; $ErrorActionPreference = "Continue"
     mix deps.get --only $Environment
-    if ($LASTEXITCODE -ne 0) { throw "Dependency fetch failed." }
+    $depsExitCode = $LASTEXITCODE
+    $ErrorActionPreference = $prevEA
+    if ($depsExitCode -ne 0) { throw "Dependency fetch failed." }
   }
 
   mix assets.setup
