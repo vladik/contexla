@@ -1,5 +1,5 @@
-defmodule Contexla.Setup.Validate do
-  @moduledoc "Infrastructure connectivity checks used by Setup."
+defmodule Contexla.Cli.Validate do
+  @moduledoc "Infrastructure connectivity checks used by the CLI."
 
   def check_postgresql(%{database_url: url}) when is_binary(url) do
     case parse_database_url(url) do
@@ -51,7 +51,6 @@ defmodule Contexla.Setup.Validate do
       {:ok, _} ->
         :ok
 
-      # Already exists or no PutBucket permission (externally provisioned)
       {:error, {:http_error, status, _}} when status in [403, 409] ->
         :ok
 
@@ -61,6 +60,58 @@ defmodule Contexla.Setup.Validate do
   end
 
   def ensure_bucket(_), do: {:error, :s3_config_incomplete}
+
+  @doc """
+  Check if the database already contains Contexla schema objects.
+  Returns `:fresh | :existing_contexla | :existing_other | {:error, reason}`
+  """
+  def check_database_state(%{database_url: url}) do
+    case parse_database_url(url) do
+      {:error, reason} ->
+        {:error, {:invalid_database_url, reason}}
+
+      {:ok, opts} ->
+        case Postgrex.start_link(opts ++ [timeout: 5_000]) do
+          {:ok, pid} ->
+            result = do_check_database_state(pid)
+            GenServer.stop(pid, :normal)
+            result
+
+          {:error, reason} ->
+            {:error, {:connection_failed, inspect(reason)}}
+        end
+    end
+  end
+
+  def check_database_state(_), do: {:error, :database_url_not_set}
+
+  @doc """
+  Check if the S3 bucket is fresh (empty, no ownership marker) or already claimed.
+  Returns `:fresh | :claimed | :nonempty | {:error, reason}`
+  """
+  def check_bucket_state(%{artifacts_endpoint: endpoint, artifacts_bucket: bucket} = config)
+      when is_binary(endpoint) and is_binary(bucket) do
+    ex_config = build_ex_aws_config(config)
+    marker_key = Contexla.Cli.Installation.marker_key()
+
+    case ExAws.S3.get_object(bucket, marker_key) |> ExAws.request(ex_config) do
+      {:ok, _} ->
+        :claimed
+
+      {:error, {:http_error, 404, _}} ->
+        case ExAws.S3.list_objects(bucket, max_keys: 1) |> ExAws.request(ex_config) do
+          {:ok, %{body: %{contents: []}}} -> :fresh
+          {:ok, %{body: %{contents: [_ | _]}}} -> :nonempty
+          {:ok, _} -> :fresh
+          {:error, reason} -> {:error, {:s3_list_failed, reason}}
+        end
+
+      {:error, reason} ->
+        {:error, {:s3_check_failed, reason}}
+    end
+  end
+
+  def check_bucket_state(_), do: {:error, :s3_config_incomplete}
 
   @doc false
   def parse_database_url(url) when is_binary(url) do
@@ -92,12 +143,13 @@ defmodule Contexla.Setup.Validate do
 
   def parse_database_url(url), do: {:error, "expected a string, got: #{inspect(url)}"}
 
-  defp build_ex_aws_config(%{
-         artifacts_endpoint: endpoint,
-         artifacts_access_key_id: key_id,
-         artifacts_secret_access_key: secret,
-         artifacts_region: region
-       }) do
+  @doc false
+  def build_ex_aws_config(%{
+        artifacts_endpoint: endpoint,
+        artifacts_access_key_id: key_id,
+        artifacts_secret_access_key: secret,
+        artifacts_region: region
+      }) do
     uri = URI.parse(endpoint || "")
 
     [
@@ -110,5 +162,36 @@ defmodule Contexla.Setup.Validate do
       path_style: true,
       http_client: ExAws.Request.Hackney
     ]
+  end
+
+  # ---------------------------------------------------------------------------
+  # Private
+  # ---------------------------------------------------------------------------
+
+  defp do_check_database_state(pid) do
+    q =
+      "SELECT COUNT(*) FROM information_schema.tables " <>
+        "WHERE table_schema NOT IN ('pg_catalog', 'information_schema') " <>
+        "AND table_name IN ('platform_settings', 'users', 'oban_jobs')"
+
+    case Postgrex.query(pid, q, [], timeout: 5_000) do
+      {:ok, %{rows: [[0]]}} ->
+        q2 =
+          "SELECT COUNT(*) FROM information_schema.tables " <>
+            "WHERE table_schema NOT IN ('pg_catalog', 'information_schema') " <>
+            "AND table_type = 'BASE TABLE'"
+
+        case Postgrex.query(pid, q2, [], timeout: 5_000) do
+          {:ok, %{rows: [[0]]}} -> :fresh
+          {:ok, _} -> :existing_other
+          {:error, r} -> {:error, {:query_failed, inspect(r)}}
+        end
+
+      {:ok, _} ->
+        :existing_contexla
+
+      {:error, r} ->
+        {:error, {:query_failed, inspect(r)}}
+    end
   end
 end

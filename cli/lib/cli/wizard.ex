@@ -1,7 +1,7 @@
-defmodule Contexla.Setup.Wizard do
-  @moduledoc "Interactive terminal installation wizard."
+defmodule Contexla.Cli.Wizard do
+  @moduledoc "Interactive terminal installation wizard (Phase 2)."
 
-  alias Contexla.Setup.{Keys, Validate}
+  alias Contexla.Cli.{Keys, Validate}
 
   def run do
     IO.puts("\nContextla Setup Wizard\n")
@@ -21,7 +21,9 @@ defmodule Contexla.Setup.Wizard do
     end
   end
 
-  # ── Private ──────────────────────────────────────────────────────────────────
+  # ---------------------------------------------------------------------------
+  # Private
+  # ---------------------------------------------------------------------------
 
   defp select_installation_type do
     IO.puts("Installation type:")
@@ -54,7 +56,7 @@ defmodule Contexla.Setup.Wizard do
     if String.downcase(bucket_choice) in ["n", "no"] do
       IO.puts("\nProvisioning S3 bucket...")
 
-      case Contexla.Setup.provision_storage(config) do
+      case Validate.ensure_bucket(config) do
         :ok ->
           IO.puts("Bucket provisioned.")
           validate_s3_and_finish(config, installation_type)
@@ -179,8 +181,7 @@ defmodule Contexla.Setup.Wizard do
     case System.get_env(env_key) do
       nil ->
         IO.write("  #{label}: ")
-        value = :io.get_password() |> IO.iodata_to_binary() |> String.trim()
-        value
+        :io.get_password() |> IO.iodata_to_binary() |> String.trim()
 
       val ->
         IO.puts("  #{label}: [from environment]")
@@ -188,12 +189,16 @@ defmodule Contexla.Setup.Wizard do
     end
   end
 
-  defp format_error({:connection_failed, reason}), do: "connection failed — #{reason}"
-  defp format_error({:query_failed, reason}), do: "query failed — #{reason}"
-  defp format_error({:invalid_database_url, reason}), do: "invalid URL — #{reason}"
-  defp format_error({:s3_probe_failed, reason}), do: "S3 probe failed — #{inspect(reason)}"
-  defp format_error({:bucket_creation_failed, reason}), do: "bucket error — #{inspect(reason)}"
-  defp format_error(:database_url_not_set), do: "DATABASE_URL not set"
-  defp format_error(:s3_config_incomplete), do: "S3 configuration incomplete"
-  defp format_error(other), do: inspect(other)
+  defp format_error(reason) do
+    case reason do
+      {:connection_failed, r} -> "connection failed — #{r}"
+      {:query_failed, r} -> "query failed — #{r}"
+      {:invalid_database_url, r} -> "invalid URL — #{r}"
+      {:s3_probe_failed, r} -> "S3 probe failed — #{inspect(r)}"
+      {:bucket_creation_failed, r} -> "bucket error — #{inspect(r)}"
+      :database_url_not_set -> "DATABASE_URL not set"
+      :s3_config_incomplete -> "S3 configuration incomplete"
+      other -> inspect(other)
+    end
+  end
 end

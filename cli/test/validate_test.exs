@@ -1,7 +1,7 @@
-defmodule Contexla.Setup.ValidateTest do
+defmodule Contexla.Cli.ValidateTest do
   use ExUnit.Case, async: true
 
-  alias Contexla.Setup.Validate
+  alias Contexla.Cli.Validate
 
   describe "parse_database_url/1" do
     test "parses ecto:// URL with port" do
@@ -62,8 +62,6 @@ defmodule Contexla.Setup.ValidateTest do
           database_url: "ecto://user:pass@nonexistent.invalid:5432/db"
         })
 
-      # Postgrex may surface as connection_failed or query_failed depending on
-      # whether start_link or the pool query times out first.
       assert match?({:error, {:connection_failed, _}}, result) or
                match?({:error, {:query_failed, _}}, result)
     end
@@ -82,6 +80,46 @@ defmodule Contexla.Setup.ValidateTest do
     test "returns s3_config_incomplete when endpoint is nil" do
       assert {:error, :s3_config_incomplete} =
                Validate.check_s3(%{artifacts_endpoint: nil, artifacts_bucket: "test"})
+    end
+  end
+
+  describe "check_database_state/1" do
+    test "returns database_url_not_set for empty config" do
+      assert {:error, :database_url_not_set} = Validate.check_database_state(%{})
+    end
+
+    test "returns invalid_database_url for malformed URL" do
+      result = Validate.check_database_state(%{database_url: "not-a-url"})
+      assert match?({:error, {:invalid_database_url, _}}, result)
+    end
+
+    test "returns connection_failed or query_failed for unreachable host" do
+      result =
+        Validate.check_database_state(%{
+          database_url: "ecto://user:pass@nonexistent.invalid:5432/db"
+        })
+
+      assert match?({:error, {:connection_failed, _}}, result) or
+               match?({:error, {:query_failed, _}}, result)
+    end
+  end
+
+  describe "check_bucket_state/1" do
+    test "returns s3_config_incomplete for empty config" do
+      assert {:error, :s3_config_incomplete} = Validate.check_bucket_state(%{})
+    end
+
+    test "returns s3_config_incomplete when endpoint is nil" do
+      assert {:error, :s3_config_incomplete} =
+               Validate.check_bucket_state(%{
+                 artifacts_endpoint: nil,
+                 artifacts_bucket: "test"
+               })
+    end
+
+    test "returns s3_config_incomplete when bucket is missing" do
+      assert {:error, :s3_config_incomplete} =
+               Validate.check_bucket_state(%{artifacts_endpoint: "http://localhost:18333"})
     end
   end
 end
