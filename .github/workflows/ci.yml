@@ -179,6 +179,8 @@ jobs:
       - run: mix release contexla --overwrite
       - name: Migrate empty installation
         run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.migrate_all()"
+      - name: Register installation identity
+        run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.register_installation(\"ci-install\")"
       - name: Bootstrap initial administrator
         run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.bootstrap_admin()"
       - name: Run release diagnostics
@@ -198,12 +200,12 @@ jobs:
         if: always()
         run: _build/prod/rel/contexla/bin/contexla stop || true
 
-  setup:
-    name: Setup compilation and tests
+  cli:
+    name: CLI compilation and tests
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: setup
+        working-directory: cli
     steps:
       - uses: actions/checkout@v7
       - uses: erlef/setup-beam@v1

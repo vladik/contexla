@@ -140,13 +140,29 @@ contexla --version | version
 
 ---
 
-## Phase 2 — Configuration command (deferred)
+## Phase 2 — Configuration command (complete)
 
-- Guided wizard (`Contexla.Cli.Wizard`) wired to `config` command
-- `--config <file>` automated mode: parse env file, validate, write installation marker
-- Port selection with socket-bind check
-- Fresh vs. existing installation flow (new vs. join)
-- `.env.contexla` generation with chmod 600
+- [x] Guided wizard (`Contexla.Cli.Wizard`) wired to `config` command
+- [x] `--config <file>` automated mode: parse env file, run full installation lifecycle
+- [x] Port selection with socket-bind check integrated into wizard
+- [x] Three installation modes: new installation, reconfigure existing, add node
+- [x] DB/bucket pairing enforcement and pair verification
+- [x] Genuine S3 conditional write (`If-None-Match: *` — atomic at server level)
+- [x] Database identity: 4-state check (`:fresh`, `{:owned_contexla, id}`, `:unowned_contexla`, `:existing_other`)
+- [x] Bucket state fail-closed (unexpected response → `{:error, :unexpected_response}`)
+- [x] Installation lifecycle: migrations → identity markers → admin bootstrap
+- [x] `Contexla.Platform.Release.register_installation/1` for CI and manual use
+- [x] Startup protection in `Platform.Application` — refuses to start without `installation.id`
+- [x] Configuration persistence to OS-appropriate path outside release directory
+  - Windows: `%PROGRAMDATA%\Contexla\.env.contexla`
+  - Linux: `/etc/contexla/.env.contexla`
+  - Override: `CONTEXLA_CONFIG_FILE` env var
+- [x] Release env loaders: `rel/overlays/env.bat` (Windows) and `rel/overlays/env.sh` (Linux)
+- [x] Cold-start support: `CONTEXLA_CLI=1` in `contexla.bat` overlay + guarded raises in `runtime.exs`
+- [x] Error handling: file-write failure returns exit 1; DATABASE_URL and S3 secret masked at input
+- [x] Invalid argument rejection with nonzero exit code
+- [x] CI `setup:` job replaced with `cli:` job; `register_installation` step added to release smoke test
+- [x] Windows ZIP distribution via `scripts/build-release.ps1 -Distribution`
 
 ## Phase 3 — Upgrade command (deferred)
 

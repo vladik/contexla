@@ -1,7 +1,8 @@
 param(
   [ValidateSet("prod")]
   [string]$Environment = "prod",
-  [switch]$SkipDependencyFetch
+  [switch]$SkipDependencyFetch,
+  [switch]$Distribution
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,6 +28,25 @@ try {
 
   $releasePath = Join-Path $platform "_build\$Environment\rel\contexla"
   Write-Host "Built Contexla release at $releasePath"
+
+  if ($Distribution) {
+    $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+    $distDir = Join-Path $root "dist"
+    $zipPath = Join-Path $distDir "contexla-windows.zip"
+
+    if (Test-Path $distDir) { Remove-Item $distDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $distDir | Out-Null
+
+    $examplesDir = Join-Path $releasePath "examples"
+    if (-not (Test-Path $examplesDir)) {
+      New-Item -ItemType Directory -Path $examplesDir | Out-Null
+    }
+    Copy-Item (Join-Path $root "cli\examples\seaweedfs.json") $examplesDir -Force
+
+    Write-Host "Creating distribution ZIP: $zipPath"
+    Compress-Archive -Path "$releasePath\*" -DestinationPath $zipPath -Force
+    Write-Host "Distribution package: $zipPath"
+  }
 } finally {
   Pop-Location
 
