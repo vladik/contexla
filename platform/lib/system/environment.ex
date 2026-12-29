@@ -91,8 +91,13 @@ defmodule Contexla.Platform.System.Environment do
         {:error, reason}
 
       {:ok, pid} ->
-        result = do_with_lock(pid, fun)
-        GenServer.stop(pid, :normal)
+        result =
+          try do
+            do_with_lock(pid, fun)
+          after
+            GenServer.stop(pid, :normal, 10_000)
+          end
+
         result
     end
   end
@@ -195,18 +200,44 @@ defmodule Contexla.Platform.System.Environment do
   end
 
   defp pg_verify_schema(pid) do
-    case Postgrex.query(pid, "SELECT COUNT(*) FROM schema_migrations", [], timeout: 5_000) do
-      {:ok, %{rows: [[count]]}} when count > 0 ->
-        :ok
-
-      {:ok, %{rows: [[0]]}} ->
+    case Postgrex.query(
+           pid,
+           "SELECT version FROM schema_migrations ORDER BY version",
+           [],
+           timeout: 5_000
+         ) do
+      {:ok, %{rows: []}} ->
         {:error, :schema_empty}
+
+      {:ok, %{rows: rows}} ->
+        applied = Enum.map(rows, fn [v] -> to_string(v) end)
+        required = list_required_migrations()
+
+        case required -- applied do
+          [] -> :ok
+          missing -> {:error, {:missing_migrations, missing}}
+        end
 
       {:error, %{postgres: %{code: :undefined_table}}} ->
         {:error, :schema_migrations_missing}
 
       {:error, r} ->
         {:error, {:query_failed, inspect(r)}}
+    end
+  end
+
+  defp list_required_migrations do
+    priv_dir = Application.app_dir(:contexla, "priv/repo/migrations")
+
+    case File.ls(priv_dir) do
+      {:ok, files} ->
+        files
+        |> Enum.filter(&String.ends_with?(&1, ".exs"))
+        |> Enum.map(fn f -> f |> String.split("_") |> List.first() end)
+        |> Enum.sort()
+
+      {:error, _} ->
+        []
     end
   end
 

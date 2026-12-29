@@ -50,8 +50,17 @@ defmodule Contexla.Platform.EnvironmentGuard do
 
     case build_s3_config() do
       nil ->
-        Logger.warning("EnvironmentGuard: S3 configuration missing — skipping pair check")
-        true
+        Logger.error("""
+
+        Contexla startup blocked: S3 configuration missing.
+        CONTEXLA_ARTIFACTS_ENDPOINT, CONTEXLA_ARTIFACTS_BUCKET,
+        CONTEXLA_ARTIFACTS_ACCESS_KEY_ID, and CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY
+        must be set before starting the platform.
+        Run: contexla config
+
+        """)
+
+        false
 
       config ->
         case Contexla.Platform.System.Environment.read_s3_id(config) do
@@ -83,11 +92,11 @@ defmodule Contexla.Platform.EnvironmentGuard do
             false
 
           {:error, reason} ->
-            Logger.warning(
-              "EnvironmentGuard: S3 pair check failed (#{inspect(reason)}) — continuing startup"
+            Logger.error(
+              "EnvironmentGuard: S3 pair check failed (#{inspect(reason)}) — blocking startup"
             )
 
-            true
+            false
         end
     end
   end

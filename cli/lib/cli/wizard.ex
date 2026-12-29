@@ -117,8 +117,9 @@ defmodule Contexla.Cli.Wizard do
         1
 
       {:ok, env_map} ->
-        case env_map["CONTEXLA_BACKUP_ACKNOWLEDGED"] do
-          "true" ->
+        case {env_map["CONTEXLA_BACKUP_ACKNOWLEDGED"],
+              env_map["CONTEXLA_MAINTENANCE_ACKNOWLEDGED"]} do
+          {"true", "true"} ->
             Enum.each(env_map, fn {k, v} -> System.put_env(k, v) end)
             config = build_config_from_env()
 
@@ -139,6 +140,14 @@ defmodule Contexla.Cli.Wizard do
                 Output.error("Pre-upgrade check failed: #{format_error(reason)}")
                 1
             end
+
+          {"true", _} ->
+            Output.error(
+              "CONTEXLA_MAINTENANCE_ACKNOWLEDGED=true is required in the env file for automated upgrade."
+            )
+
+            Output.print("Add this after confirming all runtime nodes are stopped.")
+            1
 
           _ ->
             Output.error(
@@ -265,25 +274,45 @@ defmodule Contexla.Cli.Wizard do
       set_bundled_envs(bundled)
 
       with :ok <- maybe_reload_bundle_registry(bundled),
-           :ok <- run_migrations(config),
-           :ok <- apply(Contexla.Platform.System.Environment, :verify_schema, [config]),
-           :ok <- write_markers(config, id),
-           :ok <- bootstrap_admin(email, password),
-           :ok <- apply(Contexla.Platform.System.Environment, :mark_complete, [config]) do
-        {secret_key_base, encryption_key} = keys
+           :ok <- reconfigure_repo!(config.database_url) do
+        init_fun = fn ->
+          with :ok <- do_run_migrations(),
+               :ok <- apply(Contexla.Platform.System.Environment, :verify_schema, [config]),
+               :ok <- write_markers(config, id),
+               :ok <- bootstrap_admin(email, password),
+               :ok <- apply(Contexla.Platform.System.Environment, :mark_complete, [config]) do
+            :ok
+          end
+        end
 
-        case write_config_file(config, secret_key_base, encryption_key, bundled) do
+        case apply(Contexla.Platform.System.Environment, :with_migration_lock, [
+               config,
+               init_fun
+             ]) do
           :ok ->
-            Output.success("Configuration saved to #{config_path()}.")
-            Output.print("Start the platform: .\\start.bat")
-            0
+            {secret_key_base, encryption_key} = keys
 
-          {:skip, path} ->
-            Output.print("Existing #{path} was not overwritten.")
-            0
+            case write_config_file(config, secret_key_base, encryption_key, bundled) do
+              :ok ->
+                Output.success("Configuration saved to #{config_path()}.")
+                Output.print("Start the platform: .\\start.bat")
+                0
+
+              {:skip, path} ->
+                Output.print("Existing #{path} was not overwritten.")
+                0
+
+              {:error, reason} ->
+                Output.error("Failed to write configuration: #{inspect(reason)}")
+                1
+            end
+
+          {:error, :migration_lock_held} ->
+            Output.error("Cannot acquire migration lock — another initialization is in progress.")
+            1
 
           {:error, reason} ->
-            Output.error("Failed to write configuration: #{inspect(reason)}")
+            Output.error("Environment initialization failed: #{format_error(reason)}")
             1
         end
       else
@@ -457,14 +486,25 @@ defmodule Contexla.Cli.Wizard do
 
     System.put_env("DATABASE_URL", database_url)
 
-    with :ok <- stop_repo() do
-      case apply(Contexla.Platform.Repo, :start_link, [
-             [url: database_url, pool_size: 2, timeout: 15_000]
-           ]) do
-        {:ok, _} -> :ok
-        {:error, {:already_started, _}} -> :ok
-        {:error, reason} -> {:error, {:repo_start_failed, reason}}
-      end
+    case Process.whereis(Contexla.Supervisor) do
+      nil ->
+        case apply(Contexla.Platform.Repo, :start_link, [
+               [url: database_url, pool_size: 2, timeout: 15_000]
+             ]) do
+          {:ok, _} -> :ok
+          {:error, {:already_started, _}} -> :ok
+          {:error, reason} -> {:error, {:repo_start_failed, reason}}
+        end
+
+      _sup ->
+        with :ok <- stop_repo() do
+          case Supervisor.restart_child(Contexla.Supervisor, Contexla.Platform.Repo) do
+            {:ok, _} -> :ok
+            {:ok, _, _} -> :ok
+            {:error, :running} -> :ok
+            {:error, reason} -> {:error, {:repo_start_failed, reason}}
+          end
+        end
     end
   end
 
@@ -542,33 +582,17 @@ defmodule Contexla.Cli.Wizard do
     System.put_env("CONTEXLA_ENCRYPTION_KEY", encryption_key)
   end
 
-  defp run_migrations(config) do
+  defp do_run_migrations do
     Output.step("Running database migrations...")
 
-    with :ok <- reconfigure_repo!(config.database_url) do
-      migration_fun = fn ->
-        try do
-          apply(Contexla.Platform.Release, :migrate_all, [])
-          Output.success("Migrations complete.")
-          :ok
-        rescue
-          e ->
-            Output.error("Migration failed: #{Exception.message(e)}")
-            {:error, :migration_failed}
-        end
-      end
-
-      case apply(Contexla.Platform.System.Environment, :with_migration_lock, [
-             config,
-             migration_fun
-           ]) do
-        {:error, :migration_lock_held} ->
-          Output.error("Cannot acquire migration lock — another migration may be running.")
-          {:error, :migration_lock_held}
-
-        other ->
-          other
-      end
+    try do
+      apply(Contexla.Platform.Release, :migrate_all, [])
+      Output.success("Migrations complete.")
+      :ok
+    rescue
+      e ->
+        Output.error("Migration failed: #{Exception.message(e)}")
+        {:error, :migration_failed}
     end
   end
 
@@ -696,33 +720,30 @@ defmodule Contexla.Cli.Wizard do
         end
 
       resume_workers()
-      outcome
+
+      with :ok <- outcome,
+           :ok <- apply(Contexla.Platform.System.Environment, :verify_schema, [config]) do
+        apply(Contexla.Platform.System.Settings, :set, ["environment.complete", "true"])
+        Output.success("Upgrade complete.")
+        :ok
+      else
+        {:error, reason} ->
+          Output.error("Post-upgrade validation failed: #{format_error(reason)}")
+          Output.print("environment.complete cleared. Resolve before restarting.")
+          {:error, reason}
+      end
     end
 
     case apply(Contexla.Platform.System.Environment, :with_migration_lock, [config, upgrade_fun]) do
+      :ok ->
+        0
+
       {:error, :migration_lock_held} ->
         Output.error("Another upgrade migration is already in progress.")
         1
 
-      {:error, _reason} ->
-        Output.print(
-          "environment.complete has been cleared. The guard will block startup until resolved."
-        )
-
+      {:error, _} ->
         1
-
-      :ok ->
-        case apply(Contexla.Platform.System.Environment, :verify_schema, [config]) do
-          :ok ->
-            apply(Contexla.Platform.System.Settings, :set, ["environment.complete", "true"])
-            Output.success("Upgrade complete.")
-            0
-
-          {:error, reason} ->
-            Output.error("Post-upgrade schema verification failed: #{format_error(reason)}")
-            Output.print("environment.complete cleared. Resolve before restarting.")
-            1
-        end
     end
   end
 
@@ -740,12 +761,29 @@ defmodule Contexla.Cli.Wizard do
     set_bundled_envs(bundled)
 
     with :ok <- maybe_reload_bundle_registry(bundled),
-         :ok <- run_migrations(config),
-         :ok <- apply(Contexla.Platform.System.Environment, :verify_schema, [config]),
-         :ok <- write_markers(config, id),
-         :ok <- bootstrap_admin_automated(config),
-         :ok <- apply(Contexla.Platform.System.Environment, :mark_complete, [config]) do
-      write_config_automated(config, keys, bundled)
+         :ok <- reconfigure_repo!(config.database_url) do
+      init_fun = fn ->
+        with :ok <- do_run_migrations(),
+             :ok <- apply(Contexla.Platform.System.Environment, :verify_schema, [config]),
+             :ok <- write_markers(config, id),
+             :ok <- bootstrap_admin_automated(config),
+             :ok <- apply(Contexla.Platform.System.Environment, :mark_complete, [config]) do
+          :ok
+        end
+      end
+
+      case apply(Contexla.Platform.System.Environment, :with_migration_lock, [config, init_fun]) do
+        :ok ->
+          write_config_automated(config, keys, bundled)
+
+        {:error, :migration_lock_held} ->
+          Output.error("Cannot acquire migration lock — another initialization is in progress.")
+          1
+
+        {:error, reason} ->
+          Output.error("Lifecycle failed: #{format_error(reason)}")
+          1
+      end
     else
       {:error, reason} ->
         Output.error("Lifecycle failed: #{format_error(reason)}")
@@ -1307,6 +1345,9 @@ defmodule Contexla.Cli.Wizard do
 
       :schema_migrations_missing ->
         "schema_migrations table not found after migration"
+
+      {:missing_migrations, versions} ->
+        "#{length(versions)} required migration(s) not applied: #{Enum.join(versions, ", ")}"
 
       :bootstrap_failed ->
         "admin bootstrap failed"

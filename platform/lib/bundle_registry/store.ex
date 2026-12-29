@@ -79,8 +79,11 @@ defmodule Contexla.Platform.BundleRegistry.Store do
     with {:ok, applications} <- load_applications(),
          {:ok, tools} <- load_tools(),
          {:ok, connectors} <- load_connectors() do
-      provision_queues(applications)
-      provision_tool_queues(tools)
+      unless System.get_env("CONTEXLA_CLI") == "1" do
+        provision_queues(applications)
+        provision_tool_queues(tools)
+      end
+
       warn_topology_mismatches(applications, tools, connectors)
       {:ok, %{applications: applications, tools: tools, connectors: connectors}}
     else

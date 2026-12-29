@@ -1,7 +1,7 @@
 defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboard do
   use Phoenix.Component
 
-  alias Contexla.Applications.WebsiteHealth.{HealthSlots, Monitors, Reports}
+  alias Contexla.Applications.WebsiteHealth.{Monitors, Reports}
 
   @allowed_periods [24, 168, 720]
   @allowed_config_keys ["monitor_ids", "period_hours", "display_labels"]
@@ -139,7 +139,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.HealthDashboard do
           %{
             id: monitor.id,
             label: label,
-            status: HealthSlots.compute_monitor_health_state(monitor.id),
+            status: monitor.health_state || :unknown,
             availability_pct: availability,
             outage_minutes: if(outage_secs, do: div(outage_secs, 60), else: 0),
             failing_pages: failing_pages || 0,

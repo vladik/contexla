@@ -21,6 +21,10 @@ defmodule Contexla.Platform.Application do
       :logger.add_handler_filter(:default, :econnaborted, {&drop_econnaborted/2, []})
     end
 
+    oban_opts = Application.fetch_env!(:contexla, Oban)
+
+    maintenance_oban_opts = Keyword.merge(oban_opts, queues: false, plugins: [])
+
     children =
       if cli_mode? do
         [
@@ -29,7 +33,7 @@ defmodule Contexla.Platform.Application do
           {DNSCluster, query: Application.get_env(:contexla, :dns_cluster_query) || :ignore},
           {Phoenix.PubSub, name: Contexla.PubSub},
           Contexla.Platform.EnvironmentGuard,
-          {Oban, Application.fetch_env!(:contexla, Oban)},
+          {Oban, maintenance_oban_opts},
           {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
           Contexla.Platform.BundleRegistry.Installer,
           Contexla.Platform.BundleRegistry.Store
@@ -41,7 +45,7 @@ defmodule Contexla.Platform.Application do
           {DNSCluster, query: Application.get_env(:contexla, :dns_cluster_query) || :ignore},
           {Phoenix.PubSub, name: Contexla.PubSub},
           Contexla.Platform.EnvironmentGuard,
-          {Oban, Application.fetch_env!(:contexla, Oban)},
+          {Oban, oban_opts},
           {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
           Contexla.Platform.Connections.OAuth.StateStore,
           Contexla.Platform.Connections.Gateway.Guard,
