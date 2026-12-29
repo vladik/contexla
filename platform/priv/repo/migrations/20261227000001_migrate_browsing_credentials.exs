@@ -25,7 +25,7 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateBrowsingCredentials do
       field(:resource_kind, :string)
       field(:resource_id, :string)
       field(:slot, :string)
-      timestamps(type: :utc_datetime, updated_at: false)
+      field(:inserted_at, :utc_datetime)
     end
 
     def changeset(usage, attrs) do

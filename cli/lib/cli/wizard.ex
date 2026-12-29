@@ -15,6 +15,7 @@ defmodule Contexla.Cli.Wizard do
 
   @doc "Run the interactive guided configuration wizard. Returns an exit code integer."
   def run do
+    ensure_infra_started()
     Output.print("\nContextla Configuration Wizard\n")
     config = collect_config()
 
@@ -34,6 +35,8 @@ defmodule Contexla.Cli.Wizard do
   Returns an exit code integer.
   """
   def run_from_file(path) do
+    ensure_infra_started()
+
     case read_env_file(path) do
       {:error, reason} ->
         Output.error("Error reading #{path}: #{reason}")
@@ -87,6 +90,7 @@ defmodule Contexla.Cli.Wizard do
 
   @doc "Run the upgrade flow. Verifies environment health then applies migrations. Returns an exit code integer."
   def run_upgrade do
+    ensure_infra_started()
     Output.print("\nContextla Upgrade\n")
     config = build_config_from_env()
 
@@ -111,6 +115,8 @@ defmodule Contexla.Cli.Wizard do
   runs migrations. Returns an exit code integer.
   """
   def run_upgrade_from_file(path) do
+    ensure_infra_started()
+
     case read_env_file(path) do
       {:error, reason} ->
         Output.error("Error reading #{path}: #{reason}")
@@ -477,6 +483,16 @@ defmodule Contexla.Cli.Wizard do
   # Private — lifecycle helpers
   # ---------------------------------------------------------------------------
 
+  defp ensure_infra_started do
+    # In release eval mode (start_clean.boot), no OTP apps are started.
+    # Postgrex needs :db_connection (DBConnection.Watcher) and :postgrex
+    # (Postgrex.SCRAM.LockedCache); ExAws needs :hackney for HTTP transport.
+    Application.ensure_all_started(:db_connection)
+    Application.ensure_all_started(:postgrex)
+    Application.ensure_all_started(:hackney)
+    :ok
+  end
+
   defp reconfigure_repo!(database_url) do
     Application.put_env(:contexla, Contexla.Platform.Repo,
       url: database_url,
@@ -488,12 +504,12 @@ defmodule Contexla.Cli.Wizard do
 
     case Process.whereis(Contexla.Supervisor) do
       nil ->
-        case apply(Contexla.Platform.Repo, :start_link, [
-               [url: database_url, pool_size: 2, timeout: 15_000]
-             ]) do
+        # eval uses start_clean.boot — no OTP apps are started. Start the platform
+        # in CLI maintenance mode (CONTEXLA_CLI=1) so the Repo, DBConnection.Watcher,
+        # and BundleRegistry are live before migrations or any Repo call.
+        case Application.ensure_all_started(:contexla) do
           {:ok, _} -> :ok
-          {:error, {:already_started, _}} -> :ok
-          {:error, reason} -> {:error, {:repo_start_failed, reason}}
+          {:error, {app, reason}} -> {:error, {:platform_startup_failed, app, reason}}
         end
 
       _sup ->
@@ -640,7 +656,8 @@ defmodule Contexla.Cli.Wizard do
       artifacts_region: System.get_env("CONTEXLA_ARTIFACTS_REGION") || "us-east-1",
       artifacts_access_key_id: System.get_env("CONTEXLA_ARTIFACTS_ACCESS_KEY_ID"),
       artifacts_secret_access_key: System.get_env("CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY"),
-      port: System.get_env("PORT") || "4100"
+      port: System.get_env("PORT") || "4100",
+      phx_host: System.get_env("PHX_HOST") || "localhost"
     }
   end
 
@@ -1150,6 +1167,7 @@ defmodule Contexla.Cli.Wizard do
     CONTEXLA_ARTIFACTS_ACCESS_KEY_ID=#{config.artifacts_access_key_id || ""}
     CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=#{config.artifacts_secret_access_key || ""}
     PORT=#{Map.get(config, :port, "4100")}
+    PHX_HOST=#{Map.get(config, :phx_host, "localhost")}
     SECRET_KEY_BASE=#{secret_key_base || ""}
     CONTEXLA_ENCRYPTION_KEY=#{encryption_key || ""}
     CONTEXLA_NODE_ROLE=#{Map.get(config, :node_role, "all")}
@@ -1208,6 +1226,7 @@ defmodule Contexla.Cli.Wizard do
       artifacts_access_key_id: m["CONTEXLA_ARTIFACTS_ACCESS_KEY_ID"],
       artifacts_secret_access_key: m["CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY"],
       port: m["PORT"] || "4100",
+      phx_host: m["PHX_HOST"] || "localhost",
       node_role: m["CONTEXLA_NODE_ROLE"] || "all",
       topology: m["CONTEXLA_TOPOLOGY"] || "standalone"
     }
@@ -1309,6 +1328,9 @@ defmodule Contexla.Cli.Wizard do
 
       {:repo_start_failed, r} ->
         "Repo start failed — #{inspect(r)}"
+
+      {:platform_startup_failed, app, r} ->
+        "platform startup failed (#{app}) — #{inspect(r)}"
 
       {:repo_terminate_failed, r} ->
         "Repo terminate failed — #{inspect(r)}"

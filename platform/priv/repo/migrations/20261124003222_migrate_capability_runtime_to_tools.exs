@@ -29,7 +29,7 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateCapabilityRuntimeToTools do
       add :owner_key, :string, null: false
       add :definition_digest, :string, null: false
       add :status, :string, null: false, default: "active"
-      add :package_artifact_id, references(:artifacts, type: :binary_id, on_delete: :restrict)
+      add :package_artifact_id, :binary_id
 
       timestamps(type: :utc_datetime)
     end
@@ -41,8 +41,7 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateCapabilityRuntimeToTools do
       add :id, :binary_id, primary_key: true
       add :tool_id, references(:tools, type: :binary_id, on_delete: :restrict), null: false
 
-      add :input_artifact_id,
-          references(:artifacts, type: :binary_id, on_delete: :restrict)
+      add :input_artifact_id, :binary_id
 
       add :application_instance_id,
           references(:application_instances, type: :binary_id, on_delete: :restrict)

@@ -16,7 +16,7 @@ defmodule Contexla.Tools.EndpointProbe.Protocols.Http do
 
   def run(%{} = input) do
     url = Map.fetch!(input, "url")
-    method = input |> Map.get("method", "GET") |> String.upcase() |> String.to_atom()
+    method = input |> Map.get("method", "GET") |> String.downcase() |> String.to_atom()
     headers = Map.get(input, "headers", %{})
     timeout_ms = Map.get(input, "timeout_ms", @default_timeout_ms)
     follow_redirects = Map.get(input, "follow_redirects", true)

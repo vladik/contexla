@@ -144,7 +144,7 @@ defmodule Contexla.Platform.Tools.Invocations do
         where:
           i.status == :pending and
             not is_nil(i.queue_timeout_seconds) and
-            i.inserted_at < fragment("? - ? * INTERVAL '1 second'", ^now, i.queue_timeout_seconds)
+            i.inserted_at < fragment("?::timestamp - ? * INTERVAL '1 second'", ^now, i.queue_timeout_seconds)
       )
       |> Repo.update_all(
         set: [

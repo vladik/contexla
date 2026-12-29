@@ -43,7 +43,7 @@ defmodule Contexla.Platform.Repo.Migrations.CreateCapabilityRuntime do
       add :owner_key, :string, null: false
       add :definition_digest, :string, null: false
       add :status, :string, null: false, default: "active"
-      add :package_artifact_id, references(:artifacts, type: :binary_id, on_delete: :restrict)
+      add :package_artifact_id, :binary_id
 
       timestamps(type: :utc_datetime)
     end

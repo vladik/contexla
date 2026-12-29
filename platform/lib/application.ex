@@ -23,7 +23,7 @@ defmodule Contexla.Platform.Application do
 
     oban_opts = Application.fetch_env!(:contexla, Oban)
 
-    maintenance_oban_opts = Keyword.merge(oban_opts, queues: false, plugins: [])
+    maintenance_oban_opts = Keyword.merge(oban_opts, queues: false, plugins: [], peer: false)
 
     children =
       if cli_mode? do

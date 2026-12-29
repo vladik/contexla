@@ -232,7 +232,7 @@ defmodule Contexla.Platform.System.Environment do
     case File.ls(priv_dir) do
       {:ok, files} ->
         files
-        |> Enum.filter(&String.ends_with?(&1, ".exs"))
+        |> Enum.filter(&String.match?(&1, ~r/^\d+_.*\.exs$/))
         |> Enum.map(fn f -> f |> String.split("_") |> List.first() end)
         |> Enum.sort()
 
