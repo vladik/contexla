@@ -31,20 +31,32 @@ defmodule Contexla.Cli.PortCheckTest do
     end
   end
 
-  describe "check/1 — available port" do
+  describe "check/1 — available port (default :any address)" do
     test "returns :ok for a dynamically allocated free port" do
       port = find_free_port()
       assert :ok = PortCheck.check(port)
     end
   end
 
-  describe "check/1 — occupied port" do
-    test "returns {:error, :in_use} when port is already bound" do
-      {:ok, listener} = :gen_tcp.listen(0, [:binary, ip: {127, 0, 0, 1}, active: false])
+  describe "check/2 — explicit IPv4 address" do
+    test "returns :ok for a free port on {0, 0, 0, 0}" do
+      port = find_free_port()
+      assert :ok = PortCheck.check(port, {0, 0, 0, 0})
+    end
+
+    test "returns :ok for a free port on {127, 0, 0, 1}" do
+      port = find_free_port()
+      assert :ok = PortCheck.check(port, {127, 0, 0, 1})
+    end
+  end
+
+  describe "check/2 — occupied port" do
+    test "returns {:error, :in_use} when port is already bound on same address" do
+      {:ok, listener} = :gen_tcp.listen(0, [:binary, ip: {0, 0, 0, 0}, active: false])
       {:ok, port} = :inet.port(listener)
 
       try do
-        assert {:error, :in_use} = PortCheck.check(port)
+        assert {:error, :in_use} = PortCheck.check(port, {0, 0, 0, 0})
       after
         :gen_tcp.close(listener)
       end

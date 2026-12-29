@@ -94,16 +94,27 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
+  # CONTEXLA_CLI=1 is set by the contexla.bat overlay wrapper when running CLI
+  # commands (config, upgrade, --help, --version) before the platform has been
+  # configured. In CLI mode we supply placeholder values so the application can
+  # start; the CLI manages its own infrastructure connections and never uses the
+  # platform Repo or web endpoint.
+  cli_mode = System.get_env("CONTEXLA_CLI") == "1"
+
   if key = System.get_env("CONTEXLA_ENCRYPTION_KEY") do
     config :contexla, :encryption_key, key
   end
 
   database_url =
     System.get_env("DATABASE_URL") ||
-      raise """
-      environment variable DATABASE_URL is missing.
-      For example: ecto://USER:PASS@HOST/DATABASE
-      """
+      if cli_mode do
+        "ecto://cli:cli@127.0.0.1:5432/contexla_cli_placeholder"
+      else
+        raise """
+        environment variable DATABASE_URL is missing.
+        For example: ecto://USER:PASS@HOST/DATABASE
+        """
+      end
 
   maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
@@ -122,10 +133,15 @@ if config_env() == :prod do
   # variable instead.
   secret_key_base =
     System.get_env("SECRET_KEY_BASE") ||
-      raise """
-      environment variable SECRET_KEY_BASE is missing.
-      You can generate one by calling: mix phx.gen.secret
-      """
+      if cli_mode do
+        # Dummy value — CLI never uses the web endpoint or cookie signing.
+        String.duplicate("x", 64)
+      else
+        raise """
+        environment variable SECRET_KEY_BASE is missing.
+        You can generate one by calling: mix phx.gen.secret
+        """
+      end
 
   host = System.get_env("PHX_HOST") || "example.com"
 

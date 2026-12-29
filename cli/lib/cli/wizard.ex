@@ -1,35 +1,113 @@
 defmodule Contexla.Cli.Wizard do
-  @moduledoc "Interactive terminal installation wizard (Phase 2)."
+  @moduledoc "Interactive terminal installation wizard and automated config validator."
 
-  alias Contexla.Cli.{Keys, Validate}
+  alias Contexla.Cli.{Keys, Output, Validate}
 
+  # ---------------------------------------------------------------------------
+  # Interactive wizard entry point
+  # ---------------------------------------------------------------------------
+
+  @doc "Run the interactive guided configuration wizard. Returns an exit code integer."
   def run do
-    IO.puts("\nContextla Setup Wizard\n")
-    installation_type = select_installation_type()
+    Output.print("\nContextla Configuration Wizard\n")
     config = collect_config()
 
-    IO.puts("\nValidating PostgreSQL...")
+    Output.step("Validating PostgreSQL...")
 
     case Validate.check_postgresql(config) do
-      :ok ->
-        IO.puts("PostgreSQL: OK")
-        run_storage_setup(config, installation_type)
-
       {:error, reason} ->
-        IO.puts("PostgreSQL validation failed: #{format_error(reason)}")
-        {:error, :postgresql_failed}
+        Output.error("PostgreSQL validation failed: #{format_error(reason)}")
+        1
+
+      :ok ->
+        Output.success("PostgreSQL: OK")
+        handle_db_state(config)
     end
   end
 
   # ---------------------------------------------------------------------------
-  # Private
+  # Automated mode entry point
   # ---------------------------------------------------------------------------
 
-  defp select_installation_type do
+  @doc """
+  Non-interactive configuration from an env file.
+  Reads key=value pairs, validates all required fields, and runs connectivity checks.
+  Returns an exit code integer.
+  """
+  def run_from_file(path) do
+    case read_env_file(path) do
+      {:error, reason} ->
+        Output.error("Error reading #{path}: #{reason}")
+        1
+
+      {:ok, env_map} ->
+        config = build_config_from_map(env_map)
+
+        with :ok <- validate_required(config),
+             :ok <- Validate.check_postgresql(config),
+             :ok <- Validate.check_s3(config) do
+          Output.success("Configuration validated: #{path}")
+          0
+        else
+          {:error, :missing_required, keys} ->
+            Output.error("Missing required configuration: #{Enum.join(keys, ", ")}")
+            1
+
+          {:error, reason} ->
+            Output.error("Validation failed: #{format_error(reason)}")
+            1
+        end
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Private — DB state routing
+  # ---------------------------------------------------------------------------
+
+  defp handle_db_state(config) do
+    case Validate.check_database_state(config) do
+      :fresh ->
+        Output.print("Fresh database detected.")
+        run_new_installation(config)
+
+      {:owned_contexla, id} ->
+        Output.print("Existing Contexla installation (ID: #{id}).")
+        installation_type = select_installation_type(:join)
+        run_storage_setup(config, installation_type)
+
+      :unowned_contexla ->
+        Output.print(
+          "Contexla tables found but no installation marker — resuming incomplete setup."
+        )
+
+        run_new_installation(config)
+
+      :existing_other ->
+        Output.error("Database contains unrecognised tables. Refusing to initialise.")
+        Output.print("Use a fresh database or provide the correct DATABASE_URL.")
+        1
+
+      {:error, reason} ->
+        Output.error("Database check failed: #{format_error(reason)}")
+        1
+    end
+  end
+
+  defp run_new_installation(config) do
+    installation_type = select_installation_type(:new)
+    run_storage_setup(config, installation_type)
+  end
+
+  # ---------------------------------------------------------------------------
+  # Private — wizard steps
+  # ---------------------------------------------------------------------------
+
+  defp select_installation_type(default) do
     IO.puts("Installation type:")
-    IO.puts("  1. New installation (initialize database, generate security keys)")
-    IO.puts("  2. Add node to existing installation (use shared database and keys)")
-    choice = IO.gets("Select [1]: ") |> String.trim()
+    IO.puts("  1. New installation")
+    IO.puts("  2. Add node to existing installation")
+    default_label = if default == :join, do: "2", else: "1"
+    choice = IO.gets("Select [#{default_label}]: ") |> String.trim()
     if choice == "2", do: :join, else: :new
   end
 
@@ -54,17 +132,17 @@ defmodule Contexla.Cli.Wizard do
     bucket_choice = IO.gets("Does the S3 bucket already exist? [Y/n]: ") |> String.trim()
 
     if String.downcase(bucket_choice) in ["n", "no"] do
-      IO.puts("\nProvisioning S3 bucket...")
+      Output.step("Provisioning S3 bucket...")
 
       case Validate.ensure_bucket(config) do
         :ok ->
-          IO.puts("Bucket provisioned.")
+          Output.success("Bucket provisioned.")
           validate_s3_and_finish(config, installation_type)
 
         {:error, reason} ->
-          IO.puts("Bucket provisioning failed: #{format_error(reason)}")
-          IO.puts("Resolve the error above and re-run setup.")
-          {:error, :bucket_provisioning_failed}
+          Output.error("Bucket provisioning failed: #{format_error(reason)}")
+          Output.print("Resolve the error above and re-run setup.")
+          1
       end
     else
       validate_s3_and_finish(config, installation_type)
@@ -72,17 +150,17 @@ defmodule Contexla.Cli.Wizard do
   end
 
   defp validate_s3_and_finish(config, installation_type) do
-    IO.puts("\nValidating S3 connectivity...")
+    Output.step("Validating S3 connectivity...")
 
     case Validate.check_s3(config) do
       :ok ->
-        IO.puts("S3: OK")
+        Output.success("S3: OK")
         finish(config, installation_type)
 
       {:error, reason} ->
-        IO.puts("S3 validation failed: #{format_error(reason)}")
-        IO.puts("Check endpoint, bucket name, and credentials, then re-run setup.")
-        {:error, :s3_failed}
+        Output.error("S3 validation failed: #{format_error(reason)}")
+        Output.print("Check endpoint, bucket name, and credentials, then re-run setup.")
+        1
     end
   end
 
@@ -90,10 +168,10 @@ defmodule Contexla.Cli.Wizard do
     {secret_key_base, encryption_key} =
       case installation_type do
         :new ->
-          IO.puts("\nGenerating security keys for new installation...")
+          Output.step("Generating security keys for new installation...")
           skb = Keys.generate_secret_key_base()
           enc = Keys.generate_encryption_key()
-          IO.puts("SECRET_KEY_BASE and CONTEXLA_ENCRYPTION_KEY generated.")
+          Output.success("SECRET_KEY_BASE and CONTEXLA_ENCRYPTION_KEY generated.")
           IO.puts("NOTE: For distributed deployments, all nodes must share the same keys.")
           {skb, enc}
 
@@ -106,16 +184,16 @@ defmodule Contexla.Cli.Wizard do
 
     case write_env_file(config, secret_key_base, encryption_key) do
       :ok ->
-        IO.puts("\nSetup complete. Review .env.contexla, then start the platform.")
-        :ok
+        Output.success("Setup complete. Review .env.contexla, then start the platform.")
+        0
 
       {:skip, path} ->
-        IO.puts("\nSetup complete. Existing #{path} was not overwritten.")
-        :ok
+        Output.print("Setup complete. Existing #{path} was not overwritten.")
+        0
 
       {:error, _reason} ->
-        IO.puts("\nSetup complete (config file not written — see warning above).")
-        :ok
+        Output.print("Setup complete (config file not written — see warning above).")
+        0
     end
   end
 
@@ -157,14 +235,73 @@ defmodule Contexla.Cli.Wizard do
           _ -> :ok
         end
 
-        IO.puts("Configuration written to #{path}")
+        Output.success("Configuration written to #{path}")
         :ok
 
       {:error, reason} ->
-        IO.puts("Warning: could not write config file: #{inspect(reason)}")
+        Output.error("Could not write config file: #{inspect(reason)}")
         {:error, reason}
     end
   end
+
+  # ---------------------------------------------------------------------------
+  # Private — automated mode helpers
+  # ---------------------------------------------------------------------------
+
+  defp read_env_file(path) do
+    case File.read(path) do
+      {:error, reason} ->
+        {:error, :file.format_error(reason)}
+
+      {:ok, content} ->
+        env_map =
+          content
+          |> String.split("\n", trim: true)
+          |> Enum.reject(&String.starts_with?(&1, "#"))
+          |> Enum.flat_map(fn line ->
+            case String.split(line, "=", parts: 2) do
+              [k, v] -> [{String.trim(k), String.trim(v)}]
+              _ -> []
+            end
+          end)
+          |> Map.new()
+
+        {:ok, env_map}
+    end
+  end
+
+  defp build_config_from_map(m) do
+    %{
+      database_url: m["DATABASE_URL"],
+      artifacts_endpoint: m["CONTEXLA_ARTIFACTS_ENDPOINT"],
+      artifacts_bucket: m["CONTEXLA_ARTIFACTS_BUCKET"],
+      artifacts_region: m["CONTEXLA_ARTIFACTS_REGION"] || "us-east-1",
+      artifacts_access_key_id: m["CONTEXLA_ARTIFACTS_ACCESS_KEY_ID"],
+      artifacts_secret_access_key: m["CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY"]
+    }
+  end
+
+  defp validate_required(config) do
+    required = [
+      {:database_url, "DATABASE_URL"},
+      {:artifacts_endpoint, "CONTEXLA_ARTIFACTS_ENDPOINT"},
+      {:artifacts_bucket, "CONTEXLA_ARTIFACTS_BUCKET"},
+      {:artifacts_access_key_id, "CONTEXLA_ARTIFACTS_ACCESS_KEY_ID"},
+      {:artifacts_secret_access_key, "CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY"}
+    ]
+
+    missing =
+      Enum.flat_map(required, fn {key, name} ->
+        val = Map.get(config, key)
+        if is_nil(val) or val == "", do: [name], else: []
+      end)
+
+    if missing == [], do: :ok, else: {:error, :missing_required, missing}
+  end
+
+  # ---------------------------------------------------------------------------
+  # Private — IO helpers
+  # ---------------------------------------------------------------------------
 
   defp prompt_with_env(env_key, label) do
     case System.get_env(env_key) do

@@ -40,7 +40,7 @@ CONTEXLA_ARTIFACTS_ENDPOINT            http://127.0.0.1:18333
 CONTEXLA_ARTIFACTS_BUCKET              contexla-artifacts
 CONTEXLA_ARTIFACTS_REGION              us-east-1
 CONTEXLA_ARTIFACTS_ACCESS_KEY_ID       <key from seaweedfs.json>
-CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY   <secret from setup/examples/seaweedfs.json>
+CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY   <secret from cli/examples/seaweedfs.json>
 PHX_HOST                               your-domain.example.com
 PORT                                   4100
 PHX_SERVER                             true
@@ -64,7 +64,7 @@ PHX_SERVER                             true
 
 ### Installer flow — Standalone
 
-1. **Run Setup.** From the `setup/` directory: `mix run -e "Contexla.Setup.run_wizard()"`.
+1. **Run the CLI configuration wizard.** From the extracted release directory: `.\contexla.bat config`.
    The wizard validates PostgreSQL and S3 connectivity, provisions the storage bucket,
    and generates `SECRET_KEY_BASE` and `CONTEXLA_ENCRYPTION_KEY`.
 2. **Configure environment.** Set all `CONTEXLA_ARTIFACTS_*`, `DATABASE_URL`,
@@ -158,7 +158,7 @@ Oban Pro's Smart engine and is a future upgrade path.
 
 ### Installer flow — Distributed
 
-1. **Run Setup on the first node.** From `setup/`: `mix run -e "Contexla.Setup.run_wizard()"`.
+1. **Run the CLI configuration wizard on the first node.** From the extracted release directory: `.\contexla.bat config`.
    Supply the shared PostgreSQL URL and S3 endpoint. The wizard validates connectivity,
    provisions the bucket, and generates `SECRET_KEY_BASE` and `CONTEXLA_ENCRYPTION_KEY`.
 2. **Distribute shared secrets.** Copy `SECRET_KEY_BASE`, `CONTEXLA_ENCRYPTION_KEY`,

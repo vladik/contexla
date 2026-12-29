@@ -62,8 +62,17 @@ defmodule Contexla.Cli.Validate do
   def ensure_bucket(_), do: {:error, :s3_config_incomplete}
 
   @doc """
-  Check if the database already contains Contexla schema objects.
-  Returns `:fresh | :existing_contexla | :existing_other | {:error, reason}`
+  Check if the database already contains Contexla schema objects and whether it
+  carries a known installation identity marker.
+
+  Returns:
+    - `:fresh` — no user tables in the database
+    - `{:owned_contexla, id}` — Contexla tables present AND `platform_settings` has an
+      `installation.id` key; `id` is the stored installation identifier
+    - `:unowned_contexla` — Contexla tables present but no `installation.id` marker
+      (migration ran, first-time install was never completed)
+    - `:existing_other` — non-Contexla tables exist in the database
+    - `{:error, reason}` — connection or query failure
   """
   def check_database_state(%{database_url: url}) do
     case parse_database_url(url) do
@@ -87,7 +96,14 @@ defmodule Contexla.Cli.Validate do
 
   @doc """
   Check if the S3 bucket is fresh (empty, no ownership marker) or already claimed.
-  Returns `:fresh | :claimed | :nonempty | {:error, reason}`
+
+  Returns:
+    - `:fresh` — bucket is empty and has no ownership marker
+    - `:claimed` — the canonical ownership marker object is present
+    - `:nonempty` — bucket has objects but no ownership marker
+    - `{:error, :unexpected_response}` — S3 list succeeded but response body was not
+      the expected shape (fail closed)
+    - `{:error, reason}` — S3 error
   """
   def check_bucket_state(%{artifacts_endpoint: endpoint, artifacts_bucket: bucket} = config)
       when is_binary(endpoint) and is_binary(bucket) do
@@ -102,7 +118,7 @@ defmodule Contexla.Cli.Validate do
         case ExAws.S3.list_objects(bucket, max_keys: 1) |> ExAws.request(ex_config) do
           {:ok, %{body: %{contents: []}}} -> :fresh
           {:ok, %{body: %{contents: [_ | _]}}} -> :nonempty
-          {:ok, _} -> :fresh
+          {:ok, _} -> {:error, :unexpected_response}
           {:error, reason} -> {:error, {:s3_list_failed, reason}}
         end
 
@@ -169,17 +185,19 @@ defmodule Contexla.Cli.Validate do
   # ---------------------------------------------------------------------------
 
   defp do_check_database_state(pid) do
-    q =
-      "SELECT COUNT(*) FROM information_schema.tables " <>
-        "WHERE table_schema NOT IN ('pg_catalog', 'information_schema') " <>
-        "AND table_name IN ('platform_settings', 'users', 'oban_jobs')"
+    q = """
+    SELECT COUNT(*) FROM information_schema.tables
+    WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+    AND table_name IN ('platform_settings', 'users', 'oban_jobs')
+    """
 
     case Postgrex.query(pid, q, [], timeout: 5_000) do
       {:ok, %{rows: [[0]]}} ->
-        q2 =
-          "SELECT COUNT(*) FROM information_schema.tables " <>
-            "WHERE table_schema NOT IN ('pg_catalog', 'information_schema') " <>
-            "AND table_type = 'BASE TABLE'"
+        q2 = """
+        SELECT COUNT(*) FROM information_schema.tables
+        WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+        AND table_type = 'BASE TABLE'
+        """
 
         case Postgrex.query(pid, q2, [], timeout: 5_000) do
           {:ok, %{rows: [[0]]}} -> :fresh
@@ -188,7 +206,13 @@ defmodule Contexla.Cli.Validate do
         end
 
       {:ok, _} ->
-        :existing_contexla
+        q3 = "SELECT value FROM platform_settings WHERE key = 'installation.id' LIMIT 1"
+
+        case Postgrex.query(pid, q3, [], timeout: 5_000) do
+          {:ok, %{rows: [[id]]}} -> {:owned_contexla, id}
+          {:ok, %{rows: []}} -> :unowned_contexla
+          {:error, _} -> :unowned_contexla
+        end
 
       {:error, r} ->
         {:error, {:query_failed, inspect(r)}}

@@ -3,6 +3,7 @@ setlocal
 
 set "SCRIPT_DIR=%~dp0"
 set "RELEASE_BIN=%SCRIPT_DIR%bin\contexla.bat"
+set "CONTEXLA_CLI=1"
 
 if "%1"=="" goto help
 if /I "%1"=="config" goto cli

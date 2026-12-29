@@ -38,9 +38,9 @@ CONTEXLA_INTEGRATION_PACKAGES          optional semicolon-separated ebin|Entry.M
 ```
 
 For local development, start SeaweedFS with `docker compose --profile full up -d`; the
-default dev credentials are in `setup/examples/seaweedfs.json`. For production, supply any
-S3-compatible endpoint. Run `setup/` once to provision the bucket before starting the
-platform; the platform itself does not create buckets at startup.
+default dev credentials are in `cli/examples/seaweedfs.json`. For production, supply any
+S3-compatible endpoint. Run `contexla.bat config` once to provision the bucket before
+starting the platform; the platform itself does not create buckets at startup.
 
 Generate `SECRET_KEY_BASE` during deployment. Do not reuse it across customer
 installations. Package paths must be absolute and point to controlled,
@@ -48,18 +48,20 @@ checksum-verified package contents.
 
 ## First installation
 
-Run Setup first from the `setup/` directory to validate infrastructure, provision
-the storage bucket, and generate security keys:
+Run the CLI configuration wizard from the extracted release directory to validate
+infrastructure, provision the storage bucket, and generate security keys:
 
-```sh
-cd setup && mix deps.get && mix run -e "Contexla.Setup.run_wizard()"
+```powershell
+.\contexla.bat config
 ```
 
-Then run these commands from the extracted release directory. On Windows use
-`bin\contexla.bat`; on Unix use `bin/contexla`.
+The wizard writes configuration to `.env.contexla`. Load the file into your environment
+before proceeding. On Windows use `bin\contexla.bat` for release commands; on Unix use
+`bin/contexla`.
 
-1. Configure `DATABASE_URL`, `SECRET_KEY_BASE`, the `CONTEXLA_ARTIFACTS_*` variables,
-   and any curated package registrations.
+1. Load the generated `.env.contexla` into the process environment. Set `DATABASE_URL`,
+   `SECRET_KEY_BASE`, the `CONTEXLA_ARTIFACTS_*` variables, and any curated package
+   registrations.
 2. Apply platform and registered Application migrations:
 
    ```powershell

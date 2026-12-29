@@ -46,28 +46,6 @@ defmodule Contexla.Cli.CommandTest do
     end
   end
 
-  describe "dispatch/1 — config" do
-    test "config prints placeholder and returns 0" do
-      {output, code} = capture_dispatch(["config"])
-      assert code == 0
-      assert output =~ "config"
-    end
-
-    test "config --config file prints placeholder and returns 0" do
-      {output, code} = capture_dispatch(["config", "--config", "my.env"])
-      assert code == 0
-      assert output =~ "config"
-    end
-  end
-
-  describe "dispatch/1 — upgrade" do
-    test "upgrade prints placeholder and returns 0" do
-      {output, code} = capture_dispatch(["upgrade"])
-      assert code == 0
-      assert output =~ "upgrade"
-    end
-  end
-
   describe "dispatch/1 — unknown command" do
     test "unknown command returns 1" do
       {_, code} = capture_dispatch(["unknowncmd"])
@@ -81,6 +59,25 @@ defmodule Contexla.Cli.CommandTest do
 
     test "unknown command mentions --help" do
       {output, _} = capture_dispatch(["badcmd"])
+      assert output =~ "--help"
+    end
+  end
+
+  describe "dispatch/1 — invalid flags" do
+    test "config with unknown flag returns 1" do
+      {output, code} = capture_dispatch(["config", "--badarg"])
+      assert code == 1
+      assert output =~ "--badarg"
+    end
+
+    test "upgrade with unknown flag returns 1" do
+      {output, code} = capture_dispatch(["upgrade", "--badarg"])
+      assert code == 1
+      assert output =~ "--badarg"
+    end
+
+    test "invalid flag message mentions --help" do
+      {output, _} = capture_dispatch(["config", "--unknown"])
       assert output =~ "--help"
     end
   end

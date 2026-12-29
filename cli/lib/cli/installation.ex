@@ -4,9 +4,10 @@ defmodule Contexla.Cli.Installation do
   alias Contexla.Cli.Validate
 
   @marker_key "_contexla/installation"
+  @provisional_prefix "_contexla/installation.claim."
   @settings_key "installation.id"
 
-  @doc "S3 key used for the ownership marker object."
+  @doc "S3 key used for the canonical ownership marker object."
   def marker_key, do: @marker_key
 
   @doc "Generate a new random installation ID (non-secret, URL-safe base64)."
@@ -67,27 +68,34 @@ defmodule Contexla.Cli.Installation do
   end
 
   @doc """
-  Write the S3 ownership marker (conditional — fails if already exists).
+  Write the S3 ownership marker using a provisional key to reduce concurrent-write races.
+
+  Protocol:
+  1. Write a provisional claim key unique to this installation ID.
+  2. Sleep 300 ms to let concurrent writers materialise their own claim keys.
+  3. Check whether the canonical marker already exists.
+     - Present → another installation won; clean up and return `{:error, :already_claimed}`.
+     - Absent (404) → promote the provisional key's body to the canonical key, return `:ok`.
+     - Other S3 error → clean up and propagate the error.
+  4. Always delete the provisional key (best-effort cleanup).
+
   Returns `:ok | {:error, :already_claimed} | {:error, reason}`
   """
   def write_s3_marker(config, id) when is_binary(id) do
     ex_config = Validate.build_ex_aws_config(config)
     bucket = config.artifacts_bucket
     body = Jason.encode!(%{"installation_id" => id})
+    provisional = @provisional_prefix <> id
 
-    case ExAws.S3.get_object(bucket, @marker_key) |> ExAws.request(ex_config) do
-      {:ok, _} ->
-        {:error, :already_claimed}
-
-      {:error, {:http_error, 404, _}} ->
-        case ExAws.S3.put_object(bucket, @marker_key, body, content_type: "application/json")
-             |> ExAws.request(ex_config) do
-          {:ok, _} -> :ok
-          {:error, reason} -> {:error, {:s3_write_failed, reason}}
-        end
-
-      {:error, reason} ->
-        {:error, {:s3_error, reason}}
+    with {:ok, _} <-
+           ExAws.S3.put_object(bucket, provisional, body, content_type: "application/json")
+           |> ExAws.request(ex_config) do
+      Process.sleep(300)
+      result = check_and_promote(ex_config, bucket, body)
+      ExAws.S3.delete_object(bucket, provisional) |> ExAws.request(ex_config)
+      result
+    else
+      {:error, reason} -> {:error, {:s3_write_failed, reason}}
     end
   end
 
@@ -105,6 +113,23 @@ defmodule Contexla.Cli.Installation do
   # ---------------------------------------------------------------------------
   # Private
   # ---------------------------------------------------------------------------
+
+  defp check_and_promote(ex_config, bucket, body) do
+    case ExAws.S3.get_object(bucket, @marker_key) |> ExAws.request(ex_config) do
+      {:ok, _} ->
+        {:error, :already_claimed}
+
+      {:error, {:http_error, 404, _}} ->
+        case ExAws.S3.put_object(bucket, @marker_key, body, content_type: "application/json")
+             |> ExAws.request(ex_config) do
+          {:ok, _} -> :ok
+          {:error, reason} -> {:error, {:s3_write_failed, reason}}
+        end
+
+      {:error, reason} ->
+        {:error, {:s3_error, reason}}
+    end
+  end
 
   defp open_pg(%{database_url: url}) do
     case Validate.parse_database_url(url) do
