@@ -10,23 +10,24 @@ defmodule Contexla.Platform.InstallationGuard do
   @impl true
   def init(_opts) do
     if should_check?() do
-      case Contexla.Platform.System.Settings.get("installation.id") do
-        id when is_binary(id) and id != "" ->
-          :ignore
+      id = Contexla.Platform.System.Settings.get("installation.id")
+      complete = Contexla.Platform.System.Settings.get("installation.complete")
 
-        _ ->
-          require Logger
+      if is_binary(id) and id != "" and complete == "true" do
+        :ignore
+      else
+        require Logger
 
-          Logger.error("""
+        Logger.error("""
 
-          Contexla is not initialized. Run the configuration wizard before starting:
+        Contexla is not fully initialized. Run the configuration wizard before starting:
 
-              contexla config
+            contexla config
 
-          """)
+        """)
 
-          Process.sleep(200)
-          System.halt(1)
+        Process.sleep(200)
+        System.halt(1)
       end
     else
       :ignore

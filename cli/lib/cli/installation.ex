@@ -110,6 +110,26 @@ defmodule Contexla.Cli.Installation do
     end
   end
 
+  @complete_key "installation.complete"
+
+  @doc """
+  Write the installation.complete flag to platform_settings.
+  Called at the end of a successful installation to signal that initialization
+  is fully complete. The InstallationGuard checks this flag at startup.
+  Returns `:ok | {:error, reason}`
+  """
+  def mark_complete(%{database_url: _} = config) do
+    case open_pg(config) do
+      {:ok, pid} ->
+        result = pg_set_complete(pid)
+        GenServer.stop(pid, :normal)
+        result
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
   # ---------------------------------------------------------------------------
   # Private
   # ---------------------------------------------------------------------------
@@ -146,6 +166,21 @@ defmodule Contexla.Cli.Installation do
          ) do
       {:ok, %{num_rows: 1}} -> :ok
       {:ok, %{num_rows: 0}} -> {:error, :already_set}
+      {:error, r} -> {:error, {:query_failed, inspect(r)}}
+    end
+  end
+
+  defp pg_set_complete(pid) do
+    now = DateTime.utc_now(:second)
+
+    case Postgrex.query(
+           pid,
+           "INSERT INTO platform_settings (key, value, updated_at) " <>
+             "VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at",
+           [@complete_key, "true", now],
+           timeout: 5_000
+         ) do
+      {:ok, _} -> :ok
       {:error, r} -> {:error, {:query_failed, inspect(r)}}
     end
   end

@@ -83,25 +83,7 @@ defmodule Contexla.Cli.Command do
   end
 
   defp run_upgrade(_opts) do
-    IO.puts("Running Contexla upgrade...")
-
-    # Call via apply/3 to avoid a compile-time dependency on the platform module.
-    # At runtime both apps are loaded in the same BEAM release.
-    try do
-      case apply(Contexla.Platform.Release, :migrate_all, []) do
-        :ok ->
-          IO.puts("Migrations complete.")
-          0
-
-        {:error, reason} ->
-          IO.puts("Migration failed: #{inspect(reason)}")
-          1
-      end
-    rescue
-      e ->
-        IO.puts("Upgrade error: #{Exception.message(e)}")
-        1
-    end
+    Contexla.Cli.Wizard.run_upgrade()
   end
 
   defp invalid_args(cmd, invalid) do

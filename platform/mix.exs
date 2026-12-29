@@ -43,6 +43,8 @@ defmodule Contexla.Platform.MixProject do
     [
       {:contexla_cli, path: "../cli"},
       {:contexla_website_health, path: "../applications/website_health"},
+      {:endpoint_probe, path: "../tools/endpoint_probe"},
+      {:web_browser, path: "../tools/web_browser"},
       {:pbkdf2_elixir, "~> 2.0"},
       {:swoosh, "~> 1.19"},
       {:contexla_intelligence_provider_anthropic, path: "../intelligence/providers/anthropic"},

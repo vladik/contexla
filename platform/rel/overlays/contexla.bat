@@ -3,6 +3,10 @@ setlocal
 
 set "SCRIPT_DIR=%~dp0"
 set "RELEASE_BIN=%SCRIPT_DIR%bin\contexla.bat"
+
+rem Load persistent configuration before starting the runtime
+if exist "%SCRIPT_DIR%env.bat" call "%SCRIPT_DIR%env.bat"
+
 set "CONTEXLA_CLI=1"
 
 if "%1"=="" goto help

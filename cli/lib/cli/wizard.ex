@@ -63,6 +63,26 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
+  @doc "Run the upgrade flow. Verifies installation health then applies migrations. Returns an exit code integer."
+  def run_upgrade do
+    Output.print("\nContextla Upgrade\n")
+    config = build_config_from_env()
+
+    case verify_upgrade_prerequisites(config) do
+      :ok ->
+        if confirm_upgrade() do
+          run_upgrade_migrations(config)
+        else
+          Output.print("Upgrade cancelled.")
+          0
+        end
+
+      {:error, reason} ->
+        Output.error("Pre-upgrade check failed: #{format_error(reason)}")
+        1
+    end
+  end
+
   # ---------------------------------------------------------------------------
   # Private — wizard flow
   # ---------------------------------------------------------------------------
@@ -99,8 +119,14 @@ defmodule Contexla.Cli.Wizard do
         end)
 
       :unowned_contexla ->
-        Output.print("Partial initialization detected — resuming setup.")
-        validate_s3_then(config, fn -> run_new_installation(config) end)
+        Output.error("Database has Contexla schema but no installation ID.")
+        Output.print("This indicates a failed or incomplete previous installation.")
+
+        Output.print(
+          "Use a fresh database, or run 'contexla config' after resolving the incomplete state."
+        )
+
+        1
 
       :existing_other ->
         Output.error("Database contains unrecognised tables. Refusing to initialise.")
@@ -159,7 +185,8 @@ defmodule Contexla.Cli.Wizard do
 
       with :ok <- run_migrations(config),
            :ok <- write_markers(config, id),
-           :ok <- bootstrap_admin(email, password) do
+           :ok <- bootstrap_admin(email, password),
+           :ok <- Installation.mark_complete(config) do
         run_finish(config, :new)
       else
         {:error, reason} ->
@@ -204,15 +231,10 @@ defmodule Contexla.Cli.Wizard do
     result =
       case Validate.check_bucket_state(config) do
         :fresh ->
-          case Installation.write_s3_marker(config, existing_id) do
-            :ok ->
-              Output.success("Ownership marker written to new S3 location.")
-              :ok
-
-            {:error, reason} ->
-              Output.error("S3 marker write failed: #{format_error(reason)}")
-              {:error, reason}
-          end
+          Output.error("S3 bucket is unclaimed — cannot safely reconfigure.")
+          Output.print("Reconfiguration requires the existing bucket with its ownership marker.")
+          Output.print("If the bucket was replaced, contact support before proceeding.")
+          {:error, :unclaimed_bucket}
 
         :claimed ->
           case Installation.verify_pair(config) do
@@ -276,16 +298,35 @@ defmodule Contexla.Cli.Wizard do
 
     System.put_env("DATABASE_URL", database_url)
 
-    case Supervisor.terminate_child(Contexla.Supervisor, Contexla.Platform.Repo) do
-      :ok ->
-        case Supervisor.restart_child(Contexla.Supervisor, Contexla.Platform.Repo) do
-          {:ok, _} -> :ok
-          {:ok, _, _} -> :ok
-          {:error, reason} -> {:error, {:repo_restart_failed, reason}}
+    with :ok <- stop_repo() do
+      case apply(Contexla.Platform.Repo, :start_link, [
+             [url: database_url, pool_size: 2, timeout: 15_000]
+           ]) do
+        {:ok, _} -> :ok
+        {:error, {:already_started, _}} -> :ok
+        {:error, reason} -> {:error, {:repo_start_failed, reason}}
+      end
+    end
+  end
+
+  defp stop_repo do
+    case Process.whereis(Contexla.Supervisor) do
+      nil ->
+        case Process.whereis(Contexla.Platform.Repo) do
+          nil ->
+            :ok
+
+          pid ->
+            GenServer.stop(pid, :normal, 5_000)
+            :ok
         end
 
-      {:error, reason} ->
-        {:error, {:repo_terminate_failed, reason}}
+      _sup ->
+        case Supervisor.terminate_child(Contexla.Supervisor, Contexla.Platform.Repo) do
+          :ok -> :ok
+          {:error, :not_found} -> :ok
+          {:error, reason} -> {:error, {:repo_terminate_failed, reason}}
+        end
     end
   end
 
@@ -365,6 +406,80 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
+  defp build_config_from_env do
+    %{
+      database_url: System.get_env("DATABASE_URL"),
+      artifacts_endpoint: System.get_env("CONTEXLA_ARTIFACTS_ENDPOINT"),
+      artifacts_bucket: System.get_env("CONTEXLA_ARTIFACTS_BUCKET"),
+      artifacts_region: System.get_env("CONTEXLA_ARTIFACTS_REGION") || "us-east-1",
+      artifacts_access_key_id: System.get_env("CONTEXLA_ARTIFACTS_ACCESS_KEY_ID"),
+      artifacts_secret_access_key: System.get_env("CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY"),
+      port: System.get_env("PORT") || "4100"
+    }
+  end
+
+  defp verify_upgrade_prerequisites(%{database_url: url} = config)
+       when is_binary(url) and url != "" do
+    Output.step("Verifying installation health...")
+
+    with :ok <- Validate.check_postgresql(config) do
+      case Installation.read_db_id(config) do
+        {:ok, id} when is_binary(id) and id != "" ->
+          Output.print("Installation ID: #{id}")
+
+          case Installation.verify_pair(config) do
+            :ok ->
+              Output.success("Installation health verified.")
+              :ok
+
+            {:error, reason} ->
+              {:error, reason}
+          end
+
+        {:ok, _} ->
+          {:error, :not_initialized}
+
+        {:error, :not_found} ->
+          {:error, :not_initialized}
+
+        {:error, reason} ->
+          {:error, reason}
+      end
+    end
+  end
+
+  defp verify_upgrade_prerequisites(_config) do
+    {:error, :database_url_not_set}
+  end
+
+  defp confirm_upgrade do
+    answer = IO.gets("Proceed with database upgrade? [Y/n]: ") |> String.trim()
+    String.downcase(answer) in ["", "y", "yes"]
+  end
+
+  defp run_upgrade_migrations(config) do
+    Output.step("Running upgrade migrations...")
+
+    case reconfigure_repo!(config.database_url) do
+      :ok ->
+        try do
+          apply(Contexla.Platform.Release, :migrate_all, [])
+          Output.success("Upgrade complete.")
+          0
+        rescue
+          e ->
+            Output.error("Migration failed: #{Exception.message(e)}")
+            Output.print("The database may be in a partially upgraded state.")
+            Output.print("Do not start the platform until the migration is resolved.")
+            1
+        end
+
+      {:error, reason} ->
+        Output.error("Failed to configure database connection: #{format_error(reason)}")
+        1
+    end
+  end
+
   # ---------------------------------------------------------------------------
   # Private — automated lifecycle
   # ---------------------------------------------------------------------------
@@ -374,7 +489,8 @@ defmodule Contexla.Cli.Wizard do
 
     with :ok <- run_migrations(config),
          :ok <- write_markers(config, id),
-         :ok <- bootstrap_admin_automated(config) do
+         :ok <- bootstrap_admin_automated(config),
+         :ok <- Installation.mark_complete(config) do
       Output.success("Installation lifecycle complete.")
       0
     else
@@ -407,19 +523,13 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
-  defp run_lifecycle_automated(config, :unowned_contexla, bucket_state)
-       when bucket_state in [:fresh, :nonempty] do
-    Output.print("Resuming incomplete installation...")
-    id = Installation.generate_id()
+  defp run_lifecycle_automated(_config, :unowned_contexla, _bucket_state) do
+    Output.error(
+      "Database has Contexla schema but no installation ID — refusing automated adoption."
+    )
 
-    with :ok <- write_markers(config, id) do
-      Output.success("Installation markers written.")
-      0
-    else
-      {:error, reason} ->
-        Output.error("Marker write failed: #{format_error(reason)}")
-        1
-    end
+    Output.print("Resolve the incomplete installation state manually before retrying.")
+    1
   end
 
   defp run_lifecycle_automated(_config, _, :claimed) do
@@ -756,8 +866,8 @@ defmodule Contexla.Cli.Wizard do
       {:bucket_creation_failed, r} ->
         "bucket error — #{inspect(r)}"
 
-      {:repo_restart_failed, r} ->
-        "Repo restart failed — #{inspect(r)}"
+      {:repo_start_failed, r} ->
+        "Repo start failed — #{inspect(r)}"
 
       {:repo_terminate_failed, r} ->
         "Repo terminate failed — #{inspect(r)}"
@@ -791,6 +901,12 @@ defmodule Contexla.Cli.Wizard do
 
       :unrelated_bucket ->
         "bucket contains data not owned by this installation"
+
+      :unclaimed_bucket ->
+        "S3 bucket is unclaimed — use the existing bucket"
+
+      :not_initialized ->
+        "installation not found — run 'contexla config' first"
 
       reason when is_binary(reason) ->
         reason
