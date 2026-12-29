@@ -7,7 +7,7 @@ defmodule Contexla.Cli.Command do
 
   Usage:
     contexla config [--config <env-file>]   Configure a new or existing installation
-    contexla upgrade                        Run database migrations and upgrade checks
+    contexla upgrade [--config <env-file>]  Run database migrations and upgrade checks
     contexla --help                         Show this help
     contexla --version                      Show version
 
@@ -54,8 +54,8 @@ defmodule Contexla.Cli.Command do
   end
 
   defp parse(["upgrade" | rest]) do
-    case OptionParser.parse(rest, strict: []) do
-      {[], [], []} -> {:upgrade, []}
+    case OptionParser.parse(rest, strict: [config: :string]) do
+      {parsed, [], []} -> {:upgrade, parsed}
       {_, _, invalid} -> {:invalid_args, "upgrade", invalid}
     end
   end
@@ -82,8 +82,11 @@ defmodule Contexla.Cli.Command do
     end
   end
 
-  defp run_upgrade(_opts) do
-    Contexla.Cli.Wizard.run_upgrade()
+  defp run_upgrade(opts) do
+    case Keyword.get(opts, :config) do
+      nil -> Contexla.Cli.Wizard.run_upgrade()
+      path -> Contexla.Cli.Wizard.run_upgrade_from_file(path)
+    end
   end
 
   defp invalid_args(cmd, invalid) do

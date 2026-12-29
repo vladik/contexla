@@ -42,4 +42,19 @@ defmodule Contexla.Cli.WizardTest do
       File.rm(path)
     end
   end
+
+  describe "run_upgrade_from_file/1" do
+    test "returns 1 when file does not exist" do
+      result = Contexla.Cli.Wizard.run_upgrade_from_file("/nonexistent/path/.env.contexla")
+      assert result == 1
+    end
+
+    test "returns 1 when file is missing DATABASE_URL" do
+      path = System.tmp_dir!() |> Path.join("upgrade_test_#{System.unique_integer()}.env")
+      File.write!(path, "PORT=4100\n")
+      result = Contexla.Cli.Wizard.run_upgrade_from_file(path)
+      assert result == 1
+      File.rm(path)
+    end
+  end
 end

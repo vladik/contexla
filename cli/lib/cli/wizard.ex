@@ -83,6 +83,33 @@ defmodule Contexla.Cli.Wizard do
     end
   end
 
+  @doc """
+  Non-interactive upgrade from an env file. Loads configuration, verifies
+  installation health, and runs migrations without prompting for confirmation.
+  Returns an exit code integer.
+  """
+  def run_upgrade_from_file(path) do
+    case read_env_file(path) do
+      {:error, reason} ->
+        Output.error("Error reading #{path}: #{reason}")
+        1
+
+      {:ok, env_map} ->
+        Enum.each(env_map, fn {k, v} -> System.put_env(k, v) end)
+        config = build_config_from_env()
+
+        case verify_upgrade_prerequisites(config) do
+          :ok ->
+            Output.print("Automated upgrade from #{path}")
+            run_upgrade_migrations(config)
+
+          {:error, reason} ->
+            Output.error("Pre-upgrade check failed: #{format_error(reason)}")
+            1
+        end
+    end
+  end
+
   # ---------------------------------------------------------------------------
   # Private — wizard flow
   # ---------------------------------------------------------------------------
@@ -457,25 +484,41 @@ defmodule Contexla.Cli.Wizard do
     String.downcase(answer) in ["", "y", "yes"]
   end
 
-  defp run_upgrade_migrations(config) do
+  defp run_upgrade_migrations(_config) do
+    # DATABASE_URL is loaded from env.bat before the BEAM starts — the Repo
+    # is already connected to the production database. No reconfiguration needed.
     Output.step("Running upgrade migrations...")
 
-    case reconfigure_repo!(config.database_url) do
-      :ok ->
-        try do
-          apply(Contexla.Platform.Release, :migrate_all, [])
-          Output.success("Upgrade complete.")
-          0
-        rescue
-          e ->
-            Output.error("Migration failed: #{Exception.message(e)}")
-            Output.print("The database may be in a partially upgraded state.")
-            Output.print("Do not start the platform until the migration is resolved.")
-            1
-        end
+    # Clear completion marker so the guard blocks startup if migration fails mid-run
+    apply(Contexla.Platform.System.Settings, :set, ["installation.complete", "false"])
 
-      {:error, reason} ->
-        Output.error("Failed to configure database connection: #{format_error(reason)}")
+    result =
+      try do
+        apply(Contexla.Platform.Release, :migrate_all, [])
+        :ok
+      rescue
+        e ->
+          Output.error("Migration failed: #{Exception.message(e)}")
+          Output.print("The database may be in a partially upgraded state.")
+
+          Output.print(
+            "Do not start the platform. Resolve the failure, then run: contexla upgrade"
+          )
+
+          :error
+      end
+
+    case result do
+      :ok ->
+        apply(Contexla.Platform.System.Settings, :set, ["installation.complete", "true"])
+        Output.success("Upgrade complete.")
+        0
+
+      :error ->
+        Output.print(
+          "installation.complete has been cleared. The guard will block startup until resolved."
+        )
+
         1
     end
   end
