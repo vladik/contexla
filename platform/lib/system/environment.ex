@@ -1,23 +1,17 @@
-defmodule Contexla.Cli.Installation do
-  @moduledoc "Installation identity, ownership marker, and pair verification."
+defmodule Contexla.Platform.System.Environment do
+  @moduledoc "Environment identity, ownership markers, pair verification, and migration locking."
 
-  alias Contexla.Cli.Validate
+  @marker_key "_contexla/environment"
+  @settings_key "environment.id"
+  @complete_key "environment.complete"
+  @migration_lock_key 7_348_291_204
 
-  @marker_key "_contexla/installation"
-  @settings_key "installation.id"
-
-  @doc "S3 key used for the canonical ownership marker object."
   def marker_key, do: @marker_key
 
-  @doc "Generate a new random installation ID (non-secret, URL-safe base64)."
   def generate_id do
     :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
   end
 
-  @doc """
-  Read the installation ID from the platform_settings table.
-  Returns `{:ok, id} | {:error, :not_found} | {:error, reason}`
-  """
   def read_db_id(%{database_url: _} = config) do
     case open_pg(config) do
       {:ok, pid} ->
@@ -30,10 +24,6 @@ defmodule Contexla.Cli.Installation do
     end
   end
 
-  @doc """
-  Write the installation ID to platform_settings (INSERT ... ON CONFLICT DO NOTHING).
-  Returns `:ok | {:error, :already_set} | {:error, reason}`
-  """
   def write_db_id(%{database_url: _} = config, id) when is_binary(id) do
     case open_pg(config) do
       {:ok, pid} ->
@@ -46,15 +36,14 @@ defmodule Contexla.Cli.Installation do
     end
   end
 
-  @doc "Read the installation ID from the S3 ownership marker object."
   def read_s3_id(config) do
-    ex_config = Validate.build_ex_aws_config(config)
+    ex_config = build_ex_aws_config(config)
     bucket = config.artifacts_bucket
 
     case ExAws.S3.get_object(bucket, @marker_key) |> ExAws.request(ex_config) do
       {:ok, %{body: body}} ->
         case Jason.decode(body) do
-          {:ok, %{"installation_id" => id}} -> {:ok, id}
+          {:ok, %{"environment_id" => id}} -> {:ok, id}
           _ -> {:error, :invalid_marker}
         end
 
@@ -66,20 +55,10 @@ defmodule Contexla.Cli.Installation do
     end
   end
 
-  @doc """
-  Write the S3 ownership marker using a conditional PUT (If-None-Match: *).
-
-  The `If-None-Match: *` header instructs the S3 server to perform the write only
-  if the key does not already exist. The server returns 412 Precondition Failed (or
-  409 Conflict for some S3-compatible stores) when another installation has already
-  claimed the bucket. This is atomic at the server level — no GET/PUT race.
-
-  Returns `:ok | {:error, :already_claimed} | {:error, reason}`
-  """
   def write_s3_marker(config, id) when is_binary(id) do
-    ex_config = Validate.build_ex_aws_config(config)
+    ex_config = build_ex_aws_config(config)
     bucket = config.artifacts_bucket
-    body = Jason.encode!(%{"installation_id" => id})
+    body = Jason.encode!(%{"environment_id" => id})
 
     op = ExAws.S3.put_object(bucket, @marker_key, body, content_type: "application/json")
     conditional_op = %{op | headers: Map.put(op.headers, "If-None-Match", "*")}
@@ -99,10 +78,6 @@ defmodule Contexla.Cli.Installation do
     end
   end
 
-  @doc """
-  Verify that both DB and S3 carry the same installation ID.
-  Returns `:ok | {:error, :mismatch} | {:error, reason}`
-  """
   def verify_pair(config) do
     with {:ok, db_id} <- read_db_id(config),
          {:ok, s3_id} <- read_s3_id(config) do
@@ -110,15 +85,6 @@ defmodule Contexla.Cli.Installation do
     end
   end
 
-  @migration_lock_key 7_348_291_204
-
-  @doc """
-  Execute `fun/0` while holding a PostgreSQL advisory lock.
-
-  Prevents concurrent migrations from running against the same database.
-  Returns `{:error, :migration_lock_held}` if another process holds the lock.
-  The lock is released when the internal connection closes after `fun` returns.
-  """
   def with_migration_lock(%{database_url: _} = config, fun) when is_function(fun, 0) do
     case open_pg(config) do
       {:error, reason} ->
@@ -131,10 +97,6 @@ defmodule Contexla.Cli.Installation do
     end
   end
 
-  @doc """
-  Verify that schema_migrations exists and contains at least one entry.
-  Returns `:ok | {:error, reason}`
-  """
   def verify_schema(%{database_url: _} = config) do
     case open_pg(config) do
       {:ok, pid} ->
@@ -147,14 +109,6 @@ defmodule Contexla.Cli.Installation do
     end
   end
 
-  @complete_key "installation.complete"
-
-  @doc """
-  Write the installation.complete flag to platform_settings.
-  Called at the end of a successful installation to signal that initialization
-  is fully complete. The InstallationGuard checks this flag at startup.
-  Returns `:ok | {:error, reason}`
-  """
   def mark_complete(%{database_url: _} = config) do
     case open_pg(config) do
       {:ok, pid} ->
@@ -172,7 +126,7 @@ defmodule Contexla.Cli.Installation do
   # ---------------------------------------------------------------------------
 
   defp open_pg(%{database_url: url}) do
-    case Validate.parse_database_url(url) do
+    case parse_database_url(url) do
       {:ok, opts} -> Postgrex.start_link(opts ++ [timeout: 5_000])
       {:error, reason} -> {:error, {:invalid_database_url, reason}}
     end
@@ -254,5 +208,54 @@ defmodule Contexla.Cli.Installation do
       {:error, r} ->
         {:error, {:query_failed, inspect(r)}}
     end
+  end
+
+  defp parse_database_url(url) when is_binary(url) do
+    uri = URI.parse(url)
+
+    with true <- not is_nil(uri.host),
+         true <- not is_nil(uri.path) and uri.path != "" do
+      database = String.trim_leading(uri.path, "/")
+
+      {username, password} =
+        case uri.userinfo do
+          nil ->
+            {nil, nil}
+
+          info ->
+            case String.split(info, ":", parts: 2) do
+              [u, p] -> {u, p}
+              [u] -> {u, nil}
+            end
+        end
+
+      opts = [hostname: uri.host, database: database, username: username, password: password]
+      opts = if uri.port, do: Keyword.put(opts, :port, uri.port), else: opts
+      {:ok, opts}
+    else
+      _ -> {:error, "URL must have a host and database path (got: #{inspect(url)})"}
+    end
+  end
+
+  defp parse_database_url(url), do: {:error, "expected a string, got: #{inspect(url)}"}
+
+  defp build_ex_aws_config(%{
+         artifacts_endpoint: endpoint,
+         artifacts_access_key_id: key_id,
+         artifacts_secret_access_key: secret,
+         artifacts_region: region
+       }) do
+    uri = URI.parse(endpoint || "")
+
+    [
+      access_key_id: key_id,
+      secret_access_key: secret,
+      region: region || "us-east-1",
+      scheme: (uri.scheme || "https") <> "://",
+      host: uri.host || endpoint,
+      port: uri.port,
+      path_style: true,
+      http_client: ExAws.Request.Hackney
+    ]
   end
 end

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.InstallationGuard do
+defmodule Contexla.Platform.EnvironmentGuard do
   @moduledoc false
 
   use GenServer
@@ -10,8 +10,8 @@ defmodule Contexla.Platform.InstallationGuard do
   @impl true
   def init(_opts) do
     if should_check?() do
-      id = Contexla.Platform.System.Settings.get("installation.id")
-      complete = Contexla.Platform.System.Settings.get("installation.complete")
+      id = Contexla.Platform.System.Settings.get("environment.id")
+      complete = Contexla.Platform.System.Settings.get("environment.complete")
 
       cond do
         not (is_binary(id) and id != "" and complete == "true") ->
@@ -50,22 +50,22 @@ defmodule Contexla.Platform.InstallationGuard do
 
     case build_s3_config() do
       nil ->
-        Logger.warning("InstallationGuard: S3 configuration missing — skipping pair check")
+        Logger.warning("EnvironmentGuard: S3 configuration missing — skipping pair check")
         true
 
       config ->
-        case Contexla.Cli.Installation.read_s3_id(config) do
+        case Contexla.Platform.System.Environment.read_s3_id(config) do
           {:ok, ^db_id} ->
             true
 
           {:ok, other_id} ->
             Logger.error("""
 
-            Contexla installation pair mismatch.
-            DB installation ID:  #{db_id}
-            S3 installation ID:  #{other_id}
+            Contexla environment pair mismatch.
+            DB environment ID:  #{db_id}
+            S3 environment ID:  #{other_id}
 
-            The database and S3 bucket belong to different installations.
+            The database and S3 bucket belong to different environments.
             Run: contexla config
 
             """)
@@ -84,7 +84,7 @@ defmodule Contexla.Platform.InstallationGuard do
 
           {:error, reason} ->
             Logger.warning(
-              "InstallationGuard: S3 pair check failed (#{inspect(reason)}) — continuing startup"
+              "EnvironmentGuard: S3 pair check failed (#{inspect(reason)}) — continuing startup"
             )
 
             true

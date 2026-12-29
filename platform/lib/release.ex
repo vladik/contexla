@@ -67,18 +67,18 @@ defmodule Contexla.Platform.Release do
   end
 
   @doc """
-  Writes the installation identity marker to `platform_settings`.
+  Writes the environment identity marker to `platform_settings`.
 
   Used by the CLI configuration wizard and by CI smoke tests to register an
-  installation ID without starting the full application. Uses
+  environment ID without starting the full application. Uses
   `Ecto.Migrator.with_repo/2` so the Repo starts and stops in isolation —
   the platform supervisor is not started and the startup-protection check
   in `Application.start/2` does not run.
 
-      bin/contexla eval "Contexla.Platform.Release.register_installation(\\"my-id\\")"
+      bin/contexla eval "Contexla.Platform.Release.register_environment(\\"my-id\\")"
   """
-  @spec register_installation(id :: String.t()) :: :ok
-  def register_installation(id) when is_binary(id) and id != "" do
+  @spec register_environment(id :: String.t()) :: :ok
+  def register_environment(id) when is_binary(id) and id != "" do
     load_app!()
 
     for repo <- Application.fetch_env!(@app, :ecto_repos) do
@@ -87,7 +87,7 @@ defmodule Contexla.Platform.Release do
 
              repo.insert_all(
                "platform_settings",
-               [%{key: "installation.id", value: id, updated_at: now}],
+               [%{key: "environment.id", value: id, updated_at: now}],
                on_conflict: {:replace, [:value, :updated_at]},
                conflict_target: :key
              )
@@ -95,11 +95,11 @@ defmodule Contexla.Platform.Release do
              :ok
            end) do
         {:ok, :ok, _} -> :ok
-        {:error, reason} -> raise "installation marker write failed: #{error_code(reason)}"
+        {:error, reason} -> raise "environment marker write failed: #{error_code(reason)}"
       end
     end
 
-    IO.puts("Installation identity registered: #{id}")
+    IO.puts("Environment identity registered: #{id}")
     :ok
   end
 

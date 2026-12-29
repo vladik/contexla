@@ -177,10 +177,10 @@ jobs:
       - run: mix assets.setup
       - run: mix assets.deploy
       - run: mix release contexla --overwrite
-      - name: Migrate empty installation
+      - name: Migrate empty environment
         run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.migrate_all()"
-      - name: Register installation identity
-        run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.register_installation(\"ci-install\")"
+      - name: Register environment identity
+        run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.register_environment(\"ci-install\")"
       - name: Bootstrap initial administrator
         run: _build/prod/rel/contexla/bin/contexla eval "Contexla.Platform.Release.bootstrap_admin()"
       - name: Run release diagnostics

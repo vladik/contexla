@@ -68,9 +68,9 @@ defmodule Contexla.Cli.Validate do
   Returns:
     - `:fresh` — no user tables in the database
     - `{:owned_contexla, id}` — Contexla tables present AND `platform_settings` has an
-      `installation.id` key; `id` is the stored installation identifier
-    - `:unowned_contexla` — Contexla tables present but no `installation.id` marker
-      (migration ran, first-time install was never completed)
+      `environment.id` key; `id` is the stored environment identifier
+    - `:unowned_contexla` — Contexla tables present but no `environment.id` marker
+      (migration ran, first-time configuration was never completed)
     - `:existing_other` — non-Contexla tables exist in the database
     - `{:error, reason}` — connection or query failure
   """
@@ -108,7 +108,7 @@ defmodule Contexla.Cli.Validate do
   def check_bucket_state(%{artifacts_endpoint: endpoint, artifacts_bucket: bucket} = config)
       when is_binary(endpoint) and is_binary(bucket) do
     ex_config = build_ex_aws_config(config)
-    marker_key = Contexla.Cli.Installation.marker_key()
+    marker_key = "_contexla/environment"
 
     case ExAws.S3.get_object(bucket, marker_key) |> ExAws.request(ex_config) do
       {:ok, _} ->
@@ -206,7 +206,7 @@ defmodule Contexla.Cli.Validate do
         end
 
       {:ok, _} ->
-        q3 = "SELECT value FROM platform_settings WHERE key = 'installation.id' LIMIT 1"
+        q3 = "SELECT value FROM platform_settings WHERE key = 'environment.id' LIMIT 1"
 
         case Postgrex.query(pid, q3, [], timeout: 5_000) do
           {:ok, %{rows: [[id]]}} -> {:owned_contexla, id}

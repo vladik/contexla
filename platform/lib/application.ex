@@ -23,7 +23,7 @@ defmodule Contexla.Platform.Application do
       Contexla.Platform.Repo,
       {DNSCluster, query: Application.get_env(:contexla, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Contexla.PubSub},
-      Contexla.Platform.InstallationGuard,
+      Contexla.Platform.EnvironmentGuard,
       {Oban, Application.fetch_env!(:contexla, Oban)},
       {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
       Contexla.Platform.Connections.OAuth.StateStore,

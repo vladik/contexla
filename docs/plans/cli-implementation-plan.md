@@ -63,10 +63,10 @@ contexla --version | version
 - TTY attached, no `--config` → guided interactive wizard
 - No TTY, no `--config` → env-var-only mode (platform reads env directly; CLI not invoked)
 
-### Installation identity
+### Environment identity
 
-- Installation ID: random URL-safe 16-byte token, non-secret
-- Stored in: `platform_settings` table (key `"installation.id"`) + S3 object `_contexla/installation`
+- Environment ID: random URL-safe 16-byte token, non-secret
+- Stored in: `platform_settings` table (key `"environment.id"`) + S3 object `_contexla/environment`
 - Pair verification: both locations must carry the same ID before upgrade proceeds
 
 ---
@@ -111,9 +111,9 @@ contexla --version | version
   - `check/1`, `check/2` — actual TCP socket bind, not HTTP probe
   - Returns `:ok | {:error, :in_use} | {:error, :invalid_port} | {:error, {:bind_failed, reason}}`
   - `default_port/0` → 4100
-- [x] `cli/lib/cli/installation.ex`
+- [x] `platform/lib/system/environment.ex` (moved from cli/lib/cli/installation.ex)
   - `generate_id/0` — 16-byte URL-safe random ID
-  - `marker_key/0` → `"_contexla/installation"`
+  - `marker_key/0` → `"_contexla/environment"`
   - `read_db_id/1`, `write_db_id/2` — `platform_settings` table via raw Postgrex
   - `read_s3_id/1`, `write_s3_marker/2` — S3 JSON object via ExAws
   - `verify_pair/1` — asserts DB ID == S3 ID
@@ -145,14 +145,14 @@ contexla --version | version
 - [x] Guided wizard (`Contexla.Cli.Wizard`) wired to `config` command
 - [x] `--config <file>` automated mode: parse env file, run full installation lifecycle
 - [x] Port selection with socket-bind check integrated into wizard
-- [x] Three installation modes: new installation, reconfigure existing, add node
+- [x] Three configuration modes: new environment, reconfigure existing, add node
 - [x] DB/bucket pairing enforcement and pair verification
 - [x] Genuine S3 conditional write (`If-None-Match: *` — atomic at server level)
 - [x] Database identity: 4-state check (`:fresh`, `{:owned_contexla, id}`, `:unowned_contexla`, `:existing_other`)
 - [x] Bucket state fail-closed (unexpected response → `{:error, :unexpected_response}`)
-- [x] Installation lifecycle: migrations → identity markers → admin bootstrap
-- [x] `Contexla.Platform.Release.register_installation/1` for CI and manual use
-- [x] Startup protection in `Platform.Application` — refuses to start without `installation.id`
+- [x] Environment lifecycle: migrations → identity markers → admin bootstrap
+- [x] `Contexla.Platform.Release.register_environment/1` for CI and manual use
+- [x] Startup protection in `Platform.Application` — refuses to start without `environment.id`
 - [x] Configuration persistence to OS-appropriate path outside release directory
   - Windows: `%PROGRAMDATA%\Contexla\.env.contexla`
   - Linux: `/etc/contexla/.env.contexla`
@@ -161,7 +161,7 @@ contexla --version | version
 - [x] Cold-start support: `CONTEXLA_CLI=1` in `contexla.bat` overlay + guarded raises in `runtime.exs`
 - [x] Error handling: file-write failure returns exit 1; DATABASE_URL and S3 secret masked at input
 - [x] Invalid argument rejection with nonzero exit code
-- [x] CI `setup:` job replaced with `cli:` job; `register_installation` step added to release smoke test
+- [x] CI `setup:` job replaced with `cli:` job; `register_environment` step added to release smoke test
 - [x] Windows ZIP distribution via `scripts/build-release.ps1 -Distribution`
 
 ## Phase 3 — Upgrade command (deferred)

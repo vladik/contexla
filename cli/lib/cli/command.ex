@@ -6,7 +6,7 @@ defmodule Contexla.Cli.Command do
   Content Integration and Automation Platform
 
   Usage:
-    contexla config [--config <env-file>]   Configure a new or existing installation
+    contexla config [--config <env-file>]   Configure a new or existing environment
     contexla upgrade [--config <env-file>]  Run database migrations and upgrade checks
     contexla --help                         Show this help
     contexla --version                      Show version
@@ -14,7 +14,7 @@ defmodule Contexla.Cli.Command do
   Examples:
     contexla config                         Launch guided setup wizard
     contexla config --config .env.contexla  Automated configuration from env file
-    contexla upgrade                        Upgrade an existing installation
+    contexla upgrade                        Upgrade an existing environment
   """
 
   @doc """

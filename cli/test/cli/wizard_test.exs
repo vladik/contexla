@@ -43,8 +43,8 @@ defmodule Contexla.Cli.WizardTest do
     end
   end
 
-  describe "run_from_file/1 — CONTEXLA_INSTALL_MODE" do
-    test "returns 1 when CONTEXLA_INSTALL_MODE is missing" do
+  describe "run_from_file/1 — CONTEXLA_CONFIG_MODE" do
+    test "returns 1 when CONTEXLA_CONFIG_MODE is missing" do
       path = System.tmp_dir!() |> Path.join("wizard_test_#{System.unique_integer()}.env")
 
       File.write!(path, """
@@ -61,11 +61,11 @@ defmodule Contexla.Cli.WizardTest do
       File.rm(path)
     end
 
-    test "returns 1 when CONTEXLA_INSTALL_MODE is invalid" do
+    test "returns 1 when CONTEXLA_CONFIG_MODE is invalid" do
       path = System.tmp_dir!() |> Path.join("wizard_test_#{System.unique_integer()}.env")
 
       File.write!(path, """
-      CONTEXLA_INSTALL_MODE=deploy
+      CONTEXLA_CONFIG_MODE=deploy
       DATABASE_URL=ecto://user:pass@localhost/db
       CONTEXLA_ARTIFACTS_ENDPOINT=http://localhost:9000
       CONTEXLA_ARTIFACTS_BUCKET=test
