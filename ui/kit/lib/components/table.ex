@@ -11,6 +11,7 @@ defmodule Contexla.UI.Kit.Table do
 
   slot :col, required: true do
     attr(:label, :string)
+    attr(:align, :string, values: ~w(left right center))
   end
 
   slot(:action)
@@ -29,7 +30,7 @@ defmodule Contexla.UI.Kit.Table do
             <th
               :for={col <- @col}
               scope="col"
-              class="px-3 py-2 text-start text-xs font-medium uppercase tracking-wider text-text-muted"
+              class={["px-3 py-2 text-xs font-medium uppercase tracking-wider text-text-muted", col_align(col[:align])]}
             >
               {col[:label]}
             </th>
@@ -51,7 +52,7 @@ defmodule Contexla.UI.Kit.Table do
             <td
               :for={col <- @col}
               phx-click={@row_click && @row_click.(row)}
-              class={["px-3 py-2 text-sm text-text", @row_click && "hover:cursor-pointer"]}
+              class={["px-3 py-2 text-sm text-text", col_align(col[:align]), @row_click && "hover:cursor-pointer"]}
             >
               {render_slot(col, @row_item.(row))}
             </td>
@@ -68,4 +69,8 @@ defmodule Contexla.UI.Kit.Table do
     </div>
     """
   end
+
+  defp col_align("right"), do: "text-end"
+  defp col_align("center"), do: "text-center"
+  defp col_align(_), do: "text-start"
 end

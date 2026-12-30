@@ -24,6 +24,7 @@ defmodule Contexla.UI.Layout.Patterns do
   attr(:title, :string, required: true)
   attr(:description, :string, default: nil)
   attr(:class, :any, default: nil)
+  attr(:body_class, :string, default: nil)
   slot(:inner_block)
   slot(:actions)
 
@@ -36,7 +37,7 @@ defmodule Contexla.UI.Layout.Patterns do
           {@description}
         </p>
       </div>
-      <div class="space-y-4 p-4 sm:p-5">{render_slot(@inner_block)}</div>
+      <div class={[@body_class || "space-y-4", "p-4 sm:p-5"]}>{render_slot(@inner_block)}</div>
       <div :if={@actions != []} class="flex items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
         {render_slot(@actions)}
       </div>

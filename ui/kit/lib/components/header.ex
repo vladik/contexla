@@ -15,12 +15,12 @@ defmodule Contexla.UI.Kit.Header do
     <header
       id={@id}
       class={[
-        "flex flex-shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 py-4 sm:px-6",
+        "flex flex-shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 sm:px-6",
         @class
       ]}
     >
       <div class="flex min-w-0 items-center gap-3">
-        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-subtle text-primary">
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-subtle text-primary">
           <.icon name={@icon} class="size-5" />
         </span>
         <div class="min-w-0">

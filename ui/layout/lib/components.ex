@@ -79,20 +79,33 @@ defmodule Contexla.UI.Layout.Components do
   attr(:title, :string, required: true)
   attr(:description, :string, default: nil)
   attr(:icon, :string, default: "hero-inbox")
+  attr(:compact, :boolean, default: false)
   slot(:actions)
 
   def empty_state(assigns) do
     ~H"""
-    <div class="flex min-h-72 flex-col items-center justify-center rounded-xl border border-border bg-surface px-6 py-12 text-center shadow-sm">
-      <span class="grid size-12 place-items-center rounded-2xl bg-primary-subtle text-primary"><Contexla.UI.Kit.Icon.icon
-        name={@icon}
-        class="size-6"
-      /></span>
-      <h3 class="mt-5 font-semibold text-text">{@title}</h3>
-      <p :if={@description} class="mx-auto mt-2 max-w-xl text-sm leading-6 text-text-muted">
+    <div class={[
+      "flex flex-col items-center justify-center rounded-xl border border-border bg-surface text-center shadow-sm",
+      if(@compact, do: "px-4 py-6", else: "min-h-72 px-6 py-12")
+    ]}>
+      <span class={[
+        "grid place-items-center rounded-2xl bg-primary-subtle text-primary",
+        if(@compact, do: "size-8", else: "size-12")
+      ]}>
+        <Contexla.UI.Kit.Icon.icon name={@icon} class={if(@compact, do: "size-4", else: "size-6")} />
+      </span>
+      <h3 class={["font-semibold text-text", if(@compact, do: "mt-3 text-sm", else: "mt-5")]}>
+        {@title}
+      </h3>
+      <p :if={@description} class={[
+        "mx-auto leading-6 text-text-muted",
+        if(@compact, do: "mt-1 max-w-sm text-xs", else: "mt-2 max-w-xl text-sm")
+      ]}>
         {@description}
       </p>
-      <div :if={@actions != []} class="mt-5">{render_slot(@actions)}</div>
+      <div :if={@actions != []} class={if(@compact, do: "mt-3", else: "mt-5")}>
+        {render_slot(@actions)}
+      </div>
     </div>
     """
   end
