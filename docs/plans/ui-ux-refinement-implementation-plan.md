@@ -449,21 +449,30 @@ All 7 browser acceptance checks passed: expanded/collapsed sidebar in both theme
 - **Themes:** dark mode verified on Secrets index/edit, Users index, Browsing index — all Kit tokens correct; agent panel reflows content without clipping in dark mode.
 - **mix precommit:** 565 passed, 7 excluded — matches baseline exactly.
 
-### Phase 4C — System console and Job Queue consolidation
+### Phase 4C — System console and Job Queue consolidation ✓ FROZEN 2026-12-30
 
 **Goal:** give administrators a single System area for technical diagnostics, package state, job recovery and audit without changing the underlying domain or routes.
 
-- [ ] Rename the existing Operations Console's visible title and sidebar label to System (preserve `/operations`). Use the existing Header, Tabs and Layout components to establish Overview, Runtime, Jobs and Audit sections as specified in Section 2.6.
-- [ ] Move existing diagnostic/readiness information to Overview; display actual health, topology, bounded counts and relevant direct actions. Keep only useful summary data here.
-- [ ] Present the existing installed runtime snapshot in Runtime (Applications, Tools, Connectors, registered versions, actual status and missing requirements where currently supported). Do not add web package installation or an inventory service.
-- [ ] Integrate the existing `/admin/jobs` route visually as System → Jobs. Preserve recent safe background-job metadata from Operations and existing retryable/discarded job recovery (retry/remove with current safeguards). These are distinct datasets; do not lose all-state job visibility or mistakenly expose mutation affordances in the read-only diagnostics. Use existing authorized job service and actions; do not implement a new queue manager or combine job and Application Run services.
-- [ ] Put the existing bounded audit projection in Audit. Keep support bundle at its existing route, authorization, explicit content allowlist and download behavior. Preserve refresh behavior and safe handling of errors; do not make new log exports.
-- [ ] Use validated local section/tab state on `/operations` (route query if already supported or minimal validated `tab` addition) and route navigation to `/admin/jobs`. Maintain a consistent System tab strip, active state and global System highlight on both routes. Keep existing pages independently authorized. Compose the current LiveViews directly, with a small shared platform-local header/tab helper only if genuinely needed; do not add shared generic console or nested LiveView framework.
-- [ ] Update direct Home failure links, breadcrumbs and Settings shortcuts to existing System/Jobs destinations. Complete the removal of the old Administration landing hierarchy: only after checking callers and saved links, keep `/admin` as an administrator-protected compatibility redirect to Users or unlinked legacy page if a redirect would break supported behavior. Do not create a new Administration index.
-- [ ] Remove the Job Queue link from the `/operations` page added in Phase 2 (which was a transitional measure) now that System → Jobs is properly integrated. Update the Phase 2 System interim note as resolved.
-- [ ] Preserve existing snapshot/projection contracts and safe data minimization. If a material architecture or data change becomes necessary, stop and obtain agreement.
+- [x] Rename the existing Operations Console's visible title and sidebar label to System (preserve `/operations`). Use the existing Header, Tabs and Layout components to establish Overview, Runtime, Jobs and Audit sections as specified in Section 2.6.
+- [x] Move existing diagnostic/readiness information to Overview; display actual health, topology, bounded counts and relevant direct actions. Keep only useful summary data here.
+- [x] Present the existing installed runtime snapshot in Runtime (Applications, Tools, Connectors, registered versions, actual status and missing requirements where currently supported). Do not add web package installation or an inventory service.
+- [x] Integrate the existing `/admin/jobs` route visually as System → Jobs. Preserve recent safe background-job metadata from Operations and existing retryable/discarded job recovery (retry/remove with current safeguards). These are distinct datasets; do not lose all-state job visibility or mistakenly expose mutation affordances in the read-only diagnostics. Use existing authorized job service and actions; do not implement a new queue manager or combine job and Application Run services.
+- [x] Put the existing bounded audit projection in Audit. Keep support bundle at its existing route, authorization, explicit content allowlist and download behavior. Preserve refresh behavior and safe handling of errors; do not make new log exports.
+- [x] Use validated local section/tab state on `/operations` (route query if already supported or minimal validated `tab` addition) and route navigation to `/admin/jobs`. Maintain a consistent System tab strip, active state and global System highlight on both routes. Keep existing pages independently authorized. Compose the current LiveViews directly, with a small shared platform-local header/tab helper only if genuinely needed; do not add shared generic console or nested LiveView framework.
+- [x] Update direct Home failure links, breadcrumbs and Settings shortcuts to existing System/Jobs destinations. Complete the removal of the old Administration landing hierarchy: only after checking callers and saved links, keep `/admin` as an administrator-protected compatibility redirect to Users or unlinked legacy page if a redirect would break supported behavior. Do not create a new Administration index.
+- [x] Remove the Job Queue link from the `/operations` page added in Phase 2 (which was a transitional measure) now that System → Jobs is properly integrated. Update the Phase 2 System interim note as resolved.
+- [x] Preserve existing snapshot/projection contracts and safe data minimization. If a material architecture or data change becomes necessary, stop and obtain agreement.
 
-**Acceptance:** admin can open Overview/Runtime/Jobs/Audit, navigate/back/refresh and follow all existing direct routes, including old `/admin`, Home job attention links and support bundle. Job retry/recovery and audit use controlled test fixtures, never production failures. Preserve data and permissions, no secret disclosure, no false status counts; operator denied System/Jobs/audit/support bundle access. Existing read-only diagnostics stay distinct from authorized job mutation. No new hierarchy or unnecessary route renaming. The transitional Job Queue link added in Phase 2 is replaced by proper System → Jobs integration.
+**Acceptance evidence (2026-12-30):**
+- System Overview tab: "System" title, correct subtitle, stats grid (Topology/Platform readiness/Application Instances/Active execution/Recorded failures), System checks panel, Background Jobs panel — verified dark + light themes
+- Runtime tab: Installed runtime panel with Applications/Tools/Connectors count tiles and package list with Running/Ready status pills — dark + light themes verified
+- Jobs tab: routes to `/admin/jobs`, system nav shows "Jobs" active, breadcrumb "System / Job Queue", pill switcher renders correctly with Kit tokens (no `bg-white` bleed in dark mode)
+- Audit tab: Audit Activity panel with entries showing resource_type, resource_id, actor, timestamp and sequence number
+- `/admin` redirect: navigating to `/admin` redirects immediately to `/admin/users` — no dead-end landing page
+- Settings page: "Job queue" shortcut button removed from Administrator account section; only "Account settings" remains
+- Home failure links (`/admin/jobs?tab=discarded`): route preserved, link still valid — no change needed
+- Agent-panel reflow: opened side panel on System/Overview — content reflows correctly, stats wrap, panels side-by-side within constrained width, no overflow
+- **mix precommit:** 565 passed, 7 excluded — matches Phase 4B baseline exactly (1 test updated: `operations_live_test.exs` updated to match new header id and subtitle)
 
 ### Phase 5 — Activity, approvals and Agent workspace
 

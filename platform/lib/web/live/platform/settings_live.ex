@@ -355,9 +355,6 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
                 <UIButton.button href={~p"/users/settings"} size="sm">
                   Account settings
                 </UIButton.button>
-                <UIButton.button href={~p"/admin/jobs"} size="sm" variant="soft">
-                  <.icon name="hero-queue-list" class="size-4" /> Job queue
-                </UIButton.button>
               </div>
             </div>
           </.form_section>

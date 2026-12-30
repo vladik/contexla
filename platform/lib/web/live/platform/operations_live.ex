@@ -2,19 +2,31 @@ defmodule Contexla.Platform.Web.Platform.OperationsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.System
+  alias Contexla.Platform.Web.Admin.SystemComponents
 
   @refresh_interval 15_000
+  @valid_tabs ~w(overview runtime audit)
 
   @impl true
   def mount(_params, _session, socket) do
     socket =
       socket
-      |> assign(:page_title, "Operations")
-      |> assign(:breadcrumbs, [%{label: "Operations", href: nil}])
+      |> assign(:page_title, "System")
+      |> assign(:breadcrumbs, [%{label: "System", href: nil}])
+      |> assign(:active_tab, "overview")
       |> load_snapshot()
 
     if connected?(socket), do: schedule_refresh()
     {:ok, socket}
+  end
+
+  @impl true
+  def handle_params(%{"tab" => tab}, _uri, socket) when tab in @valid_tabs do
+    {:noreply, assign(socket, :active_tab, tab)}
+  end
+
+  def handle_params(_params, _uri, socket) do
+    {:noreply, assign(socket, :active_tab, "overview")}
   end
 
   @impl true
@@ -44,17 +56,13 @@ defmodule Contexla.Platform.Web.Platform.OperationsLive do
     >
       <.surface>
         <:header>
-          <.header id="operations-header" icon="hero-command-line">
-            Operations
-            <:subtitle>Installation health, execution activity, and support references</:subtitle>
+          <.header id="system-header" icon="hero-command-line">
+            System
+            <:subtitle>Platform health, runtime packages, job recovery and audit</:subtitle>
             <:actions>
               <span class="hidden text-xs text-text-muted sm:inline">
                 Updated {format_time(@snapshot.captured_at)}
               </span>
-              <%!-- Phase 2 transitional — removed in Phase 4C when System tabs are implemented --%>
-              <UIButton.button href="/admin/jobs" variant="ghost" size="sm">
-                <.icon name="hero-queue-list" class="size-4" /> Job Queue
-              </UIButton.button>
               <UIButton.button phx-click="refresh" size="sm">
                 <.icon name="hero-arrow-path" class="size-4" /> Refresh
               </UIButton.button>
@@ -65,195 +73,230 @@ defmodule Contexla.Platform.Web.Platform.OperationsLive do
           </.header>
         </:header>
 
-        <div class="space-y-4">
-          <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <.stat
-              label="Topology"
-              value={topology_label(@snapshot.topology)}
-              hint="Deployment topology for this installation"
-            />
-            <.stat
-              label="Platform readiness"
-              value={status_label(@snapshot.diagnostics.status)}
-              hint="Database, storage, and runtime registries"
-            />
-            <.stat
-              label="Application Instances"
-              value={@snapshot.counts.instances}
-              hint="Configured on this installation"
-            />
-            <.stat
-              label="Active execution"
-              value={@snapshot.counts.running_operations}
-              hint="Currently running Operations"
-            />
-            <.stat
-              label="Recorded failures"
-              value={@snapshot.counts.failed_operations + @snapshot.counts.failed_jobs}
-              hint="Retained failures; not a rolling time window"
-            />
-          </div>
+        <SystemComponents.system_nav active_tab={@active_tab} />
 
-          <div class="grid gap-4 xl:grid-cols-2">
-            <.panel
-              title="System checks"
-              description="The same bounded checks used by the readiness endpoint and release diagnostics."
-              icon="hero-heart"
-            >
-              <div class="divide-y divide-border">
-                <div
-                  :for={{name, status} <- Enum.sort(@snapshot.diagnostics.checks)}
-                  class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
-                >
-                  <span class="text-sm text-text">{humanize(name)}</span>
-                  <.status_pill status={status} />
-                </div>
-              </div>
-            </.panel>
-
-            <.panel
-              title="Installed runtime"
-              description="Trusted packages and executable Tools currently registered."
-              icon="hero-cube-transparent"
-            >
-              <dl class="grid grid-cols-2 gap-3 text-sm">
-                <.runtime_count label="Applications" value={length(@snapshot.packages.applications)} />
-                <.runtime_count label="Tools" value={length(@snapshot.packages.tools)} />
-                <.runtime_count label="Connectors" value={length(@snapshot.packages.connectors)} />
-              </dl>
-              <div
-                :if={@snapshot.packages.applications != []}
-                class="mt-4 border-t border-border pt-3"
-              >
-                <div
-                  :for={application <- @snapshot.packages.applications}
-                  class="flex items-center justify-between gap-4 py-1.5"
-                >
-                  <span class="min-w-0">
-                    <span class="block truncate text-sm font-medium text-text">{application.name}</span>
-                    <span class="block truncate text-xs text-text-muted">
-                      {application.id} · {application.version}
-                    </span>
-                  </span>
-                  <.status_pill status={if application.running, do: :running, else: :stopped} />
-                </div>
-              </div>
-              <div
-                :if={@snapshot.packages.tools != []}
-                class="mt-4 border-t border-border pt-3"
-              >
-                <p class="mb-2 text-xs font-medium text-text-muted">Tools</p>
-                <div
-                  :for={tool <- @snapshot.packages.tools}
-                  class="flex items-center justify-between gap-4 py-1.5"
-                >
-                  <span class="min-w-0">
-                    <span class="block truncate text-sm font-medium text-text">{tool.name}</span>
-                    <span class="block truncate text-xs text-text-muted">
-                      {tool.id} · {tool.version}
-                    </span>
-                    <span
-                      :for={req <- Enum.filter(tool.system_requirements, &(&1.status == :missing))}
-                      class="block text-xs text-danger"
-                    >
-                      missing: {req.name}<span :if={req.install_hint}> — run: {req.install_hint}</span>
-                    </span>
-                    <span :if={tool.health_error} class="block text-xs text-danger">
-                      {tool.health_error}
-                    </span>
-                  </span>
-                  <.status_pill status={tool.status} />
-                </div>
-              </div>
-              <div
-                :if={@snapshot.packages.connectors != []}
-                class="mt-4 border-t border-border pt-3"
-              >
-                <p class="mb-2 text-xs font-medium text-text-muted">Connectors</p>
-                <div
-                  :for={connector <- @snapshot.packages.connectors}
-                  class="flex items-center justify-between gap-4 py-1.5"
-                >
-                  <span class="min-w-0">
-                    <span class="block truncate text-sm font-medium text-text">{connector.name}</span>
-                    <span class="block truncate text-xs text-text-muted">
-                      {connector.connector_key} · {connector.version}
-                    </span>
-                  </span>
-                  <.status_pill status={if connector.running, do: :running, else: :stopped} />
-                </div>
-              </div>
-            </.panel>
-          </div>
-
-          <div class="grid gap-4 xl:grid-cols-2">
-            <.activity_panel
-              title="Background Jobs"
-              description="Recent Oban jobs without arguments or exception details."
-              icon="hero-queue-list"
-              empty={@snapshot.jobs == []}
-            >
-              <div
-                :for={job <- @snapshot.jobs}
-                class="flex items-start justify-between gap-4 py-3 text-sm"
-              >
-                <div class="min-w-0">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="truncate font-medium text-text">{worker_name(job.worker)}</span>
-                    <.status_pill status={job.state} />
-                  </div>
-                  <p class="mt-1 text-xs text-text-muted">
-                    Queue {job.queue} · Attempt {job.attempt}/{job.max_attempts}
-                  </p>
-                </div>
-                <div class="shrink-0 text-end text-xs text-text-muted">
-                  <span class="block">{format_time(job_time(job))}</span>
-                  <span class="block">Job {job.id}</span>
-                </div>
-              </div>
-            </.activity_panel>
-          </div>
-
-          <.activity_panel
-            title="Audit Activity"
-            description="Recent append-only installation and Application Instance lifecycle events."
-            icon="hero-shield-check"
-            empty={@snapshot.audit_entries == []}
-          >
-            <div
-              :for={entry <- @snapshot.audit_entries}
-              class="flex items-start justify-between gap-4 py-3 text-sm"
-            >
-              <div class="min-w-0">
-                <p class="truncate font-medium text-text">{entry.action}</p>
-                <p class="mt-1 truncate text-xs text-text-muted">
-                  {entry.resource_type} · {entry.resource_id}
-                </p>
-              </div>
-              <div class="shrink-0 text-end text-xs text-text-muted">
-                <a
-                  :if={entry.application_instance}
-                  href={"/applications/#{entry.application_instance_id}"}
-                  class="block max-w-48 truncate font-medium text-primary hover:underline"
-                >
-                  {entry.application_instance.name}
-                </a>
-                <span class="block">{if entry.actor_user, do: entry.actor_user.email, else: "System"}</span>
-                <span class="block">{format_time(entry.inserted_at)} · #{entry.sequence}</span>
-              </div>
-            </div>
-          </.activity_panel>
-
-          <p class="px-1 text-xs leading-5 text-text-muted">
-            This console intentionally excludes credentials, invocation payloads, artifact contents,
-            job arguments, and internal exception text. Use the displayed reference IDs to correlate
-            sanitized records with installation logs.
-          </p>
-        </div>
+        <%= case @active_tab do %>
+          <% "overview" -> %>
+            <.overview_tab snapshot={@snapshot} />
+          <% "runtime" -> %>
+            <.runtime_tab snapshot={@snapshot} />
+          <% "audit" -> %>
+            <.audit_tab snapshot={@snapshot} />
+        <% end %>
       </.surface>
     </Layouts.app>
     """
   end
+
+  # ── Overview tab ──────────────────────────────────────────────────────────────
+
+  attr :snapshot, :map, required: true
+
+  defp overview_tab(assigns) do
+    ~H"""
+    <div class="space-y-4">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <.stat
+          label="Topology"
+          value={topology_label(@snapshot.topology)}
+          hint="Deployment topology for this installation"
+        />
+        <.stat
+          label="Platform readiness"
+          value={status_label(@snapshot.diagnostics.status)}
+          hint="Database, storage, and runtime registries"
+        />
+        <.stat
+          label="Application Instances"
+          value={@snapshot.counts.instances}
+          hint="Configured on this installation"
+        />
+        <.stat
+          label="Active execution"
+          value={@snapshot.counts.running_operations}
+          hint="Currently running Operations"
+        />
+        <.stat
+          label="Recorded failures"
+          value={@snapshot.counts.failed_operations + @snapshot.counts.failed_jobs}
+          hint="Retained failures; not a rolling time window"
+        />
+      </div>
+
+      <div class="grid gap-4 xl:grid-cols-2">
+        <.panel
+          title="System checks"
+          description="The same bounded checks used by the readiness endpoint and release diagnostics."
+          icon="hero-heart"
+        >
+          <div class="divide-y divide-border">
+            <div
+              :for={{name, status} <- Enum.sort(@snapshot.diagnostics.checks)}
+              class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
+            >
+              <span class="text-sm text-text">{humanize(name)}</span>
+              <.status_pill status={status} />
+            </div>
+          </div>
+        </.panel>
+
+        <.activity_panel
+          title="Background Jobs"
+          description="Recent Oban jobs without arguments or exception details."
+          icon="hero-queue-list"
+          empty={@snapshot.jobs == []}
+        >
+          <div
+            :for={job <- @snapshot.jobs}
+            class="flex items-start justify-between gap-4 py-3 text-sm"
+          >
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="truncate font-medium text-text">{worker_name(job.worker)}</span>
+                <.status_pill status={job.state} />
+              </div>
+              <p class="mt-1 text-xs text-text-muted">
+                Queue {job.queue} · Attempt {job.attempt}/{job.max_attempts}
+              </p>
+            </div>
+            <div class="shrink-0 text-end text-xs text-text-muted">
+              <span class="block">{format_time(job_time(job))}</span>
+              <span class="block">Job {job.id}</span>
+            </div>
+          </div>
+        </.activity_panel>
+      </div>
+
+      <p class="px-1 text-xs leading-5 text-text-muted">
+        This console intentionally excludes credentials, invocation payloads, artifact contents,
+        job arguments, and internal exception text. Use the displayed reference IDs to correlate
+        sanitized records with installation logs.
+      </p>
+    </div>
+    """
+  end
+
+  # ── Runtime tab ───────────────────────────────────────────────────────────────
+
+  attr :snapshot, :map, required: true
+
+  defp runtime_tab(assigns) do
+    ~H"""
+    <.panel
+      title="Installed runtime"
+      description="Trusted packages and executable Tools currently registered."
+      icon="hero-cube-transparent"
+    >
+      <dl class="grid grid-cols-2 gap-3 text-sm">
+        <.runtime_count label="Applications" value={length(@snapshot.packages.applications)} />
+        <.runtime_count label="Tools" value={length(@snapshot.packages.tools)} />
+        <.runtime_count label="Connectors" value={length(@snapshot.packages.connectors)} />
+      </dl>
+      <div
+        :if={@snapshot.packages.applications != []}
+        class="mt-4 border-t border-border pt-3"
+      >
+        <div
+          :for={application <- @snapshot.packages.applications}
+          class="flex items-center justify-between gap-4 py-1.5"
+        >
+          <span class="min-w-0">
+            <span class="block truncate text-sm font-medium text-text">{application.name}</span>
+            <span class="block truncate text-xs text-text-muted">
+              {application.id} · {application.version}
+            </span>
+          </span>
+          <.status_pill status={if application.running, do: :running, else: :stopped} />
+        </div>
+      </div>
+      <div
+        :if={@snapshot.packages.tools != []}
+        class="mt-4 border-t border-border pt-3"
+      >
+        <p class="mb-2 text-xs font-medium text-text-muted">Tools</p>
+        <div
+          :for={tool <- @snapshot.packages.tools}
+          class="flex items-center justify-between gap-4 py-1.5"
+        >
+          <span class="min-w-0">
+            <span class="block truncate text-sm font-medium text-text">{tool.name}</span>
+            <span class="block truncate text-xs text-text-muted">
+              {tool.id} · {tool.version}
+            </span>
+            <span
+              :for={req <- Enum.filter(tool.system_requirements, &(&1.status == :missing))}
+              class="block text-xs text-danger"
+            >
+              missing: {req.name}<span :if={req.install_hint}> — run: {req.install_hint}</span>
+            </span>
+            <span :if={tool.health_error} class="block text-xs text-danger">
+              {tool.health_error}
+            </span>
+          </span>
+          <.status_pill status={tool.status} />
+        </div>
+      </div>
+      <div
+        :if={@snapshot.packages.connectors != []}
+        class="mt-4 border-t border-border pt-3"
+      >
+        <p class="mb-2 text-xs font-medium text-text-muted">Connectors</p>
+        <div
+          :for={connector <- @snapshot.packages.connectors}
+          class="flex items-center justify-between gap-4 py-1.5"
+        >
+          <span class="min-w-0">
+            <span class="block truncate text-sm font-medium text-text">{connector.name}</span>
+            <span class="block truncate text-xs text-text-muted">
+              {connector.connector_key} · {connector.version}
+            </span>
+          </span>
+          <.status_pill status={if connector.running, do: :running, else: :stopped} />
+        </div>
+      </div>
+    </.panel>
+    """
+  end
+
+  # ── Audit tab ─────────────────────────────────────────────────────────────────
+
+  attr :snapshot, :map, required: true
+
+  defp audit_tab(assigns) do
+    ~H"""
+    <.activity_panel
+      title="Audit Activity"
+      description="Recent append-only installation and Application Instance lifecycle events."
+      icon="hero-shield-check"
+      empty={@snapshot.audit_entries == []}
+    >
+      <div
+        :for={entry <- @snapshot.audit_entries}
+        class="flex items-start justify-between gap-4 py-3 text-sm"
+      >
+        <div class="min-w-0">
+          <p class="truncate font-medium text-text">{entry.action}</p>
+          <p class="mt-1 truncate text-xs text-text-muted">
+            {entry.resource_type} · {entry.resource_id}
+          </p>
+        </div>
+        <div class="shrink-0 text-end text-xs text-text-muted">
+          <a
+            :if={entry.application_instance}
+            href={"/applications/#{entry.application_instance_id}"}
+            class="block max-w-48 truncate font-medium text-primary hover:underline"
+          >
+            {entry.application_instance.name}
+          </a>
+          <span class="block">{if entry.actor_user, do: entry.actor_user.email, else: "System"}</span>
+          <span class="block">{format_time(entry.inserted_at)} · #{entry.sequence}</span>
+        </div>
+      </div>
+    </.activity_panel>
+    """
+  end
+
+  # ── Shared private components ─────────────────────────────────────────────────
 
   attr :status, :any, required: true
 

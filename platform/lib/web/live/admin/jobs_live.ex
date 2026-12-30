@@ -2,6 +2,7 @@ defmodule Contexla.Platform.Web.Admin.JobsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Web.Admin.JobAdmin
+  alias Contexla.Platform.Web.Admin.SystemComponents
 
   @impl true
   def mount(_params, _session, socket) do
@@ -9,7 +10,7 @@ defmodule Contexla.Platform.Web.Admin.JobsLive do
      socket
      |> assign(:page_title, "Job Queue")
      |> assign(:breadcrumbs, [
-       %{label: "Administration", href: "/admin"},
+       %{label: "System", href: "/operations"},
        %{label: "Job Queue", href: nil}
      ])
      |> assign(:tab, :retryable)
@@ -80,19 +81,21 @@ defmodule Contexla.Platform.Web.Admin.JobsLive do
           </.header>
         </:header>
 
+        <SystemComponents.system_nav active_tab="jobs" />
+
         <div class="space-y-4">
           <div class="flex gap-1 rounded-xl bg-surface-raised p-1 w-fit">
             <button
               phx-click="switch_tab"
               phx-value-tab="retryable"
-              class={"rounded-lg px-4 py-1.5 text-sm font-medium transition-colors #{if @tab == :retryable, do: "bg-white shadow text-text", else: "text-text-muted hover:text-text"}"}
+              class={"rounded-lg px-4 py-1.5 text-sm font-medium transition-colors #{if @tab == :retryable, do: "bg-surface shadow-sm text-text", else: "text-text-muted hover:text-text"}"}
             >
               Retryable
             </button>
             <button
               phx-click="switch_tab"
               phx-value-tab="discarded"
-              class={"rounded-lg px-4 py-1.5 text-sm font-medium transition-colors #{if @tab == :discarded, do: "bg-white shadow text-text", else: "text-text-muted hover:text-text"}"}
+              class={"rounded-lg px-4 py-1.5 text-sm font-medium transition-colors #{if @tab == :discarded, do: "bg-surface shadow-sm text-text", else: "text-text-muted hover:text-text"}"}
             >
               Dead (discarded)
             </button>
