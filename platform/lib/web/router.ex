@@ -15,6 +15,8 @@ defmodule Contexla.Platform.Web.Router do
   end
 
   defp assign_root_shell(conn, _opts) do
+    alias Contexla.Platform.Web.BookmarkPolicy
+
     public_path? =
       conn.request_path == "/users/log-in" or
         conn.request_path == "/users/forgot-password" or
@@ -33,18 +35,36 @@ defmodule Contexla.Platform.Web.Router do
           []
       end
 
-    bookmarks =
+    {raw_bookmarks, role} =
       case user_context do
-        %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{id: uid}} ->
-          Contexla.Platform.Identity.list_bookmarks(uid)
+        %Contexla.Platform.Identity.UserContext{
+          user: %Contexla.Platform.Identity.User{id: uid},
+          role: role
+        } ->
+          {Contexla.Platform.Identity.list_bookmarks(uid), role}
 
         _other ->
-          []
+          {[], nil}
       end
+
+    bookmarks =
+      Enum.filter(raw_bookmarks, fn bm ->
+        bm_path = bm.url |> URI.parse() |> Map.get(:path, bm.url)
+        not (BookmarkPolicy.admin_path?(bm_path) and role != :admin)
+      end)
+
+    raw_url =
+      if conn.query_string != "" and conn.query_string != nil,
+        do: conn.request_path <> "?" <> conn.query_string,
+        else: conn.request_path
+
+    current_url = BookmarkPolicy.filter_url(raw_url)
 
     conn
     |> Plug.Conn.assign(:root_shell, mode)
     |> Plug.Conn.assign(:current_path, conn.request_path)
+    |> Plug.Conn.assign(:current_url, current_url)
+    |> Plug.Conn.assign(:bookmark_mode, :client)
     |> Plug.Conn.assign(:navigation_instances, instances)
     |> Plug.Conn.assign(:user_bookmarks, bookmarks)
     |> Plug.Conn.assign(:bookmark_popup_open, false)
@@ -127,6 +147,11 @@ defmodule Contexla.Platform.Web.Router do
     pipe_through [:browser, :require_authenticated_user, :require_password_change_completed]
 
     get "/applications/new/:application_id/:surface", ApplicationSurfaceController, :new
+
+    post "/bookmarks", BookmarksController, :add
+    post "/bookmarks/:id/remove", BookmarksController, :remove
+    post "/bookmarks/:id/rename", BookmarksController, :rename
+    post "/bookmarks/:id/move", BookmarksController, :move
 
     get "/api/agent/activity", AgentActivityController, :index
 

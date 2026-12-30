@@ -28,6 +28,8 @@ defmodule Contexla.Platform.Web.Layouts do
   @doc "Renders the platform-owned authenticated shell."
   attr :current_user_context, :map, required: true
   attr :current_path, :string, default: "/"
+  attr :current_url, :string, default: "/"
+  attr :bookmark_mode, :atom, default: :client
   attr :user_bookmarks, :list, default: []
   attr :page_title, :string, default: ""
   attr :bookmark_popup_open, :boolean, default: false
@@ -100,7 +102,7 @@ defmodule Contexla.Platform.Web.Layouts do
             data-tooltip-position="side"
             aria-expanded="false"
             aria-controls="sidebar-flyout-favorites"
-            class={nav_item_class(favorites_active?(@user_bookmarks, @current_path))}
+            class={nav_item_class(favorites_active?(@user_bookmarks, @current_url))}
           >
             <.icon name="hero-star" class="size-4 shrink-0" />
             <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Favorites</span>
@@ -306,7 +308,7 @@ defmodule Contexla.Platform.Web.Layouts do
                   href={bm.url}
                   class={[
                     "flex min-w-0 flex-1 items-center gap-2 text-xs",
-                    if(bm.url == @current_path,
+                    if(bm.url == @current_url,
                       do: "font-medium text-primary",
                       else: "text-text-muted hover:text-text"
                     )
@@ -316,8 +318,9 @@ defmodule Contexla.Platform.Web.Layouts do
                   <span class="min-w-0 truncate">{bm.name}</span>
                 </a>
                 <div class="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                  <%!-- Move up --%>
                   <button
-                    :if={idx > 0}
+                    :if={@bookmark_mode == :server and idx > 0}
                     phx-click="move_bookmark_up"
                     phx-value-id={bm.id}
                     class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-text"
@@ -325,8 +328,25 @@ defmodule Contexla.Platform.Web.Layouts do
                   >
                     <.icon name="hero-chevron-up" class="size-3" />
                   </button>
+                  <form
+                    :if={@bookmark_mode == :client and idx > 0}
+                    action={"/bookmarks/#{bm.id}/move"}
+                    method="post"
+                    style="display:contents"
+                  >
+                    <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+                    <input type="hidden" name="direction" value="up" />
+                    <button
+                      type="submit"
+                      class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-text"
+                      title="Move up"
+                    >
+                      <.icon name="hero-chevron-up" class="size-3" />
+                    </button>
+                  </form>
+                  <%!-- Move down --%>
                   <button
-                    :if={idx < length(@user_bookmarks) - 1}
+                    :if={@bookmark_mode == :server and idx < length(@user_bookmarks) - 1}
                     phx-click="move_bookmark_down"
                     phx-value-id={bm.id}
                     class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-text"
@@ -334,6 +354,23 @@ defmodule Contexla.Platform.Web.Layouts do
                   >
                     <.icon name="hero-chevron-down" class="size-3" />
                   </button>
+                  <form
+                    :if={@bookmark_mode == :client and idx < length(@user_bookmarks) - 1}
+                    action={"/bookmarks/#{bm.id}/move"}
+                    method="post"
+                    style="display:contents"
+                  >
+                    <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+                    <input type="hidden" name="direction" value="down" />
+                    <button
+                      type="submit"
+                      class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-text"
+                      title="Move down"
+                    >
+                      <.icon name="hero-chevron-down" class="size-3" />
+                    </button>
+                  </form>
+                  <%!-- Rename toggle — JS.toggle works in both modes --%>
                   <button
                     phx-click={JS.toggle(to: "#rename-bm-#{bm.id}")}
                     class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-text"
@@ -341,7 +378,9 @@ defmodule Contexla.Platform.Web.Layouts do
                   >
                     <.icon name="hero-pencil" class="size-3" />
                   </button>
+                  <%!-- Remove --%>
                   <button
+                    :if={@bookmark_mode == :server}
                     phx-click="remove_bookmark"
                     phx-value-id={bm.id}
                     class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-red-500"
@@ -349,9 +388,29 @@ defmodule Contexla.Platform.Web.Layouts do
                   >
                     <.icon name="hero-trash" class="size-3" />
                   </button>
+                  <form
+                    :if={@bookmark_mode == :client}
+                    action={"/bookmarks/#{bm.id}/remove"}
+                    method="post"
+                    style="display:contents"
+                  >
+                    <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+                    <button
+                      type="submit"
+                      class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-red-500"
+                      title="Remove"
+                    >
+                      <.icon name="hero-trash" class="size-3" />
+                    </button>
+                  </form>
                 </div>
               </div>
-              <form id={"rename-bm-#{bm.id}"} class="hidden px-2 pb-1" phx-submit="rename_bookmark">
+              <form
+                :if={@bookmark_mode == :server}
+                id={"rename-bm-#{bm.id}"}
+                class="hidden px-2 pb-1"
+                phx-submit="rename_bookmark"
+              >
                 <input type="hidden" name="bookmark_id" value={bm.id} />
                 <div class="flex gap-1">
                   <input
@@ -360,10 +419,27 @@ defmodule Contexla.Platform.Web.Layouts do
                     class="min-w-0 flex-1 rounded border border-border bg-bg px-2 py-1 text-xs text-text focus:border-primary focus:outline-none"
                     required
                   />
-                  <button
-                    type="submit"
-                    class="rounded bg-primary px-2 py-1 text-[10px] font-medium text-white"
-                  >
+                  <button type="submit" class="rounded bg-primary px-2 py-1 text-[10px] font-medium text-white">
+                    Save
+                  </button>
+                </div>
+              </form>
+              <form
+                :if={@bookmark_mode == :client}
+                id={"rename-bm-#{bm.id}"}
+                class="hidden px-2 pb-1"
+                action={"/bookmarks/#{bm.id}/rename"}
+                method="post"
+              >
+                <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+                <div class="flex gap-1">
+                  <input
+                    name="name"
+                    value={bm.name}
+                    class="min-w-0 flex-1 rounded border border-border bg-bg px-2 py-1 text-xs text-text focus:border-primary focus:outline-none"
+                    required
+                  />
+                  <button type="submit" class="rounded bg-primary px-2 py-1 text-[10px] font-medium text-white">
                     Save
                   </button>
                 </div>
@@ -518,64 +594,125 @@ defmodule Contexla.Platform.Web.Layouts do
           </nav>
           <div class="min-w-0 flex-1 md:hidden" />
 
-          <%!-- Bookmark toggle — shown on eligible pages --%>
+          <%!-- Bookmark toggle — shown on eligible pages.
+               Server mode: phx-click events (LiveView pages after WS connect).
+               Client mode: JS.toggle popup + HTTP form POSTs (surface LV pages). --%>
+          <% bm = find_bookmark(@user_bookmarks, @current_url) %>
           <div :if={bookmarkable?(@current_path)} class="relative shrink-0">
-            <button
-              :if={find_bookmark(@user_bookmarks, @current_path) == nil}
-              type="button"
-              phx-click="show_bookmark_popup"
-              class="grid size-9 place-items-center rounded-xl text-text-muted transition-colors hover:bg-surface-raised"
-              aria-label="Add to favorites"
-              data-tooltip="Add to favorites"
-            >
-              <.icon name="hero-star" class="size-5" />
-            </button>
-            <button
-              :if={find_bookmark(@user_bookmarks, @current_path)}
-              type="button"
-              phx-click="remove_bookmark"
-              phx-value-id={find_bookmark(@user_bookmarks, @current_path) && find_bookmark(@user_bookmarks, @current_path).id}
-              class="grid size-9 place-items-center rounded-xl text-primary transition-colors hover:bg-surface-raised"
-              aria-label="Remove bookmark"
-              data-tooltip="Remove bookmark"
-            >
-              <.icon name="hero-star-solid" class="size-5" />
-            </button>
-
-            <div
-              :if={@bookmark_popup_open}
-              id="bookmark-popup"
-              class="absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-border bg-surface p-3 shadow-xl"
-            >
-              <form phx-submit="add_bookmark">
-                <input type="hidden" name="url" value={@current_path} />
-                <p class="mb-2 text-xs font-semibold text-text">Add to favorites</p>
-                <input
-                  id="bookmark-name-input"
-                  name="name"
-                  value={@page_title}
-                  class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
-                  placeholder="Name…"
-                  required
-                  autofocus
-                />
-                <div class="mt-2 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    phx-click="close_bookmark_popup"
-                    class="rounded-lg px-3 py-1.5 text-xs text-text-muted hover:text-text"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary/90"
-                  >
-                    Save
-                  </button>
-                </div>
+            <%= if @bookmark_mode == :server do %>
+              <button
+                :if={bm == nil}
+                type="button"
+                phx-click="show_bookmark_popup"
+                class="grid size-9 place-items-center rounded-xl text-text-muted transition-colors hover:bg-surface-raised"
+                aria-label="Add to favorites"
+                data-tooltip="Add to favorites"
+              >
+                <.icon name="hero-star" class="size-5" />
+              </button>
+              <button
+                :if={bm}
+                type="button"
+                phx-click="remove_bookmark"
+                phx-value-id={bm && bm.id}
+                class="grid size-9 place-items-center rounded-xl text-primary transition-colors hover:bg-surface-raised"
+                aria-label="Remove bookmark"
+                data-tooltip="Remove bookmark"
+              >
+                <.icon name="hero-star-solid" class="size-5" />
+              </button>
+              <div
+                :if={@bookmark_popup_open}
+                id="bookmark-popup"
+                class="absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-border bg-surface p-3 shadow-xl"
+              >
+                <form phx-submit="add_bookmark">
+                  <input type="hidden" name="url" value={@current_url} />
+                  <p class="mb-2 text-xs font-semibold text-text">Add to favorites</p>
+                  <input
+                    id="bookmark-name-input"
+                    name="name"
+                    value={@page_title}
+                    class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
+                    placeholder="Name…"
+                    required
+                    autofocus
+                  />
+                  <div class="mt-2 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      phx-click="close_bookmark_popup"
+                      class="rounded-lg px-3 py-1.5 text-xs text-text-muted hover:text-text"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary/90"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </form>
+              </div>
+            <% else %>
+              <%!-- Client mode: JS.toggle popup, HTTP form mutations --%>
+              <button
+                :if={bm == nil}
+                type="button"
+                phx-click={JS.toggle(to: "#bookmark-popup-client")}
+                class="grid size-9 place-items-center rounded-xl text-text-muted transition-colors hover:bg-surface-raised"
+                aria-label="Add to favorites"
+                data-tooltip="Add to favorites"
+              >
+                <.icon name="hero-star" class="size-5" />
+              </button>
+              <form :if={bm} action={"/bookmarks/#{bm && bm.id}/remove"} method="post" style="display:contents">
+                <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+                <button
+                  type="submit"
+                  class="grid size-9 place-items-center rounded-xl text-primary transition-colors hover:bg-surface-raised"
+                  aria-label="Remove bookmark"
+                  data-tooltip="Remove bookmark"
+                >
+                  <.icon name="hero-star-solid" class="size-5" />
+                </button>
               </form>
-            </div>
+              <div
+                id="bookmark-popup-client"
+                style="display:none"
+                class="absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-border bg-surface p-3 shadow-xl"
+              >
+                <form action="/bookmarks" method="post">
+                  <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+                  <input type="hidden" name="url" value={@current_url} />
+                  <p class="mb-2 text-xs font-semibold text-text">Add to favorites</p>
+                  <input
+                    name="name"
+                    value={@page_title}
+                    class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
+                    placeholder="Name…"
+                    required
+                    autofocus
+                  />
+                  <div class="mt-2 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      phx-click={JS.hide(to: "#bookmark-popup-client")}
+                      class="rounded-lg px-3 py-1.5 text-xs text-text-muted hover:text-text"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary/90"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </form>
+              </div>
+            <% end %>
           </div>
 
           <button
@@ -753,24 +890,14 @@ defmodule Contexla.Platform.Web.Layouts do
   defp management_active?(current_path),
     do: Enum.any?(@management_prefixes, &String.starts_with?(current_path, &1))
 
-  defp favorites_active?(user_bookmarks, current_path),
-    do: Enum.any?(user_bookmarks, fn bm -> bm.url == current_path end)
+  defp favorites_active?(user_bookmarks, current_url),
+    do: Enum.any?(user_bookmarks, fn bm -> bm.url == current_url end)
 
-  defp find_bookmark(user_bookmarks, current_path),
-    do: Enum.find(user_bookmarks, fn bm -> bm.url == current_path end)
+  defp find_bookmark(user_bookmarks, current_url),
+    do: Enum.find(user_bookmarks, fn bm -> bm.url == current_url end)
 
-  # Only stable, non-transient navigation destinations.
-  defp bookmarkable?(path) when is_binary(path) do
-    not String.starts_with?(path, "/users/") and
-      not String.starts_with?(path, "/v/") and
-      not String.starts_with?(path, "/applications/new/") and
-      not String.ends_with?(path, "/new") and
-      not String.ends_with?(path, "/edit") and
-      not Regex.match?(~r|/preview$|, path) and
-      not Regex.match?(~r|^/applications/[^/]+/settings$|, path)
-  end
-
-  defp bookmarkable?(_), do: false
+  defp bookmarkable?(path),
+    do: Contexla.Platform.Web.BookmarkPolicy.bookmarkable?(path)
 
   defp agent_context(current_path, instances) do
     case Enum.find(instances, &instance_active?(current_path, &1.id)) do

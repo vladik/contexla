@@ -267,6 +267,195 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
   end
 
   # ---------------------------------------------------------------------------
+  # BookmarkPolicy allowlist — Finding 1 and Finding 6
+  # ---------------------------------------------------------------------------
+
+  describe "BookmarkPolicy allowlist" do
+    alias Contexla.Platform.Web.BookmarkPolicy
+
+    test "home / is bookmarkable" do
+      assert BookmarkPolicy.bookmarkable?("/")
+    end
+
+    test "platform management paths are bookmarkable" do
+      assert BookmarkPolicy.bookmarkable?("/connections")
+      assert BookmarkPolicy.bookmarkable?("/agent")
+      assert BookmarkPolicy.bookmarkable?("/views")
+      assert BookmarkPolicy.bookmarkable?("/notifications")
+      assert BookmarkPolicy.bookmarkable?("/approvals")
+      assert BookmarkPolicy.bookmarkable?("/activities")
+      assert BookmarkPolicy.bookmarkable?("/applications")
+    end
+
+    test "admin management paths are bookmarkable" do
+      assert BookmarkPolicy.bookmarkable?("/operations")
+      assert BookmarkPolicy.bookmarkable?("/secrets")
+      assert BookmarkPolicy.bookmarkable?("/admin")
+      assert BookmarkPolicy.bookmarkable?("/settings")
+    end
+
+    test "edit paths are bookmarkable — management screens not transient forms" do
+      assert BookmarkPolicy.bookmarkable?("/connections/some-id/edit")
+      assert BookmarkPolicy.bookmarkable?("/secrets/some-id/edit")
+      assert BookmarkPolicy.bookmarkable?("/applications/some-id/settings")
+    end
+
+    test "/views/:id/edit is bookmarkable — views management screen (Finding 6)" do
+      assert BookmarkPolicy.bookmarkable?("/views/some-view-id/edit")
+    end
+
+    test "creation forms are not bookmarkable" do
+      refute BookmarkPolicy.bookmarkable?("/connections/new")
+      refute BookmarkPolicy.bookmarkable?("/views/new")
+      refute BookmarkPolicy.bookmarkable?("/secrets/new")
+      refute BookmarkPolicy.bookmarkable?("/notifications/new")
+    end
+
+    test "new instance setup surfaces are not bookmarkable" do
+      refute BookmarkPolicy.bookmarkable?("/applications/new/some-app/setup")
+    end
+
+    test "preview paths are not bookmarkable" do
+      refute BookmarkPolicy.bookmarkable?("/views/some-id/preview")
+    end
+
+    test "audience view paths are not bookmarkable" do
+      refute BookmarkPolicy.bookmarkable?("/v/some-slug")
+    end
+
+    test "unknown paths outside allowlist are not bookmarkable" do
+      refute BookmarkPolicy.bookmarkable?("/users/settings")
+      refute BookmarkPolicy.bookmarkable?("/random")
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # BookmarkPolicy URL validation — Finding 2
+  # ---------------------------------------------------------------------------
+
+  describe "BookmarkPolicy URL validation" do
+    alias Contexla.Platform.Web.BookmarkPolicy
+
+    test "valid relative path is accepted" do
+      assert {:ok, "/connections"} = BookmarkPolicy.validate_and_normalize("/connections")
+    end
+
+    test "external URL is rejected" do
+      assert {:error, :external_url} =
+               BookmarkPolicy.validate_and_normalize("https://evil.com/connections")
+    end
+
+    test "protocol-relative URL is rejected" do
+      assert {:error, :external_url} =
+               BookmarkPolicy.validate_and_normalize("//evil.com/connections")
+    end
+
+    test "path traversal is rejected" do
+      assert {:error, :path_traversal} =
+               BookmarkPolicy.validate_and_normalize("/connections/../secrets")
+    end
+
+    test "non-bookmarkable path is rejected" do
+      assert {:error, :not_bookmarkable} =
+               BookmarkPolicy.validate_and_normalize("/connections/new")
+
+      assert {:error, :not_bookmarkable} =
+               BookmarkPolicy.validate_and_normalize("/v/audience-slug")
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # BookmarkPolicy query parameter allowlist — Finding 3
+  # ---------------------------------------------------------------------------
+
+  describe "BookmarkPolicy query parameter allowlist" do
+    alias Contexla.Platform.Web.BookmarkPolicy
+
+    test "monitor_id query param is preserved in normalized URL" do
+      assert {:ok, url} =
+               BookmarkPolicy.validate_and_normalize("/connections?monitor_id=abc123")
+
+      assert url =~ "monitor_id=abc123"
+    end
+
+    test "run_id and tab query params are preserved" do
+      assert {:ok, url} =
+               BookmarkPolicy.validate_and_normalize("/connections?run_id=xyz&tab=logs")
+
+      assert url =~ "run_id=xyz"
+      assert url =~ "tab=logs"
+    end
+
+    test "unknown query params are stripped from stored URL" do
+      assert {:ok, url} =
+               BookmarkPolicy.validate_and_normalize(
+                 "/connections?monitor_id=abc&foo=bar&baz=qux"
+               )
+
+      assert url =~ "monitor_id=abc"
+      refute url =~ "foo=bar"
+      refute url =~ "baz=qux"
+    end
+
+    test "filter_url strips disallowed params from full URL" do
+      url = BookmarkPolicy.filter_url("http://localhost/connections?monitor_id=abc&foo=bar")
+      assert url == "/connections?monitor_id=abc"
+    end
+
+    test "filter_url returns path only when no allowed params remain" do
+      url = BookmarkPolicy.filter_url("http://localhost/connections?foo=bar")
+      assert url == "/connections"
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Role-based bookmark visibility — Finding 5
+  # ---------------------------------------------------------------------------
+
+  describe "role-based bookmark visibility" do
+    test "admin user sees admin-path bookmarks in favorites flyout", %{conn: conn} do
+      admin = admin_fixture()
+      {:ok, _bm} = Identity.add_bookmark(admin.id, "/secrets", "My Secrets")
+      {:ok, _lv, html} = live(conn |> log_in_user(admin), ~p"/")
+      assert html =~ "My Secrets"
+    end
+
+    test "operator user does not see admin-path bookmarks in favorites flyout", %{conn: conn} do
+      user = user_fixture()
+      {:ok, _bm} = Identity.add_bookmark(user.id, "/secrets", "My Secrets")
+      {:ok, _lv, html} = live(conn |> log_in_user(user), ~p"/")
+      refute html =~ "My Secrets"
+    end
+
+    test "operator user sees non-admin bookmarks in favorites flyout", %{conn: conn} do
+      user = user_fixture()
+      {:ok, _bm} = Identity.add_bookmark(user.id, "/connections", "My Connections")
+      {:ok, _lv, html} = live(conn |> log_in_user(user), ~p"/")
+      assert html =~ "My Connections"
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # add_bookmark event server-side URL validation — Finding 2 integration
+  # ---------------------------------------------------------------------------
+
+  describe "add_bookmark event rejects invalid URLs" do
+    test "rejects external URL — does not store bookmark", %{conn: conn} do
+      user = user_fixture()
+      {:ok, lv, _html} = live(conn |> log_in_user(user), ~p"/connections")
+      render_submit(lv, "add_bookmark", %{"url" => "https://evil.com", "name" => "Evil"})
+      assert Identity.list_bookmarks(user.id) == []
+    end
+
+    test "rejects path traversal — does not store bookmark", %{conn: conn} do
+      user = user_fixture()
+      {:ok, lv, _html} = live(conn |> log_in_user(user), ~p"/connections")
+      render_submit(lv, "add_bookmark", %{"url" => "/connections/../admin", "name" => "Traversal"})
+      assert Identity.list_bookmarks(user.id) == []
+    end
+  end
+
+  # ---------------------------------------------------------------------------
   # Regression — existing navigation still works
   # ---------------------------------------------------------------------------
 

@@ -68,12 +68,15 @@ defmodule Contexla.Platform.Web do
         {:noreply, Phoenix.Component.assign(socket, :bookmark_popup_open, false)}
       end
 
-      def handle_event("add_bookmark", %{"url" => url, "name" => name}, socket) do
+      def handle_event("add_bookmark", %{"url" => raw_url, "name" => name}, socket) do
+        trimmed = String.trim(name)
         ctx = socket.assigns[:current_user_context]
 
-        if ctx && ctx.user do
-          trimmed = String.trim(name)
-          if trimmed != "", do: Contexla.Platform.Identity.add_bookmark(ctx.user.id, url, trimmed)
+        with true <- trimmed != "",
+             %{user: %{id: user_id}} <- ctx,
+             {:ok, url} <-
+               Contexla.Platform.Web.BookmarkPolicy.validate_and_normalize(raw_url) do
+          Contexla.Platform.Identity.add_bookmark(user_id, url, trimmed)
         end
 
         {:noreply,
@@ -118,13 +121,19 @@ defmodule Contexla.Platform.Web do
   end
 
   def __reload_bookmarks__(socket) do
+    alias Contexla.Platform.Web.BookmarkPolicy
+
     case socket.assigns[:current_user_context] do
-      %{user: %{id: user_id}} ->
-        Phoenix.Component.assign(
-          socket,
-          :user_bookmarks,
-          Contexla.Platform.Identity.list_bookmarks(user_id)
-        )
+      %{user: %{id: user_id}, role: role} ->
+        bookmarks =
+          user_id
+          |> Contexla.Platform.Identity.list_bookmarks()
+          |> Enum.filter(fn bm ->
+            bm_path = bm.url |> URI.parse() |> Map.get(:path, bm.url)
+            not (BookmarkPolicy.admin_path?(bm_path) and role != :admin)
+          end)
+
+        Phoenix.Component.assign(socket, :user_bookmarks, bookmarks)
 
       _ ->
         socket

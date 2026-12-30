@@ -194,17 +194,27 @@ defmodule Contexla.Platform.Web.UserAuth do
   end
 
   def on_mount(:assign_navigation, _params, _session, socket) do
-    {instances, bookmarks} =
+    alias Contexla.Platform.Web.BookmarkPolicy
+
+    {instances, raw_bookmarks, role} =
       case socket.assigns[:current_user_context] do
         %Contexla.Platform.Identity.UserContext{
-          user: %Contexla.Platform.Identity.User{id: user_id}
+          user: %Contexla.Platform.Identity.User{id: user_id},
+          role: role
         } = ctx ->
           {Contexla.Platform.Applications.list_navigation_instances(ctx),
-           Contexla.Platform.Identity.list_bookmarks(user_id)}
+           Contexla.Platform.Identity.list_bookmarks(user_id),
+           role}
 
         _ ->
-          {[], []}
+          {[], [], nil}
       end
+
+    bookmarks =
+      Enum.filter(raw_bookmarks, fn bm ->
+        bm_path = bm.url |> URI.parse() |> Map.get(:path, bm.url)
+        not (BookmarkPolicy.admin_path?(bm_path) and role != :admin)
+      end)
 
     socket =
       socket
@@ -212,40 +222,16 @@ defmodule Contexla.Platform.Web.UserAuth do
       |> Phoenix.Component.assign(:user_bookmarks, bookmarks)
       |> Phoenix.Component.assign(:bookmark_popup_open, false)
       |> Phoenix.Component.assign(:current_path, "/")
+      |> Phoenix.Component.assign(:current_url, "/")
+      |> Phoenix.Component.assign(:bookmark_mode, :server)
       |> Phoenix.Component.assign(:breadcrumbs, [])
       |> Phoenix.LiveView.attach_hook(:navigation_path, :handle_params, fn _params, url, socket ->
         {:cont,
          socket
          |> Phoenix.Component.assign(:current_path, URI.parse(url).path)
+         |> Phoenix.Component.assign(:current_url, BookmarkPolicy.filter_url(url))
          |> Phoenix.Component.assign(:bookmark_popup_open, false)}
       end)
-
-    {:cont, socket}
-  end
-
-  # Variant of :assign_navigation for LiveViews rendered via live_render/3 (not router-mounted).
-  # Skips the :handle_params hook since attach_hook/4 on :handle_params is only allowed for
-  # router-mounted LiveViews. current_path must be set by the caller via session["current_path"].
-  def on_mount(:assign_surface_navigation, _params, session, socket) do
-    {instances, bookmarks} =
-      case socket.assigns[:current_user_context] do
-        %Contexla.Platform.Identity.UserContext{
-          user: %Contexla.Platform.Identity.User{id: user_id}
-        } = ctx ->
-          {Contexla.Platform.Applications.list_navigation_instances(ctx),
-           Contexla.Platform.Identity.list_bookmarks(user_id)}
-
-        _ ->
-          {[], []}
-      end
-
-    socket =
-      socket
-      |> Phoenix.Component.assign(:navigation_instances, instances)
-      |> Phoenix.Component.assign(:user_bookmarks, bookmarks)
-      |> Phoenix.Component.assign(:bookmark_popup_open, false)
-      |> Phoenix.Component.assign(:current_path, session["current_path"] || "/")
-      |> Phoenix.Component.assign(:breadcrumbs, [])
 
     {:cont, socket}
   end
