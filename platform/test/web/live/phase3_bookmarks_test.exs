@@ -527,12 +527,14 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
       assert html =~ "Home"
     end
 
-    test "Management flyout trigger renders", %{conn: conn} do
+    test "Management section renders as direct links", %{conn: conn} do
       user = user_fixture()
       {:ok, _lv, html} = live(conn |> log_in_user(user), ~p"/")
 
-      assert html =~ ~s(data-sidebar-flyout-toggle="management")
+      refute html =~ ~s(data-sidebar-flyout-toggle="management")
       assert html =~ "Management"
+      assert html =~ ~s(href="/connections")
+      assert html =~ ~s(href="/notifications")
     end
 
     test "Favorites flyout trigger renders", %{conn: conn} do

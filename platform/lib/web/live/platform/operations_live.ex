@@ -51,6 +51,10 @@ defmodule Contexla.Platform.Web.Platform.OperationsLive do
               <span class="hidden text-xs text-text-muted sm:inline">
                 Updated {format_time(@snapshot.captured_at)}
               </span>
+              <%!-- Phase 2 transitional — removed in Phase 4C when System tabs are implemented --%>
+              <UIButton.button href="/admin/jobs" variant="ghost" size="sm">
+                <.icon name="hero-queue-list" class="size-4" /> Job Queue
+              </UIButton.button>
               <UIButton.button phx-click="refresh" size="sm">
                 <.icon name="hero-arrow-path" class="size-4" /> Refresh
               </UIButton.button>

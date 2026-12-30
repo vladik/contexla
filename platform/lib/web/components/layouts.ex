@@ -4,8 +4,6 @@ defmodule Contexla.Platform.Web.Layouts do
 
   embed_templates "layouts/*"
 
-  @management_prefixes ~w(/connections /notifications /settings /operations /admin /browsing /secrets)
-
   attr :flash, :map, required: true
   attr :current_user_context, :map, default: nil
   attr :current_path, :string, default: "/"
@@ -91,7 +89,7 @@ defmodule Contexla.Platform.Web.Layouts do
           aria-label="Platform navigation"
         >
           <%!-- Favorites trigger: open/close is pure JS (installSidebarFlyouts).
-               No phx-click here — bookmark events all go to BookmarksComponent. --%>
+               No phx-click here — bookmark events all go via HTTP POST forms. --%>
           <button
             type="button"
             data-sidebar-row
@@ -106,11 +104,12 @@ defmodule Contexla.Platform.Web.Layouts do
             <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Favorites</span>
           </button>
 
+          <hr class="mx-3 my-1 border-border" data-sidebar-collapsed-only />
           <p
             class="px-4 pb-1 pt-3 text-[9px] font-semibold uppercase tracking-[0.18em] text-text-muted"
             data-sidebar-expanded
           >
-            Platform
+            Workspace
           </p>
 
           <a
@@ -173,6 +172,38 @@ defmodule Contexla.Platform.Web.Layouts do
             <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Approvals</span>
           </a>
 
+          <hr class="mx-3 my-1 border-border" data-sidebar-collapsed-only />
+          <p
+            class="px-4 pb-1 pt-3 text-[9px] font-semibold uppercase tracking-[0.18em] text-text-muted"
+            data-sidebar-expanded
+          >
+            Management
+          </p>
+
+          <a
+            href="/connections"
+            data-sidebar-row
+            data-tooltip="Connections"
+            data-tooltip-position="side"
+            aria-current={if String.starts_with?(@current_path, "/connections"), do: "page"}
+            class={nav_item_class(String.starts_with?(@current_path, "/connections"))}
+          >
+            <.icon name="hero-link" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Connections</span>
+          </a>
+
+          <a
+            href="/notifications"
+            data-sidebar-row
+            data-tooltip="Notifications"
+            data-tooltip-position="side"
+            aria-current={if String.starts_with?(@current_path, "/notifications"), do: "page"}
+            class={nav_item_class(String.starts_with?(@current_path, "/notifications"))}
+          >
+            <.icon name="hero-bell" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Notifications</span>
+          </a>
+
           <a
             href="/activities"
             data-sidebar-row
@@ -185,22 +216,75 @@ defmodule Contexla.Platform.Web.Layouts do
             <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Activity</span>
           </a>
 
-          <button
-            type="button"
-            data-sidebar-row
-            data-sidebar-flyout-toggle="management"
-            data-tooltip="Management"
-            data-tooltip-position="side"
-            aria-expanded="false"
-            aria-controls="sidebar-flyout-management"
-            class={nav_item_class(management_active?(@current_path))}
-          >
-            <.icon name="hero-wrench-screwdriver" class="size-4 shrink-0" />
-            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Management</span>
-            <span data-sidebar-expanded class="ml-auto shrink-0 text-text-muted">
-              <.icon name="hero-chevron-right" class="size-3" />
-            </span>
-          </button>
+          <div :if={@current_user_context.role == :admin}>
+            <hr class="mx-3 my-1 border-border" data-sidebar-collapsed-only />
+            <p
+              class="px-4 pb-1 pt-3 text-[9px] font-semibold uppercase tracking-[0.18em] text-text-muted"
+              data-sidebar-expanded
+            >
+              Administration
+            </p>
+
+            <a
+              href="/admin/users"
+              data-sidebar-row
+              data-tooltip="Users"
+              data-tooltip-position="side"
+              aria-current={if String.starts_with?(@current_path, "/admin/users"), do: "page"}
+              class={nav_item_class(String.starts_with?(@current_path, "/admin/users"))}
+            >
+              <.icon name="hero-users" class="size-4 shrink-0" />
+              <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Users</span>
+            </a>
+
+            <a
+              href="/secrets"
+              data-sidebar-row
+              data-tooltip="Secrets"
+              data-tooltip-position="side"
+              aria-current={if String.starts_with?(@current_path, "/secrets"), do: "page"}
+              class={nav_item_class(String.starts_with?(@current_path, "/secrets"))}
+            >
+              <.icon name="hero-key" class="size-4 shrink-0" />
+              <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Secrets</span>
+            </a>
+
+            <a
+              href="/browsing/browser-profiles"
+              data-sidebar-row
+              data-tooltip="Browsing"
+              data-tooltip-position="side"
+              aria-current={if String.starts_with?(@current_path, "/browsing"), do: "page"}
+              class={nav_item_class(String.starts_with?(@current_path, "/browsing"))}
+            >
+              <.icon name="hero-globe-alt" class="size-4 shrink-0" />
+              <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Browsing</span>
+            </a>
+
+            <a
+              href="/settings"
+              data-sidebar-row
+              data-tooltip="Settings"
+              data-tooltip-position="side"
+              aria-current={if @current_path == "/settings", do: "page"}
+              class={nav_item_class(@current_path == "/settings")}
+            >
+              <.icon name="hero-cog-6-tooth" class="size-4 shrink-0" />
+              <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Settings</span>
+            </a>
+
+            <a
+              href="/operations"
+              data-sidebar-row
+              data-tooltip="System"
+              data-tooltip-position="side"
+              aria-current={if system_active?(@current_path), do: "page"}
+              class={nav_item_class(system_active?(@current_path))}
+            >
+              <.icon name="hero-command-line" class="size-4 shrink-0" />
+              <span data-sidebar-expanded class="min-w-0 flex-1 truncate">System</span>
+            </a>
+          </div>
         </nav>
 
         <div class="shrink-0 border-t border-border px-3 py-2">
@@ -402,88 +486,6 @@ defmodule Contexla.Platform.Web.Layouts do
         </div>
       </div>
 
-      <%!-- Management flyout panel --%>
-      <div
-        id="sidebar-flyout-management"
-        data-sidebar-flyout="management"
-        class="fixed inset-y-0 z-50 w-56 overflow-y-auto border-r border-border bg-surface shadow-xl hidden"
-        aria-label="Management"
-        aria-hidden="true"
-        inert
-      >
-        <div class="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
-          <span class="text-sm font-semibold text-text">Management</span>
-          <button
-            type="button"
-            data-sidebar-flyout-close
-            class="grid size-7 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
-            aria-label="Close management panel"
-          >
-            <.icon name="hero-x-mark" class="size-4" />
-          </button>
-        </div>
-        <nav class="p-2" aria-label="Management navigation">
-          <p class="px-2.5 pb-1 pt-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-text-muted">
-            Resources
-          </p>
-          <a
-            href="/connections"
-            class={flyout_item_class(String.starts_with?(@current_path, "/connections"))}
-          >
-            <.icon name="hero-link" class="size-4 shrink-0" /> Connections
-          </a>
-          <a
-            :if={@current_user_context.role == :admin}
-            href="/secrets"
-            class={flyout_item_class(String.starts_with?(@current_path, "/secrets"))}
-          >
-            <.icon name="hero-key" class="size-4 shrink-0" /> Secrets
-          </a>
-          <a
-            :if={@current_user_context.role == :admin}
-            href="/browsing/browser-profiles"
-            class={flyout_item_class(String.starts_with?(@current_path, "/browsing"))}
-          >
-            <.icon name="hero-globe-alt" class="size-4 shrink-0" /> Browsing
-          </a>
-          <a
-            href="/notifications"
-            class={flyout_item_class(String.starts_with?(@current_path, "/notifications"))}
-          >
-            <.icon name="hero-bell" class="size-4 shrink-0" /> Notifications
-          </a>
-
-          <div :if={@current_user_context.role == :admin}>
-            <p class="px-2.5 pb-1 pt-3 text-[9px] font-semibold uppercase tracking-[0.18em] text-text-muted">
-              Administration
-            </p>
-            <a
-              href="/admin/users"
-              class={flyout_item_class(String.starts_with?(@current_path, "/admin/users"))}
-            >
-              <.icon name="hero-users" class="size-4 shrink-0" /> Users
-            </a>
-            <a
-              href="/operations"
-              class={flyout_item_class(String.starts_with?(@current_path, "/operations"))}
-            >
-              <.icon name="hero-command-line" class="size-4 shrink-0" /> Operations
-            </a>
-            <a
-              href="/admin/jobs"
-              class={flyout_item_class(String.starts_with?(@current_path, "/admin/jobs"))}
-            >
-              <.icon name="hero-queue-list" class="size-4 shrink-0" /> Job Queue
-            </a>
-            <a
-              href="/settings"
-              class={flyout_item_class(@current_path == "/settings")}
-            >
-              <.icon name="hero-cog-6-tooth" class="size-4 shrink-0" /> Platform Settings
-            </a>
-          </div>
-        </nav>
-      </div>
       <button
         id="sidebar-flyout-backdrop"
         type="button"
@@ -759,24 +761,16 @@ defmodule Contexla.Platform.Web.Layouts do
     ]
   end
 
-  defp flyout_item_class(active?) do
-    [
-      "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs transition-colors",
-      if(active?,
-        do: "bg-primary-subtle font-medium text-primary",
-        else: "text-text-muted hover:bg-surface-raised hover:text-text"
-      )
-    ]
-  end
-
   defp instance_active?(current_path, instance_id),
     do: String.starts_with?(current_path, "/applications/#{instance_id}")
 
   defp applications_active?(current_path),
-    do: current_path == "/applications"
+    do: String.starts_with?(current_path, "/applications")
 
-  defp management_active?(current_path),
-    do: Enum.any?(@management_prefixes, &String.starts_with?(current_path, &1))
+  defp system_active?(current_path),
+    do:
+      String.starts_with?(current_path, "/operations") or
+        String.starts_with?(current_path, "/admin/jobs")
 
   defp favorites_active?(user_bookmarks, current_url),
     do: Enum.any?(user_bookmarks, fn bm -> bm.url == current_url end)

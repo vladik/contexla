@@ -10,47 +10,52 @@ defmodule Contexla.Platform.Test.Web.NavigationPhase2Test do
       %{conn: log_in_user(conn, admin)}
     end
 
-    test "shows all primary nav links", %{conn: conn} do
+    test "shows Workspace section links", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/")
 
       assert html =~ ~s(href="/")
       assert html =~ ~s(href="/applications")
       assert html =~ ~s(href="/views")
-    end
-
-    test "shows all work nav links", %{conn: conn} do
-      {:ok, _view, html} = live(conn, ~p"/")
-
       assert html =~ ~s(href="/agent")
       assert html =~ ~s(href="/approvals")
+    end
+
+    test "shows Management section links directly in sidebar", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/")
+
+      assert html =~ ~s(href="/connections")
+      assert html =~ ~s(href="/notifications")
       assert html =~ ~s(href="/activities")
     end
 
-    test "shows Management flyout trigger", %{conn: conn} do
-      {:ok, _view, html} = live(conn, ~p"/")
-
-      assert html =~ ~s(data-sidebar-flyout-toggle="management")
-      assert html =~ "Management"
-    end
-
-    test "shows admin-only flyout links for admin", %{conn: conn} do
+    test "shows Administration section links for admin", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/")
 
       assert html =~ ~s(href="/secrets")
       assert html =~ ~s(href="/browsing/browser-profiles")
       assert html =~ ~s(href="/admin/users")
       assert html =~ ~s(href="/operations")
-      assert html =~ ~s(href="/admin/jobs")
       assert html =~ ~s(href="/settings")
     end
 
-    test "does not render individual nav links for managed sections in sidebar", %{conn: conn} do
+    test "does not show Management flyout trigger", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/")
 
-      # These are now only in the flyout, not as top-level sidebar nav items
-      # (the flyout panel is in the DOM but hidden; the sidebar nav should not have them as direct <a> items)
-      refute html =~ ~s(<a\nhref="/connections")
-      refute html =~ ~s(<a\nhref="/notifications")
+      refute html =~ ~s(data-sidebar-flyout-toggle="management")
+    end
+
+    test "keeps Favorites flyout trigger", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/")
+
+      assert html =~ ~s(data-sidebar-flyout-toggle="favorites")
+    end
+
+    test "shows section headings", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/")
+
+      assert html =~ "Workspace"
+      assert html =~ "Management"
+      assert html =~ "Administration"
     end
 
     test "Home link is active on /", %{conn: conn} do
@@ -66,7 +71,7 @@ defmodule Contexla.Platform.Test.Web.NavigationPhase2Test do
       %{conn: log_in_user(conn, user)}
     end
 
-    test "shows primary and work nav links", %{conn: conn} do
+    test "shows Workspace and Management section links", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/")
 
       assert html =~ ~s(href="/")
@@ -74,53 +79,56 @@ defmodule Contexla.Platform.Test.Web.NavigationPhase2Test do
       assert html =~ ~s(href="/views")
       assert html =~ ~s(href="/agent")
       assert html =~ ~s(href="/approvals")
+      assert html =~ ~s(href="/connections")
+      assert html =~ ~s(href="/notifications")
       assert html =~ ~s(href="/activities")
     end
 
-    test "shows Management trigger", %{conn: conn} do
-      {:ok, _view, html} = live(conn, ~p"/")
-
-      assert html =~ ~s(data-sidebar-flyout-toggle="management")
-    end
-
-    test "does not show admin-only flyout links for operator", %{conn: conn} do
+    test "does not show Administration section for operator", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/")
 
       refute html =~ ~s(href="/secrets")
       refute html =~ ~s(href="/browsing/browser-profiles")
       refute html =~ ~s(href="/admin/users")
       refute html =~ ~s(href="/operations")
-      refute html =~ ~s(href="/admin/jobs")
       refute html =~ ~s(href="/settings")
     end
 
-    test "shows operator-visible flyout links", %{conn: conn} do
+    test "does not show Administration section heading for operator", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/")
 
-      assert html =~ ~s(href="/connections")
-      assert html =~ ~s(href="/notifications")
+      refute html =~ "Administration"
+    end
+
+    test "does not show Management flyout trigger", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/")
+
+      refute html =~ ~s(data-sidebar-flyout-toggle="management")
     end
   end
 
-  describe "management active state" do
+  describe "active state" do
     setup %{conn: conn} do
       admin = admin_fixture()
       %{conn: log_in_user(conn, admin)}
     end
 
-    test "Management trigger is active on /connections", %{conn: conn} do
+    test "Connections link is active on /connections", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/connections")
 
-      # The management button renders with the active (primary) class when on a management path
       assert html =~ "bg-primary-subtle"
-      assert html =~ ~s(data-sidebar-flyout-toggle="management")
     end
 
-    test "Management trigger is active on /settings", %{conn: conn} do
+    test "Settings link is active on /settings", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/settings")
 
       assert html =~ "bg-primary-subtle"
-      assert html =~ ~s(data-sidebar-flyout-toggle="management")
+    end
+
+    test "System link is active on /operations", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/operations")
+
+      assert html =~ "bg-primary-subtle"
     end
   end
 
@@ -133,8 +141,6 @@ defmodule Contexla.Platform.Test.Web.NavigationPhase2Test do
     test "Applications link is not active on /", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/")
 
-      # Home at / should be active, not Applications
-      # The home link has aria-current="page"; verify Applications link does not
       assert html =~ ~s(href="/" ) and html =~ ~s(aria-current="page")
     end
 

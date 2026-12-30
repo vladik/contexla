@@ -246,6 +246,9 @@
 .shell-sidebar.is-collapsed [data-sidebar-expand-icon],
 .sidebar-collapsed .shell-sidebar [data-sidebar-expand-icon] { display: block; }
 [data-sidebar-expand-icon] { display: none; }
+[data-sidebar-collapsed-only] { display: none; }
+.shell-sidebar.is-collapsed [data-sidebar-collapsed-only],
+.sidebar-collapsed .shell-sidebar [data-sidebar-collapsed-only] { display: block; }
 
 .shell-sidebar.is-mobile-open {
   position: fixed;
