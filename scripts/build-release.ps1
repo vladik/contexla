@@ -87,8 +87,22 @@ CONTEXLA_TOPOLOGY=standalone
     Write-Host "Sample configuration: examples\.env.contexla.sample"
 
     Write-Host "Creating distribution ZIP: $zipPath"
-    Compress-Archive -Path "$releasePath\*" -DestinationPath $zipPath -Force
-    Write-Host "Distribution package: $zipPath"
+    # Compress-Archive may throw on Dispose() on Windows when DLLs from the release
+    # directory have user-mapped sections open during compression. The archive is still
+    # written correctly; verify it rather than treating the exception as fatal.
+    try {
+      Compress-Archive -Path "$releasePath\*" -DestinationPath $zipPath -Force
+    } catch {
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      try {
+        $a = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+        $a.Dispose()
+      } catch {
+        throw "Compress-Archive failed and produced an invalid archive: $_"
+      }
+    }
+    $sizeMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
+    Write-Host "Distribution package: $zipPath ($sizeMB MB)"
   }
 } finally {
   Pop-Location
