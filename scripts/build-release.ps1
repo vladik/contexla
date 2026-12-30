@@ -147,22 +147,17 @@ CONTEXLA_TOPOLOGY=standalone
     Write-Host "Sample configuration: examples\.env.contexla.sample"
 
     Write-Host "Creating distribution ZIP: $zipPath"
-    $archiveException = $null
-    try {
-      Compress-Archive -Path "$releasePath\*" -DestinationPath $zipPath -Force
-    } catch {
-      $archiveException = $_
-    }
+    # Use ZipFile.CreateFromDirectory — Compress-Archive with a wildcard on PowerShell 5.1
+    # silently drops subdirectories when the glob expands to too many items.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory(
+      $releasePath,
+      $zipPath,
+      [System.IO.Compression.CompressionLevel]::Optimal,
+      $false
+    )
 
-    # Validate by decompressing every entry regardless of whether Compress-Archive threw.
-    # On Windows, Compress-Archive may throw on Dispose() when release DLLs have
-    # user-mapped sections open during compression; the archive is typically still
-    # written correctly in that case. Full extraction catches genuine corruption.
     Assert-ArchiveValid $zipPath
-
-    if ($archiveException) {
-      Write-Host "Note: Compress-Archive threw during finalization (Windows DLL locking); archive passed full extraction."
-    }
 
     $sizeMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
     Write-Host "Distribution package: $zipPath ($sizeMB MB)"
