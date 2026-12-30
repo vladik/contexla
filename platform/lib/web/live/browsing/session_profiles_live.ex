@@ -23,11 +23,8 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
       case socket.assigns.live_action do
         :index ->
           socket
-          |> assign(:page_title, "Session Profiles")
-          |> assign(:breadcrumbs, [
-            %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Session Profiles", href: nil}
-          ])
+          |> assign(:page_title, "Browsing")
+          |> assign(:breadcrumbs, [%{label: "Browsing", href: nil}])
           |> assign(:editing, nil)
           |> assign(:form, nil)
           |> load_sessions()
@@ -36,8 +33,7 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
           socket
           |> assign(:page_title, "New Session Profile")
           |> assign(:breadcrumbs, [
-            %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Session Profiles", href: "/browsing/session-profiles"},
+            %{label: "Browsing", href: "/browsing/session-profiles"},
             %{label: "New", href: nil}
           ])
           |> assign(:editing, %Session{})
@@ -49,8 +45,7 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
               socket
               |> assign(:page_title, session.name)
               |> assign(:breadcrumbs, [
-                %{label: "Browsing", href: "/browsing/browser-profiles"},
-                %{label: "Session Profiles", href: "/browsing/session-profiles"},
+                %{label: "Browsing", href: "/browsing/session-profiles"},
                 %{label: session.name, href: nil}
               ])
               |> assign(:editing, session)
@@ -122,7 +117,7 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="session-profiles-header" icon="hero-user-circle">
-            Session Profiles
+            Browsing
             <:subtitle>Reusable visitor state: identity, scenario, cookies, and storage</:subtitle>
             <:actions>
               <UIButton.button
@@ -148,49 +143,56 @@ defmodule Contexla.Platform.Web.Browsing.SessionProfilesLive do
         <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
-          <div
+          <.empty_state
             :if={@sessions == []}
-            class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted"
+            icon="hero-user-circle"
+            title="No session profiles yet"
+            description="Create one to compose an identity and scenario into reusable visitor state."
+          />
+          <div
+            :if={@sessions != []}
+            class="overflow-hidden rounded-xl border border-border bg-surface"
           >
-            No session profiles yet. Create one to compose an identity and scenario into reusable visitor state.
-          </div>
-
-          <div :if={@sessions != []} class="divide-y divide-border rounded-lg border border-border">
-            <div :for={session <- @sessions} class="flex items-center justify-between gap-3 px-4 py-3">
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-text">{session.name}</span>
-                  <span class={[
-                    "rounded px-1.5 py-0.5 text-xs",
-                    if(session.access_mode == :shared,
-                      do: "bg-green-50 text-green-700",
-                      else: "bg-surface-raised text-text-muted"
-                    )
-                  ]}>
-                    {session.access_mode}
-                  </span>
+            <div class="divide-y divide-border">
+              <div
+                :for={session <- @sessions}
+                class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-raised"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-text">{session.name}</span>
+                    <span class={[
+                      "rounded px-1.5 py-0.5 text-xs",
+                      if(session.access_mode == :shared,
+                        do: "bg-green-50 text-green-700",
+                        else: "bg-surface-raised text-text-muted"
+                      )
+                    ]}>
+                      {session.access_mode}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 text-xs text-text-muted">
+                    {session_summary(session)}
+                  </div>
                 </div>
-                <div class="mt-0.5 text-xs text-text-muted">
-                  {session_summary(session)}
+                <div class="flex shrink-0 items-center gap-2">
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    navigate={"/browsing/session-profiles/#{session.id}/edit"}
+                  >
+                    Edit
+                  </UIButton.button>
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    phx-click="delete"
+                    phx-value-id={session.id}
+                    data-confirm="Delete this session profile?"
+                  >
+                    Delete
+                  </UIButton.button>
                 </div>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  navigate={"/browsing/session-profiles/#{session.id}/edit"}
-                >
-                  Edit
-                </UIButton.button>
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  phx-click="delete"
-                  phx-value-id={session.id}
-                  data-confirm="Delete this session profile?"
-                >
-                  Delete
-                </UIButton.button>
               </div>
             </div>
           </div>

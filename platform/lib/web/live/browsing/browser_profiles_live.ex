@@ -20,11 +20,8 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
       case socket.assigns.live_action do
         :index ->
           socket
-          |> assign(:page_title, "Browser Profiles")
-          |> assign(:breadcrumbs, [
-            %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Browser Profiles", href: nil}
-          ])
+          |> assign(:page_title, "Browsing")
+          |> assign(:breadcrumbs, [%{label: "Browsing", href: nil}])
           |> assign(:editing, nil)
           |> assign(:form, nil)
           |> load_profiles()
@@ -34,7 +31,6 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
           |> assign(:page_title, "New Browser Profile")
           |> assign(:breadcrumbs, [
             %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Browser Profiles", href: "/browsing/browser-profiles"},
             %{label: "New", href: nil}
           ])
           |> assign(:editing, %Browser{})
@@ -47,7 +43,6 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
               |> assign(:page_title, profile.name)
               |> assign(:breadcrumbs, [
                 %{label: "Browsing", href: "/browsing/browser-profiles"},
-                %{label: "Browser Profiles", href: "/browsing/browser-profiles"},
                 %{label: profile.name, href: nil}
               ])
               |> assign(:editing, profile)
@@ -113,7 +108,7 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="browser-profiles-header" icon="hero-device-phone-mobile">
-            Browser Profiles
+            Browsing
             <:subtitle>Device and viewport configurations for browser-based execution</:subtitle>
             <:actions>
               <UIButton.button
@@ -139,44 +134,51 @@ defmodule Contexla.Platform.Web.Browsing.BrowserProfilesLive do
         <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
-          <div
+          <.empty_state
             :if={@profiles == []}
-            class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted"
+            icon="hero-device-phone-mobile"
+            title="No browser profiles yet"
+            description="Create one to define device and viewport settings."
+          />
+          <div
+            :if={@profiles != []}
+            class="overflow-hidden rounded-xl border border-border bg-surface"
           >
-            No browser profiles yet. Create one to define device and viewport settings.
-          </div>
-
-          <div :if={@profiles != []} class="divide-y divide-border rounded-lg border border-border">
-            <div :for={profile <- @profiles} class="flex items-center justify-between gap-3 px-4 py-3">
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-text">{profile.name}</span>
-                  <span
-                    :if={profile.preset}
-                    class="rounded bg-surface-raised px-1.5 py-0.5 text-xs text-text-muted"
-                  >{profile.preset}</span>
+            <div class="divide-y divide-border">
+              <div
+                :for={profile <- @profiles}
+                class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-raised"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-text">{profile.name}</span>
+                    <span
+                      :if={profile.preset}
+                      class="rounded bg-surface-raised px-1.5 py-0.5 text-xs text-text-muted"
+                    >{profile.preset}</span>
+                  </div>
+                  <div class="mt-0.5 text-xs text-text-muted">
+                    {viewport_summary(profile)}
+                  </div>
                 </div>
-                <div class="mt-0.5 text-xs text-text-muted">
-                  {viewport_summary(profile)}
+                <div class="flex shrink-0 items-center gap-2">
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    navigate={"/browsing/browser-profiles/#{profile.id}/edit"}
+                  >
+                    Edit
+                  </UIButton.button>
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    phx-click="delete"
+                    phx-value-id={profile.id}
+                    data-confirm="Delete this browser profile?"
+                  >
+                    Delete
+                  </UIButton.button>
                 </div>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  navigate={"/browsing/browser-profiles/#{profile.id}/edit"}
-                >
-                  Edit
-                </UIButton.button>
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  phx-click="delete"
-                  phx-value-id={profile.id}
-                  data-confirm="Delete this browser profile?"
-                >
-                  Delete
-                </UIButton.button>
               </div>
             </div>
           </div>

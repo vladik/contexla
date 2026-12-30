@@ -24,11 +24,8 @@ defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
       case socket.assigns.live_action do
         :index ->
           socket
-          |> assign(:page_title, "Browser Scenarios")
-          |> assign(:breadcrumbs, [
-            %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Scenarios", href: nil}
-          ])
+          |> assign(:page_title, "Browsing")
+          |> assign(:breadcrumbs, [%{label: "Browsing", href: nil}])
           |> assign(:editing, nil)
           |> assign(:form, nil)
           |> assign(:working_steps, [])
@@ -38,8 +35,7 @@ defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
           socket
           |> assign(:page_title, "New Browser Scenario")
           |> assign(:breadcrumbs, [
-            %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Scenarios", href: "/browsing/scenarios"},
+            %{label: "Browsing", href: "/browsing/scenarios"},
             %{label: "New", href: nil}
           ])
           |> assign(:editing, %BrowserScenario{})
@@ -52,8 +48,7 @@ defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
               socket
               |> assign(:page_title, scenario.name)
               |> assign(:breadcrumbs, [
-                %{label: "Browsing", href: "/browsing/browser-profiles"},
-                %{label: "Scenarios", href: "/browsing/scenarios"},
+                %{label: "Browsing", href: "/browsing/scenarios"},
                 %{label: scenario.name, href: nil}
               ])
               |> assign(:editing, scenario)
@@ -201,7 +196,7 @@ defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="scenarios-header" icon="hero-play">
-            Browser Scenarios
+            Browsing
             <:subtitle>Versioned, reusable sequences of browser actions</:subtitle>
             <:actions>
               <UIButton.button
@@ -227,54 +222,58 @@ defmodule Contexla.Platform.Web.Browsing.ScenariosLive do
         <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
-          <div
+          <.empty_state
             :if={@scenarios == []}
-            class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted"
+            icon="hero-play"
+            title="No browser scenarios yet"
+            description="Create one to define reusable browser action sequences."
+          />
+          <div
+            :if={@scenarios != []}
+            class="overflow-hidden rounded-xl border border-border bg-surface"
           >
-            No browser scenarios yet. Create one to define reusable browser action sequences.
-          </div>
-
-          <div :if={@scenarios != []} class="divide-y divide-border rounded-lg border border-border">
-            <div
-              :for={scenario <- @scenarios}
-              class="flex items-center justify-between gap-3 px-4 py-3"
-            >
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-text">{scenario.name}</span>
-                  <span class="rounded bg-surface-raised px-1.5 py-0.5 text-xs text-text-muted">v{scenario.version}</span>
-                  <span class={[
-                    "rounded px-1.5 py-0.5 text-xs",
-                    if(scenario.access_mode == :shared,
-                      do: "bg-green-50 text-green-700",
-                      else: "bg-surface-raised text-text-muted"
-                    )
-                  ]}>
-                    {scenario.access_mode}
-                  </span>
+            <div class="divide-y divide-border">
+              <div
+                :for={scenario <- @scenarios}
+                class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-raised"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-text">{scenario.name}</span>
+                    <span class="rounded bg-surface-raised px-1.5 py-0.5 text-xs text-text-muted">v{scenario.version}</span>
+                    <span class={[
+                      "rounded px-1.5 py-0.5 text-xs",
+                      if(scenario.access_mode == :shared,
+                        do: "bg-green-50 text-green-700",
+                        else: "bg-surface-raised text-text-muted"
+                      )
+                    ]}>
+                      {scenario.access_mode}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 text-xs text-text-muted">
+                    {length(scenario.steps)} step{if length(scenario.steps) != 1, do: "s"}
+                    {if scenario.description, do: " · #{scenario.description}"}
+                  </div>
                 </div>
-                <div class="mt-0.5 text-xs text-text-muted">
-                  {length(scenario.steps)} step{if length(scenario.steps) != 1, do: "s"}
-                  {if scenario.description, do: " · #{scenario.description}"}
+                <div class="flex shrink-0 items-center gap-2">
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    navigate={"/browsing/scenarios/#{scenario.id}/edit"}
+                  >
+                    Edit
+                  </UIButton.button>
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    phx-click="delete"
+                    phx-value-id={scenario.id}
+                    data-confirm="Delete this scenario?"
+                  >
+                    Delete
+                  </UIButton.button>
                 </div>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  navigate={"/browsing/scenarios/#{scenario.id}/edit"}
-                >
-                  Edit
-                </UIButton.button>
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  phx-click="delete"
-                  phx-value-id={scenario.id}
-                  data-confirm="Delete this scenario?"
-                >
-                  Delete
-                </UIButton.button>
               </div>
             </div>
           </div>

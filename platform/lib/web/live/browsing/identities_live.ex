@@ -21,11 +21,8 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
       case socket.assigns.live_action do
         :index ->
           socket
-          |> assign(:page_title, "Identities")
-          |> assign(:breadcrumbs, [
-            %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Identities", href: nil}
-          ])
+          |> assign(:page_title, "Browsing")
+          |> assign(:breadcrumbs, [%{label: "Browsing", href: nil}])
           |> assign(:editing, nil)
           |> assign(:form, nil)
           |> load_identities()
@@ -34,8 +31,7 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
           socket
           |> assign(:page_title, "New Identity")
           |> assign(:breadcrumbs, [
-            %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Identities", href: "/browsing/identities"},
+            %{label: "Browsing", href: "/browsing/identities"},
             %{label: "New", href: nil}
           ])
           |> assign(:editing, %Identity{})
@@ -47,8 +43,7 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
               socket
               |> assign(:page_title, identity.name)
               |> assign(:breadcrumbs, [
-                %{label: "Browsing", href: "/browsing/browser-profiles"},
-                %{label: "Identities", href: "/browsing/identities"},
+                %{label: "Browsing", href: "/browsing/identities"},
                 %{label: identity.name, href: nil}
               ])
               |> assign(:editing, identity)
@@ -134,7 +129,7 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="identities-header" icon="hero-identification">
-            Identities
+            Browsing
             <:subtitle>Authentication credentials for browser-based executions</:subtitle>
             <:actions>
               <UIButton.button
@@ -160,61 +155,65 @@ defmodule Contexla.Platform.Web.Browsing.IdentitiesLive do
         <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
-          <div
+          <.empty_state
             :if={@identities == []}
-            class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted"
+            icon="hero-identification"
+            title="No identities yet"
+            description="Create one to authenticate browser-based executions."
+          />
+          <div
+            :if={@identities != []}
+            class="overflow-hidden rounded-xl border border-border bg-surface"
           >
-            No identities yet. Create one to authenticate browser-based executions.
-          </div>
-
-          <div :if={@identities != []} class="divide-y divide-border rounded-lg border border-border">
-            <div
-              :for={identity <- @identities}
-              class="flex items-center justify-between gap-3 px-4 py-3"
-            >
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-text">{identity.name}</span>
-                  <span class={[
-                    "rounded px-1.5 py-0.5 text-xs",
-                    if(identity.mode == :trusted,
-                      do: "bg-amber-100 text-amber-700",
-                      else: "bg-surface-raised text-text-muted"
-                    )
-                  ]}>
-                    {identity.mode}
-                  </span>
-                  <span class={[
-                    "rounded px-1.5 py-0.5 text-xs",
-                    if(identity.access_mode == :shared,
-                      do: "bg-green-50 text-green-700",
-                      else: "bg-surface-raised text-text-muted"
-                    )
-                  ]}>
-                    {identity.access_mode}
-                  </span>
+            <div class="divide-y divide-border">
+              <div
+                :for={identity <- @identities}
+                class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-raised"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-text">{identity.name}</span>
+                    <span class={[
+                      "rounded px-1.5 py-0.5 text-xs",
+                      if(identity.mode == :trusted,
+                        do: "bg-amber-100 text-amber-700",
+                        else: "bg-surface-raised text-text-muted"
+                      )
+                    ]}>
+                      {identity.mode}
+                    </span>
+                    <span class={[
+                      "rounded px-1.5 py-0.5 text-xs",
+                      if(identity.access_mode == :shared,
+                        do: "bg-green-50 text-green-700",
+                        else: "bg-surface-raised text-text-muted"
+                      )
+                    ]}>
+                      {identity.access_mode}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 text-xs text-text-muted">
+                    {identity_method_summary(identity.config)}
+                  </div>
                 </div>
-                <div class="mt-0.5 text-xs text-text-muted">
-                  {identity_method_summary(identity.config)}
+                <div class="flex shrink-0 items-center gap-2">
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    navigate={"/browsing/identities/#{identity.id}/edit"}
+                  >
+                    Edit
+                  </UIButton.button>
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    phx-click="delete"
+                    phx-value-id={identity.id}
+                    data-confirm="Delete this identity?"
+                  >
+                    Delete
+                  </UIButton.button>
                 </div>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  navigate={"/browsing/identities/#{identity.id}/edit"}
-                >
-                  Edit
-                </UIButton.button>
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  phx-click="delete"
-                  phx-value-id={identity.id}
-                  data-confirm="Delete this identity?"
-                >
-                  Delete
-                </UIButton.button>
               </div>
             </div>
           </div>

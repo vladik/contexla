@@ -22,18 +22,14 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
         :index ->
           socket
           |> assign(:page_title, "Users")
-          |> assign(:breadcrumbs, [
-            %{label: "Administration", href: "/admin"},
-            %{label: "Users", href: nil}
-          ])
+          |> assign(:breadcrumbs, [%{label: "Users", href: nil}])
           |> assign(:selected_user, nil)
 
         :new ->
           socket
           |> assign(:page_title, "New user")
           |> assign(:breadcrumbs, [
-            %{label: "Administration", href: "/admin"},
-            %{label: "Users", href: "/admin/users"},
+            %{label: "Users", href: ~p"/admin/users"},
             %{label: "New user", href: nil}
           ])
           |> assign(:selected_user, nil)
@@ -45,8 +41,7 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
           socket
           |> assign(:page_title, user.name || user.email)
           |> assign(:breadcrumbs, [
-            %{label: "Administration", href: "/admin"},
-            %{label: "Users", href: "/admin/users"},
+            %{label: "Users", href: ~p"/admin/users"},
             %{label: user.name || user.email, href: nil}
           ])
           |> assign(:selected_user, user)
@@ -82,7 +77,7 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
               </UIButton.button>
               <UIButton.button
                 :if={@live_action != :index}
-                variant="primary"
+                variant="ghost"
                 size="sm"
                 navigate={~p"/admin/users"}
               >
@@ -177,47 +172,49 @@ defmodule Contexla.Platform.Web.Admin.UsersLive do
 
   defp index_view(assigns) do
     ~H"""
-    <div class="overflow-hidden rounded-xl border border-border bg-surface">
+    <div>
       <.empty_state
         :if={@users == []}
         icon="hero-users"
         title="No users yet"
         description="Add the first user with the button above."
       />
-      <div :if={@users != []} class="divide-y divide-border">
-        <.link
-          :for={user <- @users}
-          navigate={~p"/admin/users/#{user.id}/edit"}
-          class="flex items-center gap-3 px-4 py-3 hover:bg-surface-muted"
-        >
-          <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-raised text-text-muted">
-            <.icon name="hero-user" class="size-4" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class={[
-                "truncate text-sm font-medium",
-                user.deactivated_at && "text-text-muted line-through",
-                !user.deactivated_at && "text-text"
-              ]}>
-                {user.email}
-              </span>
-              <.badge variant={role_badge_variant(user.role)}>{user.role}</.badge>
-              <.badge :if={user.is_owner} variant="warning">owner</.badge>
-              <.badge :if={user.deactivated_at} variant="danger">deactivated</.badge>
-              <.badge :if={!user.deactivated_at && user.must_change_password} variant="warning">
-                must change password
-              </.badge>
+      <div :if={@users != []} class="overflow-hidden rounded-xl border border-border bg-surface">
+        <div class="divide-y divide-border">
+          <.link
+            :for={user <- @users}
+            navigate={~p"/admin/users/#{user.id}/edit"}
+            class="flex items-center gap-3 px-4 py-3 hover:bg-surface-raised"
+          >
+            <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-raised text-text-muted">
+              <.icon name="hero-user" class="size-4" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class={[
+                  "truncate text-sm font-medium",
+                  user.deactivated_at && "text-text-muted line-through",
+                  !user.deactivated_at && "text-text"
+                ]}>
+                  {user.email}
+                </span>
+                <.badge variant={role_badge_variant(user.role)}>{user.role}</.badge>
+                <.badge :if={user.is_owner} variant="warning">owner</.badge>
+                <.badge :if={user.deactivated_at} variant="danger">deactivated</.badge>
+                <.badge :if={!user.deactivated_at && user.must_change_password} variant="warning">
+                  must change password
+                </.badge>
+              </div>
+              <p class="mt-0.5 truncate text-xs text-text-muted">
+                {if user.name, do: "#{user.name} · "}joined {Calendar.strftime(
+                  user.inserted_at,
+                  "%Y-%m-%d"
+                )}
+              </p>
             </div>
-            <p class="mt-0.5 truncate text-xs text-text-muted">
-              {if user.name, do: "#{user.name} · "}joined {Calendar.strftime(
-                user.inserted_at,
-                "%Y-%m-%d"
-              )}
-            </p>
-          </div>
-          <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
-        </.link>
+            <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
+          </.link>
+        </div>
       </div>
     </div>
     """

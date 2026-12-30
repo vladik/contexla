@@ -177,155 +177,258 @@ defmodule Contexla.Platform.Web.Secrets.SecretsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="max-w-4xl">
-      <div class="flex items-center justify-between mb-6">
-        <div>
-          <h1 class="text-xl font-semibold">Secrets</h1>
-          <p class="text-sm text-gray-500 mt-1">
-            Encrypted credentials available to connections and tools.
-          </p>
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
+      <.surface flash={assigns[:flash]}>
+        <:header>
+          <.header id="secrets-header" icon="hero-key">
+            Secrets
+            <:subtitle>Encrypted credentials available to connections and tools</:subtitle>
+            <:actions>
+              <UIButton.button
+                :if={@live_action == :index}
+                variant="primary"
+                size="sm"
+                navigate={~p"/secrets/new"}
+              >
+                <.icon name="hero-plus" class="size-4" /> New secret
+              </UIButton.button>
+              <UIButton.button
+                :if={@live_action != :index}
+                variant="ghost"
+                size="sm"
+                navigate={~p"/secrets"}
+              >
+                <.icon name="hero-arrow-left" class="size-4" /> All secrets
+              </UIButton.button>
+            </:actions>
+          </.header>
+        </:header>
+
+        <%= case @live_action do %>
+          <% :index -> %>
+            <.index_view secrets={@secrets} />
+          <% :new -> %>
+            <.new_view form={@create_form} />
+          <% :edit -> %>
+            <.edit_view
+              :if={@selected}
+              secret={@selected}
+              rotate_form={@rotate_form}
+              usages={@usages}
+            />
+        <% end %>
+      </.surface>
+    </Layouts.app>
+    """
+  end
+
+  # ── Index view ────────────────────────────────────────────────────────────────
+
+  attr :secrets, :list, required: true
+
+  defp index_view(assigns) do
+    ~H"""
+    <div>
+      <.empty_state
+        :if={@secrets == []}
+        icon="hero-key"
+        title="No secrets yet"
+        description="Create a secret to store encrypted credentials for connections and tools."
+      />
+      <div :if={@secrets != []} class="overflow-hidden rounded-xl border border-border bg-surface">
+        <div class="divide-y divide-border">
+          <.link
+            :for={s <- @secrets}
+            navigate={~p"/secrets/#{s.id}/edit"}
+            class="flex items-center gap-3 px-4 py-3 hover:bg-surface-raised"
+          >
+            <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-raised text-text-muted">
+              <.icon name="hero-key" class="size-4" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="truncate text-sm font-medium text-text">{s.name}</span>
+                <.badge :if={s.disabled_at} variant="danger">disabled</.badge>
+              </div>
+              <div class="mt-0.5 flex gap-3 text-xs text-text-muted">
+                <span :if={s.description}>{s.description}</span>
+                <span>v{s.version}</span>
+                <span :if={s.expires_at}>expires {Calendar.strftime(s.expires_at, "%Y-%m-%d")}</span>
+              </div>
+            </div>
+            <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
+          </.link>
         </div>
-        <UIButton.button navigate={~p"/secrets/new"} variant="primary" size="sm">New secret</UIButton.button>
+      </div>
+    </div>
+    """
+  end
+
+  # ── New secret view ───────────────────────────────────────────────────────────
+
+  attr :form, :any, required: true
+
+  defp new_view(assigns) do
+    ~H"""
+    <.form for={@form} phx-submit="create">
+      <.form_section
+        title="Secret details"
+        description="The value is encrypted at rest and cannot be retrieved after creation — only rotated."
+      >
+        <.input field={@form[:name]} type="text" label="Name" required />
+        <.input field={@form[:description]} type="text" label="Description" placeholder="Optional" />
+        <.input
+          field={@form[:value_json]}
+          type="textarea"
+          label="Value (JSON object)"
+          required
+          placeholder="{&quot;username&quot;: &quot;api_user&quot;, &quot;password&quot;: &quot;...&quot;}"
+        />
+        <.input
+          field={@form[:expires_at]}
+          type="datetime-local"
+          label="Expires at (optional)"
+        />
+        <:actions>
+          <UIButton.button navigate={~p"/secrets"} variant="ghost" size="sm">Cancel</UIButton.button>
+          <UIButton.button type="submit" variant="primary" size="sm">Create secret</UIButton.button>
+        </:actions>
+      </.form_section>
+    </.form>
+    """
+  end
+
+  # ── Edit secret view ──────────────────────────────────────────────────────────
+
+  attr :secret, :map, required: true
+  attr :rotate_form, :any, required: true
+  attr :usages, :list, required: true
+
+  defp edit_view(assigns) do
+    ~H"""
+    <div class="space-y-5">
+      <div class="flex items-center gap-3">
+        <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-raised text-text-muted">
+          <.icon name="hero-key" class="size-5" />
+        </span>
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-semibold text-text">{@secret.name}</span>
+            <.badge :if={@secret.disabled_at} variant="danger">disabled</.badge>
+          </div>
+          <div class="mt-0.5 flex gap-3 text-xs text-text-muted">
+            <span>Version {@secret.version}</span>
+            <span :if={@secret.description}>{@secret.description}</span>
+            <span :if={@secret.expires_at}>Expires {Calendar.strftime(@secret.expires_at, "%Y-%m-%d")}</span>
+          </div>
+        </div>
       </div>
 
-      <%= if @live_action == :new do %>
-        <div class="bg-white border border-gray-200 rounded-lg p-6 mb-6">
-          <h2 class="font-medium mb-4">Create secret</h2>
-          <.form for={@create_form} phx-submit="create">
-            <.input field={@create_form[:name]} type="text" label="Name" required />
-            <.input field={@create_form[:description]} type="text" label="Description" />
-            <.input
-              field={@create_form[:value_json]}
-              type="textarea"
-              label="Value (JSON object)"
-              required
-              placeholder="{&quot;username&quot;: &quot;api_user&quot;, &quot;password&quot;: &quot;...&quot;}"
-            />
-            <.input
-              field={@create_form[:expires_at]}
-              type="datetime-local"
-              label="Expires at (optional)"
-            />
-            <div class="flex gap-2 mt-4">
-              <UIButton.button type="submit" variant="primary" size="sm">Create</UIButton.button>
-              <UIButton.button navigate={~p"/secrets"} variant="ghost" size="sm">Cancel</UIButton.button>
-            </div>
-          </.form>
+      <%!-- Lifecycle controls --%>
+      <div class="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface px-5 py-4">
+        <div>
+          <p class="text-sm font-semibold text-text">
+            {if @secret.disabled_at, do: "Secret is disabled", else: "Disable secret"}
+          </p>
+          <p class="mt-0.5 text-xs text-text-muted">
+            {if @secret.disabled_at,
+              do: "Re-enable to allow this secret to be used by connections and tools.",
+              else: "Disabling prevents this secret from being used without deleting it."}
+          </p>
         </div>
-      <% end %>
-
-      <%= if @live_action == :edit and @selected do %>
-        <div class="bg-white border border-gray-200 rounded-lg p-6 mb-6">
-          <div class="flex items-start justify-between">
-            <div>
-              <h2 class="font-medium">{@selected.name}</h2>
-              <p :if={@selected.description} class="text-sm text-gray-500">{@selected.description}</p>
-              <div class="flex gap-4 mt-2 text-xs text-gray-400">
-                <span>Version {@selected.version}</span>
-                <span :if={@selected.disabled_at} class="text-red-500">Disabled</span>
-                <span :if={@selected.expires_at}>Expires {@selected.expires_at}</span>
-              </div>
-            </div>
-            <div class="flex gap-2">
-              <%= if @selected.disabled_at do %>
-                <UIButton.button
-                  phx-click="enable"
-                  phx-value-id={@selected.id}
-                  variant="soft"
-                  size="sm"
-                >
-                  Enable
-                </UIButton.button>
-              <% else %>
-                <UIButton.button
-                  phx-click="disable"
-                  phx-value-id={@selected.id}
-                  variant="soft"
-                  size="sm"
-                >
-                  Disable
-                </UIButton.button>
-              <% end %>
-              <UIButton.button
-                phx-click="delete"
-                phx-value-id={@selected.id}
-                variant="danger"
-                size="sm"
-                data-confirm="Delete this secret? This cannot be undone."
-              >
-                Delete
-              </UIButton.button>
-            </div>
-          </div>
-
-          <div class="mt-6 border-t pt-4">
-            <h3 class="text-sm font-medium mb-3">Rotate value</h3>
-            <.form for={@rotate_form} phx-submit="rotate">
-              <input type="hidden" name="rotate[version]" value={@selected.version} />
-              <.input
-                field={@rotate_form[:value_json]}
-                type="textarea"
-                label="New value (JSON object)"
-                placeholder="{&quot;username&quot;: &quot;api_user&quot;, &quot;password&quot;: &quot;...&quot;}"
-              />
-              <UIButton.button type="submit" variant="primary" size="sm" class="mt-3">Rotate</UIButton.button>
-            </.form>
-          </div>
-
-          <div class="mt-6 border-t pt-4">
-            <h3 class="text-sm font-medium mb-3">
-              Assignments ({length(@usages)})
-            </h3>
-            <%= if Enum.empty?(@usages) do %>
-              <p class="text-sm text-gray-400">No assignments yet.</p>
-            <% else %>
-              <table class="w-full text-sm">
-                <thead>
-                  <tr class="text-left text-gray-500 border-b">
-                    <th class="pb-2 pr-4">Resource type</th>
-                    <th class="pb-2 pr-4">Resource ID</th>
-                    <th class="pb-2 pr-4">Slot</th>
-                    <th class="pb-2">Assigned</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr :for={u <- @usages} class="border-b border-gray-100">
-                    <td class="py-2 pr-4 font-mono text-xs">{u.resource_type}</td>
-                    <td class="py-2 pr-4 font-mono text-xs">{u.resource_id}</td>
-                    <td class="py-2 pr-4">{u.slot}</td>
-                    <td class="py-2 text-gray-400 text-xs">{u.inserted_at}</td>
-                  </tr>
-                </tbody>
-              </table>
-            <% end %>
-          </div>
-        </div>
-      <% end %>
-
-      <div class="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
-        <%= if Enum.empty?(@secrets) do %>
-          <div class="p-8 text-center text-gray-400 text-sm">
-            No secrets yet. Create one to get started.
-          </div>
-        <% else %>
-          <div
-            :for={s <- @secrets}
-            class="flex items-center justify-between px-4 py-3 hover:bg-gray-50"
+        <div class="flex gap-2">
+          <UIButton.button
+            :if={@secret.disabled_at}
+            phx-click="enable"
+            phx-value-id={@secret.id}
+            variant="soft"
+            size="sm"
           >
-            <div>
-              <span class="font-medium text-sm">{s.name}</span>
-              <span :if={s.description} class="ml-2 text-xs text-gray-400">{s.description}</span>
-              <div class="flex gap-3 mt-0.5 text-xs text-gray-400">
-                <span>v{s.version}</span>
-                <span :if={s.disabled_at} class="text-red-500">disabled</span>
-                <span :if={s.expires_at}>expires {s.expires_at}</span>
-              </div>
-            </div>
-            <UIButton.button navigate={~p"/secrets/#{s.id}/edit"} variant="ghost" size="sm">
-              Manage
-            </UIButton.button>
-          </div>
-        <% end %>
+            Enable
+          </UIButton.button>
+          <UIButton.button
+            :if={!@secret.disabled_at}
+            phx-click="disable"
+            phx-value-id={@secret.id}
+            variant="soft"
+            size="sm"
+          >
+            Disable
+          </UIButton.button>
+        </div>
+      </div>
+
+      <%!-- Rotate value --%>
+      <.form for={@rotate_form} phx-submit="rotate">
+        <input type="hidden" name="rotate[version]" value={@secret.version} />
+        <.form_section
+          title="Rotate value"
+          description="Replace the encrypted value. The version counter increments on each rotation."
+        >
+          <.input
+            field={@rotate_form[:value_json]}
+            type="textarea"
+            label="New value (JSON object)"
+            placeholder="{&quot;username&quot;: &quot;api_user&quot;, &quot;password&quot;: &quot;...&quot;}"
+          />
+          <:actions>
+            <UIButton.button type="submit" variant="primary" size="sm">Rotate</UIButton.button>
+          </:actions>
+        </.form_section>
+      </.form>
+
+      <%!-- Assignments --%>
+      <.form_section
+        title={"Assignments (#{length(@usages)})"}
+        description="Resources currently using this secret."
+      >
+        <div :if={@usages == []} class="text-sm text-text-muted">No assignments yet.</div>
+        <div :if={@usages != []} class="overflow-hidden rounded-xl border border-border">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-border text-left text-xs text-text-muted">
+                <th class="px-4 py-2 font-medium">Resource type</th>
+                <th class="px-4 py-2 font-medium">Resource ID</th>
+                <th class="px-4 py-2 font-medium">Slot</th>
+                <th class="px-4 py-2 font-medium">Assigned</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-border">
+              <tr :for={u <- @usages}>
+                <td class="px-4 py-2 font-mono text-xs text-text">{u.resource_type}</td>
+                <td class="px-4 py-2 font-mono text-xs text-text-muted">{u.resource_id}</td>
+                <td class="px-4 py-2 text-sm text-text">{u.slot}</td>
+                <td class="px-4 py-2 text-xs text-text-muted">
+                  {Calendar.strftime(u.inserted_at, "%Y-%m-%d")}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </.form_section>
+
+      <%!-- Delete --%>
+      <div class="flex items-center justify-between gap-4 rounded-xl border border-border bg-surface px-5 py-4">
+        <div>
+          <p class="text-sm font-semibold text-text">Delete secret</p>
+          <p class="mt-0.5 text-xs text-text-muted">
+            Permanently removes this secret. Cannot be deleted while assignments exist.
+          </p>
+        </div>
+        <UIButton.button
+          phx-click="delete"
+          phx-value-id={@secret.id}
+          variant="danger"
+          size="sm"
+          data-confirm="Delete this secret? This cannot be undone."
+        >
+          Delete
+        </UIButton.button>
       </div>
     </div>
     """

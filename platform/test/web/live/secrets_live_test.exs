@@ -31,7 +31,7 @@ defmodule Contexla.Platform.Test.Test.Web.Secrets.SecretsLiveTest do
 
       assert {:error, {:live_redirect, %{to: "/secrets"}}} =
                lv
-               |> form("form", %{
+               |> form("form[phx-submit='create']", %{
                  "secret" => %{
                    "name" => "new-cred",
                    "value_json" => ~s({"username": "user1", "password": "pass1"})
@@ -45,7 +45,7 @@ defmodule Contexla.Platform.Test.Test.Web.Secrets.SecretsLiveTest do
 
       result =
         lv
-        |> form("form", %{
+        |> form("form[phx-submit='create']", %{
           "secret" => %{
             "name" => "",
             "value_json" => "{}"

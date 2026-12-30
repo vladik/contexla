@@ -21,11 +21,8 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
       case socket.assigns.live_action do
         :index ->
           socket
-          |> assign(:page_title, "Routing Profiles")
-          |> assign(:breadcrumbs, [
-            %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Routing Profiles", href: nil}
-          ])
+          |> assign(:page_title, "Browsing")
+          |> assign(:breadcrumbs, [%{label: "Browsing", href: nil}])
           |> assign(:editing, nil)
           |> assign(:form, nil)
           |> load_profiles()
@@ -34,8 +31,7 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
           socket
           |> assign(:page_title, "New Routing Profile")
           |> assign(:breadcrumbs, [
-            %{label: "Browsing", href: "/browsing/browser-profiles"},
-            %{label: "Routing Profiles", href: "/browsing/routing-profiles"},
+            %{label: "Browsing", href: "/browsing/routing-profiles"},
             %{label: "New", href: nil}
           ])
           |> assign(:editing, %Routing{})
@@ -47,8 +43,7 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
               socket
               |> assign(:page_title, profile.name)
               |> assign(:breadcrumbs, [
-                %{label: "Browsing", href: "/browsing/browser-profiles"},
-                %{label: "Routing Profiles", href: "/browsing/routing-profiles"},
+                %{label: "Browsing", href: "/browsing/routing-profiles"},
                 %{label: profile.name, href: nil}
               ])
               |> assign(:editing, profile)
@@ -120,7 +115,7 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
       <.surface flash={assigns[:flash]}>
         <:header>
           <.header id="routing-profiles-header" icon="hero-arrows-right-left">
-            Routing Profiles
+            Browsing
             <:subtitle>
               Backend discovery and affinity configuration for load-balanced targets
             </:subtitle>
@@ -148,46 +143,53 @@ defmodule Contexla.Platform.Web.Browsing.RoutingProfilesLive do
         <BrowsingComponents.browsing_nav current_path={@current_path} />
 
         <div :if={@live_action == :index}>
-          <div
+          <.empty_state
             :if={@profiles == []}
-            class="rounded-lg border border-border bg-surface p-8 text-center text-sm text-text-muted"
+            icon="hero-arrows-right-left"
+            title="No routing profiles yet"
+            description="Create one to configure backend discovery and affinity strategies."
+          />
+          <div
+            :if={@profiles != []}
+            class="overflow-hidden rounded-xl border border-border bg-surface"
           >
-            No routing profiles yet. Create one to configure backend discovery and affinity strategies.
-          </div>
-
-          <div :if={@profiles != []} class="divide-y divide-border rounded-lg border border-border">
-            <div :for={profile <- @profiles} class="flex items-center justify-between gap-3 px-4 py-3">
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="font-medium text-text">{profile.name}</span>
-                  <span class={[
-                    "rounded px-1.5 py-0.5 text-xs",
-                    if(profile.access_mode == :shared,
-                      do: "bg-green-50 text-green-700",
-                      else: "bg-surface-raised text-text-muted"
-                    )
-                  ]}>
-                    {profile.access_mode}
-                  </span>
+            <div class="divide-y divide-border">
+              <div
+                :for={profile <- @profiles}
+                class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-raised"
+              >
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-text">{profile.name}</span>
+                    <span class={[
+                      "rounded px-1.5 py-0.5 text-xs",
+                      if(profile.access_mode == :shared,
+                        do: "bg-green-50 text-green-700",
+                        else: "bg-surface-raised text-text-muted"
+                      )
+                    ]}>
+                      {profile.access_mode}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  navigate={"/browsing/routing-profiles/#{profile.id}/edit"}
-                >
-                  Edit
-                </UIButton.button>
-                <UIButton.button
-                  variant="ghost"
-                  size="sm"
-                  phx-click="delete"
-                  phx-value-id={profile.id}
-                  data-confirm="Delete this routing profile?"
-                >
-                  Delete
-                </UIButton.button>
+                <div class="flex shrink-0 items-center gap-2">
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    navigate={"/browsing/routing-profiles/#{profile.id}/edit"}
+                  >
+                    Edit
+                  </UIButton.button>
+                  <UIButton.button
+                    variant="ghost"
+                    size="sm"
+                    phx-click="delete"
+                    phx-value-id={profile.id}
+                    data-confirm="Delete this routing profile?"
+                  >
+                    Delete
+                  </UIButton.button>
+                </div>
               </div>
             </div>
           </div>
