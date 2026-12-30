@@ -72,8 +72,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   @cron_to_interval Map.new(@interval_to_cron, fn {k, v} -> {v, k} end)
 
-  @valid_tabs ~w(overview pages checks schedule issues settings)
-
   @impl true
   def mount(_params, %{"instance" => data} = session, socket) do
     instance = Instance.from_session!(data)
@@ -171,14 +169,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   @impl true
   def handle_event("clear-flash", %{"key" => key}, socket) do
     {:noreply, clear_flash(socket, key)}
-  end
-
-  def handle_event("switch_tab", %{"tab" => tab}, socket) when tab in @valid_tabs do
-    {:noreply, assign(socket, :tab, tab)}
-  end
-
-  def handle_event("switch_tab", _params, socket) do
-    {:noreply, socket}
   end
 
   # Overview
@@ -773,23 +763,23 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       <:navigation>
         <.tabs id="monitor-tabs">
           <:tab label="Overview" icon="hero-squares-2x2"
-            on_click="switch_tab" tab_value="overview"
+            navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{@monitor.id}&tab=overview"}
             selected={@tab == "overview"} />
           <:tab label="Pages" icon="hero-document-text"
-            on_click="switch_tab" tab_value="pages"
+            navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{@monitor.id}&tab=pages"}
             selected={@tab == "pages"} />
           <:tab label="Checks" icon="hero-check-circle"
-            on_click="switch_tab" tab_value="checks"
+            navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{@monitor.id}&tab=checks"}
             selected={@tab == "checks"} />
           <:tab label="Schedule" icon="hero-clock"
-            on_click="switch_tab" tab_value="schedule"
+            navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{@monitor.id}&tab=schedule"}
             selected={@tab == "schedule"} />
           <:tab label="Issues" icon="hero-flag"
-            on_click="switch_tab" tab_value="issues"
+            navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{@monitor.id}&tab=issues"}
             selected={@tab == "issues"}
             badge={if @issues != [], do: to_string(length(@issues))} />
           <:tab label="Settings" icon="hero-cog-6-tooth"
-            on_click="switch_tab" tab_value="settings"
+            navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{@monitor.id}&tab=settings"}
             selected={@tab == "settings"} />
         </.tabs>
       </:navigation>
@@ -839,9 +829,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
           <div :if={@pages == []} class="rounded-lg border border-dashed border-border bg-surface p-8 text-center">
             <p class="text-sm text-text-muted">No pages configured yet.</p>
-            <button type="button" phx-click="switch_tab" phx-value-tab="pages" class="mt-2 text-sm font-medium text-primary hover:underline">
+            <.link navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{@monitor.id}&tab=pages"} class="mt-2 inline-block text-sm font-medium text-primary hover:underline">
               Add pages →
-            </button>
+            </.link>
           </div>
 
           <div :if={@pages != []}>
@@ -1067,7 +1057,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                   <p class="mt-1 text-xs text-text-muted">Choose a page to configure its checks.</p>
                   <p class="mt-1 text-xs text-text-muted">
                     Checks for every page live in the
-                    <button type="button" phx-click="switch_tab" phx-value-tab="checks" class="text-primary hover:underline">Checks tab</button>.
+                    <.link navigate={"/applications/#{@instance.id}/monitor?monitor_id=#{@monitor.id}&tab=checks"} class="text-primary hover:underline">Checks tab</.link>.
                   </p>
                 </div>
               </div>
