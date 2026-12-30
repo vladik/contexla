@@ -84,7 +84,7 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
               </UIButton.button>
               <UIButton.button
                 :if={@live_action != :index}
-                variant="primary"
+                variant="ghost"
                 size="sm"
                 navigate={~p"/notifications"}
               >
@@ -138,28 +138,32 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
 
   defp index_view(assigns) do
     ~H"""
-    <div class="overflow-hidden rounded-xl border border-border bg-surface">
+    <div>
       <.empty_state
         :if={@groups == []}
         icon="hero-bell"
         title="No notification groups yet"
         description="Create a notification group to start routing notifications to recipients."
       />
-      <div :if={@groups != []} class="divide-y divide-border">
-        <.link
-          :for={g <- @groups}
-          navigate={~p"/notifications/#{g.id}"}
-          class="flex items-center gap-3 px-4 py-3 hover:bg-surface-muted"
-        >
-          <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-raised text-text-muted">
-            <.icon name="hero-user-group" class="size-4" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-medium text-text">{g.name}</span>
-            <p :if={g.description} class="mt-0.5 truncate text-xs text-text-muted">{g.description}</p>
-          </div>
-          <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
-        </.link>
+      <div :if={@groups != []} class="overflow-hidden rounded-xl border border-border bg-surface">
+        <div class="divide-y divide-border">
+          <.link
+            :for={g <- @groups}
+            navigate={~p"/notifications/#{g.id}"}
+            class="flex items-center gap-3 px-4 py-3 hover:bg-surface-raised"
+          >
+            <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-raised text-text-muted">
+              <.icon name="hero-user-group" class="size-4" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-medium text-text">{g.name}</span>
+              <p :if={g.description} class="mt-0.5 truncate text-xs text-text-muted">
+                {g.description}
+              </p>
+            </div>
+            <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
+          </.link>
+        </div>
       </div>
     </div>
     """

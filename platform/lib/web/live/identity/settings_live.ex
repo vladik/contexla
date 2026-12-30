@@ -34,7 +34,7 @@ defmodule Contexla.Platform.Web.Identity.SettingsLive do
             Account settings
             <:subtitle>Manage your password and API tokens</:subtitle>
             <:actions>
-              <span class="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 sm:inline-flex">
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                 <.icon name="hero-lock-closed" class="size-3.5" /> Re-authenticated
               </span>
             </:actions>
@@ -151,22 +151,29 @@ defmodule Contexla.Platform.Web.Identity.SettingsLive do
               </div>
             </div>
             <p :if={@api_tokens == []} class="text-sm text-text-muted">No tokens yet.</p>
+          </.form_section>
 
-            <%!-- Create token --%>
-            <form phx-submit="create_token" class="flex flex-wrap items-end gap-3">
-              <div class="flex-1">
-                <label class="mb-1.5 block text-sm font-medium text-text-muted">Token name</label>
-                <input
+          <%!-- Create token --%>
+          <form phx-submit="create_token">
+            <.form_section
+              title="New token"
+              description="Tokens are shown once at creation and cannot be recovered."
+            >
+              <div class="max-w-sm">
+                <.input
                   type="text"
                   name="name"
+                  label="Token name"
+                  value=""
                   placeholder="e.g. CI script"
                   required
-                  class="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
                 />
               </div>
-              <UIButton.button type="submit" variant="primary" size="sm">Create token</UIButton.button>
-            </form>
-          </.form_section>
+              <:actions>
+                <UIButton.button type="submit" variant="primary" size="sm">Create token</UIButton.button>
+              </:actions>
+            </.form_section>
+          </form>
         </div>
       </.surface>
     </Layouts.app>

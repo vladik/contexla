@@ -251,7 +251,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
               <UIButton.button
                 :if={@live_action != :index}
                 navigate={~p"/connections"}
-                variant="primary"
+                variant="ghost"
                 size="sm"
               >
                 <.icon name="hero-arrow-left" class="size-4" /> All connections
@@ -328,239 +328,257 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
   defp new_view(assigns) do
     ~H"""
     <div id="conn-new-panel" phx-hook="OAuthPopup" class="space-y-5">
-      <.form_section
-        title="System type"
-        description="Choose the type of external system to connect to."
-      >
-        <form phx-change="set_conn_connector">
-          <select
-            name="connector_key"
-            class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
-          >
-            <option
-              :for={{key, label} <- BundleRegistry.available_connectors()}
-              value={key}
-              selected={@conn_connector_key == key}
-            >
-              {label}
-            </option>
-          </select>
-        </form>
-      </.form_section>
-
-      <.form for={@conn_form} phx-change="validate_conn" phx-submit="save_conn" class="space-y-5">
-        <input type="hidden" name="connection[connector_key]" value={@conn_connector_key} />
-
-        <.form_section title="Details">
-          <div class="grid gap-4 sm:grid-cols-2">
-            <.input field={@conn_form[:name]} label="Name" placeholder="ERP Production" />
-            <.input field={@conn_form[:description]} label="Description" placeholder="Optional notes" />
-          </div>
-        </.form_section>
-
+      <.empty_state
+        :if={BundleRegistry.available_connectors() == []}
+        icon="hero-link-slash"
+        title="No connectors installed"
+        description="Connections require at least one Application package with a connector. Start the server with CONTEXLA_APPLICATION_PACKAGES set to load installed packages."
+      />
+      <div :if={BundleRegistry.available_connectors() != []}>
         <.form_section
-          :if={grouped_visible_fields(@conn_connector_key, @conn_field_values) != []}
-          title="Configuration"
-          description="Configure the connector-specific settings and credentials."
+          title="System type"
+          description="Choose the type of external system to connect to."
         >
-          <div :for={
-            {section, fields} <- grouped_visible_fields(@conn_connector_key, @conn_field_values)
-          }>
-            <div :if={section != nil} class="flex items-center gap-3 pb-1 pt-2 first:pt-0">
-              <p class="shrink-0 text-xs font-semibold uppercase tracking-wide text-text-muted">
-                {section_label(section)}
-              </p>
-              <div class="flex-1 border-t border-border"></div>
-            </div>
-            <div :for={field <- fields} class="mt-3 first:mt-0">
-              <label class="mb-1.5 block text-sm font-medium text-text-muted">
-                {field.label}
-                <span :if={field_required?(field)} class="ml-0.5 text-red-500" title="Required">*</span>
-              </label>
-              <select
-                :if={field.type == :select}
-                name={conn_field_name(field)}
-                class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
-              >
-                <option
-                  :for={{opt_label, opt_value} <- field.options}
-                  value={opt_value}
-                  selected={
-                    field_current_value(field, @conn_editing, @conn_field_values) == opt_value
-                  }
-                >
-                  {opt_label}
-                </option>
-              </select>
-              <div :if={field.type == :oauth2} class="mt-1">
-                <UIButton.button
-                  type="button"
-                  phx-click="oauth2_authorize"
-                  variant="soft"
-                  size="sm"
-                  disabled={true}
-                >
-                  Authorize access
-                </UIButton.button>
-                <p class="mt-1 text-xs text-text-muted">Save the connection first, then authorize.</p>
-              </div>
-              <div :if={field.type == :key_value_list} class="space-y-2">
-                <div
-                  :for={
-                    {{pair_k, pair_v}, i} <-
-                      Enum.with_index(Map.get(@conn_kv_entries, to_string(field.key), [{"", ""}]))
-                  }
-                  class="flex items-center gap-2"
-                >
-                  <input
-                    type="text"
-                    name={"connection[#{field_store(field)}][#{field.key}][#{i}][key]"}
-                    value={pair_k}
-                    placeholder="Name"
-                    phx-debounce="300"
-                    class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-                  />
-                  <input
-                    type="text"
-                    name={"connection[#{field_store(field)}][#{field.key}][#{i}][value]"}
-                    value={pair_v}
-                    placeholder="Value"
-                    phx-debounce="300"
-                    class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-                  />
-                  <button
-                    type="button"
-                    phx-click="remove_kv_row"
-                    phx-value-field={field.key}
-                    phx-value-index={i}
-                    class="shrink-0 text-text-muted hover:text-danger"
-                  ><.icon name="hero-x-mark" class="size-4" /></button>
-                </div>
-                <button
-                  type="button"
-                  phx-click="add_kv_row"
-                  phx-value-field={field.key}
-                  class="text-xs text-primary hover:underline"
-                >+ Add row</button>
-              </div>
-              <div :if={field.type == :multi_select} class="space-y-1.5">
-                <label
-                  :for={{opt_label, opt_value} <- field.options}
-                  class="flex items-center gap-2 text-sm cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    name={"connection[#{field_store(field)}][#{field.key}][]"}
-                    value={opt_value}
-                    checked={
-                      opt_value in field_current_value(field, @conn_editing, @conn_field_values)
-                    }
-                    class="rounded border-border text-primary focus:ring-primary/50"
-                  />
-                  {opt_label}
-                </label>
-              </div>
-              <textarea
-                :if={field.type == :ssh_key}
-                name={conn_field_name(field)}
-                rows="6"
-                placeholder={conn_field_placeholder(field, :new)}
-                autocomplete="off"
-                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-              >{if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}</textarea>
-              <input
-                :if={field.type not in [:select, :oauth2, :key_value_list, :multi_select, :ssh_key]}
-                type={conn_input_type(field.type)}
-                name={conn_field_name(field)}
-                value={
-                  if field.secret,
-                    do: "",
-                    else: field_current_value(field, @conn_editing, @conn_field_values)
-                }
-                placeholder={conn_field_placeholder(field, :new)}
-                autocomplete={if field.secret, do: "off", else: "on"}
-                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-              />
-              <p :if={field_hint(field)} class="mt-1 text-xs text-text-muted">{field_hint(field)}</p>
-            </div>
-          </div>
-        </.form_section>
-
-        <.form_section
-          :if={has_credential_fields?(@conn_connector_key)}
-          title="Existing credential Secret"
-          description="Assign a named Secret you have already created. When set, the inline credential fields above are ignored."
-        >
-          <div class="max-w-sm">
-            <label class="mb-1.5 block text-sm font-medium text-text-muted">Credential Secret</label>
+          <form phx-change="set_conn_connector">
             <select
-              name="connection[credentials_secret_id]"
-              class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
+              name="connector_key"
+              class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
             >
-              <option value="">— Use inline credentials —</option>
               <option
-                :for={{name, id} <- Secrets.picker_options(@current_user_context)}
-                value={id}
+                :for={{key, label} <- BundleRegistry.available_connectors()}
+                value={key}
+                selected={@conn_connector_key == key}
               >
-                {name}
+                {label}
               </option>
             </select>
-            <p class="mt-1 text-xs text-text-muted">
-              Bind to a shared Secret managed on the Secrets page. Leaves inline fields unused.
-            </p>
-          </div>
+          </form>
         </.form_section>
 
-        <.form_section
-          title="Advanced settings"
-          description="Override connector defaults. Leave blank to use the connector manifest value."
-        >
-          <div class="grid gap-4 sm:grid-cols-3">
-            <div>
-              <label class="mb-1.5 block text-sm font-medium text-text-muted">Failure threshold</label>
-              <input
-                type="number"
-                name="connection[settings][failure_threshold]"
-                value={settings_value(@conn_editing, "failure_threshold")}
-                placeholder={placeholder_int(@conn_manifest_defaults[:failure_threshold], "5")}
-                min="1"
-                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+        <.form for={@conn_form} phx-change="validate_conn" phx-submit="save_conn" class="space-y-5">
+          <input type="hidden" name="connection[connector_key]" value={@conn_connector_key} />
+
+          <.form_section title="Details">
+            <div class="grid gap-4 sm:grid-cols-2">
+              <.input field={@conn_form[:name]} label="Name" placeholder="ERP Production" />
+              <.input
+                field={@conn_form[:description]}
+                label="Description"
+                placeholder="Optional notes"
               />
             </div>
-            <div>
-              <label class="mb-1.5 block text-sm font-medium text-text-muted">Max concurrency</label>
-              <input
-                type="number"
-                name="connection[settings][max_concurrency]"
-                value={settings_value(@conn_editing, "max_concurrency")}
-                placeholder={placeholder_int(@conn_manifest_defaults[:max_concurrency], "unlimited")}
-                min="1"
-                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-              />
+          </.form_section>
+
+          <.form_section
+            :if={grouped_visible_fields(@conn_connector_key, @conn_field_values) != []}
+            title="Configuration"
+            description="Configure the connector-specific settings and credentials."
+          >
+            <div :for={
+              {section, fields} <- grouped_visible_fields(@conn_connector_key, @conn_field_values)
+            }>
+              <div :if={section != nil} class="flex items-center gap-3 pb-1 pt-2 first:pt-0">
+                <p class="shrink-0 text-xs font-semibold uppercase tracking-wide text-text-muted">
+                  {section_label(section)}
+                </p>
+                <div class="flex-1 border-t border-border"></div>
+              </div>
+              <div :for={field <- fields} class="mt-3 first:mt-0">
+                <label class="mb-1.5 block text-sm font-medium text-text-muted">
+                  {field.label}
+                  <span :if={field_required?(field)} class="ml-0.5 text-red-500" title="Required">*</span>
+                </label>
+                <select
+                  :if={field.type == :select}
+                  name={conn_field_name(field)}
+                  class="block w-full max-w-sm rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
+                >
+                  <option
+                    :for={{opt_label, opt_value} <- field.options}
+                    value={opt_value}
+                    selected={
+                      field_current_value(field, @conn_editing, @conn_field_values) == opt_value
+                    }
+                  >
+                    {opt_label}
+                  </option>
+                </select>
+                <div :if={field.type == :oauth2} class="mt-1">
+                  <UIButton.button
+                    type="button"
+                    phx-click="oauth2_authorize"
+                    variant="soft"
+                    size="sm"
+                    disabled={true}
+                  >
+                    Authorize access
+                  </UIButton.button>
+                  <p class="mt-1 text-xs text-text-muted">
+                    Save the connection first, then authorize.
+                  </p>
+                </div>
+                <div :if={field.type == :key_value_list} class="space-y-2">
+                  <div
+                    :for={
+                      {{pair_k, pair_v}, i} <-
+                        Enum.with_index(Map.get(@conn_kv_entries, to_string(field.key), [{"", ""}]))
+                    }
+                    class="flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      name={"connection[#{field_store(field)}][#{field.key}][#{i}][key]"}
+                      value={pair_k}
+                      placeholder="Name"
+                      phx-debounce="300"
+                      class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    />
+                    <input
+                      type="text"
+                      name={"connection[#{field_store(field)}][#{field.key}][#{i}][value]"}
+                      value={pair_v}
+                      placeholder="Value"
+                      phx-debounce="300"
+                      class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                    />
+                    <button
+                      type="button"
+                      phx-click="remove_kv_row"
+                      phx-value-field={field.key}
+                      phx-value-index={i}
+                      class="shrink-0 text-text-muted hover:text-danger"
+                    ><.icon name="hero-x-mark" class="size-4" /></button>
+                  </div>
+                  <button
+                    type="button"
+                    phx-click="add_kv_row"
+                    phx-value-field={field.key}
+                    class="text-xs text-primary hover:underline"
+                  >+ Add row</button>
+                </div>
+                <div :if={field.type == :multi_select} class="space-y-1.5">
+                  <label
+                    :for={{opt_label, opt_value} <- field.options}
+                    class="flex items-center gap-2 text-sm cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      name={"connection[#{field_store(field)}][#{field.key}][]"}
+                      value={opt_value}
+                      checked={
+                        opt_value in field_current_value(field, @conn_editing, @conn_field_values)
+                      }
+                      class="rounded border-border text-primary focus:ring-primary/50"
+                    />
+                    {opt_label}
+                  </label>
+                </div>
+                <textarea
+                  :if={field.type == :ssh_key}
+                  name={conn_field_name(field)}
+                  rows="6"
+                  placeholder={conn_field_placeholder(field, :new)}
+                  autocomplete="off"
+                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                >{if field.secret, do: "", else: field_current_value(field, @conn_editing, @conn_field_values)}</textarea>
+                <input
+                  :if={field.type not in [:select, :oauth2, :key_value_list, :multi_select, :ssh_key]}
+                  type={conn_input_type(field.type)}
+                  name={conn_field_name(field)}
+                  value={
+                    if field.secret,
+                      do: "",
+                      else: field_current_value(field, @conn_editing, @conn_field_values)
+                  }
+                  placeholder={conn_field_placeholder(field, :new)}
+                  autocomplete={if field.secret, do: "off", else: "on"}
+                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+                <p :if={field_hint(field)} class="mt-1 text-xs text-text-muted">
+                  {field_hint(field)}
+                </p>
+              </div>
             </div>
-            <div>
-              <label class="mb-1.5 block text-sm font-medium text-text-muted">Rate limit / minute</label>
-              <input
-                type="number"
-                name="connection[settings][rate_limit_per_minute]"
-                value={settings_value(@conn_editing, "rate_limit_per_minute")}
-                placeholder={
-                  placeholder_int(@conn_manifest_defaults[:rate_limit_per_minute], "unlimited")
-                }
-                min="1"
-                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-              />
+          </.form_section>
+
+          <.form_section
+            :if={has_credential_fields?(@conn_connector_key)}
+            title="Existing credential Secret"
+            description="Assign a named Secret you have already created. When set, the inline credential fields above are ignored."
+          >
+            <div class="max-w-sm">
+              <label class="mb-1.5 block text-sm font-medium text-text-muted">Credential Secret</label>
+              <select
+                name="connection[credentials_secret_id]"
+                class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-primary"
+              >
+                <option value="">— Use inline credentials —</option>
+                <option
+                  :for={{name, id} <- Secrets.picker_options(@current_user_context)}
+                  value={id}
+                >
+                  {name}
+                </option>
+              </select>
+              <p class="mt-1 text-xs text-text-muted">
+                Bind to a shared Secret managed on the Secrets page. Leaves inline fields unused.
+              </p>
             </div>
-          </div>
-          <:actions>
-            <UIButton.button navigate={~p"/connections"} variant="ghost" size="sm">Cancel</UIButton.button>
-            <UIButton.button type="button" phx-click="test_conn" variant="ghost" size="sm">
-              Test connection
-            </UIButton.button>
-            <UIButton.button type="submit" variant="primary" size="sm">Save</UIButton.button>
-          </:actions>
-        </.form_section>
-      </.form>
+          </.form_section>
+
+          <.form_section
+            title="Advanced settings"
+            description="Override connector defaults. Leave blank to use the connector manifest value."
+          >
+            <div class="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label class="mb-1.5 block text-sm font-medium text-text-muted">Failure threshold</label>
+                <input
+                  type="number"
+                  name="connection[settings][failure_threshold]"
+                  value={settings_value(@conn_editing, "failure_threshold")}
+                  placeholder={placeholder_int(@conn_manifest_defaults[:failure_threshold], "5")}
+                  min="1"
+                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+              </div>
+              <div>
+                <label class="mb-1.5 block text-sm font-medium text-text-muted">Max concurrency</label>
+                <input
+                  type="number"
+                  name="connection[settings][max_concurrency]"
+                  value={settings_value(@conn_editing, "max_concurrency")}
+                  placeholder={
+                    placeholder_int(@conn_manifest_defaults[:max_concurrency], "unlimited")
+                  }
+                  min="1"
+                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+              </div>
+              <div>
+                <label class="mb-1.5 block text-sm font-medium text-text-muted">Rate limit / minute</label>
+                <input
+                  type="number"
+                  name="connection[settings][rate_limit_per_minute]"
+                  value={settings_value(@conn_editing, "rate_limit_per_minute")}
+                  placeholder={
+                    placeholder_int(@conn_manifest_defaults[:rate_limit_per_minute], "unlimited")
+                  }
+                  min="1"
+                  class="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+                />
+              </div>
+            </div>
+            <:actions>
+              <UIButton.button navigate={~p"/connections"} variant="ghost" size="sm">Cancel</UIButton.button>
+              <UIButton.button type="button" phx-click="test_conn" variant="ghost" size="sm">
+                Test connection
+              </UIButton.button>
+              <UIButton.button type="submit" variant="primary" size="sm">Save</UIButton.button>
+            </:actions>
+          </.form_section>
+        </.form>
+      </div>
     </div>
     """
   end
@@ -879,7 +897,7 @@ defmodule Contexla.Platform.Web.Connections.ConnectionsLive do
     ~H"""
     <.link
       navigate={~p"/connections/#{@conn.id}/edit"}
-      class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-muted"
+      class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-raised"
     >
       <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-raised text-text-muted">
         <.icon name="hero-link" class="size-4" />
