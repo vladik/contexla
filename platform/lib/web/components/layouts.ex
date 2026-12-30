@@ -90,6 +90,8 @@ defmodule Contexla.Platform.Web.Layouts do
           class="min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-2"
           aria-label="Platform navigation"
         >
+          <%!-- Favorites trigger: open/close is pure JS (installSidebarFlyouts).
+               No phx-click here — bookmark events all go to BookmarksComponent. --%>
           <button
             type="button"
             data-sidebar-row
@@ -102,13 +104,6 @@ defmodule Contexla.Platform.Web.Layouts do
           >
             <.icon name="hero-star" class="size-4 shrink-0" />
             <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Favorites</span>
-            <span
-              :if={@user_bookmarks != []}
-              data-sidebar-expanded
-              class="ml-auto shrink-0 text-[10px] font-medium text-text-muted"
-            >
-              {length(@user_bookmarks)}
-            </span>
           </button>
 
           <p
@@ -316,8 +311,6 @@ defmodule Contexla.Platform.Web.Layouts do
                       else: "text-text-muted hover:text-text"
                     )
                   ]}
-                  data-tooltip={bm.name}
-                  data-tooltip-position="side"
                 >
                   <.icon name="hero-star-solid" class="size-3.5 shrink-0 text-primary/60" />
                   <span class="min-w-0 truncate">{bm.name}</span>
@@ -529,7 +522,6 @@ defmodule Contexla.Platform.Web.Layouts do
           <div :if={bookmarkable?(@current_path)} class="relative shrink-0">
             <button
               :if={find_bookmark(@user_bookmarks, @current_path) == nil}
-              id="bookmark-btn"
               type="button"
               phx-click="show_bookmark_popup"
               class="grid size-9 place-items-center rounded-xl text-text-muted transition-colors hover:bg-surface-raised"
@@ -540,7 +532,6 @@ defmodule Contexla.Platform.Web.Layouts do
             </button>
             <button
               :if={find_bookmark(@user_bookmarks, @current_path)}
-              id="bookmark-btn"
               type="button"
               phx-click="remove_bookmark"
               phx-value-id={find_bookmark(@user_bookmarks, @current_path) && find_bookmark(@user_bookmarks, @current_path).id}
@@ -768,8 +759,18 @@ defmodule Contexla.Platform.Web.Layouts do
   defp find_bookmark(user_bookmarks, current_path),
     do: Enum.find(user_bookmarks, fn bm -> bm.url == current_path end)
 
-  defp bookmarkable?(path) when is_binary(path),
-    do: not String.starts_with?(path, "/users/")
+  # Only stable, non-transient navigation destinations.
+  defp bookmarkable?(path) when is_binary(path) do
+    not String.starts_with?(path, "/users/") and
+      not String.starts_with?(path, "/v/") and
+      not String.starts_with?(path, "/applications/new/") and
+      not String.ends_with?(path, "/new") and
+      not String.ends_with?(path, "/edit") and
+      not Regex.match?(~r|/preview$|, path) and
+      not Regex.match?(~r|^/applications/[^/]+/settings$|, path)
+  end
+
+  defp bookmarkable?(_), do: false
 
   defp agent_context(current_path, instances) do
     case Enum.find(instances, &instance_active?(current_path, &1.id)) do

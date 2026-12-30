@@ -6,13 +6,20 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
   alias Contexla.Platform.Applications
   alias Contexla.Platform.BundleRegistry
 
+  alias Contexla.Platform.Web.SurfaceContainerLive
+
   def new(conn, %{"application_id" => application_id, "surface" => path} = params) do
     with {:ok, surface} <- BundleRegistry.fetch_surface(application_id, path, :new) do
-      Phoenix.LiveView.Controller.live_render(conn, surface.module,
+      Phoenix.LiveView.Controller.live_render(conn, SurfaceContainerLive,
         session: %{
-          "actor_id" => conn.assigns.current_user_context.user.id,
-          "application_id" => application_id,
-          "surface_params" => surface_params(params)
+          "surface_module_name" => to_string(surface.module),
+          "surface_session" => %{
+            "actor_id" => conn.assigns.current_user_context.user.id,
+            "application_id" => application_id,
+            "surface_params" => surface_params(params)
+          },
+          "instance_name" => "",
+          "current_path" => conn.request_path
         }
       )
     else
@@ -30,10 +37,15 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
 
     with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
          {:ok, surface} <- BundleRegistry.fetch_surface(instance.application_id, path, :instance) do
-      Phoenix.LiveView.Controller.live_render(conn, surface.module,
+      Phoenix.LiveView.Controller.live_render(conn, SurfaceContainerLive,
         session: %{
-          "instance" => instance_session(instance, ctx.user.id),
-          "surface_params" => surface_params(params)
+          "surface_module_name" => to_string(surface.module),
+          "surface_session" => %{
+            "instance" => instance_session(instance, ctx.user.id),
+            "surface_params" => surface_params(params)
+          },
+          "instance_name" => instance.name,
+          "current_path" => conn.request_path
         }
       )
     else
@@ -63,10 +75,15 @@ defmodule Contexla.Platform.Web.ApplicationSurfaceController do
   end
 
   defp render_instance_surface(conn, surface, instance, actor_id, params) do
-    Phoenix.LiveView.Controller.live_render(conn, surface.module,
+    Phoenix.LiveView.Controller.live_render(conn, SurfaceContainerLive,
       session: %{
-        "instance" => instance_session(instance, actor_id),
-        "surface_params" => surface_params(params)
+        "surface_module_name" => to_string(surface.module),
+        "surface_session" => %{
+          "instance" => instance_session(instance, actor_id),
+          "surface_params" => surface_params(params)
+        },
+        "instance_name" => instance.name,
+        "current_path" => conn.request_path
       }
     )
   end

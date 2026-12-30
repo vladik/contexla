@@ -223,6 +223,33 @@ defmodule Contexla.Platform.Web.UserAuth do
     {:cont, socket}
   end
 
+  # Variant of :assign_navigation for LiveViews rendered via live_render/3 (not router-mounted).
+  # Skips the :handle_params hook since attach_hook/4 on :handle_params is only allowed for
+  # router-mounted LiveViews. current_path must be set by the caller via session["current_path"].
+  def on_mount(:assign_surface_navigation, _params, session, socket) do
+    {instances, bookmarks} =
+      case socket.assigns[:current_user_context] do
+        %Contexla.Platform.Identity.UserContext{
+          user: %Contexla.Platform.Identity.User{id: user_id}
+        } = ctx ->
+          {Contexla.Platform.Applications.list_navigation_instances(ctx),
+           Contexla.Platform.Identity.list_bookmarks(user_id)}
+
+        _ ->
+          {[], []}
+      end
+
+    socket =
+      socket
+      |> Phoenix.Component.assign(:navigation_instances, instances)
+      |> Phoenix.Component.assign(:user_bookmarks, bookmarks)
+      |> Phoenix.Component.assign(:bookmark_popup_open, false)
+      |> Phoenix.Component.assign(:current_path, session["current_path"] || "/")
+      |> Phoenix.Component.assign(:breadcrumbs, [])
+
+    {:cont, socket}
+  end
+
   def on_mount(:require_authenticated, _params, session, socket) do
     socket = mount_current_user_context(socket, session)
 
