@@ -103,18 +103,19 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
         </div>
 
         <div :if={@runs != []}>
-          <div class="mb-1 grid grid-cols-[1.5rem_1fr_6rem_7rem_7rem] gap-3 px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-text-muted">
+          <div class="mb-1 grid grid-cols-[1.5rem_1fr_6rem_5rem_7rem_6rem] gap-3 px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-text-muted">
             <span />
             <span>Run</span>
             <span class="text-right">Pages</span>
             <span class="text-right">Failed</span>
             <span class="text-right">Started</span>
+            <span class="text-right">Duration</span>
           </div>
           <div class="divide-y divide-border rounded-lg border border-border">
             <.link
               :for={run <- @runs}
               navigate={"/applications/#{@instance.id}/monitor_runs?monitor_id=#{@monitor.id}&run_id=#{run.id}"}
-              class="grid grid-cols-[1.5rem_1fr_6rem_7rem_7rem] items-center gap-3 px-3 py-2.5 text-sm hover:bg-surface-raised"
+              class="grid grid-cols-[1.5rem_1fr_6rem_5rem_7rem_6rem] items-center gap-3 px-3 py-2.5 text-sm hover:bg-surface-raised"
             >
               <span class={["h-2 w-2 rounded-full", run_dot(run.status)]} />
               <span class="text-text">{run_label(run.status)}</span>
@@ -125,6 +126,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
                 {get_in(run.summary, ["failed"]) || "—"}
               </span>
               <span class="text-right text-xs text-text-muted">{format_dt(run.started_at)}</span>
+              <span class="text-right text-xs text-text-muted">{run_duration(run)}</span>
             </.link>
           </div>
         </div>
@@ -257,11 +259,18 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
   defp run_dot(:running), do: "bg-blue-500 animate-pulse"
   defp run_dot(_), do: "bg-gray-300"
 
-  defp run_label(:succeeded), do: "Succeeded"
-  defp run_label(:failed), do: "Failed"
+  defp run_label(:succeeded), do: "Completed"
+  defp run_label(:failed), do: "Errored"
   defp run_label(:running), do: "Running"
   defp run_label(:queued), do: "Queued"
   defp run_label(_), do: "Unknown"
+
+  defp run_duration(%{started_at: s, completed_at: f}) when not is_nil(s) and not is_nil(f) do
+    secs = DateTime.diff(f, s, :second)
+    if secs < 60, do: "#{secs}s", else: "#{div(secs, 60)}m #{rem(secs, 60)}s"
+  end
+
+  defp run_duration(_), do: "—"
 
   defp assertion_summary([]), do: "—"
   defp assertion_summary(nil), do: "—"

@@ -790,8 +790,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         <div :if={@tab == "overview"} class="space-y-5">
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
             <.stat label="Availability" value={if @availability_pct, do: "#{@availability_pct}%", else: "—"} hint={if(@availability_pct, do: "last 24 h", else: "no data yet")} />
-            <.stat label="Outage" value={format_duration(@outage_secs)} hint="last 24 h" />
-            <.stat label="Failing" value={to_string(failing_count(@pages))} hint={if failing_count(@pages) == 0 and @pages != [], do: "all healthy", else: nil} />
+            <.stat label="Outage" value={if @availability_pct, do: format_duration(@outage_secs || 0), else: "—"} hint={if @availability_pct, do: "last 24 h", else: "no data yet"} />
+            <.stat label="Failing" value={to_string(failing_count(@pages))} hint={if failing_count(@pages) == 0 and @pages != [] and all_checked?(@pages), do: "all healthy", else: nil} />
             <.stat label="Avg response" value={avg_response(@latest)} hint="last check per page" />
             <.stat label="Net. errors" value={to_string(@broken_counts.failed_requests)} hint="failed requests last check" />
             <.stat label="JS errors" value={to_string(total_js_errors(@latest))} hint="last check per page" />
@@ -1238,11 +1238,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
             </div>
             <div class="divide-y divide-border rounded-xl border border-border">
               <div :for={issue <- @issues}
-                class="grid grid-cols-[1.5rem_1fr_7rem_7rem_5rem] items-center gap-3 px-3 py-3">
-                <span class={["h-2 w-2 rounded-full", issue_dot(issue.severity)]} />
+                class="grid grid-cols-[1.5rem_1fr_7rem_7rem_5rem] items-start gap-3 px-3 py-3">
+                <span class={["mt-0.5 h-2 w-2 rounded-full", issue_dot(issue.severity)]} />
                 <div class="min-w-0">
-                  <div class="text-sm font-medium text-text">{issue_category_label(issue.category)}</div>
-                  <div class="font-mono text-xs text-text-muted">{issue_severity_label(issue.severity)} · {String.slice(issue.fingerprint, 0, 12)}</div>
+                  <div class="text-sm font-medium text-text">{issue_category_label(issue.category)} · {issue_severity_label(issue.severity)}</div>
+                  <div class="mt-0.5 text-xs text-text-muted">{issue_pages_label(issue, @page_index)}</div>
+                  <div :if={issue_failure_reason(issue) != ""} class="mt-0.5 truncate font-mono text-xs text-red-500 dark:text-red-400">{issue_failure_reason(issue)}</div>
                 </div>
                 <span class="text-xs text-text-muted">{format_dt(issue.first_observed_at)}</span>
                 <span class="text-xs text-text-muted">{format_dt(issue.last_failed_at)}</span>
@@ -1632,10 +1633,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     availability_pct = Reports.availability_pct(monitor.id, hours: 24)
     outage_secs = Reports.outage_seconds(monitor.id, hours: 24)
     broken_counts = compute_broken_counts(latest)
+    page_index = Map.new(pages, &{&1.id, &1.name})
 
     socket
     |> assign(:monitor, monitor)
     |> assign(:pages, pages)
+    |> assign(:page_index, page_index)
     |> assign(:latest, latest)
     |> assign(:history, history)
     |> assign(:latest_run, latest_run)
@@ -1916,6 +1919,26 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   end
 
   defp issue_age(_), do: "—"
+
+  defp all_checked?(pages), do: Enum.all?(pages, fn p -> p.health_state != :unknown end)
+
+  defp issue_pages_label(%{context: ctx}, page_index) when is_map(ctx) do
+    page_ids = Map.get(ctx, "affected_pages") || []
+
+    names =
+      page_ids
+      |> Enum.map(fn id -> Map.get(page_index, id) end)
+      |> Enum.reject(&is_nil/1)
+
+    if names == [], do: "—", else: Enum.join(names, ", ")
+  end
+
+  defp issue_pages_label(_, _), do: "—"
+
+  defp issue_failure_reason(%{context: %{"failure_reason" => r}}) when is_binary(r) and r != "",
+    do: if(String.length(r) > 80, do: String.slice(r, 0, 80) <> "…", else: r)
+
+  defp issue_failure_reason(_), do: ""
 
   defp failure_detail(%{evidence: ev}) when is_map(ev) do
     cond do
@@ -2317,8 +2340,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp run_dot(:running), do: "bg-blue-400 animate-pulse"
   defp run_dot(_), do: "bg-gray-300"
 
-  defp run_label(:succeeded), do: "Passed"
-  defp run_label(:failed), do: "Failed"
+  defp run_label(:succeeded), do: "Completed"
+  defp run_label(:failed), do: "Errored"
   defp run_label(:running), do: "Running"
   defp run_label(:queued), do: "Queued"
   defp run_label(_), do: "Unknown"
