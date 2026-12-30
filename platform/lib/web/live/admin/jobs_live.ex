@@ -17,6 +17,13 @@ defmodule Contexla.Platform.Web.Admin.JobsLive do
   end
 
   @impl true
+  def handle_params(%{"tab" => "discarded"}, _uri, socket) do
+    {:noreply, socket |> assign(:tab, :discarded) |> load_jobs()}
+  end
+
+  def handle_params(_params, _uri, socket), do: {:noreply, socket}
+
+  @impl true
   def handle_event("switch_tab", %{"tab" => "retryable"}, socket) do
     {:noreply, socket |> assign(:tab, :retryable) |> load_jobs()}
   end

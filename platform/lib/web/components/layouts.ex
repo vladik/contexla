@@ -348,7 +348,7 @@ defmodule Contexla.Platform.Web.Layouts do
           >
             <.icon name="hero-bars-3" class="size-5" />
           </button>
-          <a href="/applications" class="flex items-center gap-2 md:hidden">
+          <a href="/" class="flex items-center gap-2 md:hidden">
             <.brand_mark class="size-7" />
             <strong class="text-sm">Contexla</strong>
           </a>
@@ -357,7 +357,7 @@ defmodule Contexla.Platform.Web.Layouts do
             class="hidden min-w-0 flex-1 items-center gap-1.5 text-sm md:flex"
           >
             <a
-              href="/applications"
+              href="/"
               class="shrink-0 text-text-muted transition-colors hover:text-text"
               aria-label="Home"
             >

@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
     {:ok,
      socket
      |> assign(:page_title, "Home")
-     |> assign(:breadcrumbs, [%{label: "Home", href: nil}])
+     |> assign(:breadcrumbs, [])
      |> load_data()}
   end
 
@@ -161,10 +161,7 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
               >
                 <div class="flex items-center gap-2 text-sm">
                   <.icon name="hero-clock" class="size-4 shrink-0 text-warning" />
-                  <span>
-                    {elem(@pending_approvals, 1)} pending
-                    {if elem(@pending_approvals, 1) == 1, do: "approval", else: "approvals"}
-                  </span>
+                  <span>{format_count(elem(@pending_approvals, 1), "pending approval", "pending approvals")}</span>
                 </div>
                 <a href="/approvals" class="text-xs font-medium text-primary hover:underline">
                   Review approvals &rsaquo;
@@ -185,12 +182,12 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
               >
                 <div class="flex items-center gap-2 text-sm">
                   <.icon name="hero-exclamation-circle" class="size-4 shrink-0 text-danger" />
-                  <span>
-                    {elem(@failed_jobs, 1)} failed
-                    {if elem(@failed_jobs, 1) == 1, do: "background job", else: "background jobs"}
-                  </span>
+                  <span>{format_count(elem(@failed_jobs, 1), "failed background job", "failed background jobs")}</span>
                 </div>
-                <a href="/admin/jobs" class="text-xs font-medium text-primary hover:underline">
+                <a
+                  href="/admin/jobs?tab=discarded"
+                  class="text-xs font-medium text-primary hover:underline"
+                >
                   Open job queue &rsaquo;
                 </a>
               </div>
@@ -329,6 +326,9 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
     </span>
     """
   end
+
+  defp format_count(1, singular, _plural), do: "1 #{singular}"
+  defp format_count(n, _singular, plural), do: "#{n} #{plural}"
 
   defp status_class(:succeeded), do: "bg-primary-subtle text-primary"
   defp status_class(:running), do: "bg-surface-raised text-text-muted"

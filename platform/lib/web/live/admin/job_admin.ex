@@ -5,7 +5,7 @@ defmodule Contexla.Platform.Web.Admin.JobAdmin do
 
   @spec count_terminal() :: non_neg_integer()
   def count_terminal do
-    from(j in Oban.Job, where: j.state in ["retryable", "discarded"])
+    from(j in Oban.Job, where: j.state == "discarded")
     |> Repo.aggregate(:count)
   end
 
