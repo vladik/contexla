@@ -198,26 +198,41 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
                   <%!-- Bookmark the published audience URL (/v/:slug), not the management screen --%>
                   <%= if view.published_at do %>
                     <%= if bm = audience_bookmark(@user_bookmarks, view.slug) do %>
-                      <button
-                        type="button"
-                        phx-click="remove_bookmark"
-                        phx-value-id={bm.id}
-                        class="grid size-7 place-items-center rounded-lg text-primary hover:bg-surface-raised"
-                        title="Remove from favorites"
+                      <form
+                        action={"/bookmarks/#{bm.id}/remove"}
+                        method="post"
+                        style="display:contents"
                       >
-                        <.icon name="hero-star-solid" class="size-4" />
-                      </button>
+                        <input
+                          type="hidden"
+                          name="_csrf_token"
+                          value={Phoenix.Controller.get_csrf_token()}
+                        />
+                        <button
+                          type="submit"
+                          class="grid size-7 place-items-center rounded-lg text-primary hover:bg-surface-raised"
+                          title="Remove from favorites"
+                        >
+                          <.icon name="hero-star-solid" class="size-4" />
+                        </button>
+                      </form>
                     <% else %>
-                      <button
-                        type="button"
-                        phx-click="add_bookmark"
-                        phx-value-url={"/v/#{view.slug}"}
-                        phx-value-name={view.name}
-                        class="grid size-7 place-items-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text"
-                        title="Add to favorites"
-                      >
-                        <.icon name="hero-star" class="size-4" />
-                      </button>
+                      <form action="/bookmarks" method="post" style="display:contents">
+                        <input
+                          type="hidden"
+                          name="_csrf_token"
+                          value={Phoenix.Controller.get_csrf_token()}
+                        />
+                        <input type="hidden" name="url" value={"/v/#{view.slug}"} />
+                        <input type="hidden" name="name" value={view.name} />
+                        <button
+                          type="submit"
+                          class="grid size-7 place-items-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text"
+                          title="Add to favorites"
+                        >
+                          <.icon name="hero-star" class="size-4" />
+                        </button>
+                      </form>
                     <% end %>
                   <% end %>
                   <UIButton.button
