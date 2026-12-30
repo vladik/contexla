@@ -1,0 +1,504 @@
+# Contexla — UI/UX Refinement Implementation Plan
+
+**Version:** 1.2  
+**Date:** December 30, 2026  
+**Status:** Revised for phased implementation — navigation structure agreed  
+**Repository location:** `docs/plans/ui-ux-refinement-implementation-plan.md`
+
+---
+
+## Revision notes — v1.2
+
+Six targeted improvements incorporated from pre-implementation review; no architectural changes.
+
+1. Phase 0 must explicitly reconcile the HTTP bookmark mode correction (`cea4542`) and the Views index regression fix (`7934f60`), both of which post-date the reviewed snapshot (`f811900`).
+2. Phase 2 acceptance must explicitly verify that Connections, Notifications and Activity are reachable by direct sidebar link at the Phase 2 checkpoint — before Phase 4A.
+3. Phase 2 System interim: the System sidebar entry must link to `/operations` and that page must carry a visible Job Queue link to `/admin/jobs` until Phase 4C completes. This must not be deferred to Phase 4C wording alone.
+4. Phase 1 Agent-panel reflow: prefer existing CSS/Tailwind layout utilities. Avoid introducing container queries or a JS resize framework. If existing utilities are insufficient, defer a minimal targeted fix to Phase 2 and document the limitation; do not expand Phase 1 scope.
+5. Phase 1 acceptance: compile checks must cover all four existing Application packages (Website Health, Content Feeder, Content Integrity Monitor, Uptime Monitor), not just the platform suite, because `ui/kit` and `ui/layout` are cross-cutting dependencies.
+6. Phase 0 narrow-viewport baseline: use actual browser device emulation (Chrome DevTools device mode or equivalent), which changes the CSS viewport. Do not use `window.innerWidth` JavaScript override, which does not affect CSS breakpoints. Document the method and its limitations in the Phase 0 baseline record.
+
+---
+
+## 1. Objective and starting point
+
+Make Contexla feel like a consistent, mature ContentOps operations workspace: clear hierarchy, readable data, efficient forms, predictable local navigation and useful operational feedback. Refine the existing product, not redesign it.
+
+This plan follows the completed **Home, Navigation and Favorites Implementation Plan**. The reported closeout includes 556 passing tests, zero failures, seven exclusions, operator isolation and a clean Windows release extraction/start. Published audience View acceptance was deferred because the test installation lacked a configured View. Carry it forward explicitly; icon-only sidebar collapse is not evidence of mobile acceptance.
+
+The visual specification is based on the supplied Contexla screenshots and the discussion of Coolify's clear section separation, resource discovery, compact tables and operational detail screens. The Sitecore Content Editor is a useful interaction reference for a fluid work area alongside an optional side panel. These are references for principles, not designs to copy. Keep Contexla's identity.
+
+**Baseline caveat:** the latest implementation report and screenshots are newer than the locally reviewable repository reference (`origin/main` at `f811900`). The post-`f811900` commits include the HTTP bookmark mode correction (`cea4542`) and the Views index regression fix (`7934f60`); both are material to the Phase 2 bookmark preservation checklist and must be confirmed in the Phase 0 reconciliation. The paths and components below are existing reference points, not a claim that the latest source has been audited. Confirm actual HEAD and current contracts in Phase 0. The subsequent navigation audit covered the router, 29 platform web modules, 20 Application web modules, and four Application manifests in that available snapshot. It established the approved navigation direction below; it is not a full audit of the newer release.
+
+### 1.1 What stays
+
+- Contexla branding, purple primary accent, current fonts and both light and dark themes.
+- Existing global sidebar, expanded/icon-only modes, account controls and Favorites click flyout. Replace the Management flyout with direct links grouped by section.
+- Existing authenticated platform shell, page breadcrumbs, application frame, optional right Agent panel and full Agent workspace.
+- **Horizontal top tabs** for application and resource-level navigation. No permanent secondary left navigation for ordinary application screens.
+- **Fluid full-width forms and sections**, using the available content area and adapting to the right Agent panel.
+- Existing workflows, Application and Application Instance concepts, ownership, operation contracts, authorization and installed Application discovery. Preserve existing working routes and deep links wherever possible; simplify redundant hierarchy without breaking saved links.
+- Existing CLI setup, environment configuration, installation and upgrade responsibilities.
+- Separation between the platform, application-owned Surfaces and audience-facing Views.
+
+### 1.2 What changes
+
+- Visual hierarchy, typography, spacing, section boundaries and control alignment.
+- Consistent status semantics, compact structured tables, meaningful empty/loading/error states and discoverable page actions.
+- Simpler page headers and contextual navigation; remove unnecessary repetition, not functionality. Group the global sidebar into Workspace, Management and administrator-only Administration; bring Users, Connections and Notifications into direct navigation. Consolidate technical system views through horizontal tabs.
+- Responsive form and list/detail composition.
+- Targeted corrections to confusing operational feedback discovered in the reviewed screens.
+
+### 1.3 Scope restrictions
+
+- No new frontend framework, UI library, design system, theme engine, layout abstraction hierarchy, declarative screen schema, generic resource registry, plugin system or dashboard builder.
+- No new business Applications, no new Content Feeder functionality, no new infrastructure administration UI, global search, customizable Home, new Favorites features or new role model. Existing Application packages are not global navigation destinations; only installed Applications appear in discovery.
+- No database migrations, new APIs, SDK redesign or changes to operation execution/scheduling solely for visual polish. If a real functional defect requires a contract or data change, isolate it, explain why, and obtain agreement before broadening scope.
+- Do not move domain-specific content or rules into shared Kit/Layout. Applications own their data, workflows, tabs and actions.
+- Do not remove working functionality, hide errors, add fake metrics or invent actions that the backend does not support.
+- Keep unrelated user changes untouched. Follow applicable `AGENTS.md` instructions.
+
+---
+
+## 2. Target UI direction
+
+### 2.1 One persistent, flat, grouped left navigation
+
+Use three non-clickable section headings and direct links. **Favorites is the only navigation flyout**; account menu and ordinary dialogs remain unchanged. Remove the Management flyout and do not add an Administration flyout or intermediate landing page. An expanded administrator sidebar follows this order:
+
+```
+[C] Contexla                  ‹
+    Content automation
+
+    Favorites                  ›
+
+    Workspace
+    Home
+    Applications
+    Views
+    Agent
+    Approvals
+
+    Management
+    Connections
+    Notifications
+    Activity
+
+    Administration             [administrator only]
+    Users
+    Secrets
+    Browsing
+    Settings
+    System
+
+    [existing account / theme / sign out]
+```
+
+An operator sees the same Favorites, Workspace and Management sections, with no Administration heading, links or gap, subject to the actual existing permissions for each destination. No new role or permission model is introduced. If the current source has an additional or more restrictive rule for a destination, honor that rule and report the discrepancy instead of silently broadening access. Approvals remain prominent: human decisions are part of daily work. Activity belongs in Management because it traces platform execution across Applications and Connections, not the domain results of an individual Application.
+
+In collapsed mode, hide heading text, use thin horizontal dividers between the visible groups, show the same icons in the same order, and retain accessible names/tooltips. The headings are not links. Hide empty groups and their separators. The sidebar body can scroll when necessary, with brand and account footer retained according to the existing shell pattern. No new search bar, resource tree, pinned instance links or second persistent left navigation.
+
+Keep all existing Favorites features and authorization: per-user saved shortcuts, search, rename, reorder and removal. Open/close by existing click and keyboard behavior; close on selection/Escape. Pinning a page must not replace its actual active navigation item with a Favorites highlight. The star indicates saved state independently of active route. Remove only obsolete Management-flyout markup, state, event handling and styles once its direct links work; do not disturb shared Favorites code.
+
+The **Administration** heading does not navigate to `/admin`. Users is reachable directly. The old two-card Administration landing is redundant and no longer a navigation destination; retain its route temporarily and simplify it to an authorized compatibility redirect or unlinked legacy page after checking callers and bookmarks (Section 2.5). System becomes the administrator's entry to the existing Operations Console and Job Queue.
+
+### 2.2 Application and resource navigation
+
+Keep horizontal navigation near the page title rather than adding another sidebar, particularly because users may open the contextual Agent on the right.
+
+```
+  GLOBAL        BREADCRUMB / FAVORITE / AGENT TOGGLE
+  SIDEBAR       ──────────────────────────────────────────────────
+                Accept1 Health Check                 [Run all] [+ New monitor]
+                Website Health
+                [Monitors]   Runs
+                ──────────────────────────────────────────────────
+                Monitor list / application-specific body
+```
+
+When a monitor is opened:
+
+```
+  GLOBAL        Applications / Accept1 Health Check / Platform Health  [☆] [Agent]
+  SIDEBAR       ──────────────────────────────────────────────────
+                Platform Health                          [Run now]
+                example.test · 24 pages · Every hour · status
+                Overview | Pages | Checks | Schedule | Issues (2) | Settings
+                ──────────────────────────────────────────────────
+                Selected monitor section
+```
+
+- Use just **one active contextual tab row** per level shown. At Website Health instance level keep Monitors and Runs, and provide a discoverable contextual link to existing Instance Settings where supported. At monitor level keep the existing monitor sections. Use the breadcrumb/parent link to return to the instance's monitor list or Runs; avoid repeat instance tabs above monitor tabs when the breadcrumb provides navigation.
+- Resource name remains the page title. Do not use the selected tab label as a redundant subtitle when the tab itself conveys that information.
+- Consolidate resource metadata (status, website, page count and schedule where relevant) close to the title. Do not repeat it in each tab body.
+- Adopt a single selection style for comparable navigation tabs across the platform. Use count badges only when they convey useful real data. Keep actual navigation links/patch semantics; use accessible current-page indication and keyboard focus.
+- Tabs should scroll horizontally within their own region or wrap appropriately at narrow content widths. Keep active tabs reachable, visible and distinguishable. Do not make the whole shell horizontally scroll.
+- The parent breadcrumb is essential. Preserve meaningful parent destination, current instance/monitor/run IDs, URL parameters, deep links and browser back/forward.
+
+**Platform-level contextual navigation follows the same pattern:** Activity, Browsing and System use horizontal tabs under their own header. Do not add separate left navigation for them. Manage create/edit/detail screens through their parent resource list and breadcrumbs, not global entries.
+
+### 2.3 Fluid workspace, including Agent
+
+```
+┌────────────┬───────────────────────────────────────────────┬─────────────┐
+│ Global nav │ Breadcrumbs                      ☆     Agent │ Agent       │
+│            │ Page title                         [Action]  │ Current     │
+│            │ Context navigation, if needed                │ context     │
+│            │ ┌───────────────────────────────────────────┐│             │
+│            │ │ Section header                            ││             │
+│            │ │ Field A               Field B             ││             │
+│            │ │ [..................] [..................] ││             │
+│            │ │ Full-width description or long URL        ││             │
+│            │ │ [.......................................] ││             │
+│            │ └───────────────────────────────────────────┘│ [Ask...]    │
+└────────────┴───────────────────────────────────────────────┴─────────────┘
+```
+
+Forms use the available workspace, not a globally capped narrow content column. Within sections, fields fill their grid columns. Group related short controls into two or three columns where they fit; long values and text areas can span the section. A single-column form is appropriate for narrow space, not the default on every large screen. Inputs with inherently short values, such as numeric limits or IP version, may have reasonable widths without forcing unrelated fields into fixed-size containers.
+
+As the Agent panel opens, columns reflow according to **actual content width**, not simply viewport width. Use existing CSS/Tailwind flex/grid utilities for this reflow — do not introduce container queries or a JS resize framework. If existing utilities prove insufficient for a specific layout, isolate the gap, document it, and address it as a targeted follow-up rather than expanding scope mid-phase. Keep `min-w-0` on shrinkable content, separate body scroll ownership from shell chrome and prevent clipped controls. A narrow account/login form or confirmation modal may retain a constrained width because it serves a distinct purpose. Do not replace the fluid workspace with a centered site-style layout.
+
+The Agent remains an optional contextual tool. The full Agent page is itself a workspace; it should not also open a duplicate conversation pane. On narrow screens use the existing responsive panel/drawer pattern if present; otherwise adapt it minimally so main content remains usable. Preserve context and unsaved form state when opening/closing the panel.
+
+### 2.4 Visual and interaction standards
+
+These are starting targets to validate against existing sizes and real browser screenshots, not rigid pixel specifications.
+
+| Element | Direction |
+|---|---|
+| Typography | Readable 14px-ish everyday labels/body, clear 18–20px page titles and 14–16px section headings using current type scale and font. Smaller text only for supplemental information. Do not obtain density by shrinking all text. |
+| Header | Compact breadcrumbs, one H1, optional helpful subtitle/metadata and right-aligned actions that wrap when necessary. Remove repetitive decorative icons or disk-like badges where not informative; keep resource/app identity icons where they help. |
+| Spacing | Consistent existing scale; approximately 16–24px content gutters, 16–20px section padding and 12–16px field gaps. Reduce unnecessary vertical blank space and redundant nested borders. |
+| Surfaces | Page background, section surface and raised/interactive state clearly distinguishable in both themes. Use existing semantic tokens and slightly stronger dividers where needed. Keep consistent radii without excessive rounded nested boxes. |
+| Sections | A clear header, relevant short help only when useful, coherent body, and actions associated with the section. Prefer sibling sections over panels inside panels. |
+| Tables and lists | For comparable repeated data, use the existing table with meaningful headings, aligned numeric/time columns and compact rows; for simple choices, use lists/cards. Row titles should have an obvious link/action. Avoid sprawling split-left/right metadata. |
+| Buttons | One visually dominant primary action per scope, secondary actions neutral/outlined, destructive actions explicitly labeled and confirmed as appropriate; consistent size, icon placement and pending/disabled states. Back navigation should not compete with Save/Create. |
+| Status | Purple for primary actions, selection and brand; existing semantic success/attention/failure/info/neutral tokens for outcomes. Status always has meaningful text, not color alone. |
+| Empty states | Concise message and next action when the user can act. Distinguish no data, no filter results, not yet configured, unavailable, permission denied and error. Small empty lists do not need large decorative panels. |
+| Feedback | Existing validation, loading, toast, confirmation and error mechanisms. Associate errors with their fields, retain entered values, prevent duplicate submission and state clearly whether an action saves immediately. |
+| Accessibility | Visible focus in both themes, readable contrast for text and controls, meaningful labels, keyboard access and sensible focus restoration. Touch-sized controls on narrow layouts; no hover-only essential action. |
+
+Outcome terminology must be consistent, but terms may differ by domain. A completed platform operation is not equivalent to a healthy website. Neutral/unknown/unmeasured is not success. A failed run is not automatically the same as an open, actionable issue. Keep status labels tied to actual represented state.
+
+### 2.5 Route and screen inventory — preserve working URLs, remove redundant hierarchy
+
+The following mapping is based on the available repository snapshot. Check actual HEAD in Phase 0, including the newer Home, Favorites and authorization changes, before relying on any route name. A sidebar label change does not require a URL change. Keep controller/LiveView boundaries, route-level and event-level authorization, URL state, bookmarks and back/forward. Do not introduce a new canonical route merely for cosmetic naming or flattening the menu.
+
+| Area / destination | Existing route(s) in reviewed source or reported release | Final navigation and treatment |
+|---|---|---|
+| Home | `/` | Workspace → Home. Preserve current Home, logo and root behavior. |
+| Applications | `/applications`, `/applications/new`, `/applications/new/:application_id/:surface` | Workspace → Applications. New Instance and installed Application selection are contextual actions, not sidebar entries. |
+| Application instance | `/applications/:instance_id`, `/applications/:instance_id/:surface` | Application-owned Surface. Active global Applications link, instance breadcrumbs and local tabs. |
+| Instance settings | `/applications/:instance_id/settings` and Application-declared configuration surface | Contextual settings action inside its instance; distinguish shared instance settings (identity, schedules, outbound webhooks, authorized Connections) from domain-specific configuration. |
+| Views | `/views`, `/views/new`, `/views/:id/edit`, `/views/:id/preview` | Workspace → Views; create/edit/preview/publish remain contextual. |
+| Published audience View | `/v/:slug` | Separate presentation surface; no authenticated management chrome. Preserve access modes. |
+| Agent | `/agent`, `/agent/:session_id` | Workspace → Agent; existing sessions and optional contextual panel. |
+| Approvals | `/approvals` | Workspace → Approvals, with Home attention links. Preserve current roles and decision semantics. |
+| Connections | `/connections`, `/connections/new`, `/connections/:id/edit` | Management → Connections; direct link, no landing/flyout. |
+| Notifications | `/notifications`, `/notifications/new`, `/notifications/:id` | Management → Notifications; direct link; group and recipient forms contextual. |
+| Activity | `/activities` | Management → Activity. Operation Runs and Connection Events as local tabs. Preserve existing status filters, pagination, refresh, rerun/diagnosis capabilities where present and authorization. |
+| Users | `/admin/users`, `/admin/users/new`, `/admin/users/:id/edit` | Administration → Users directly. No two-card landing required for user management. |
+| Secrets | `/secrets`, `/secrets/new`, `/secrets/:id/edit` | Administration → Secrets. Preserve credential access, expiry, rotation, enable/disable and deletion policies. |
+| Browsing | `/browsing/browser-profiles`, `/browsing/identities`, `/browsing/session-profiles`, `/browsing/routing-profiles`, `/browsing/scenarios` (including new/edit variants) | Administration → Browsing, link to the existing default Browser Profiles route. Five sibling horizontal tabs; no new `/browsing` landing page needed. |
+| Platform Settings | `/settings` | Administration → Settings. Keep actual configuration sections, remove redundant shortcuts. Verify both route and event authorization in current source. |
+| System | `/operations`, `/operations/support-bundle`, `/admin/jobs` | Administration → System. Retain current canonical route(s); shared System header and Overview/Runtime/Jobs/Audit tabs. Jobs remains its existing authorized screen. |
+| Legacy Administration | `/admin` | Remove sidebar entry and unnecessary intermediate hierarchy. Prefer simple administrator-authorized redirect to Users once current references, Home links, breadcrumbs and saved bookmarks are checked; retaining an unlinked legacy page is acceptable when needed for compatibility. |
+| Account settings and auth | `/users/settings`, login, password recovery/reset and logout routes | Existing account menu and standalone auth screens. No additional sidebar destination. |
+
+**Compatibility policy**
+
+- Keep the existing paths for renamed labels (Activity, System, Settings), nested resource operations and legitimate detail screens. No mandatory URL rename to `/system`, no new `/management` or `/administration` index.
+- Reuse current route/patch/query-state mechanisms for tabs. For System, Overview/Runtime/Audit can use the existing `/operations` LiveView with a validated local section/tab state (URL `tab` where supported); Jobs links to `/admin/jobs` in the same visual context. For Browsing, link the existing five routes, including detail routes. For Activity, use the existing `/activities` and supported status filter; if adding tab URL state, preserve status/filter links and validate known values.
+- When removing a redundant landing page, update internal links/breadcrumbs to direct destinations first. Preserve a safe route alias or redirect for existing links, only after authorization; never replace a protected route with an unprotected redirect. Remove an obsolete route only when its callers, bookmarks and compatibility requirements have been accounted for. Do not perform a blanket bookmark migration.
+- Use exact active matching or longest relevant parent prefix so `/admin/users` activates Users, `/admin/jobs` and `/operations` activate System, and every Browsing new/edit route activates Browsing; application surfaces activate Applications. The account page must not activate platform Settings. Verify actual current route helpers.
+- Confirm the current bookmark policy remains allowlisted and normalized. Existing `monitor_id`, `run_id`, `tab` support must not regress; if a new supported tab deep link needs a URL-policy adjustment, use only a minimal explicit allowlist update. Do not preserve arbitrary query parameters or broaden admin/operator access. A filtered Activity link must still display the correct filter; whether it is bookmarkable with that exact filter follows the verified current policy.
+- Retain action endpoints, API routes, public View paths, artifact downloads, health/webhook routes and CSRF behavior. They are not sidebar pages and are out of scope for cosmetic restructuring.
+
+### 2.6 Activity and System are different workspaces
+
+**Activity** is cross-Application operational traceability; **System** is administrator-only runtime health/support and technical recovery. Neither should interpret Application-owned Run outcomes as platform operation outcomes. Keep approvals as human decisions, separate from the execution log. Do not merge data stores or execution services simply to reorganize screens.
+
+```
+Activity                                        [Refresh]
+Operation Runs | Connection Events
+[All] [Running] [Succeeded] [Failed]  (Operation Runs only)
+Operation       Application Instance   Status      Started       Duration
+... existing operation trace data ...
+```
+
+```
+System                                          [Support bundle] [Refresh]
+Overview | Runtime | Jobs | Audit
+
+Overview: platform readiness, topology, actual system checks,
+          relevant bounded counts and links to technical detail
+Runtime:  installed Applications, Tools, Connectors and their actual status
+Jobs:     recent safe job metadata + existing retryable/discarded job
+          recovery screens (do not discard distinct job information)
+Audit:    existing administrative lifecycle/audit projection
+```
+
+Reuse the existing safe diagnostic snapshot, existing administrator-only job queries/actions and support bundle route. A tab is a UI organization change, not permission expansion: keep the Operations Console's read-only safe projection distinct from explicitly authorized job mutations. Never expose credentials, operation input/output, job arguments, exception internals or Artifact content through shared diagnostic views. Preserve existing allowed diagnostic detail where already authorized and sanitized; verify actual masking and transport before display. Use shared UI Kit statuses/tables and Layout sections; no new logging, job administration or observability framework.
+
+### 2.7 Existing Application surface inventory
+
+The reviewed source contains four packages; only Website Health was visible as installed in the acceptance screenshots. Use the manifest, not hardcoded package names, for installed discovery.
+
+| Application | Existing surfaces (besides creation) | Refinement rule |
+|---|---|---|
+| Website Health | Monitors, Monitor, Runs, Monitor Runs, Configuration | Full UI refinement in Phases 6–7; preserve parent/child deep links. The existing Configuration surface is a redirect in the reviewed snapshot; verify its current target and avoid redundant settings hierarchy. |
+| Content Feeder | Overview, Feeds, Runs, Configuration | Preserve its existing implementation; check consistent available sibling navigation if bundled. The reviewed Feeds surface omits tabs present on Runs. Do not expand this Application's domain features. |
+| Content Integrity Monitor | Overview, Monitors, Configuration | Keep application-specific navigation and sources/targets/facts within its existing screens. No new global destination. |
+| Uptime Monitor | Status dashboard, Target configuration | Keep its existing small surface set; tabs only if necessary to make siblings reachable. No new overview just for symmetry. |
+
+Apply shared component refinements to all callers. Within an Application, sibling surface navigation should be consistent; a resource detail may have fewer or different tabs because it represents a different scope. Use existing Application frame and tab slots rather than inventing shared manifest-driven navigation or a new SDK contract. For Applications not installed/testable in the current distribution, check static callers and report deferred runtime acceptance. Do not install or ship additional Applications merely to demonstrate visual consistency.
+
+---
+
+## 3. Implementation approach — reuse what is already there
+
+Use the smallest existing building block that fits. Implement a local screen adjustment when it is unique; modify a shared component only for a real cross-screen need. Prefer small backward-compatible changes rather than replacing components or proliferating variants and flags.
+
+| Existing location / component | Intended use |
+|---|---|
+| `platform/assets/css/app.css` | Current CSS theme tokens, light/dark palette, spacing and semantic colors. Tune existing variables/utilities only where needed. |
+| `ui/kit/lib/components/header.ex` | Existing compact page header; typography, action layout and optional information. |
+| `ui/kit/lib/components/tabs.ex` | Existing horizontal navigation. Reuse/adjust its link states and overflow behavior. |
+| `ui/kit/lib/components/{button,input,badge,table,list,tooltip,modal,toast,icon}.ex` | Existing controls and feedback. Make consistent shared refinements rather than local copies. |
+| `ui/layout/lib/components.ex` | Existing surface, panel, stat and empty-state compositions. |
+| `ui/layout/lib/components/patterns.ex` | Existing `form_layout`, `form_section`, `list_detail`; improve responsive composition and use them directly. |
+| `ui/layout/lib/components/{application_frame,sidebar_nav}.ex` | Existing application frame and navigation components. Keep their ownership and current interfaces unless a minimal compatible correction is necessary. |
+| `platform/lib/web/components/` and current root shell/auth code | Breadcrumbs, grouped flat global navigation, Favorites flyout, Agent placement and platform-owned screen composition. |
+| `platform/lib/web/live/` | Platform-specific UI (Home, Applications, Connections, Notifications, Activity, Approvals, Agent, Views, admin/identity), including existing `platform/{operations_live,settings_live,activities_live}.ex`, `admin/{index_live,jobs_live,users_live}.ex`, and `browsing/browsing_components.ex`. |
+| `applications/website_health/lib/web/` | Website Health Surfaces, monitor configuration and operational results. Keep domain logic here. |
+
+Use existing Kit and Layout package imports, tests and boundary conventions. Verify current names before editing. Avoid adding a generic table/filter DSL, an automatic form renderer, a second tab component, a custom status framework or a page-specific wrapper for every screen. Where a simple existing slot, class or HTML layout suffices, use it. Do not transfer Website Health labels or state meanings into a generic component.
+
+---
+
+## 4. Implementation phases
+
+Deliver each phase independently; leave the software usable at every checkpoint. Do not start the next phase until the current one is reviewed and accepted. Phase 0 is an inventory/checkpoint, not a separate design project.
+
+### Phase 0 — Baseline and scope confirmation
+
+**Goal:** establish a verified starting point and avoid accidental architectural changes.
+
+- [ ] Confirm actual current branch, HEAD, clean/unrelated working changes and applicable AGENTS.md. Reconcile the latest closeout against the reviewed snapshot (`f811900`): confirm the HTTP bookmark mode correction (`cea4542`) and the Views index regression fix (`7934f60`) are both present in HEAD and account for them in the Phase 2 bookmark preservation checklist.
+- [ ] Inspect existing Kit, Layout and theme utilities; identify shared and screen-local render paths. Reuse the interfaces in Section 3 where present.
+- [ ] Cross-check the route/screen inventory in Sections 2.5–2.7 against the latest router, shell/auth, web modules and manifests. Identify real current callers to /admin, /admin/jobs, /operations, /settings and Browsing; verify bookmarks, tab/query handling, defaults, current diagnostics and safe projections. Record existing access for every direct link and action, including direct URL/event denial. Record authenticated shell, controller-rendered Application Surfaces, public View shell and Agent behavior. Resolve actual discrepancies before implementation.
+- [ ] Establish a reliable narrow-viewport testing method: use actual browser device emulation (Chrome DevTools device mode or equivalent), which correctly changes the CSS viewport width and triggers responsive breakpoints. Do not use `window.innerWidth` JavaScript override, which does not affect CSS layout. Document the exact method used and any limitations in the baseline record. Verify an actual narrow viewport (approximately 390px and 768px); icon-only desktop collapse is not mobile acceptance.
+- [ ] Capture a small baseline screenshot set: Home, Applications, New connection, Activity, Application Instance, monitor Pages and Settings, Agent open; include admin/operator sidebar and the current Administration, Users, Jobs, Operations, Browsing and Platform Settings views. Include light/dark representatives. Include at least one narrow-viewport screenshot using the established device-emulation method.
+- [ ] Establish the actual test/format/build commands from repository scripts/CI. Run baseline tests or document environment limitations; preserve existing failures/exclusions as distinct from regressions.
+- [ ] Identify real fixture data available for monitor configuration, results, approvals, connections and Views. Use disposable test data, not live customer systems.
+
+**Acceptance:** a short baseline record with HEAD, test counts, known issues, screenshots (including narrow viewport), current component/route inventory, the established narrow-viewport testing method, and a list of any material conflicts requiring approval. No speculative code changes.
+
+### Phase 1 — Shared visual foundation: UI Kit and Layout
+
+**Goal:** improve common primitives once, so screen-specific changes remain small.
+
+- [ ] Tune existing theme tokens only as needed for text contrast, section/background separation, boundaries and focus; keep both themes and existing brand.
+- [ ] Review existing badges, buttons, inputs, select/textarea, validation, icons and tooltips for consistent sizing and states; render actual outcome labels with semantic colors instead of using purple as generic success.
+- [ ] Adjust header, panel, stat, empty state, tab and table primitives for clarity and compactness. Keep component contracts compatible. Remove unnecessary oversized empty areas where a compact message fits.
+- [ ] Improve existing form section and form layout composition: one section border, related fields grouped responsively, consistent labels/help/errors/actions. Improve existing list/detail layout to handle a smaller available content area. Use existing CSS/Tailwind flex/grid utilities for responsive reflow; do not introduce container queries or a JS resize framework. If existing utilities prove insufficient for a specific layout, isolate the gap, document it, and address it as a targeted fix in Phase 2 rather than expanding Phase 1 scope.
+- [ ] Use representative existing screens to validate before/after, rather than creating a standalone component library demo.
+
+**Acceptance:**
+
+- [ ] Kit and Layout boundary/component tests pass. Compile checks must cover all four existing Application packages — Website Health, Content Feeder, Content Integrity Monitor and Uptime Monitor — in addition to the platform suite, since `ui/kit` and `ui/layout` are cross-cutting dependencies.
+- [ ] Light and dark states, hover/focus/disabled/loading/error and selected styles are coherent and readable.
+- [ ] Existing callers still render; no new UI dependency, parallel primitive or domain-specific shared component.
+- [ ] At least one real form and one real table/list demonstrate section separation and reduced unnecessary space without reduced legibility.
+
+### Phase 2 — Shared shell, flat navigation and headers
+
+**Goal:** eliminate unnecessary global navigation hierarchy while preserving the completed Favorites and authorization behavior.
+
+- [ ] Implement the agreed grouped flat sidebar from Section 2.1 using existing SidebarNav/shell components. Workspace: Home, Applications, Views, Agent, Approvals. Management: Connections, Notifications, Activity. Administration (admin-only): Users, Secrets, Browsing, Settings, System. Direct routes are as mapped in Section 2.5; preserve actual role-specific access. No clickable headings.
+- [ ] Remove the Management flyout and its obsolete state/hooks/styles after its direct links work. Retain Favorites as the sole navigation flyout, and keep account menu, theme, collapse and mobile navigation intact. Use existing sidebar spacing and icons, thin group dividers in collapsed mode, accessible names/tooltips, and correct overflow.
+- [ ] **System interim (required before Phase 4C):** the System sidebar entry must link to `/operations`. That page must carry a visible Job Queue link to `/admin/jobs` so the existing Job Queue remains directly reachable during Phases 2–4B. Do not defer this requirement to Phase 4C wording; it must be verified in Phase 2 acceptance.
+- [ ] Verify selection states for nested/detailed routes, especially Application Surfaces, Users, Jobs/System and Browsing. Favorited state must not replace actual active destination. Favorites open-state and saved star are independent.
+- [ ] Remove Administration landing from global navigation. Ensure existing Home attention links and legacy Administration route still function. Avoid a transitional dead end.
+- [ ] Refine Favorites sizing, focus, dismissal, search, management controls, persistence and clipping only where necessary. Preserve existing click-to-open and Escape/navigation closure.
+- [ ] Make breadcrumbs and page headers compact and consistent (including direct Users and System naming). Preserve useful parent links and proper bookmark/Agent controls.
+- [ ] Use existing horizontal tab components in application frames, with visible active state, sensible overflow and working navigation. Establish the one-row-per-current-context pattern; apply Website Health's specific monitor tabs in Phase 6.
+- [ ] Ensure main content flexes when Agent opens, without a new contextual left sidebar, global width cap or duplicated scrollbars. Adjust component constraints using existing CSS/Tailwind utilities; do not introduce container queries or a JS resize framework. If a remaining gap is identified, document it for targeted resolution.
+- [ ] Preserve existing bookmark implementation: allowed paths, URL normalization, permitted query parameters (`monitor_id`, `run_id`, `tab` per reported implementation), user ownership, admin restrictions, CSRF-protected HTTP actions (corrected in `cea4542`), exact destination and persistence. Confirm the Views index regression fix (`7934f60`) is present before testing bookmark controls on the Views screen. Do not revert to broken shell events or restore the removed LiveView container. Confirm actual current implementation first.
+
+**Acceptance:**
+
+- [ ] Administrator/operator and second-user regression checks; operator sees no Administration heading, links or dividers. Direct admin route/event denial remains enforced.
+- [ ] Expanded and collapsed sidebar have matching destinations/group order; direct Management links work with no flyout. Favorites and account interactions work, including keyboard and Escape.
+- [ ] **Connections, Notifications and Activity are reachable by direct sidebar link at this checkpoint.** These screens may remain visually unrefined (Phase 4A scope), but the navigation must work before Phase 2 is closed.
+- [ ] System sidebar entry links to `/operations`; a visible Job Queue link to `/admin/jobs` is present on that page. Both routes work and Jobs remains accessible.
+- [ ] Every current destination remains accessible; Users and legacy /admin links work directly.
+- [ ] Controller-rendered Application Surfaces and platform LiveViews continue functioning. Star add/remove/rename/move and exact monitor/run bookmarks still work after refresh. Bookmark controls on Views screen verified with `7934f60` fix present.
+- [ ] Breadcrumbs, current-path highlighting, context tabs and browser back/forward work. Tab overflow stays inside its region. Optional right panel does not obscure actions or cause full-shell overflow in either theme.
+
+### Phase 3 — Home and application discovery
+
+**Goal:** help an operator understand what needs action and reach configured work quickly.
+
+#### Home
+
+- [ ] Preserve existing order: Needs attention, Operation activity, Recent operations, Applications. Make quiet attention state compact; show actionable links when actual items exist.
+- [ ] Keep current data and authorization scope. The recent screenshot shows one failed operation in 24 hours but no items requiring attention. That can be valid: explain the existing attention scope (e.g. approvals and authorized background-job concerns), keep failed operation count discoverable through Activity, and do not silently classify every failed operation as an attention item.
+- [ ] Make running/completed/failed counters readable; maintain the actual time window. Do not add arbitrary KPIs, health rollups or duplicate app-specific results.
+- [ ] Render recent operations in a compact table or structured list: operation/application, execution status and actual timestamp, with relevant existing links. Keep enough horizontal space for variable names without stretching short metadata to opposite edges.
+- [ ] Make configured Applications easier to reach and visible higher in the normal desktop view through reduced wasted vertical spacing. Use friendly instance/Application names and real available metadata. View-all/failed execution links target Activity under Management; existing approval links target Approvals and administrator-only failed-background-job links target /admin/jobs (System → Jobs). Preserve role scope and filters.
+
+#### Applications
+
+- [ ] Prioritize configured **Application Instances** as the daily work list. Keep **Installed Applications** distinct as the pool of applications that can be instantiated; preserve current creation permissions and discovery.
+- [ ] Reuse existing search/filters only if implemented or directly needed with a real supported collection. Do not build a new catalog/search infrastructure.
+- [ ] Show friendly application names and icon/description (version where useful), not package IDs as normal user-facing subtitles. Technical IDs may remain in relevant detail/diagnostic contexts.
+- [ ] Make New Instance clear and consistent. If multiple installed applications are available, use straightforward resource choices (existing list/card controls, name, short description, one action). For one installed application, retain the simplest supported route. No web installer, speculative catalog or extra wizard steps.
+- [ ] Refine Create Instance using existing form sections and controls. Use a clear title, identity fields and a single Create action; next step follows existing application-specific workflow.
+
+**Acceptance:** Home data matches actual operations and role scope, no fake statistics, attention links are valid. Instances and installed apps remain clearly distinct. Create and open a Website Health instance via existing routes, with validation/failure handling. Compare a populated desktop screenshot and an empty state with Agent open/closed.
+
+### Phase 4A — Management resources and shared form consistency
+
+**Goal:** apply established fluid-form and resource-list conventions to Connections, Notifications and account forms. Keep this checkpoint small.
+
+- [ ] **Connections:** consistent list, status, clear New connection action, and useful empty state. On create/edit, select the actual installed connector type before connector-dependent fields; if there are no options, show a clear unavailable state and appropriate existing CLI/docs guidance rather than a blank select. Never imply an unsupported connector is available.
+- [ ] Keep connection identity and connector-specific parameters in coherent sections. Advanced limits (failure threshold, maximum concurrency, rate limit and other existing settings) may be a secondary section or disclosure using existing controls. Preserve blank/default semantics, credential handling, validation, Test connection and Save behavior, including independent test/submit actions.
+- [ ] **Notifications:** compact groups list and actionable empty state; current name/description fields, existing recipient workflow and feedback. No new notification delivery mechanisms.
+- [ ] **Account/auth:** harmonize existing password and personal token forms, labels, feedback, and bounded widths where sensible. Keep existing sign-in, recovery, first-login password change and re-authentication behavior. Verify token scope wording against actual implementation. Never display stored secrets or expose token values beyond current allowed one-time creation.
+- [ ] Clarify form titles (e.g. New connection or Create notification group), remove redundant nested outer panels, group fields and align form actions. Keep controls full width within their responsive grid.
+
+**Acceptance:** existing create/edit/test/validation and destructive workflows unchanged. Empty/no connector state tested without fake production connectors; existing allowed connection functionality demonstrated using a fixture. Notifications and account work, and all forms reflow with both themes and Agent open.
+
+### Phase 4B — Administrator resources, Browsing and Settings
+
+**Goal:** make the existing technical management screens directly usable, without building a new administration hierarchy.
+
+- [ ] **Users:** keep existing list, new/edit forms, roles, reset/deactivate/reactivate controls and other supported account safeguards, but update breadcrumbs and links to use direct Users navigation. Verify owner/administrator protection and actual allowed actions.
+- [ ] **Secrets:** retain current create/edit/rotate/disable/enable/delete workflows and real status, safe metadata and access controls. Apply common form/list styling. Do not reveal credential values, rotate real credentials or change encryption/secret storage.
+- [ ] **Browsing:** show a single Browsing header with consistent UI Kit horizontal navigation for the five existing routes: Browser Profiles, Identities, Session Profiles, Routing Profiles and Scenarios. Reuse the existing BrowsingComponents helper as appropriate, with Kit tabs rather than another styled implementation; preserve each collection and new/edit form, selected state, access modes and authorized Application Instances. Do not flatten these five related collections into five global sidebar links or add a landing page. Verify each actual tab and resource route with keyboard and narrow/Agent-open layouts.
+- [ ] **Platform Settings:** keep actual platform behavior controls (including instance creation policy), retention, outbound email and available AI provider credential assignments using existing Secrets flow. Retain safe security/key-source/configuration-status information where useful, never raw key values. Move redundant deployment/runtime summary out of Settings to existing System information only where it adds value. Remove duplicate administrator account and Job Queue shortcuts once the account menu and System links are verified; no platform setup/upgrade or new provider configuration UI.
+- [ ] Keep all administrator-only route and action checks. Confirm the newer release's Settings security corrections; do not regress a prior fix. If the older snapshot's potentially non-admin access or secret exposure is reproducible in current source, treat it as a narrowly scoped security defect, not a cosmetic change.
+- [ ] Keep legacy /admin reachable until the System navigation in Phase 4C is complete. In this phase, eliminate obsolete Users breadcrumbs through Administration, but do not break existing bookmarks or access to Jobs.
+
+**Acceptance:** admin can navigate directly to Users, Secrets, Browsing and Settings with correct active global link and local navigation. Operators cannot access disallowed routes/events even by direct URL, not merely hidden links. No privileged data exposed. Existing forms and actions remain usable and validated in both themes. Record any fixture limitations.
+
+### Phase 4C — System console and Job Queue consolidation
+
+**Goal:** give administrators a single System area for technical diagnostics, package state, job recovery and audit without changing the underlying domain or routes.
+
+- [ ] Rename the existing Operations Console's visible title and sidebar label to System (preserve `/operations`). Use the existing Header, Tabs and Layout components to establish Overview, Runtime, Jobs and Audit sections as specified in Section 2.6.
+- [ ] Move existing diagnostic/readiness information to Overview; display actual health, topology, bounded counts and relevant direct actions. Keep only useful summary data here.
+- [ ] Present the existing installed runtime snapshot in Runtime (Applications, Tools, Connectors, registered versions, actual status and missing requirements where currently supported). Do not add web package installation or an inventory service.
+- [ ] Integrate the existing `/admin/jobs` route visually as System → Jobs. Preserve recent safe background-job metadata from Operations and existing retryable/discarded job recovery (retry/remove with current safeguards). These are distinct datasets; do not lose all-state job visibility or mistakenly expose mutation affordances in the read-only diagnostics. Use existing authorized job service and actions; do not implement a new queue manager or combine job and Application Run services.
+- [ ] Put the existing bounded audit projection in Audit. Keep support bundle at its existing route, authorization, explicit content allowlist and download behavior. Preserve refresh behavior and safe handling of errors; do not make new log exports.
+- [ ] Use validated local section/tab state on `/operations` (route query if already supported or minimal validated `tab` addition) and route navigation to `/admin/jobs`. Maintain a consistent System tab strip, active state and global System highlight on both routes. Keep existing pages independently authorized. Compose the current LiveViews directly, with a small shared platform-local header/tab helper only if genuinely needed; do not add shared generic console or nested LiveView framework.
+- [ ] Update direct Home failure links, breadcrumbs and Settings shortcuts to existing System/Jobs destinations. Complete the removal of the old Administration landing hierarchy: only after checking callers and saved links, keep `/admin` as an administrator-protected compatibility redirect to Users or unlinked legacy page if a redirect would break supported behavior. Do not create a new Administration index.
+- [ ] Remove the Job Queue link from the `/operations` page added in Phase 2 (which was a transitional measure) now that System → Jobs is properly integrated. Update the Phase 2 System interim note as resolved.
+- [ ] Preserve existing snapshot/projection contracts and safe data minimization. If a material architecture or data change becomes necessary, stop and obtain agreement.
+
+**Acceptance:** admin can open Overview/Runtime/Jobs/Audit, navigate/back/refresh and follow all existing direct routes, including old `/admin`, Home job attention links and support bundle. Job retry/recovery and audit use controlled test fixtures, never production failures. Preserve data and permissions, no secret disclosure, no false status counts; operator denied System/Jobs/audit/support bundle access. Existing read-only diagnostics stay distinct from authorized job mutation. No new hierarchy or unnecessary route renaming. The transitional Job Queue link added in Phase 2 is replaced by proper System → Jobs integration.
+
+### Phase 5 — Activity, approvals and Agent workspace
+
+**Goal:** improve operational readability and ensure the contextual Agent reflects the real page.
+
+- [ ] **Activity:** under Management, use the existing page at /activities with horizontal Operation Runs and Connection Events tabs; keep both current data sets, not a new log store. Convert repetitive rows to compact Kit tables/lists: operation, Application Instance, execution status, started time, duration where available; appropriate connection event fields for the other tab. Preserve human-readable labels, useful diagnostic identifiers, paging/filter/refresh, supported rerun/diagnosis actions and role scope. Keep Home status-filter links working and verify the older snapshot's singular /activity filter-path mismatch is not present in current code (correct narrowly if reproducible). Use validated tab state and do not require a new route. No new orchestration or global run engine.
+- [ ] Preserve existing approval availability and role semantics. Apply the same compact list/detail, status and action style to approvals. Clearly distinguish pending decision from completed/denied outcome; keep current approval/rejection rules and authorized actions.
+- [ ] **Agent panel:** verify its current context matches the actual screen/instance/monitor/run. The supplied Activity screenshot labels context as Applications; reproduce and fix if confirmed. Use available trusted context from the platform, do not invent broader access or add a new context model. If precise supported context is unavailable, show a truthful platform context or unavailable state.
+- [ ] Keep the full Agent workspace and sessions navigation. Hide/disable the redundant contextual Agent panel on the full Agent page; ensure a previously opened side panel does not produce two competing composers. Preserve intended behavior when navigating away.
+- [ ] If no AI provider is configured, both entry points should state that clearly; do not offer a misleading active composer/new session. Guide administrator/operator according to existing allowed configuration mechanism. No new provider setup UI, AI feature or dependency on an LLM for non-AI applications.
+
+**Acceptance:** both Activity tabs and existing status filters, refresh, pagination and applicable actions show correct data; Home filtered links work, and Activity stays accessible to existing authorized operators. System/Audit/Jobs remain separately admin-only; approvals remain authorized and usable; Agent context verified on representative platform and supported application routes. Test configured and unconfigured provider states using supported fixtures; no duplicate conversation workspace, no accidental actions, no broader authorization, no unsaved form loss on panel toggle.
+
+### Phase 6 — Website Health: navigation and configuration
+
+**Goal:** establish the application interaction pattern for future Contexla applications without abstracting it prematurely.
+
+- [ ] **Instance screen:** use the existing Application frame with Monitors/Runs tabs. Display a compact monitor list/table with friendly monitor identity, status, page count and last run, when known; clear Run all and New monitor actions. Ensure a contextual existing Instance Settings link is discoverable where authorized, distinct from an individual monitor's Settings. Preserve current shared settings/manifest configuration routes and do not invent a new settings screen. Check actual configuration redirect before removing any duplicate hierarchy.
+- [ ] **Monitor detail:** use the resource header and one monitor-level horizontal tab row (Overview, Pages, Checks, Schedule, Issues, Settings). Preserve access to instance Monitors/Runs via breadcrumb/parent navigation and existing specific Monitor Runs routes/links from overview/detail. Keep current routes and URL/query behavior, not a new screen tree.
+- [ ] **Pages:** use existing `list_detail` composition for working page list + selected page detail in one bounded body region. The screenshot shows an empty right area and disconnected selection help below; make the selected/empty detail appear in the actual detail region. Allow stacked layout when narrow. Keep Import sitemap, Add page, selection and page-specific checks functional; this is not a new persistent navigation sidebar.
+- [ ] **Checks:** clearly distinguish monitor-wide checks and page-specific checks. Retain actual existing presets, available check types, value inputs, validation and create/remove behavior. Adapt control widths; do not add check types or an automated rule generator.
+- [ ] **Schedule:** group check frequency and crawl schedule separately and clearly. Preserve existing choices, manual-only mode and independent semantics. If clicking changes settings immediately, show that fact and feedback; do not alter scheduling jobs or imply changes saved when they are not.
+- [ ] **Settings:** use fluid sections for connection/base URL, networking/proxy/IP/CA, notifications and any other existing settings. Avoid wide empty panels with all inputs constrained to a tiny fixed column. If current authorized group list is accessible, replace raw Group ID entry with a supported notification-group selector; preserve identity, selected values, missing/deleted group handling and permissions. If a new cross-boundary API is necessary, defer that specific improvement pending agreement.
+
+**Acceptance:** create/open a monitor, add/import a test page, select page, configure both levels of checks, change schedule, edit settings, save/reload and navigate correctly. Test with a few and many sample pages, long URLs and narrow Agent-open workspace. Existing run/scheduler behavior untouched, monitor bookmarks intact. Website Health remains usable without AI.
+
+### Phase 7 — Website Health: results, issues and run details
+
+**Goal:** make operational results understandable and truthful, not simply visually attractive.
+
+- [ ] **Overview:** show the actual monitor status, last execution time, relevant outcomes and actionable issues using existing result data; use consistent labels. Do not fabricate charts, counts, healthy status or historical samples.
+- [ ] **Issues:** present recognizable issue summary, actual severity/status, affected resource where known, first/last observed and age as supported. Move opaque identifiers into diagnostic detail or secondary text. Make access to available evidence clear; do not imply nonexistent details.
+- [ ] **Runs:** present aligned run history with execution status, monitor/scope, checked/failed counts and time/duration where available. Keep distinct execution and check outcomes. Use neutral placeholders for absent fields rather than false zeros.
+- [ ] **Run detail:** clear summary, result breakdown, actual errors and existing evidence/artifact links where available; compact intentional no-results state. Keep artifact collection failure distinct from website check failure; do not change artifact storage, lifecycle or authorization.
+- [ ] Reproduce screenshots showing unknown monitor status, critical infrastructure issue, and a succeeded run with zero pages checked. Determine actual semantics with representative fixtures (including supported endpoint-only checks, no checks configured, skipped or missing results, stale data, and actual errors as applicable). Do not assume a bug from screenshots alone. Label these conditions honestly; successful execution with no recorded checks is not proof of a healthy website. Show reasons only if actual data supplies them.
+- [ ] Maintain existing operation/result boundaries and identity/evidence links. If accurate rendering requires a substantive domain fix, report the defect separately and agree on scope before altering the execution model.
+
+**Acceptance:** verify real populated results on a controlled target: successful execution and checks, failing check/issue, missing/unknown result and, where supported, endpoint-only check. Compare run list/detail and monitor overview against underlying stored results. No fake or misleading success states, no lost evidence, no regressions in run execution or ownership.
+
+### Phase 8 — Views and integrated acceptance/release
+
+**Goal:** finish the remaining audience View acceptance, apply consistent management presentation and validate the complete product.
+
+- [ ] Refine existing Views list and create/edit/preview/publish management screens using the same shared conventions. Distinguish instance selection, available View definition, identity (name/slug), access mode and lifecycle. Use existing labels and actual supported definitions; no generic new View builder.
+- [ ] Preserve published audience Views as their existing separate presentation surface without management sidebar/Agent/bookmark chrome. Do not redesign public presentation as part of the authenticated shell.
+- [ ] In a disposable configured instance, create and publish actual supported representative View(s); verify `/v/:slug` public and authenticated access behavior, preview/edit distinction, rendering and invalid/missing/unauthorized behavior. Verify management bookmarking separately. This closes the reported deferred acceptance, not a new feature.
+- [ ] Cross-check existing Application manifests and available surfaces against Section 2.7. Verify coherent sibling tabs and contextual Instance Settings on installed/testable packages; fix small presentation inconsistencies only, not application logic. Run shared Kit/Layout and caller regression/compile checks for all four existing packages. Report uninstalled/not testable package runtime coverage instead of installing more Applications unnecessarily.
+- [ ] Complete the regression and manual matrix below, including actual mobile viewport (using the device-emulation method established in Phase 0) and theme checks. Record untested scenarios explicitly if environment/fixture capacity blocks them.
+- [ ] Rebuild distribution using the existing release/build process (`ZipFile.CreateFromDirectory`, not `Compress-Archive`); verify ZIP contents (including `lib/`), extract to a fresh directory and start on an available port. Do not start or stop unrelated services or use destructive production changes for testing.
+
+**Acceptance:** all agreed phase checklists pass or have explicit approved deferrals; audience Views tested with actual configured data; complete test report, screenshot evidence and clean release startup. Hand off outstanding product readiness/pilot work to its own plan rather than expanding this refinement.
+
+---
+
+## 5. Regression and visual acceptance matrix
+
+Use the actual build commands and tests identified in Phase 0. Add focused coverage only where behaviors or shared component contracts change; avoid brittle pixel-perfect assertions. Run targeted checks after each phase and appropriate full subsystem/regression suites before phase closure. Final phase runs the full existing suite, including Kit/Layout, platform, Website Health, SDK/Surface and relevant release checks.
+
+| Dimension | Minimum verification |
+|---|---|
+| Themes | Light and dark, including status colors, focus, forms, flyouts, modal and disabled actions. Persisted preference survives navigation and reload. |
+| Roles | Administrator, operator and second user. No Administration section for operators, no empty separators; preserve direct route/event/action access, scoped resources/links, bookmark ownership and secrets protection. |
+| Navigation and route compatibility | Direct grouped links, collapsed separators, correct active destination on child routes, no Management flyout/Administration landing dependency; /admin compatibility, /operations and /admin/jobs, current Browsing paths, /activities filters, protected bookmarks, and browser back/forward. |
+| System and Activity | System Overview/Runtime/Jobs/Audit with current safe diagnostics, job recovery and support bundle, no permission widening. Activity Operation Runs/Connection Events with original data/filter/refresh/actions. |
+| Desktop widths | Representative 1920, 1440, 1280 CSS-pixel viewports, normal browser zoom. Expanded and collapsed nav, Agent open and closed. Use actual content width. |
+| Narrow widths | Approximately 768 and 390 CSS pixels using actual browser device emulation (Chrome DevTools device mode or equivalent). Navigation accessible, controls reachable, forms stack, tabs scroll/wrap locally, no clipped actions or global horizontal overflow. |
+| Keyboard/accessibility | Navigate links/tabs/buttons/menus, open/dismiss flyouts/dialogs, submit forms, visible focus and sensible return focus; status has text and meaningful labels. Check contrast, including subtle/disabled states. |
+| Data states | Empty, populated, pending/loading, error, unknown/no result; filtered no-result where applicable; long names/URLs, larger collections and missing optional values. |
+| Workflow | Home → Applications → create/open instance → monitor → configure pages/checks/schedule → run → inspect result/issue → publish supported View. Existing connection/notification and approval workflows tested separately. |
+| Favorites | Add/edit/remove/reorder/search with current UI; persistence and role isolation; exact application/monitor/run deep links; supported URL query policy; flyout closure and active state. |
+| Agent | Correct supported context, provider unconfigured, configured fixture, panel open/closed, full workspace and no duplicate chat pane; no unintended operations. |
+| Release | Format/compile, full tests with actual pass/fail/exclusion counts, rebuilt Windows package (using `ZipFile.CreateFromDirectory`), full extraction and clean startup, HTTP smoke and manual representative workflow. |
+
+Take meaningful before/after screenshots at stable fixture data and browser settings. At least one representative view per changed screen family; prioritize Home, data tables, form with Agent closed/open, monitor configuration/result and actual published View. Screenshots demonstrate hierarchy/layout, not proof of behavior or accessibility by themselves.
+
+---
+
+## 6. Delivery and change control
+
+For each phase:
+
+1. Confirm current code and dependencies; implement ONLY the authorized phase using existing Kit/Layout and domain-specific templates.
+2. If an actual defect requires a small correction, keep it narrowly scoped and explain the change. Escalate material API/schema/SDK/role/architecture changes rather than silently expanding.
+3. Run targeted tests and relevant regression suites; report actual commands, passed/failed/excluded counts and limitations. Fix newly introduced regressions before moving on.
+4. Capture representative before/after screenshots and check both themes plus relevant reduced-content-width layout. Record acceptance checklist results accurately.
+5. Commit only intended changes, using a clearly scoped commit. Report commit hash, touched areas, behavior changes, test evidence, screenshots and remaining issues. Do not bundle unrelated phases.
+6. Stop at the review checkpoint and wait for authorization before starting the next phase.
+
+### Completion definition
+
+Contexla has a consistent operational UI that supports the current product without introducing a parallel UI architecture. Global navigation is flat and grouped into Workspace, Management and administrator-only Administration; Favorites is the only navigation flyout. All direct and compatibility routes remain reliable; System and Activity are coherent distinct areas, and Browsing uses existing resource tabs. Application navigation is horizontal and context-appropriate. Forms, tables and detail sections remain fluid when the Agent panel is open. All represented operational outcomes are grounded in actual data. Light and dark themes, administrator/operator access, responsive layouts and existing application workflows are verified. Published audience Views are validated separately from management screens.
+
+This plan does not replace the Website Health release, product readiness, artifacts, Views, secrets or universal setup plans. Remaining non-UI readiness criteria, production/pilot duration and any approval-required defects must be tracked there separately.
+
+---
+
+## 7. Decisions to preserve during implementation
+
+- Adopt Coolify's **clarity of information hierarchy**, not its exact UI or contextual left sidebar.
+- Preserve the **Sitecore-like flexible working area**, without importing its tree architecture or visual style.
+- Reuse shared components at the level they already exist. Improve the common UI once, then compose it locally.
+- Prefer top tabs, fluid forms, useful operational data, clear actions and small testable changes over more navigation layers and abstractions.
+- Remove redundant UI hierarchy, not functionality: direct Users/Connections/Notifications links, no Management flyout or Administration index dependency, and existing diagnostic/job screens grouped under System. Preserve existing URLs unless a redundant or incorrect route genuinely needs cleanup; maintain authorized compatibility for saved links.
+- A screen should answer: where am I, what am I working on, what is its state, what can I do, and where can I see the result?
