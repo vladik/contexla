@@ -9,8 +9,9 @@ defmodule Contexla.Platform.Web.BookmarksController do
     ctx = conn.assigns.current_user_context
 
     with true <- trimmed != "",
-         %{user: %{id: user_id}} <- ctx,
-         {:ok, url} <- BookmarkPolicy.validate_and_normalize(raw_url) do
+         %{user: %{id: user_id}, role: role} <- ctx,
+         {:ok, url} <- BookmarkPolicy.validate_and_normalize(raw_url),
+         false <- BookmarkPolicy.admin_path?(URI.parse(url).path) and role != :admin do
       Identity.add_bookmark(user_id, url, trimmed)
     end
 

@@ -26,6 +26,7 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
      |> assign(:is_admin, ctx.role == :admin)
      |> assign(:instances_by_id, instances_by_id)
      |> assign(:definitions_by_app, definitions_by_app)
+     |> assign(:views_empty, views == [])
      |> assign(:duplicate_id, nil)
      |> assign(:duplicate_slug_error, nil)
      |> stream(:views, views)}
@@ -106,6 +107,10 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
     end
   end
 
+  defp audience_bookmark(bookmarks, slug) do
+    Enum.find(bookmarks, fn bm -> bm.url == "/v/#{slug}" end)
+  end
+
   defp instance_name(instances_by_id, instance_id) do
     case Map.get(instances_by_id, instance_id) do
       nil -> instance_id
@@ -151,7 +156,7 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
         </:header>
 
         <.panel>
-          <div :if={Enum.empty?(@streams.views)} class="py-8 text-center text-sm text-text-muted">
+          <div :if={@views_empty} class="py-8 text-center text-sm text-text-muted">
             No Views configured yet.
             <.link navigate={~p"/views/new"} class="ml-1 font-medium text-primary hover:underline">
               Create your first View.
@@ -190,6 +195,31 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
                   </div>
                 </div>
                 <div class="flex shrink-0 items-center gap-1">
+                  <%!-- Bookmark the published audience URL (/v/:slug), not the management screen --%>
+                  <%= if view.published_at do %>
+                    <%= if bm = audience_bookmark(@user_bookmarks, view.slug) do %>
+                      <button
+                        type="button"
+                        phx-click="remove_bookmark"
+                        phx-value-id={bm.id}
+                        class="grid size-7 place-items-center rounded-lg text-primary hover:bg-surface-raised"
+                        title="Remove from favorites"
+                      >
+                        <.icon name="hero-star-solid" class="size-4" />
+                      </button>
+                    <% else %>
+                      <button
+                        type="button"
+                        phx-click="add_bookmark"
+                        phx-value-url={"/v/#{view.slug}"}
+                        phx-value-name={view.name}
+                        class="grid size-7 place-items-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text"
+                        title="Add to favorites"
+                      >
+                        <.icon name="hero-star" class="size-4" />
+                      </button>
+                    <% end %>
+                  <% end %>
                   <UIButton.button
                     :if={view.published_at}
                     type="button"

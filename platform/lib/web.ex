@@ -71,11 +71,12 @@ defmodule Contexla.Platform.Web do
       def handle_event("add_bookmark", %{"url" => raw_url, "name" => name}, socket) do
         trimmed = String.trim(name)
         ctx = socket.assigns[:current_user_context]
+        alias Contexla.Platform.Web.BookmarkPolicy
 
         with true <- trimmed != "",
-             %{user: %{id: user_id}} <- ctx,
-             {:ok, url} <-
-               Contexla.Platform.Web.BookmarkPolicy.validate_and_normalize(raw_url) do
+             %{user: %{id: user_id}, role: role} <- ctx,
+             {:ok, url} <- BookmarkPolicy.validate_and_normalize(raw_url),
+             false <- BookmarkPolicy.admin_path?(URI.parse(url).path) and role != :admin do
           Contexla.Platform.Identity.add_bookmark(user_id, url, trimmed)
         end
 

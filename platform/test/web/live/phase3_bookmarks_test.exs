@@ -294,10 +294,12 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
       assert BookmarkPolicy.bookmarkable?("/settings")
     end
 
+    @valid_uuid "550e8400-e29b-41d4-a716-446655440000"
+
     test "edit paths are bookmarkable — management screens not transient forms" do
       assert BookmarkPolicy.bookmarkable?("/connections/some-id/edit")
       assert BookmarkPolicy.bookmarkable?("/secrets/some-id/edit")
-      assert BookmarkPolicy.bookmarkable?("/applications/some-id/settings")
+      assert BookmarkPolicy.bookmarkable?("/applications/#{@valid_uuid}/settings")
     end
 
     test "/views/:id/edit is bookmarkable — views management screen (Finding 6)" do
@@ -355,56 +357,154 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
                BookmarkPolicy.validate_and_normalize("/connections/../secrets")
     end
 
-    test "non-bookmarkable path is rejected" do
+    test "creation form is rejected" do
       assert {:error, :not_bookmarkable} =
                BookmarkPolicy.validate_and_normalize("/connections/new")
+    end
 
-      assert {:error, :not_bookmarkable} =
-               BookmarkPolicy.validate_and_normalize("/v/audience-slug")
+    test "audience path /v/:slug is storable — bookmarkable from management screen" do
+      assert {:ok, "/v/my-view"} = BookmarkPolicy.validate_and_normalize("/v/my-view")
     end
   end
 
   # ---------------------------------------------------------------------------
   # BookmarkPolicy query parameter allowlist — Finding 3
+  # Per-surface params with UUID and enum validation; unknown params stripped.
   # ---------------------------------------------------------------------------
 
   describe "BookmarkPolicy query parameter allowlist" do
     alias Contexla.Platform.Web.BookmarkPolicy
 
-    test "monitor_id query param is preserved in normalized URL" do
-      assert {:ok, url} =
-               BookmarkPolicy.validate_and_normalize("/connections?monitor_id=abc123")
+    @valid_uuid "550e8400-e29b-41d4-a716-446655440000"
+    @valid_run_uuid "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 
-      assert url =~ "monitor_id=abc123"
+    test "monitor surface: monitor_id (UUID) and tab (enum) are preserved" do
+      path = "/applications/#{@valid_uuid}/monitor"
+      url = "#{path}?monitor_id=#{@valid_uuid}&tab=overview"
+      assert {:ok, stored} = BookmarkPolicy.validate_and_normalize(url)
+      assert stored =~ "monitor_id=#{@valid_uuid}"
+      assert stored =~ "tab=overview"
     end
 
-    test "run_id and tab query params are preserved" do
-      assert {:ok, url} =
-               BookmarkPolicy.validate_and_normalize("/connections?run_id=xyz&tab=logs")
-
-      assert url =~ "run_id=xyz"
-      assert url =~ "tab=logs"
+    test "monitor surface: invalid monitor_id UUID is rejected" do
+      path = "/applications/#{@valid_uuid}/monitor"
+      assert {:error, {:invalid_param, "monitor_id"}} =
+               BookmarkPolicy.validate_and_normalize("#{path}?monitor_id=not-a-uuid")
     end
 
-    test "unknown query params are stripped from stored URL" do
-      assert {:ok, url} =
-               BookmarkPolicy.validate_and_normalize(
-                 "/connections?monitor_id=abc&foo=bar&baz=qux"
-               )
-
-      assert url =~ "monitor_id=abc"
-      refute url =~ "foo=bar"
-      refute url =~ "baz=qux"
+    test "monitor surface: invalid tab value is rejected" do
+      path = "/applications/#{@valid_uuid}/monitor"
+      assert {:error, {:invalid_param, "tab"}} =
+               BookmarkPolicy.validate_and_normalize("#{path}?tab=hacker")
     end
 
-    test "filter_url strips disallowed params from full URL" do
+    test "runs surface: run_id (UUID) is preserved" do
+      path = "/applications/#{@valid_uuid}/runs"
+      url = "#{path}?run_id=#{@valid_run_uuid}"
+      assert {:ok, stored} = BookmarkPolicy.validate_and_normalize(url)
+      assert stored =~ "run_id=#{@valid_run_uuid}"
+    end
+
+    test "runs surface: invalid run_id is rejected" do
+      path = "/applications/#{@valid_uuid}/runs"
+      assert {:error, {:invalid_param, "run_id"}} =
+               BookmarkPolicy.validate_and_normalize("#{path}?run_id=bad")
+    end
+
+    test "monitor_runs surface: both monitor_id and run_id are preserved" do
+      path = "/applications/#{@valid_uuid}/monitor_runs"
+      url = "#{path}?monitor_id=#{@valid_uuid}&run_id=#{@valid_run_uuid}"
+      assert {:ok, stored} = BookmarkPolicy.validate_and_normalize(url)
+      assert stored =~ "monitor_id=#{@valid_uuid}"
+      assert stored =~ "run_id=#{@valid_run_uuid}"
+    end
+
+    test "connections path: all query params are stripped (no params spec for connections)" do
+      assert {:ok, "/connections"} =
+               BookmarkPolicy.validate_and_normalize("/connections?monitor_id=abc&foo=bar")
+    end
+
+    test "filter_url strips all params for a path with no spec" do
       url = BookmarkPolicy.filter_url("http://localhost/connections?monitor_id=abc&foo=bar")
-      assert url == "/connections?monitor_id=abc"
+      assert url == "/connections"
+    end
+
+    test "filter_url strips invalid params and keeps valid ones for monitor surface" do
+      path = "/applications/#{@valid_uuid}/monitor"
+      url = "http://localhost#{path}?monitor_id=#{@valid_uuid}&unknown=xyz"
+      assert BookmarkPolicy.filter_url(url) == "#{path}?monitor_id=#{@valid_uuid}"
     end
 
     test "filter_url returns path only when no allowed params remain" do
       url = BookmarkPolicy.filter_url("http://localhost/connections?foo=bar")
       assert url == "/connections"
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # BookmarkPolicy eligibility — download/action paths and UUID validation
+  # ---------------------------------------------------------------------------
+
+  describe "BookmarkPolicy eligibility refinements" do
+    alias Contexla.Platform.Web.BookmarkPolicy
+
+    @valid_uuid "550e8400-e29b-41d4-a716-446655440000"
+
+    test "/operations/support-bundle is not bookmarkable — download endpoint" do
+      refute BookmarkPolicy.bookmarkable?("/operations/support-bundle")
+    end
+
+    test "/applications/:uuid/monitor is bookmarkable with valid UUID" do
+      assert BookmarkPolicy.bookmarkable?("/applications/#{@valid_uuid}/monitor")
+    end
+
+    test "/applications/:invalid_id/monitor is not bookmarkable — non-UUID instance ID" do
+      refute BookmarkPolicy.bookmarkable?("/applications/not-a-uuid/monitor")
+    end
+
+    test "/applications/:invalid_id/settings is not bookmarkable" do
+      refute BookmarkPolicy.bookmarkable?("/applications/bad_id/settings")
+    end
+
+    test "/v/:slug is not bookmarkable via star button" do
+      refute BookmarkPolicy.bookmarkable?("/v/my-dashboard")
+    end
+
+    test "/v/:slug IS storable via validate_and_normalize (for management screen bookmark)" do
+      assert {:ok, "/v/my-view"} = BookmarkPolicy.validate_and_normalize("/v/my-view")
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Published Views — bookmark from management screen (Finding 4 / carry-forward)
+  # ---------------------------------------------------------------------------
+
+  describe "Published Views management screen bookmark" do
+    test "views index renders without error", %{conn: conn} do
+      user = user_fixture()
+      {:ok, _lv, html} = live(conn |> log_in_user(user), ~p"/views")
+      assert html =~ "Views"
+    end
+  end
+
+  # ---------------------------------------------------------------------------
+  # Authorization enforcement — creation must check role (Finding 5 carry-forward)
+  # ---------------------------------------------------------------------------
+
+  describe "authorization: add_bookmark blocks admin paths for operators" do
+    test "operator cannot bookmark an admin-only path via LV event", %{conn: conn} do
+      user = user_fixture()
+      {:ok, lv, _html} = live(conn |> log_in_user(user), ~p"/connections")
+      render_submit(lv, "add_bookmark", %{"url" => "/secrets", "name" => "Secrets"})
+      assert Identity.list_bookmarks(user.id) == []
+    end
+
+    test "admin can bookmark an admin-only path via LV event", %{conn: conn} do
+      admin = admin_fixture()
+      {:ok, lv, _html} = live(conn |> log_in_user(admin), ~p"/connections")
+      render_submit(lv, "add_bookmark", %{"url" => "/secrets", "name" => "Secrets"})
+      bookmarks = Identity.list_bookmarks(admin.id)
+      assert Enum.any?(bookmarks, fn bm -> bm.url == "/secrets" end)
     end
   end
 
