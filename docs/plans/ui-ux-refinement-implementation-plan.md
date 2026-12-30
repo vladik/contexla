@@ -340,6 +340,15 @@ Deliver each phase independently; leave the software usable at every checkpoint.
 
 **Goal:** help an operator understand what needs action and reach configured work quickly.
 
+> **Carry-forward decisions (agreed before Phase 3 implementation):**
+>
+> - **Applications page:** two tabs — Instances and Installed Applications.
+> - **Installed Applications:** tile-based discovery with a single Create instance action per tile. Installation remains CLI-only; no web installer.
+> - **Instances:** operators can reorder Application groups and instances within each group. Reorder is a UI preference, not a data model change.
+> - **User preferences:** persist reorder state and other per-user display preferences via shared preference mechanism integrated with the existing `UserContext`. No new OTP application, supervisor or separate store.
+> - **Cross-browser synchronization:** page refresh is sufficient for preference changes; no PubSub or real-time sync required.
+> - **Solutions architecture:** remains a separate future initiative; do not introduce it during this UI refinement.
+
 #### Home
 
 - [ ] Preserve existing order: Needs attention, Operation activity, Recent operations, Applications. Make quiet attention state compact; show actionable links when actual items exist.
