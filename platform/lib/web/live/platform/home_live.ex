@@ -276,7 +276,9 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
                 </div>
                 <div class="shrink-0 text-right">
                   <.status_pill status={run.status} />
-                  <p class="mt-1 text-xs text-text-muted">{format_time(run.started_at)}</p>
+                  <p class="mt-1 text-xs text-text-muted" title={format_full_time(run.started_at)}>
+                    {format_time(run.started_at)}
+                  </p>
                 </div>
               </div>
             </div>
@@ -355,4 +357,7 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
       true -> Calendar.strftime(dt, "%Y-%m-%d %H:%M UTC")
     end
   end
+
+  defp format_full_time(nil), do: ""
+  defp format_full_time(%DateTime{} = dt), do: Calendar.strftime(dt, "%Y-%m-%d %H:%M:%S UTC")
 end
