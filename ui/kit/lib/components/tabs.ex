@@ -14,6 +14,8 @@ defmodule Contexla.UI.Kit.Tabs do
     attr(:patch, :string)
     attr(:navigate, :string)
     attr(:badge, :string)
+    attr(:on_click, :string)
+    attr(:tab_value, :string)
   end
 
   def tabs(assigns) do
@@ -38,6 +40,16 @@ defmodule Contexla.UI.Kit.Tabs do
           <.icon name={tab.icon} class="size-3.5 shrink-0" /> {tab.label}
           <span :if={badge} class="rounded-full bg-surface-raised px-1.5 py-0.5 text-[10px]">{badge}</span>
         </.link>
+        <button
+          :if={!Map.get(tab, :patch) && !Map.get(tab, :navigate) && Map.get(tab, :on_click)}
+          type="button"
+          phx-click={tab.on_click}
+          phx-value-tab={Map.get(tab, :tab_value)}
+          class={tab_class(selected)}
+        >
+          <.icon name={tab.icon} class="size-3.5 shrink-0" /> {tab.label}
+          <span :if={badge} class="rounded-full bg-surface-raised px-1.5 py-0.5 text-[10px]">{badge}</span>
+        </button>
       <% end %>
     </nav>
     """

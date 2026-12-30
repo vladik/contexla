@@ -72,6 +72,8 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
   @cron_to_interval Map.new(@interval_to_cron, fn {k, v} -> {v, k} end)
 
+  @valid_tabs ~w(overview pages checks schedule issues settings)
+
   @impl true
   def mount(_params, %{"instance" => data} = session, socket) do
     instance = Instance.from_session!(data)
@@ -171,8 +173,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     {:noreply, clear_flash(socket, key)}
   end
 
-  def handle_event("switch_tab", %{"tab" => tab}, socket) do
+  def handle_event("switch_tab", %{"tab" => tab}, socket) when tab in @valid_tabs do
     {:noreply, assign(socket, :tab, tab)}
+  end
+
+  def handle_event("switch_tab", _params, socket) do
+    {:noreply, socket}
   end
 
   # Overview
@@ -751,7 +757,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       id="monitor-dashboard"
       icon="hero-globe-alt"
       title={@monitor.name}
-      subtitle={tab_label(@tab)}
+      subtitle={monitor_subtitle(@monitor, @interval)}
       flash={assigns[:flash]}
     >
       <:actions>
@@ -765,33 +771,30 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
         </.button>
       </:actions>
       <:navigation>
-        <.tabs id="instance-nav">
-          <:tab label="Monitors" icon="hero-squares-2x2" navigate={"/applications/#{@instance.id}"} />
-          <:tab label="Runs" icon="hero-queue-list" navigate={"/applications/#{@instance.id}/runs"} />
+        <.tabs id="monitor-tabs">
+          <:tab label="Overview" icon="hero-squares-2x2"
+            on_click="switch_tab" tab_value="overview"
+            selected={@tab == "overview"} />
+          <:tab label="Pages" icon="hero-document-text"
+            on_click="switch_tab" tab_value="pages"
+            selected={@tab == "pages"} />
+          <:tab label="Checks" icon="hero-check-circle"
+            on_click="switch_tab" tab_value="checks"
+            selected={@tab == "checks"} />
+          <:tab label="Schedule" icon="hero-clock"
+            on_click="switch_tab" tab_value="schedule"
+            selected={@tab == "schedule"} />
+          <:tab label="Issues" icon="hero-flag"
+            on_click="switch_tab" tab_value="issues"
+            selected={@tab == "issues"}
+            badge={if @issues != [], do: to_string(length(@issues))} />
+          <:tab label="Settings" icon="hero-cog-6-tooth"
+            on_click="switch_tab" tab_value="settings"
+            selected={@tab == "settings"} />
         </.tabs>
       </:navigation>
 
       <div class="space-y-5">
-        <%!-- Monitor summary line + inner tab bar --%>
-        <div class="space-y-3">
-          <div class="flex items-center gap-2 text-sm text-text-muted">
-            <span class={["inline-block h-2 w-2 rounded-full", overall_dot(@monitor)]} />
-            <span :if={@monitor.base_url} class="font-mono">{@monitor.base_url}</span>
-            <span :if={!@monitor.base_url} class="italic">No base URL</span>
-            <span class="text-text-muted/40">·</span>
-            <span>{length(@pages)} page{if length(@pages) == 1, do: "", else: "s"}</span>
-            <span class="text-text-muted/40">·</span>
-            <span>{interval_label(@interval)}</span>
-          </div>
-
-          <div class="flex gap-5 border-b border-border">
-            <button :for={{id, label} <- [{"overview","Overview"},{"pages","Pages"},{"checks","Checks"},{"schedule","Schedule"},{"issues","Issues"},{"settings","Settings"}]}
-              phx-click="switch_tab" phx-value-tab={id}
-              class={inner_tab_cls(@tab, id)}>
-              {label}{if id == "issues" and @issues != [], do: " (#{length(@issues)})", else: ""}
-            </button>
-          </div>
-        </div>
 
         <%!-- ═══ OVERVIEW ═══ --%>
         <div :if={@tab == "overview"} class="space-y-5">
@@ -836,7 +839,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
           <div :if={@pages == []} class="rounded-lg border border-dashed border-border bg-surface p-8 text-center">
             <p class="text-sm text-text-muted">No pages configured yet.</p>
-            <button phx-click="switch_tab" phx-value-tab="pages" class="mt-2 text-sm font-medium text-primary hover:underline">
+            <button type="button" phx-click="switch_tab" phx-value-tab="pages" class="mt-2 text-sm font-medium text-primary hover:underline">
               Add pages →
             </button>
           </div>
@@ -1064,7 +1067,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
                   <p class="mt-1 text-xs text-text-muted">Choose a page to configure its checks.</p>
                   <p class="mt-1 text-xs text-text-muted">
                     Checks for every page live in the
-                    <button phx-click="switch_tab" phx-value-tab="checks" class="text-primary hover:underline">Checks tab</button>.
+                    <button type="button" phx-click="switch_tab" phx-value-tab="checks" class="text-primary hover:underline">Checks tab</button>.
                   </p>
                 </div>
               </div>
@@ -1728,15 +1731,6 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
     |> Enum.sum()
   end
 
-  defp overall_dot(monitor) do
-    case monitor.health_state do
-      :failed -> "bg-red-500"
-      :degraded -> "bg-amber-400"
-      :healthy -> "bg-emerald-500"
-      _ -> "bg-gray-300"
-    end
-  end
-
   defp page_dot(:healthy), do: "bg-emerald-500"
   defp page_dot(:degraded), do: "bg-amber-400"
   defp page_dot(:failed), do: "bg-red-500"
@@ -1982,20 +1976,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp interval_label("24h"), do: "daily"
   defp interval_label(_), do: "manual only"
 
-  defp tab_label("overview"), do: "Overview"
-  defp tab_label("pages"), do: "Pages"
-  defp tab_label("checks"), do: "Checks"
-  defp tab_label("schedule"), do: "Schedule"
-  defp tab_label("issues"), do: "Issues"
-  defp tab_label("settings"), do: "Settings"
-  defp tab_label(_), do: ""
-
-  defp inner_tab_cls(current, tab) do
-    base = "pb-2 text-sm font-medium border-b-2 "
-
-    if current == tab,
-      do: base <> "border-primary text-primary",
-      else: base <> "border-transparent text-text-muted hover:text-text"
+  defp monitor_subtitle(monitor, interval) do
+    base = if monitor.base_url && monitor.base_url != "", do: monitor.base_url, else: "No base URL"
+    "#{base} · #{interval_label(interval)}"
   end
 
   defp build_rule(%{"type" => "selector_exists", "selector" => s}) when s != "",

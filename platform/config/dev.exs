@@ -23,6 +23,7 @@ config :contexla, Contexla.Platform.Web.Endpoint,
   http: [ip: {127, 0, 0, 1}, thousand_island_options: [silent_terminate_on_error: true]],
   check_origin: false,
   code_reloader: true,
+  reloadable_apps: [:contexla, :contexla_website_health, :contexla_content_feeder],
   debug_errors: true,
   secret_key_base: "Z3Od/0iRO19v6aUaUl/CIDFNo8SgNvcejwGVFfDhF5WEAa8CwDWtPKiKrn1qMkLF",
   watchers: [
