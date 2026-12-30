@@ -409,17 +409,24 @@ All 7 browser acceptance checks passed: expanded/collapsed sidebar in both theme
 - [x] `mix test` passes for the preferences context and focused index_live tests. *(7/7 pass, commit `a90b980`)*
 - [x] Browser acceptance screenshots captured for Instances tab, Installed Applications tab, light theme, dark theme, Agent panel reflow, and second-window ordering. *(2026-12-30)*
 
-### Phase 4A — Management resources and shared form consistency
+### Phase 4A — Management resources and shared form consistency ✓ FROZEN 2026-12-30
 
 **Goal:** apply established fluid-form and resource-list conventions to Connections, Notifications and account forms. Keep this checkpoint small.
 
-- [ ] **Connections:** consistent list, status, clear New connection action, and useful empty state. On create/edit, select the actual installed connector type before connector-dependent fields; if there are no options, show a clear unavailable state and appropriate existing CLI/docs guidance rather than a blank select. Never imply an unsupported connector is available.
-- [ ] Keep connection identity and connector-specific parameters in coherent sections. Advanced limits (failure threshold, maximum concurrency, rate limit and other existing settings) may be a secondary section or disclosure using existing controls. Preserve blank/default semantics, credential handling, validation, Test connection and Save behavior, including independent test/submit actions.
-- [ ] **Notifications:** compact groups list and actionable empty state; current name/description fields, existing recipient workflow and feedback. No new notification delivery mechanisms.
-- [ ] **Account/auth:** harmonize existing password and personal token forms, labels, feedback, and bounded widths where sensible. Keep existing sign-in, recovery, first-login password change and re-authentication behavior. Verify token scope wording against actual implementation. Never display stored secrets or expose token values beyond current allowed one-time creation.
-- [ ] Clarify form titles (e.g. New connection or Create notification group), remove redundant nested outer panels, group fields and align form actions. Keep controls full width within their responsive grid.
+- [x] **Connections:** consistent list, status, clear New connection action, and useful empty state. On create/edit, select the actual installed connector type before connector-dependent fields; if there are no options, show a clear unavailable state and appropriate existing CLI/docs guidance rather than a blank select. Never imply an unsupported connector is available.
+- [x] Keep connection identity and connector-specific parameters in coherent sections. Advanced limits (failure threshold, maximum concurrency, rate limit and other existing settings) may be a secondary section or disclosure using existing controls. Preserve blank/default semantics, credential handling, validation, Test connection and Save behavior, including independent test/submit actions.
+- [x] **Notifications:** compact groups list and actionable empty state; current name/description fields, existing recipient workflow and feedback. No new notification delivery mechanisms.
+- [x] **Account/auth:** harmonize existing password and personal token forms, labels, feedback, and bounded widths where sensible. Keep existing sign-in, recovery, first-login password change and re-authentication behavior. Verify token scope wording against actual implementation. Never display stored secrets or expose token values beyond current allowed one-time creation.
+- [x] Clarify form titles (e.g. New connection or Create notification group), remove redundant nested outer panels, group fields and align form actions. Keep controls full width within their responsive grid.
 
 **Acceptance:** existing create/edit/test/validation and destructive workflows unchanged. Empty/no connector state tested without fake production connectors; existing allowed connection functionality demonstrated using a fixture. Notifications and account work, and all forms reflow with both themes and Agent open.
+
+**Functional acceptance evidence (2026-12-30):**
+- Connections: created HTTP/httpbin.org fixture, "Connection test passed.", saved, edited, renamed, "Connection saved." confirmed; validation blocked save with empty Base URL ("Required fields missing: Base URL"); deleted fixture via JS confirm dialog. No-connectors empty state confirmed when packages not loaded.
+- Notifications: created "Phase 4A Test Group", added email recipient (test@contexla.local), recipient appeared with envelope icon + badge; renamed to "(renamed)" — live header update + "Group updated." flash; deleted via UIModal confirmation.
+- Account: sudo re-auth gate triggered and cleared; "Re-authenticated" badge visible; mismatched password blocked with "does not match password"; token created with full value in green one-time banner, prefix shown in list; token revoked, list returned to "No tokens yet."
+- **Bugs found and fixed during acceptance:** `t.prefix` → `t.token_prefix` (field name mismatch in ApiToken schema); removed `t.expires_at` span (field absent from schema).
+- Themes: Notifications list + detail and Account settings both rendered correctly in dark mode with Agent panel open — content reflows, no clipping.
 
 ### Phase 4B — Administrator resources, Browsing and Settings
 

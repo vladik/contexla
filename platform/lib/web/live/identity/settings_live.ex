@@ -132,13 +132,12 @@ defmodule Contexla.Platform.Web.Identity.SettingsLive do
                 <div>
                   <span class="font-medium text-text">{t.name}</span>
                   <code class="ml-2 rounded bg-surface-muted px-1.5 py-0.5 font-mono text-xs text-text-muted">
-                    {t.prefix}…
+                    {t.token_prefix}…
                   </code>
                 </div>
                 <div class="flex shrink-0 items-center gap-4 text-xs text-text-muted">
                   <span :if={t.last_used_at}>Used {Calendar.strftime(t.last_used_at, "%Y-%m-%d")}</span>
                   <span :if={is_nil(t.last_used_at)}>Never used</span>
-                  <span :if={t.expires_at}>Expires {Calendar.strftime(t.expires_at, "%Y-%m-%d")}</span>
                   <UIButton.button
                     phx-click="revoke_token"
                     phx-value-id={t.id}
