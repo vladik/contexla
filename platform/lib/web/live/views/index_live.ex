@@ -163,6 +163,30 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
             </.link>
           </div>
 
+          <%!-- Duplicate form — outside stream so @duplicate_id assign re-renders correctly --%>
+          <form
+            :if={@duplicate_id}
+            phx-submit="duplicate_confirm"
+            class="mb-3 flex items-center gap-2 rounded-lg border border-border bg-surface-muted px-3 py-2"
+          >
+            <span class="text-sm text-text-muted">New URL slug:</span>
+            <input type="hidden" name="view_id" value={@duplicate_id} />
+            <input
+              type="text"
+              name="slug"
+              placeholder="new-slug"
+              autofocus
+              class="block w-48 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
+            />
+            <UIButton.button type="submit" variant="primary" size="sm">Duplicate</UIButton.button>
+            <UIButton.button type="button" phx-click="duplicate_cancel" variant="ghost" size="sm">
+              Cancel
+            </UIButton.button>
+            <span :if={@duplicate_slug_error} class="text-xs text-danger">
+              {@duplicate_slug_error}
+            </span>
+          </form>
+
           <div id="views-list" phx-update="stream" class="divide-y divide-border">
             <div
               :for={{dom_id, view} <- @streams.views}
@@ -279,34 +303,6 @@ defmodule Contexla.Platform.Web.Views.IndexLive do
                   </UIButton.button>
                 </div>
               </div>
-
-              <%!-- Inline duplicate form --%>
-              <form
-                :if={@duplicate_id == view.id}
-                phx-submit="duplicate_confirm"
-                class="mt-2 flex items-center gap-2"
-              >
-                <input type="hidden" name="view_id" value={view.id} />
-                <input
-                  type="text"
-                  name="slug"
-                  placeholder="new-slug"
-                  autofocus
-                  class="block w-48 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-primary/50"
-                />
-                <UIButton.button type="submit" variant="primary" size="sm">Duplicate</UIButton.button>
-                <UIButton.button
-                  type="button"
-                  phx-click="duplicate_cancel"
-                  variant="ghost"
-                  size="sm"
-                >
-                  Cancel
-                </UIButton.button>
-                <span :if={@duplicate_slug_error} class="text-xs text-danger">
-                  {@duplicate_slug_error}
-                </span>
-              </form>
             </div>
           </div>
         </.panel>

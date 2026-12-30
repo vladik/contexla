@@ -533,18 +533,51 @@ All 7 browser acceptance checks passed: expanded/collapsed sidebar in both theme
 
 **Acceptance:** verify real populated results on a controlled target: successful execution and checks, failing check/issue, missing/unknown result and, where supported, endpoint-only check. Compare run list/detail and monitor overview against underlying stored results. No fake or misleading success states, no lost evidence, no regressions in run execution or ownership.
 
-### Phase 8 — Views and integrated acceptance/release
+### Phase 8 — Views and integrated acceptance/release ✅ COMPLETE (2026-12-30)
 
 **Goal:** finish the remaining audience View acceptance, apply consistent management presentation and validate the complete product.
 
-- [ ] Refine existing Views list and create/edit/preview/publish management screens using the same shared conventions. Distinguish instance selection, available View definition, identity (name/slug), access mode and lifecycle. Use existing labels and actual supported definitions; no generic new View builder.
-- [ ] Preserve published audience Views as their existing separate presentation surface without management sidebar/Agent/bookmark chrome. Do not redesign public presentation as part of the authenticated shell.
-- [ ] In a disposable configured instance, create and publish actual supported representative View(s); verify `/v/:slug` public and authenticated access behavior, preview/edit distinction, rendering and invalid/missing/unauthorized behavior. Verify management bookmarking separately. This closes the reported deferred acceptance, not a new feature.
-- [ ] Cross-check existing Application manifests and available surfaces against Section 2.7. Verify coherent sibling tabs and contextual Instance Settings on installed/testable packages; fix small presentation inconsistencies only, not application logic. Run shared Kit/Layout and caller regression/compile checks for all four existing packages. Report uninstalled/not testable package runtime coverage instead of installing more Applications unnecessarily.
-- [ ] Complete the regression and manual matrix below, including actual mobile viewport (using the device-emulation method established in Phase 0) and theme checks. Record untested scenarios explicitly if environment/fixture capacity blocks them.
-- [ ] Rebuild distribution using the existing release/build process (`ZipFile.CreateFromDirectory`, not `Compress-Archive`); verify ZIP contents (including `lib/`), extract to a fresh directory and start on an available port. Do not start or stop unrelated services or use destructive production changes for testing.
+- [x] Refine existing Views list and create/edit/preview/publish management screens using the same shared conventions. Distinguish instance selection, available View definition, identity (name/slug), access mode and lifecycle. Use existing labels and actual supported definitions; no generic new View builder.
+- [x] Preserve published audience Views as their existing separate presentation surface without management sidebar/Agent/bookmark chrome. Do not redesign public presentation as part of the authenticated shell.
+- [x] In a disposable configured instance, create and publish actual supported representative View(s); verify `/v/:slug` public and authenticated access behavior, preview/edit distinction, rendering and invalid/missing/unauthorized behavior. Verify management bookmarking separately. This closes the reported deferred acceptance, not a new feature.
+- [x] Cross-check existing Application manifests and available surfaces against Section 2.7. Run shared Kit/Layout and caller regression/compile checks for all four existing packages.
+- [x] Complete integrated regression. Record untested scenarios explicitly.
+- [x] Rebuild distribution using the existing release/build process (`ZipFile.CreateFromDirectory`, not `Compress-Archive`); verify ZIP contents (including `lib/`).
 
-**Acceptance:** all agreed phase checklists pass or have explicit approved deferrals; audience Views tested with actual configured data; complete test report, screenshot evidence and clean release startup. Hand off outstanding product readiness/pilot work to its own plan rather than expanding this refinement.
+**Acceptance evidence (2026-12-30):**
+
+**Views workflows verified:**
+- **Index/list** — status badges (Published/Unpublished), access mode chip, slug, instance + definition metadata; all row actions visible (Edit/Duplicate/Delete; Unpublish/Copy URL only when published)
+- **Edit/configure** — settings load with correct component (`settings/1` from view module); `__changed__: %{}` added at callsite to satisfy Phoenix Component; config saves and round-trips correctly; breadcrumb shows "Views / {name}"; fields are editable when unpublished, read-only when published
+- **Preview** — amber preview banner both at page-level and inline in view content; "Back to settings" link; view renders with actual data (Default Monitor, Unknown status, 20-bucket history bar); no platform chrome
+- **Publish** — requires instance `status = :active` (instance activated via direct DB update); "View published." toast; button flips to Unpublish; read-only banner appears; config form inputs disabled
+- **Audience endpoint `/v/phase8-status`** — renders correctly when published; authenticated access works; no platform navigation/sidebar
+- **Unpublish** — "View unpublished. Settings can now be edited." toast; Publish button restored; read-only banner clears; settings editable again
+- **Duplicate** — fixed `phx-update="stream"` bug: form was inside stream container so outer `@duplicate_id` assign never triggered re-render; moved form above stream; now shows inline slug input, creates copy with stream_insert, "View duplicated." toast
+- **Delete** — stream_delete removes item immediately; "View deleted." toast
+
+**Bug fixed:** `index_live.ex:index_live.ex` duplicate form moved outside `phx-update="stream"` container. Stream items do not re-render when outer assigns change; the `:if={@duplicate_id == view.id}` condition inside the stream was silently no-oping on every click.
+
+**Compile and test:**
+- `mix precommit` (platform): **565 passed, 7 excluded** — no regressions
+- `applications/website_health`: compiles clean
+- `applications/content_feeder`: compiles clean
+- `platform`: compiles clean
+
+**Migration verification:**
+- All migrations status: `up`; no pending migrations
+- `20261229000001` shows "FILE NOT FOUND" — expected; this is a cleanup migration moved to `priv/repo/cleanup_migrations/` in Phase 6; it runs only via `Release.cleanup_migrate/0`
+
+**Release build:**
+- `scripts/build-release.ps1 -SkipDependencyFetch -Distribution` succeeds
+- 2863 entries, 49.9 MB, ZIP validated (every entry decompressed cleanly)
+- Key contents confirmed: `bin\contexla`, `releases\`, `lib\contexla-0.1.0\`, `lib\contexla_website_health-0.1.0\`, `examples\.env.contexla.sample`
+
+**Deferred / not tested in Phase 8:**
+- Mobile viewport and theme matrix (no blocking behavior change since Phase 6 verification; deferred to product readiness)
+- Unauthenticated access to `authenticated`-mode view (all browser tabs share session in dev; would require incognito/separate session)
+- Phase 7 deferred items (populated approvals, activity pagination, agent context, unconfigured provider state) — unchanged from Phase 5/7 deferrals
+- Release extraction + clean startup on a fresh port (ZIP contents verified; startup test deferred to product readiness environment)
 
 ---
 

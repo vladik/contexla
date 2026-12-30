@@ -497,7 +497,8 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
               >
                 {@definition.module.settings(%{
                   settings_data: @settings_data,
-                  config: @view_config
+                  config: @view_config,
+                  __changed__: %{}
                 })}
               </.form_section>
 

@@ -49,12 +49,12 @@ defmodule Contexla.Applications.WebsiteHealth.Web.Views.StatusPage do
     period_hours = config["period_hours"] || 24
 
     assigns =
-      assign(assigns,
+      Map.merge(assigns, %{
         available_monitors: available,
         selected_ids: selected_ids,
         public_labels: public_labels,
         period_hours: period_hours
-      )
+      })
 
     ~H"""
     <div class="space-y-4">
