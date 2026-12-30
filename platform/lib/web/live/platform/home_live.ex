@@ -134,25 +134,25 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
 
         <div class="space-y-6">
           <.panel title="Needs attention" icon="hero-exclamation-triangle">
-            <div
+            <p
               :if={
                 attention_all_ok?(@pending_approvals, @failed_jobs) and
                   not attention_any_nonzero?(@pending_approvals, @failed_jobs)
               }
-              class="text-sm text-text-muted"
+              class="text-xs text-text-muted"
             >
-              No items need your attention.
-            </div>
+              No items need your attention right now.
+            </p>
 
-            <div
+            <p
               :if={
                 not attention_all_ok?(@pending_approvals, @failed_jobs) and
                   not attention_any_nonzero?(@pending_approvals, @failed_jobs)
               }
-              class="text-sm text-warning"
+              class="text-xs text-warning"
             >
               Unable to load attention data. Try refreshing.
-            </div>
+            </p>
 
             <div class="divide-y divide-border">
               <div
@@ -345,6 +345,14 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
 
   defp format_time(nil), do: "—"
 
-  defp format_time(%DateTime{} = dt),
-    do: Calendar.strftime(dt, "%Y-%m-%d %H:%M UTC")
+  defp format_time(%DateTime{} = dt) do
+    diff = DateTime.diff(DateTime.utc_now(), dt, :second)
+
+    cond do
+      diff < 60 -> "just now"
+      diff < 3600 -> "#{div(diff, 60)}m ago"
+      diff < 86_400 -> "#{div(diff, 3600)}h ago"
+      true -> Calendar.strftime(dt, "%Y-%m-%d %H:%M UTC")
+    end
+  end
 end

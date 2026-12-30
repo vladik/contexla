@@ -40,6 +40,7 @@ defmodule Contexla.Platform.Identity do
     Bookmarks,
     Notifier,
     PasswordResets,
+    Preferences,
     User,
     SessionTokens,
     UserContext,
@@ -202,4 +203,12 @@ defmodule Contexla.Platform.Identity do
   def move_bookmark_up(user_id, bookmark_id), do: Bookmarks.move_up(user_id, bookmark_id)
   def move_bookmark_down(user_id, bookmark_id), do: Bookmarks.move_down(user_id, bookmark_id)
   def reorder_bookmarks(user_id, ordered_ids), do: Bookmarks.reorder(user_id, ordered_ids)
+
+  # --- User preferences ---
+
+  def get_user_preference(user_id, key, default \\ %{}),
+    do: Preferences.get(user_id, key, default)
+
+  def put_user_preference(user_id, key, value) when is_map(value),
+    do: Preferences.put(user_id, key, value)
 end

@@ -1,19 +1,192 @@
 defmodule Contexla.Platform.Web.Applications.IndexLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.Applications
+  alias Contexla.Platform.{Applications, Identity, System}
 
   @impl true
   def mount(_params, _session, socket) do
-    ctx = socket.assigns.current_user_context
-
     {:ok,
      socket
      |> assign(:page_title, "Applications")
      |> assign(:breadcrumbs, [%{label: "Applications", href: nil}])
-     |> assign(:applications, Applications.list_installed_applications(ctx))
-     |> assign(:instances, Applications.list_instances(ctx))}
+     |> assign(:tab, :instances)
+     |> load_data()}
   end
+
+  @impl true
+  def handle_params(%{"tab" => "installed"}, _uri, socket) do
+    {:noreply, assign(socket, :tab, :installed)}
+  end
+
+  def handle_params(_params, _uri, socket) do
+    {:noreply, assign(socket, :tab, :instances)}
+  end
+
+  @impl true
+  def handle_event("move_group_up", %{"app_id" => app_id}, socket) do
+    groups = socket.assigns.grouped_instances
+    idx = Enum.find_index(groups, &(&1.app_id == app_id))
+
+    socket =
+      if idx && idx > 0 do
+        groups = swap_at(groups, idx, idx - 1)
+
+        socket
+        |> assign(:grouped_instances, groups)
+        |> save_order_preference()
+      else
+        socket
+      end
+
+    {:noreply, socket}
+  end
+
+  def handle_event("move_group_down", %{"app_id" => app_id}, socket) do
+    groups = socket.assigns.grouped_instances
+    idx = Enum.find_index(groups, &(&1.app_id == app_id))
+
+    socket =
+      if idx && idx < length(groups) - 1 do
+        groups = swap_at(groups, idx, idx + 1)
+
+        socket
+        |> assign(:grouped_instances, groups)
+        |> save_order_preference()
+      else
+        socket
+      end
+
+    {:noreply, socket}
+  end
+
+  def handle_event("move_instance_up", %{"instance_id" => iid, "app_id" => app_id}, socket) do
+    socket = update_instance_order(socket, app_id, iid, :up)
+    {:noreply, socket}
+  end
+
+  def handle_event("move_instance_down", %{"instance_id" => iid, "app_id" => app_id}, socket) do
+    socket = update_instance_order(socket, app_id, iid, :down)
+    {:noreply, socket}
+  end
+
+  defp update_instance_order(socket, app_id, instance_id, direction) do
+    groups = socket.assigns.grouped_instances
+    group_idx = Enum.find_index(groups, &(&1.app_id == app_id))
+
+    if group_idx do
+      group = Enum.at(groups, group_idx)
+      instances = group.instances
+      inst_idx = Enum.find_index(instances, &(&1.id == instance_id))
+
+      new_inst_idx =
+        case direction do
+          :up -> inst_idx && inst_idx > 0 && inst_idx - 1
+          :down -> inst_idx && inst_idx < length(instances) - 1 && inst_idx + 1
+        end
+
+      if new_inst_idx do
+        new_instances = swap_at(instances, inst_idx, new_inst_idx)
+        new_group = %{group | instances: new_instances}
+        new_groups = List.replace_at(groups, group_idx, new_group)
+
+        socket
+        |> assign(:grouped_instances, new_groups)
+        |> save_order_preference()
+      else
+        socket
+      end
+    else
+      socket
+    end
+  end
+
+  defp swap_at(list, idx_a, idx_b) do
+    a = Enum.at(list, idx_a)
+    b = Enum.at(list, idx_b)
+
+    list
+    |> List.replace_at(idx_a, b)
+    |> List.replace_at(idx_b, a)
+  end
+
+  defp save_order_preference(socket) do
+    user_id = socket.assigns.current_user_context.user.id
+    group_order = Enum.map(socket.assigns.grouped_instances, & &1.app_id)
+
+    instance_order =
+      Map.new(socket.assigns.grouped_instances, fn g ->
+        {g.app_id, Enum.map(g.instances, & &1.id)}
+      end)
+
+    Identity.put_user_preference(user_id, "applications_order", %{
+      "groups" => group_order,
+      "instances" => instance_order
+    })
+
+    socket
+  end
+
+  defp load_data(socket) do
+    ctx = socket.assigns.current_user_context
+    user_id = ctx.user.id
+
+    applications = Applications.list_installed_applications(ctx)
+    instances = Applications.list_instances(ctx)
+
+    app_map = Map.new(applications, &{&1.id, &1})
+
+    pref = Identity.get_user_preference(user_id, "applications_order")
+    saved_group_order = Map.get(pref, "groups", [])
+    saved_instance_order = Map.get(pref, "instances", %{})
+
+    instances_by_app = Enum.group_by(instances, & &1.application_id)
+    instance_count_by_app = Map.new(instances_by_app, fn {id, list} -> {id, length(list)} end)
+
+    app_ids_with_instances = Map.keys(instances_by_app)
+    ordered_known = Enum.filter(saved_group_order, &(&1 in app_ids_with_instances))
+    remaining = Enum.sort(app_ids_with_instances -- ordered_known)
+    group_order = ordered_known ++ remaining
+
+    grouped_instances =
+      Enum.map(group_order, fn app_id ->
+        app_def = Map.get(app_map, app_id)
+        raw_instances = Map.get(instances_by_app, app_id, [])
+        saved_order = Map.get(saved_instance_order, app_id, [])
+
+        ordered_known_inst =
+          saved_order
+          |> Enum.filter(fn id -> Enum.any?(raw_instances, &(&1.id == id)) end)
+          |> Enum.map(fn id -> Enum.find(raw_instances, &(&1.id == id)) end)
+
+        remaining_inst =
+          raw_instances
+          |> Enum.filter(fn i -> i.id not in saved_order end)
+          |> Enum.sort_by(& &1.name)
+
+        %{
+          app_id: app_id,
+          app_name: (app_def && app_def.name) || app_id,
+          app_icon: (app_def && app_def.icon) || "hero-cube",
+          instances: ordered_known_inst ++ remaining_inst
+        }
+      end)
+
+    socket
+    |> assign(:applications, applications)
+    |> assign(:grouped_instances, grouped_instances)
+    |> assign(:instance_count_by_app, instance_count_by_app)
+    |> assign(:can_create, can_create_instance?(ctx))
+  end
+
+  defp can_create_instance?(%{role: :admin}), do: true
+
+  defp can_create_instance?(_ctx) do
+    System.get_setting("allow_user_instance_creation") == "true"
+  end
+
+  defp format_instance_count(0), do: "No instances"
+  defp format_instance_count(1), do: "1 instance"
+  defp format_instance_count(n), do: "#{n} instances"
 
   @impl true
   def render(assigns) do
@@ -26,78 +199,168 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
     >
       <.surface>
         <:header>
-          <.header id="applications-page-header" icon="hero-squares-2x2">
+          <.header id="applications-header" icon="hero-squares-2x2">
             Applications
-            <:subtitle>Installed Applications and their configured Instances</:subtitle>
             <:actions>
-              <UIButton.button href="/applications/new" variant="primary" size="sm">
+              <UIButton.button :if={@can_create} href="/applications/new" variant="primary" size="sm">
                 <.icon name="hero-plus" class="size-4" /> New Instance
               </UIButton.button>
             </:actions>
           </.header>
         </:header>
 
-        <div class="space-y-4">
-          <section class="overflow-hidden rounded-2xl border border-border bg-surface">
-            <div class="border-b border-border px-4 py-3 sm:px-5">
-              <h2 class="text-sm font-semibold text-text">Installed Applications</h2>
-              <p class="mt-0.5 text-xs text-text-muted">
-                Applications available on this installation
-              </p>
+        <.tabs id="applications-tabs" class="mb-5">
+          <:tab
+            label="Instances"
+            icon="hero-squares-2x2"
+            patch={~p"/applications?tab=instances"}
+            selected={@tab == :instances}
+          />
+          <:tab
+            label="Installed Applications"
+            icon="hero-cube-transparent"
+            patch={~p"/applications?tab=installed"}
+            selected={@tab == :installed}
+          />
+        </.tabs>
+
+        <%!-- Instances tab --%>
+        <div :if={@tab == :instances}>
+          <div
+            :if={@grouped_instances == []}
+            class="rounded-2xl border border-border bg-surface px-4 py-10 text-center text-sm text-text-muted sm:px-5"
+          >
+            No Application Instances configured yet.
+            <a
+              :if={@can_create}
+              href="/applications/new"
+              class="ml-1 font-medium text-primary hover:underline"
+            >
+              Create one
+            </a>
+          </div>
+
+          <div
+            :for={{group, group_idx} <- Enum.with_index(@grouped_instances)}
+            class="mb-4 overflow-hidden rounded-2xl border border-border bg-surface"
+          >
+            <div class="flex items-center justify-between border-b border-border px-4 py-3 sm:px-5">
+              <div class="flex items-center gap-2.5">
+                <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary">
+                  <.icon name={group.app_icon} class="size-4" />
+                </span>
+                <h2 class="text-sm font-semibold text-text">{group.app_name}</h2>
+              </div>
+              <div class="flex items-center gap-0.5">
+                <button
+                  :if={group_idx > 0}
+                  phx-click="move_group_up"
+                  phx-value-app_id={group.app_id}
+                  class="rounded p-1 text-text-muted hover:bg-surface-raised hover:text-text"
+                  aria-label="Move group up"
+                >
+                  <.icon name="hero-chevron-up" class="size-4" />
+                </button>
+                <button
+                  :if={group_idx < length(@grouped_instances) - 1}
+                  phx-click="move_group_down"
+                  phx-value-app_id={group.app_id}
+                  class="rounded p-1 text-text-muted hover:bg-surface-raised hover:text-text"
+                  aria-label="Move group down"
+                >
+                  <.icon name="hero-chevron-down" class="size-4" />
+                </button>
+              </div>
             </div>
+
             <div class="divide-y divide-border">
               <div
-                :for={application <- @applications}
-                class="flex items-center justify-between gap-4 px-4 py-3 sm:px-5"
+                :for={{instance, inst_idx} <- Enum.with_index(group.instances)}
+                class="flex items-center gap-1 px-3 py-2 sm:px-4"
               >
-                <div class="flex min-w-0 items-center gap-3">
-                  <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary">
-                    <.icon name={application.icon} class="size-4" />
-                  </span>
+                <div class="flex shrink-0 flex-col gap-0.5">
+                  <button
+                    :if={inst_idx > 0}
+                    phx-click="move_instance_up"
+                    phx-value-instance_id={instance.id}
+                    phx-value-app_id={group.app_id}
+                    class="rounded p-0.5 text-text-muted hover:bg-surface-raised hover:text-text"
+                    aria-label="Move instance up"
+                  >
+                    <.icon name="hero-chevron-up" class="size-3.5" />
+                  </button>
+                  <button
+                    :if={inst_idx < length(group.instances) - 1}
+                    phx-click="move_instance_down"
+                    phx-value-instance_id={instance.id}
+                    phx-value-app_id={group.app_id}
+                    class="rounded p-0.5 text-text-muted hover:bg-surface-raised hover:text-text"
+                    aria-label="Move instance down"
+                  >
+                    <.icon name="hero-chevron-down" class="size-3.5" />
+                  </button>
+                </div>
+                <a
+                  href={"/applications/#{instance.id}"}
+                  class="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 py-1.5 transition hover:bg-surface-raised"
+                >
                   <div class="min-w-0">
-                    <h3 class="truncate text-sm font-semibold text-text">{application.name}</h3>
-                    <p class="mt-0.5 text-xs text-text-muted">
-                      {application.description} · Version {application.version}
+                    <p class="truncate text-sm font-medium text-text">{instance.name}</p>
+                    <p
+                      :if={instance.description && instance.description != ""}
+                      class="mt-0.5 truncate text-xs text-text-muted"
+                    >
+                      {instance.description}
                     </p>
                   </div>
+                  <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <%!-- Installed Applications tab --%>
+        <div :if={@tab == :installed}>
+          <div
+            :if={@applications == []}
+            class="rounded-2xl border border-border bg-surface px-4 py-10 text-center text-sm text-text-muted sm:px-5"
+          >
+            No Applications installed.
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div
+              :for={app <- @applications}
+              class="flex flex-col overflow-hidden rounded-2xl border border-border bg-surface"
+            >
+              <div class="flex items-start gap-3 p-4">
+                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-subtle text-primary">
+                  <.icon name={app.icon} class="size-5" />
+                </span>
+                <div class="min-w-0 flex-1">
+                  <h3 class="text-sm font-semibold text-text">{app.name}</h3>
+                  <p class="mt-0.5 text-xs text-text-muted">{app.description}</p>
+                  <div class="mt-2 flex items-center gap-2 text-xs text-text-muted">
+                    <span>v{app.version}</span>
+                    <span>·</span>
+                    <span>{format_instance_count(Map.get(@instance_count_by_app, app.id, 0))}</span>
+                  </div>
                 </div>
+              </div>
+              <div class="mt-auto border-t border-border px-4 py-3">
                 <UIButton.button
-                  :for={surface <- Enum.filter(application.surfaces, &(&1.role == :new))}
-                  href={"/applications/new/#{URI.encode_www_form(application.id)}/#{surface.path}"}
+                  :for={surface <- Enum.filter(app.surfaces, &(&1.role == :new))}
+                  href={"/applications/new/#{URI.encode_www_form(app.id)}/#{surface.path}"}
                   variant="primary"
                   size="sm"
-                >Create Instance</UIButton.button>
-              </div>
-              <div :if={@applications == []} class="py-10 text-center text-sm text-text-muted">
-                No Applications installed.
-              </div>
-            </div>
-          </section>
-
-          <section class="overflow-hidden rounded-2xl border border-border bg-surface">
-            <div class="border-b border-border px-4 py-3 sm:px-5">
-              <h2 class="text-sm font-semibold text-text">Application Instances</h2>
-              <p class="mt-0.5 text-xs text-text-muted">
-                Configured uses of the installed Applications
-              </p>
-            </div>
-            <div class="divide-y divide-border">
-              <a
-                :for={instance <- @instances}
-                href={"/applications/#{instance.id}"}
-                class="flex items-center justify-between gap-4 px-4 py-3 transition hover:bg-surface-raised sm:px-5"
-              >
-                <span class="min-w-0">
-                  <span class="block truncate text-sm font-semibold text-text">{instance.name}</span>
-                  <span class="mt-0.5 block truncate text-xs text-text-muted">{instance.application_id}</span>
-                </span>
-                <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
-              </a>
-              <div :if={@instances == []} class="py-10 text-center text-sm text-text-muted">
-                No Application Instances yet.
+                  class="w-full justify-center"
+                >
+                  Create Instance
+                </UIButton.button>
               </div>
             </div>
-          </section>
+          </div>
         </div>
       </.surface>
     </Layouts.app>
