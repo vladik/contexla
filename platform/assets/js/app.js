@@ -177,6 +177,60 @@ const installIconPickers = () => {
   })
 }
 
+const installSidebarFlyouts = () => {
+  const closeAll = () => {
+    document.querySelectorAll("[data-sidebar-flyout]").forEach(panel => {
+      panel.classList.add("hidden")
+      panel.setAttribute("aria-hidden", "true")
+      panel.inert = true
+    })
+    document.querySelectorAll("[data-sidebar-flyout-toggle]").forEach(t => {
+      t.setAttribute("aria-expanded", "false")
+    })
+  }
+
+  const openFlyout = flyoutId => {
+    closeAll()
+    const panel = document.querySelector(`[data-sidebar-flyout="${flyoutId}"]`)
+    const sidebar = document.querySelector("[data-sidebar-root]")
+    if (!panel || !sidebar) return
+
+    const sidebarRect = sidebar.getBoundingClientRect()
+    panel.style.left = `${sidebarRect.right}px`
+    panel.classList.remove("hidden")
+    panel.setAttribute("aria-hidden", "false")
+    panel.inert = false
+
+    document.querySelector(`[data-sidebar-flyout-toggle="${flyoutId}"]`)
+      ?.setAttribute("aria-expanded", "true")
+
+    panel.querySelector("a[href], button:not([data-sidebar-flyout-close])")?.focus()
+  }
+
+  document.addEventListener("click", event => {
+    const toggle = event.target.closest("[data-sidebar-flyout-toggle]")
+    if (toggle) {
+      const flyoutId = toggle.dataset.sidebarFlyoutToggle
+      const panel = document.querySelector(`[data-sidebar-flyout="${flyoutId}"]`)
+      const isOpen = !panel?.classList.contains("hidden")
+      if (isOpen) closeAll()
+      else openFlyout(flyoutId)
+      return
+    }
+    if (event.target.closest("[data-sidebar-flyout-close]")) closeAll()
+  })
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeAll()
+  })
+
+  window.addEventListener("phx:page-loading-start", ({detail}) => {
+    if (detail?.to) closeAll()
+  })
+
+  closeAll()
+}
+
 const installAgentWorkspace = () => {
   let open = false
   let returnFocus = null
@@ -239,6 +293,7 @@ installGlobalTooltips()
 installSidebarCollapse()
 installMobileSidebar()
 installIconPickers()
+installSidebarFlyouts()
 installAgentWorkspace()
 
 const Hooks = {
