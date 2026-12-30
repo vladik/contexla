@@ -14,6 +14,13 @@ defmodule Contexla.Platform.Intelligence.Approvals do
     |> Repo.insert()
   end
 
+  @spec count_pending() :: non_neg_integer()
+  def count_pending do
+    ApprovalRequest
+    |> where([r], r.status == "pending")
+    |> Repo.aggregate(:count)
+  end
+
   @spec list_pending() :: [ApprovalRequest.t()]
   def list_pending do
     ApprovalRequest

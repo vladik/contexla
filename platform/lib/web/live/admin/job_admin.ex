@@ -3,6 +3,12 @@ defmodule Contexla.Platform.Web.Admin.JobAdmin do
 
   alias Contexla.Platform.Repo
 
+  @spec count_terminal() :: non_neg_integer()
+  def count_terminal do
+    from(j in Oban.Job, where: j.state in ["retryable", "discarded"])
+    |> Repo.aggregate(:count)
+  end
+
   @spec list_jobs(String.t()) :: [Oban.Job.t()]
   def list_jobs(state) when state in ~w(retryable discarded) do
     from(j in Oban.Job,

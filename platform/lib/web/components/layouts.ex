@@ -46,7 +46,7 @@ defmodule Contexla.Platform.Web.Layouts do
       <aside id="app-sidebar" class="shell-sidebar h-dvh" data-sidebar-root>
         <div class="flex shrink-0 items-center gap-1 px-2.5 py-2.5" data-sidebar-header>
           <a
-            href="/applications"
+            href="/"
             data-sidebar-row
             data-tooltip="Contexla — Content Integration and Automation Platform"
             data-tooltip-position="side"

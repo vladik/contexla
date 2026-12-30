@@ -130,7 +130,7 @@ defmodule Contexla.Platform.Web.Router do
         {Contexla.Platform.Web.UserAuth, :require_authenticated},
         {Contexla.Platform.Web.UserAuth, :assign_navigation}
       ] do
-      live "/", Applications.IndexLive, :index
+      live "/", Platform.HomeLive, :index
       live "/applications", Applications.IndexLive, :index
       live "/applications/new", Applications.NewLive, :new
       live "/applications/:instance_id/settings", Applications.SettingsLive, :edit

@@ -16,6 +16,9 @@ defmodule Contexla.Platform.Operations do
   alias Contexla.Platform.{Applications, Notifications, BundleRegistry, Webhooks}
   alias Contexla.Platform.Validators.JsonSchema
 
+  @doc "Returns %{running: N, completed_24h: N, failed_24h: N} over the global run set."
+  def status_summary, do: Runs.status_summary()
+
   @doc "Lists recent runs visible to the given ctx, optionally scoped to one instance."
   def list_recent(%UserContext{} = ctx, opts \\ []) do
     instances = Applications.list_instances(ctx)

@@ -18,6 +18,29 @@ defmodule Contexla.Platform.Operations.Runs do
     |> Repo.update!()
   end
 
+  @doc "Returns %{running: N, completed_24h: N, failed_24h: N} counts for the global run set."
+  def status_summary do
+    now = DateTime.utc_now(:second)
+    since = DateTime.add(now, -86_400, :second)
+
+    running =
+      Run
+      |> where([r], r.status == :running)
+      |> Repo.aggregate(:count)
+
+    completed_24h =
+      Run
+      |> where([r], r.status == :succeeded and r.completed_at >= ^since)
+      |> Repo.aggregate(:count)
+
+    failed_24h =
+      Run
+      |> where([r], r.status == :failed and r.completed_at >= ^since)
+      |> Repo.aggregate(:count)
+
+    %{running: running, completed_24h: completed_24h, failed_24h: failed_24h}
+  end
+
   def count_running(instance_id, operation_id) do
     Run
     |> where(
