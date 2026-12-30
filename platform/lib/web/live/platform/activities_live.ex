@@ -9,6 +9,7 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
 
   @refresh_interval 15_000
   @page_size 25
+  @valid_tabs ~w(runs connections)
 
   @impl true
   def mount(_params, _session, socket) do
@@ -19,9 +20,10 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
 
     {:ok,
      socket
-     |> assign(:page_title, "Activity Log")
-     |> assign(:breadcrumbs, [%{label: "Activity Log", href: nil}])
+     |> assign(:page_title, "Activity")
+     |> assign(:breadcrumbs, [%{label: "Activity", href: nil}])
      |> assign(:operation_names, load_operation_names())
+     |> assign(:active_tab, "runs")
      |> assign(:filter_status, nil)
      |> assign(:cursor, nil)
      |> assign(:has_more, false)
@@ -32,16 +34,23 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
+    tab = if params["tab"] in @valid_tabs, do: params["tab"], else: "runs"
+
     status =
-      case params["status"] do
-        "running" -> :running
-        "succeeded" -> :succeeded
-        "failed" -> :failed
-        _ -> nil
+      if tab == "runs" do
+        case params["status"] do
+          "running" -> :running
+          "succeeded" -> :succeeded
+          "failed" -> :failed
+          _ -> nil
+        end
+      else
+        nil
       end
 
     {:noreply,
      socket
+     |> assign(:active_tab, tab)
      |> assign(:filter_status, status)
      |> assign(:cursor, nil)
      |> assign(:operation_runs, [])
@@ -59,13 +68,7 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
 
   @impl true
   def handle_event("filter_status", %{"status" => status}, socket) do
-    path =
-      if status == "" do
-        "/activities"
-      else
-        "/activity?status=#{status}"
-      end
-
+    path = if status == "", do: "/activities", else: "/activities?status=#{status}"
     {:noreply, push_patch(socket, to: path)}
   end
 
@@ -215,8 +218,8 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
     >
       <.surface>
         <:header>
-          <.header id="activities-header" icon="hero-queue-list">
-            Activity Log
+          <.header id="activities-header" icon="hero-bolt">
+            Activity
             <:subtitle>
               Recent Operation Runs and Connection Activity across your installation
             </:subtitle>
@@ -228,141 +231,211 @@ defmodule Contexla.Platform.Web.Platform.ActivitiesLive do
           </.header>
         </:header>
 
-        <div class="space-y-4">
-          <.panel
-            title="Operation Runs"
-            description="Each entry is one call through the platform Operation boundary."
-            icon="hero-play-circle"
+        <div class="mb-6 flex gap-1 border-b border-border">
+          <a
+            href="/activities"
+            class={[
+              "px-3 py-2 text-sm font-medium transition-colors",
+              if(@active_tab == "runs",
+                do: "border-b-2 border-primary text-text -mb-px",
+                else: "text-text-muted hover:text-text"
+              )
+            ]}
           >
-            <div class="mb-3 flex flex-wrap gap-1">
-              <button
-                :for={
-                  {label, value} <- [
-                    {"All", ""},
-                    {"Running", "running"},
-                    {"Succeeded", "succeeded"},
-                    {"Failed", "failed"}
-                  ]
-                }
-                phx-click="filter_status"
-                phx-value-status={value}
-                class={"rounded-full px-3 py-1 text-xs font-medium transition-colors #{if status_active?(@filter_status, value), do: "bg-primary text-white", else: "bg-surface-raised text-text-muted hover:text-text"}"}
-              >
-                {label}
-              </button>
-            </div>
-
-            <div :if={@operation_runs == []} class="text-sm text-text-muted">
-              No runs recorded yet. Invoke an Operation from an Application Instance to see activity here.
-            </div>
-
-            <div :if={@operation_runs != []} class="divide-y divide-border">
-              <div
-                :for={run <- @operation_runs}
-                class="flex items-start justify-between gap-4 py-3 text-sm"
-              >
-                <div class="min-w-0">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="font-medium text-text">
-                      {Map.get(@operation_names, run.operation_id, run.operation_id)}
-                    </span>
-                    <.status_pill status={run.status} />
-                  </div>
-                  <p class="mt-1 truncate text-xs text-text-muted">
-                    {run.operation_id}
-                    <span :if={run.run_id}> · Run {short_id(run.run_id)}</span>
-                  </p>
-                </div>
-                <div class="shrink-0 text-end">
-                  <a
-                    href={"/applications/#{run.application_instance_id}"}
-                    class="block max-w-48 truncate text-xs font-medium text-primary hover:underline"
-                  >
-                    {run.application_instance && run.application_instance.name}
-                  </a>
-                  <span class="mt-1 block text-xs text-text-muted">
-                    {format_time(run.started_at)}
-                    <span :if={run.completed_at}>
-                      · {duration(run.started_at, run.completed_at)}
-                    </span>
-                  </span>
-                  <UIButton.button
-                    :if={run.status == :failed}
-                    phx-click="rerun"
-                    phx-value-run_id={run.id}
-                    size="sm"
-                    class="mt-2"
-                  >
-                    Re-run
-                  </UIButton.button>
-                  <.live_component
-                    :if={run.status == :failed}
-                    module={AiExplainComponent}
-                    id={"explain-#{run.id}"}
-                    run={run}
-                    ctx={@current_user_context}
-                    preloaded={Map.get(@diagnoses, run.id)}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div :if={@has_more} class="mt-3 flex justify-center">
-              <UIButton.button phx-click="load_more" variant="soft" size="sm">
-                Load more
-              </UIButton.button>
-            </div>
-          </.panel>
-
-          <.panel
-            title="Connection Activity"
-            description="Recent reads and circuit state changes across all connections."
-            icon="hero-link"
+            Operation Runs
+          </a>
+          <a
+            href="/activities?tab=connections"
+            class={[
+              "px-3 py-2 text-sm font-medium transition-colors",
+              if(@active_tab == "connections",
+                do: "border-b-2 border-primary text-text -mb-px",
+                else: "text-text-muted hover:text-text"
+              )
+            ]}
           >
-            <div :if={@connection_events == []} class="text-sm text-text-muted">
-              No connection activity recorded yet. Gateway reads will appear here.
-            </div>
-
-            <div :if={@connection_events != []} class="divide-y divide-border">
-              <div
-                :for={event <- @connection_events}
-                class="flex items-center justify-between gap-4 py-2.5 text-sm"
-              >
-                <div class="flex min-w-0 items-center gap-2">
-                  <span class={[
-                    "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
-                    event_type_class(event.event_type)
-                  ]}>
-                    {event.event_type}
-                  </span>
-                  <span
-                    :if={event.outcome}
-                    class={[
-                      "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
-                      outcome_class(event.outcome)
-                    ]}
-                  >
-                    {event.outcome}
-                  </span>
-                  <span class="truncate text-xs text-text-muted">{event.connector_key}</span>
-                  <span :if={event.error_code} class="truncate text-xs text-danger">{event.error_code}</span>
-                </div>
-                <div class="shrink-0 text-end text-xs text-text-muted">
-                  <span :if={event.duration_ms}>
-                    {if event.duration_ms < 1000,
-                      do: "#{event.duration_ms}ms",
-                      else: "#{Float.round(event.duration_ms / 1000, 1)}s"} ·
-                  </span>
-                  <span>{format_time(event.inserted_at)}</span>
-                </div>
-              </div>
-            </div>
-          </.panel>
+            Connection Activity
+          </a>
         </div>
+
+        <.operation_runs_tab
+          :if={@active_tab == "runs"}
+          operation_runs={@operation_runs}
+          operation_names={@operation_names}
+          filter_status={@filter_status}
+          has_more={@has_more}
+          diagnoses={@diagnoses}
+          current_user_context={@current_user_context}
+        />
+
+        <.connection_activity_tab
+          :if={@active_tab == "connections"}
+          connection_events={@connection_events}
+        />
       </.surface>
     </Layouts.app>
     """
   end
+
+  # ── Operation Runs tab ────────────────────────────────────────────────────────
+
+  attr :operation_runs, :list, required: true
+  attr :operation_names, :map, required: true
+  attr :filter_status, :any, required: true
+  attr :has_more, :boolean, required: true
+  attr :diagnoses, :map, required: true
+  attr :current_user_context, :map, required: true
+
+  defp operation_runs_tab(assigns) do
+    ~H"""
+    <div class="space-y-3">
+      <div class="flex flex-wrap gap-1">
+        <button
+          :for={
+            {label, value} <- [
+              {"All", ""},
+              {"Running", "running"},
+              {"Succeeded", "succeeded"},
+              {"Failed", "failed"}
+            ]
+          }
+          phx-click="filter_status"
+          phx-value-status={value}
+          class={[
+            "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+            if(status_active?(@filter_status, value),
+              do: "bg-primary text-white",
+              else: "bg-surface-raised text-text-muted hover:text-text"
+            )
+          ]}
+        >
+          {label}
+        </button>
+      </div>
+
+      <.empty_state
+        :if={@operation_runs == []}
+        icon="hero-play-circle"
+        title="No runs recorded yet"
+        description="Invoke an Operation from an Application Instance to see activity here."
+      />
+
+      <div :if={@operation_runs != []} class="divide-y divide-border rounded-xl border border-border">
+        <div
+          :for={run <- @operation_runs}
+          class="flex items-start justify-between gap-4 px-4 py-3 text-sm"
+        >
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-medium text-text">
+                {Map.get(@operation_names, run.operation_id, run.operation_id)}
+              </span>
+              <.status_pill status={run.status} />
+            </div>
+            <p class="mt-1 truncate text-xs text-text-muted">
+              {run.operation_id}
+              <span :if={run.run_id}> · Run {short_id(run.run_id)}</span>
+            </p>
+          </div>
+          <div class="shrink-0 text-end">
+            <a
+              href={"/applications/#{run.application_instance_id}"}
+              class="block max-w-48 truncate text-xs font-medium text-primary hover:underline"
+            >
+              {run.application_instance && run.application_instance.name}
+            </a>
+            <span class="mt-1 block text-xs text-text-muted">
+              {format_time(run.started_at)}
+              <span :if={run.completed_at}>
+                · {duration(run.started_at, run.completed_at)}
+              </span>
+            </span>
+            <UIButton.button
+              :if={run.status == :failed}
+              phx-click="rerun"
+              phx-value-run_id={run.id}
+              size="sm"
+              class="mt-2"
+            >
+              Re-run
+            </UIButton.button>
+            <.live_component
+              :if={run.status == :failed}
+              module={AiExplainComponent}
+              id={"explain-#{run.id}"}
+              run={run}
+              ctx={@current_user_context}
+              preloaded={Map.get(@diagnoses, run.id)}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div :if={@has_more} class="flex justify-center pt-1">
+        <UIButton.button phx-click="load_more" variant="soft" size="sm">
+          Load more
+        </UIButton.button>
+      </div>
+    </div>
+    """
+  end
+
+  # ── Connection Activity tab ───────────────────────────────────────────────────
+
+  attr :connection_events, :list, required: true
+
+  defp connection_activity_tab(assigns) do
+    ~H"""
+    <.empty_state
+      :if={@connection_events == []}
+      icon="hero-link"
+      title="No connection activity yet"
+      description="Gateway reads and circuit state changes will appear here."
+    />
+
+    <div
+      :if={@connection_events != []}
+      class="divide-y divide-border rounded-xl border border-border"
+    >
+      <div
+        :for={event <- @connection_events}
+        class="flex items-center justify-between gap-4 px-4 py-2.5 text-sm"
+      >
+        <div class="flex min-w-0 items-center gap-2">
+          <span class={[
+            "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
+            event_type_class(event.event_type)
+          ]}>
+            {event.event_type}
+          </span>
+          <span
+            :if={event.outcome}
+            class={[
+              "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
+              outcome_class(event.outcome)
+            ]}
+          >
+            {event.outcome}
+          </span>
+          <span class="truncate text-xs text-text-muted">{event.connector_key}</span>
+          <span :if={event.error_code} class="truncate text-xs text-danger">
+            {event.error_code}
+          </span>
+        </div>
+        <div class="shrink-0 text-end text-xs text-text-muted">
+          <span :if={event.duration_ms}>
+            {if event.duration_ms < 1000,
+              do: "#{event.duration_ms}ms",
+              else: "#{Float.round(event.duration_ms / 1000, 1)}s"} ·
+          </span>
+          <span>{format_time(event.inserted_at)}</span>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
+  # ── Helpers ───────────────────────────────────────────────────────────────────
 
   attr :status, :any, required: true
 

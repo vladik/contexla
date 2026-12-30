@@ -62,7 +62,7 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
       current_path={@current_path}
       instances={@navigation_instances}
     >
-      <.surface flash={@flash}>
+      <.surface>
         <:header>
           <.header id="approvals-header" icon="hero-check-circle">
             Approvals
@@ -70,13 +70,12 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
           </.header>
         </:header>
 
-        <%!-- Pending --%>
         <div class="mb-8">
           <h2 class="mb-3 text-sm font-semibold text-text">
             Pending
-            <span class="ml-1 rounded-full bg-primary-subtle px-2 py-0.5 text-xs font-medium text-primary">{length(
-              @pending
-            )}</span>
+            <span class="ml-1 rounded-full bg-primary-subtle px-2 py-0.5 text-xs font-medium text-primary">
+              {length(@pending)}
+            </span>
           </h2>
 
           <.empty_state
@@ -93,7 +92,6 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
           </div>
         </div>
 
-        <%!-- Resolved history --%>
         <div :if={@resolved != []}>
           <h2 class="mb-3 text-sm font-semibold text-text">Recent history</h2>
           <div class="divide-y divide-border rounded-xl border border-border">
@@ -119,10 +117,8 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
             "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
             @req.status == "pending" &&
               "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-            @req.status == "approved" &&
-              "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
-            @req.status == "rejected" &&
-              "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+            @req.status == "approved" && "bg-primary-subtle text-primary",
+            @req.status == "rejected" && "bg-danger/10 text-danger"
           ]}>
             {@req.status}
           </span>
@@ -144,21 +140,22 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
         </p>
       </div>
       <div :if={@show_actions} class="flex shrink-0 items-center gap-2">
-        <button
+        <UIButton.button
           phx-click="reject"
           phx-value-id={@req.id}
-          data-confirm="Reject this approval request?"
-          class="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-muted transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+          size="sm"
+          variant="ghost"
         >
           Reject
-        </button>
-        <button
+        </UIButton.button>
+        <UIButton.button
           phx-click="approve"
           phx-value-id={@req.id}
-          class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90"
+          size="sm"
+          variant="primary"
         >
           Approve
-        </button>
+        </UIButton.button>
       </div>
     </div>
     """

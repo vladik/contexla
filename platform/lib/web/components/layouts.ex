@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Web.Layouts do
     ~H"""
     {render_slot(@inner_block)}
     <.agent_workspace
-      :if={@current_user_context}
+      :if={@current_user_context && not String.starts_with?(@current_path, "/agent")}
       current_user_context={@current_user_context}
       current_path={@current_path}
       instances={@instances}
@@ -606,6 +606,7 @@ defmodule Contexla.Platform.Web.Layouts do
           </div>
 
           <button
+            :if={not String.starts_with?(@current_path, "/agent")}
             type="button"
             data-agent-workspace-toggle
             class="grid size-9 shrink-0 place-items-center rounded-xl text-text-muted transition-colors hover:bg-surface-raised hover:text-primary"
@@ -685,8 +686,8 @@ defmodule Contexla.Platform.Web.Layouts do
           module={Contexla.Platform.Web.Intelligence.AiPanelComponent}
           id="ai-panel"
           current_user_context={@current_user_context}
-          current_path="/"
-          instances={[]}
+          current_path={@current_path}
+          instances={@instances}
         />
       </div>
     </aside>
@@ -826,11 +827,11 @@ defmodule Contexla.Platform.Web.Layouts do
         String.starts_with?(current_path, "/views") ->
           {"Views", "Audience presentation views", "hero-presentation-chart-line"}
 
-        current_path == "/operations" ->
-          {"Operations", "Installation health and execution activity", "hero-command-line"}
+        String.starts_with?(current_path, "/activities") ->
+          {"Activity", "Operation runs and connection events", "hero-bolt"}
 
-        current_path == "/admin" ->
-          {"Administration", "Platform administration tools", "hero-shield-check"}
+        String.starts_with?(current_path, "/operations") ->
+          {"System", "Platform health, runtime packages and audit", "hero-command-line"}
 
         current_path == "/admin/users" ->
           {"Users", "Platform user accounts", "hero-users"}
