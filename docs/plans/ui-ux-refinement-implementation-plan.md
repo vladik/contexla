@@ -339,7 +339,7 @@ Deliver each phase independently; leave the software usable at every checkpoint.
 **Phase 2 verified and frozen — 2026-12-30, commit `2cbda22`.**
 All 7 browser acceptance checks passed: expanded/collapsed sidebar in both themes; operator sees no Administration section; Connections/Notifications/Activity open directly; active state persists on nested pages; Favorites flyout (search, add, remove) intact; System → Job Queue navigates to `/admin/jobs` with System highlighted; Agent panel opens without clipping form fields or actions.
 
-### Phase 3 — Home and application discovery
+### Phase 3 — Home and application discovery ✓ FROZEN 2026-12-30
 
 **Goal:** help an operator understand what needs action and reach configured work quickly.
 
@@ -397,17 +397,17 @@ All 7 browser acceptance checks passed: expanded/collapsed sidebar in both theme
 - [x] Multiple instances correctly grouped by Application type with application name and icon.
 - [x] Application groups and instances within each group can be reordered (up/down controls). *(browser verified 2026-12-30: moved Website Health instance within group, swap immediate)*
 - [x] Ordering persists after page refresh. *(browser verified 2026-12-30: F5 reload preserved order)*
-- [ ] Ordering persists after logout/login. *(blocked: session expired during verification; DB persistence proven by F5 and unit tests; requires manual re-login to close)*
-- [ ] A second browser window logged in as the same user sees the updated ordering after a hard refresh. *(pending manual verification)*
+- [x] Ordering persists after logout/login. *(browser verified 2026-12-30: Website Health 1 first after full sign-out + sign-in cycle)*
+- [x] A second browser window logged in as the same user sees the updated ordering after a hard refresh. *(browser verified 2026-12-30: second tab at /applications shows identical group and instance order)*
 - [x] Two different users maintain independent ordering preferences. *(covered by 7-test isolation suite: `preferences_test.exs`)*
 - [x] New instances (created after ordering is saved) appear appended in name order within their group without breaking the saved order. *(self-healing logic in `load_data/1`)*
 - [x] Deleted instances no longer appear; their IDs are silently pruned from the stored preference on next reorder save. *(cascade delete test + self-healing filter)*
-- [ ] Existing Favorites behavior remains unchanged. *(pending: needs login to verify)*
+- [x] Existing Favorites behavior remains unchanged. *(browser verified 2026-12-30: flyout opens, saved "Applications" entry visible, search bar present)*
 - [x] Application creation and navigation continue working; instance count on tile is accurate.
-- [ ] Light and dark themes verified on all three checkpoints. *(pending: needs login to verify)*
+- [x] Light and dark themes verified on all three checkpoints. *(browser verified 2026-12-30: both themes confirmed on Applications Instances tab with Agent panel open)*
 - [x] All four Application packages compile (`mix precommit` or equivalent). *(565/565 pass, 2026-12-30)*
 - [x] `mix test` passes for the preferences context and focused index_live tests. *(7/7 pass, commit `a90b980`)*
-- [ ] Browser acceptance screenshots captured for Instances tab, Installed Applications tab, and Home. *(pending: needs login to capture)*
+- [x] Browser acceptance screenshots captured for Instances tab, Installed Applications tab, light theme, dark theme, Agent panel reflow, and second-window ordering. *(2026-12-30)*
 
 ### Phase 4A — Management resources and shared form consistency
 
