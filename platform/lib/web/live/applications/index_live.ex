@@ -165,7 +165,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
 
         %{
           app_id: app_id,
-          app_name: (app_def && app_def.name) || app_id,
+          app_name: (app_def && app_def.name) || humanize_app_id(app_id),
           app_icon: (app_def && app_def.icon) || "hero-cube",
           instances: ordered_known_inst ++ remaining_inst
         }
@@ -187,6 +187,16 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
   defp format_instance_count(0), do: "No instances"
   defp format_instance_count(1), do: "1 instance"
   defp format_instance_count(n), do: "#{n} instances"
+
+  defp humanize_app_id(app_id) do
+    app_id
+    |> String.split(".")
+    |> List.last()
+    |> String.replace("-", " ")
+    |> String.split()
+    |> Enum.map(&String.capitalize/1)
+    |> Enum.join(" ")
+  end
 
   @impl true
   def render(assigns) do
