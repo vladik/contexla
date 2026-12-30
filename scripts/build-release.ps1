@@ -10,6 +10,46 @@ $platform = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..\platform")).
 $previousMixEnv = $env:MIX_ENV
 $env:MIX_ENV = $Environment
 
+# Checks whether any DLLs in the release output directory are locked by another process.
+# Returns the list of locked file paths, or an empty array when the directory is clean.
+function Get-LockedReleaseDlls {
+  param([string]$relPath)
+  if (-not (Test-Path $relPath)) { return @() }
+  $locked = [System.Collections.Generic.List[string]]::new()
+  Get-ChildItem -Recurse $relPath -Filter "*.dll" -ErrorAction SilentlyContinue | ForEach-Object {
+    try {
+      $f = [System.IO.File]::Open($_.FullName, 'Open', 'ReadWrite', 'None')
+      $f.Close()
+    } catch {
+      $locked.Add($_.FullName)
+    }
+  }
+  return $locked.ToArray()
+}
+
+# Validates a ZIP archive by decompressing every entry. Throws if the archive is
+# corrupt or any entry cannot be decompressed.
+function Assert-ArchiveValid {
+  param([string]$zipPath)
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+  try {
+    $buf = New-Object byte[] 65536
+    $count = 0
+    foreach ($entry in $archive.Entries) {
+      if ($entry.Length -gt 0) {
+        $stream = $entry.Open()
+        try { while ($stream.Read($buf, 0, $buf.Length) -gt 0) {} }
+        finally { $stream.Dispose() }
+      }
+      $count++
+    }
+    Write-Host "Archive validated: $count entries extracted cleanly"
+  } finally {
+    $archive.Dispose()
+  }
+}
+
 Push-Location $platform
 try {
   if (-not $SkipDependencyFetch) {
@@ -26,6 +66,26 @@ try {
 
   mix assets.deploy
   if ($LASTEXITCODE -ne 0) { throw "Asset build failed." }
+
+  # Check for a running release that has DLLs locked in the build output directory.
+  # Locked DLLs prevent mix release from cleaning the directory. Stop the running
+  # release before rebuilding, then retry.
+  $relPath = Join-Path $platform "_build\$Environment\rel"
+  $locked = Get-LockedReleaseDlls $relPath
+  if ($locked.Count -gt 0) {
+    $fileList = $locked -join "`n  "
+    throw @"
+Build output directory contains files locked by another process.
+A Contexla release may be running from: $relPath
+
+Stop the running release, then retry this script.
+To identify the process:
+  Get-Process | Where-Object { `$_.Path -like '*contexla*' }
+
+Locked files:
+  $fileList
+"@
+  }
 
   mix release contexla --overwrite
   if ($LASTEXITCODE -ne 0) { throw "Release build failed." }
@@ -87,20 +147,23 @@ CONTEXLA_TOPOLOGY=standalone
     Write-Host "Sample configuration: examples\.env.contexla.sample"
 
     Write-Host "Creating distribution ZIP: $zipPath"
-    # Compress-Archive may throw on Dispose() on Windows when DLLs from the release
-    # directory have user-mapped sections open during compression. The archive is still
-    # written correctly; verify it rather than treating the exception as fatal.
+    $archiveException = $null
     try {
       Compress-Archive -Path "$releasePath\*" -DestinationPath $zipPath -Force
     } catch {
-      Add-Type -AssemblyName System.IO.Compression.FileSystem
-      try {
-        $a = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
-        $a.Dispose()
-      } catch {
-        throw "Compress-Archive failed and produced an invalid archive: $_"
-      }
+      $archiveException = $_
     }
+
+    # Validate by decompressing every entry regardless of whether Compress-Archive threw.
+    # On Windows, Compress-Archive may throw on Dispose() when release DLLs have
+    # user-mapped sections open during compression; the archive is typically still
+    # written correctly in that case. Full extraction catches genuine corruption.
+    Assert-ArchiveValid $zipPath
+
+    if ($archiveException) {
+      Write-Host "Note: Compress-Archive threw during finalization (Windows DLL locking); archive passed full extraction."
+    }
+
     $sizeMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
     Write-Host "Distribution package: $zipPath ($sizeMB MB)"
   }
