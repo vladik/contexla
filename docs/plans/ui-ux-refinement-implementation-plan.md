@@ -348,27 +348,65 @@ All 7 browser acceptance checks passed: expanded/collapsed sidebar in both theme
 > - **Applications page:** two tabs — Instances and Installed Applications.
 > - **Installed Applications:** tile-based discovery with a single Create instance action per tile. Installation remains CLI-only; no web installer.
 > - **Instances:** operators can reorder Application groups and instances within each group. Reorder is a UI preference, not a data model change.
-> - **User preferences:** persist reorder state and other per-user display preferences via shared preference mechanism integrated with the existing `UserContext`. No new OTP application, supervisor or separate store.
+> - **User preferences:** persist reorder state and other per-user display preferences via a single `user_preferences` table (`user_id`, `key`, `value` JSONB, `updated_at`). No new OTP application, supervisor or separate store.
 > - **Cross-browser synchronization:** page refresh is sufficient for preference changes; no PubSub or real-time sync required.
 > - **Solutions architecture:** remains a separate future initiative; do not introduce it during this UI refinement.
 
-#### Home
+**Internal checkpoints:**
 
-- [ ] Preserve existing order: Needs attention, Operation activity, Recent operations, Applications. Make quiet attention state compact; show actionable links when actual items exist.
-- [ ] Keep current data and authorization scope. The recent screenshot shows one failed operation in 24 hours but no items requiring attention. That can be valid: explain the existing attention scope (e.g. approvals and authorized background-job concerns), keep failed operation count discoverable through Activity, and do not silently classify every failed operation as an attention item.
-- [ ] Make running/completed/failed counters readable; maintain the actual time window. Do not add arbitrary KPIs, health rollups or duplicate app-specific results.
-- [ ] Render recent operations in a compact table or structured list: operation/application, execution status and actual timestamp, with relevant existing links. Keep enough horizontal space for variable names without stretching short metadata to opposite edges.
-- [ ] Make configured Applications easier to reach and visible higher in the normal desktop view through reduced wasted vertical spacing. Use friendly instance/Application names and real available metadata. View-all/failed execution links target Activity under Management; existing approval links target Approvals and administrator-only failed-background-job links target /admin/jobs (System → Jobs). Preserve role scope and filters.
+| Checkpoint | Scope |
+|---|---|
+| 3A | User preferences persistence and Identity context integration |
+| 3B | Applications tabs, tiles, instance grouping and ordering |
+| 3C | Home refinements and integrated acceptance |
 
-#### Applications
+#### Checkpoint 3A — User preferences infrastructure
 
-- [ ] Prioritize configured **Application Instances** as the daily work list. Keep **Installed Applications** distinct as the pool of applications that can be instantiated; preserve current creation permissions and discovery.
-- [ ] Reuse existing search/filters only if implemented or directly needed with a real supported collection. Do not build a new catalog/search infrastructure.
-- [ ] Show friendly application names and icon/description (version where useful), not package IDs as normal user-facing subtitles. Technical IDs may remain in relevant detail/diagnostic contexts.
-- [ ] Make New Instance clear and consistent. If multiple installed applications are available, use straightforward resource choices (existing list/card controls, name, short description, one action). For one installed application, retain the simplest supported route. No web installer, speculative catalog or extra wizard steps.
-- [ ] Refine Create Instance using existing form sections and controls. Use a clear title, identity fields and a single Create action; next step follows existing application-specific workflow.
+- [ ] Add migration `user_preferences` table: `user_id` FK, `key` text, `value` JSONB, `updated_at`; unique constraint on `(user_id, key)`.
+- [ ] Add `UserPreference` Ecto schema (`identity/user_preference.ex`).
+- [ ] Add `Preferences` context module (`identity/preferences.ex`): `get(user_id, key, default)`, `put(user_id, key, value)` using upsert on `(user_id, key)`.
+- [ ] Expose `get_user_preference/3` and `put_user_preference/3` on the `Identity` context.
+- [ ] Validate on upsert that value is a map (no arbitrary binary blobs).
+- [ ] No preferences are loaded in `on_mount :assign_navigation` — load lazily in each LiveView that needs them to avoid adding a DB round-trip to every request.
 
-**Acceptance:** Home data matches actual operations and role scope, no fake statistics, attention links are valid. Instances and installed apps remain clearly distinct. Create and open a Website Health instance via existing routes, with validation/failure handling. Compare a populated desktop screenshot and an empty state with Agent open/closed.
+#### Checkpoint 3B — Applications page (tabs, grouping, ordering)
+
+- [ ] Rewrite `IndexLive` to show two tabs via `handle_params`: `instances` (default) and `installed`.
+- [ ] Use `UIKit.Tabs` with `patch:` links for tab navigation; persist active tab in URL as `?tab=instances` / `?tab=installed`.
+- [ ] **Instances tab:** group instances by `application_id`. For each group, show the application name and icon from `BundleRegistry`. Allow reordering of Application groups (up/down) and instances within each group (up/down). Reorder actions store the new order via `Identity.put_user_preference/3` with key `"applications_order"` and value `%{"groups" => [...app_id strings...], "instances" => %{app_id => [...instance_id strings...]}}`.
+- [ ] On mount, load the preference and apply it: group instances by `application_id`, then sort groups by the saved group ordering (unknown groups appended at the end), then sort instances within each group by saved instance ordering (unknown instances appended in name order). Handle deleted and newly created instances gracefully (silently drop missing IDs, append new ones).
+- [ ] Show an empty-group state when an installed application has no instances. Applications with no instances do not appear as groups in the Instances tab (they appear in the Installed Applications tab only).
+- [ ] Provide a contextual **New Instance** header action. Keep existing creation permissions: admin always allowed; operators allowed only when `allow_user_instance_creation` setting is `"true"`.
+- [ ] **Installed Applications tab:** responsive tile/card layout. Each tile: application icon, name, short description, version, configured-instance count, Create Instance action. Use `BundleRegistry.applications()` — do not hardcode application types. Instance count per app: derive from loaded instances at mount time.
+- [ ] Show friendly application names everywhere — not package ID strings as primary labels.
+- [ ] Preserve existing `/applications/new/:app_id/:surface` creation routes.
+
+#### Checkpoint 3C — Home refinements
+
+- [ ] Preserve existing section order: Needs attention → Operation activity → Recent operations → Applications.
+- [ ] Make the quiet all-ok attention state compact; show actionable links only when actual items exist. Existing attention scope (pending approvals, admin-only failed jobs) is correct — do not expand it.
+- [ ] Running/completed/failed operation counters retain existing 24-hour window and actual values. Do not add KPIs, health rollups or duplicate app-specific results.
+- [ ] Render recent operations in a compact structured list: operation name, application instance, semantic status pill, timestamp. Keep enough horizontal space for variable names without stretching short metadata to opposite edges.
+- [ ] Applications section on Home shows up to 5 configured instances using friendly application names and icons. Keep existing "View all" and "Create one" links.
+- [ ] Reduce unnecessary vertical blank space across sections. Keep existing authorization scope: admin-only links remain gated.
+
+**Acceptance:**
+
+- [ ] Home refinements complete; data matches actual operations and role scope, no fake statistics, attention and Activity links valid.
+- [ ] Instances tab and Installed Applications tab work; active tab state persists in URL.
+- [ ] Multiple instances correctly grouped by Application type with application name and icon.
+- [ ] Application groups and instances within each group can be reordered (up/down controls).
+- [ ] Ordering persists after page refresh and after logout/login.
+- [ ] A second browser window logged in as the same user sees the updated ordering after a hard refresh.
+- [ ] Two different users maintain independent ordering preferences.
+- [ ] New instances (created after ordering is saved) appear appended in name order within their group without breaking the saved order.
+- [ ] Deleted instances no longer appear; their IDs are silently pruned from the stored preference on next reorder save.
+- [ ] Existing Favorites behavior remains unchanged.
+- [ ] Application creation and navigation continue working; instance count on tile is accurate.
+- [ ] Light and dark themes verified on all three checkpoints.
+- [ ] All four Application packages compile (`mix precommit` or equivalent).
+- [ ] `mix test` passes for the preferences context and focused index_live tests.
+- [ ] Browser acceptance screenshots captured for Instances tab, Installed Applications tab, and Home.
 
 ### Phase 4A — Management resources and shared form consistency
 
