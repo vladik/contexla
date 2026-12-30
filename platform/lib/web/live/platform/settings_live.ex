@@ -32,7 +32,6 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
      |> assign(:retention_events_days, System.get_setting("retention_events_days") || "30")
      |> assign(:notification_from_email, System.get_setting("notification_from_email") || "")
      |> assign(:data_dir, DataDir.path())
-     |> assign(:encryption_key, Application.get_env(:contexla, :encryption_key))
      |> assign(:encryption_key_source, EncryptionKey.source())
      |> assign(:intelligence_providers, Intelligence.providers())
      |> assign(:provider_credential_statuses, load_provider_credential_statuses())
@@ -270,23 +269,19 @@ defmodule Contexla.Platform.Web.Platform.SettingsLive do
                   end}
                 </dd>
               </div>
-              <div :if={@encryption_key_source != :env_var}>
-                <dt class="mb-1 text-xs font-medium text-text-muted">
-                  Encryption key
-                  <span class="ml-1 font-normal text-text-muted">(back this up — losing it makes all connection credentials unrecoverable)</span>
-                </dt>
-                <input
-                  type="text"
-                  readonly
-                  value={@encryption_key}
-                  class="block w-full rounded-lg border border-border bg-surface-raised px-3 py-2 font-mono text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary/50"
-                  onclick="this.select()"
-                />
-              </div>
-              <div :if={@encryption_key_source == :env_var}>
+              <div>
                 <dt class="mb-1 text-xs font-medium text-text-muted">Encryption key</dt>
                 <dd class="text-xs text-text-muted">
-                  Managed via environment variable — not shown here.
+                  {case @encryption_key_source do
+                    :env_var ->
+                      "Managed via environment variable — not shown here."
+
+                    {:file, _path} ->
+                      "Managed via key file — back up that file. Losing it makes all connection credentials unrecoverable."
+
+                    _ ->
+                      "Back up your .env.contexla file. Losing the encryption key makes all connection credentials unrecoverable."
+                  end}
                 </dd>
               </div>
             </dl>

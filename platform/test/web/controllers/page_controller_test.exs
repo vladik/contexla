@@ -36,9 +36,9 @@ defmodule Contexla.Platform.Test.Test.Web.PageControllerTest do
   end
 
   test "keeps platform and administrator settings separate", %{conn: conn} do
-    user = user_fixture()
+    admin = admin_fixture()
 
-    conn = conn |> log_in_user(user) |> get(~p"/settings")
+    conn = conn |> log_in_user(admin) |> get(~p"/settings")
 
     response = html_response(conn, 200)
     assert response =~ "Installation-level configuration"

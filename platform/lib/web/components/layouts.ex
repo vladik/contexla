@@ -265,6 +265,7 @@ defmodule Contexla.Platform.Web.Layouts do
           </a>
 
           <a
+            :if={@current_user_context.role == :admin}
             href="/settings"
             data-sidebar-row
             data-tooltip="Settings"

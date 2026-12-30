@@ -144,7 +144,6 @@ defmodule Contexla.Platform.Web.Router do
       live "/notifications", Notifications.NotificationsLive, :index
       live "/notifications/new", Notifications.NotificationsLive, :new
       live "/notifications/:id", Notifications.NotificationsLive, :show
-      live "/settings", Platform.SettingsLive, :index
       live "/views", Views.IndexLive, :index
       live "/views/new", Views.SettingsLive, :new
       live "/views/:id/edit", Views.SettingsLive, :edit
@@ -195,6 +194,7 @@ defmodule Contexla.Platform.Web.Router do
       live "/secrets", Secrets.SecretsLive, :index
       live "/secrets/new", Secrets.SecretsLive, :new
       live "/secrets/:id/edit", Secrets.SecretsLive, :edit
+      live "/settings", Platform.SettingsLive, :index
     end
 
     get "/operations/support-bundle", SupportBundleController, :download
