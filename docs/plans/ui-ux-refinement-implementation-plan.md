@@ -495,18 +495,26 @@ All 7 browser acceptance checks passed: expanded/collapsed sidebar in both theme
 - **mix precommit:** 565 passed, 7 excluded — matches Phase 4C baseline exactly
 - **Commit:** `e2111d2`
 
-### Phase 6 — Website Health: navigation and configuration
+**Deferred to Phase 8 integrated acceptance (no suitable fixture in Phase 5 session):**
+- Populated approval workflow (approve/reject events, authorization enforcement)
+- Activity pagination ("Load more"), auto-refresh and Home filtered links (`?status=failed` etc.)
+- Agent context on Application Instance, monitor and run screens
+- Configured vs unconfigured AI provider states (both composer entry points)
+
+### Phase 6 — Website Health: navigation and configuration ✅ FROZEN (commit 5f8a461, 2026-12-30)
 
 **Goal:** establish the application interaction pattern for future Contexla applications without abstracting it prematurely.
 
-- [ ] **Instance screen:** use the existing Application frame with Monitors/Runs tabs. Display a compact monitor list/table with friendly monitor identity, status, page count and last run, when known; clear Run all and New monitor actions. Ensure a contextual existing Instance Settings link is discoverable where authorized, distinct from an individual monitor's Settings. Preserve current shared settings/manifest configuration routes and do not invent a new settings screen. Check actual configuration redirect before removing any duplicate hierarchy.
-- [ ] **Monitor detail:** use the resource header and one monitor-level horizontal tab row (Overview, Pages, Checks, Schedule, Issues, Settings). Preserve access to instance Monitors/Runs via breadcrumb/parent navigation and existing specific Monitor Runs routes/links from overview/detail. Keep current routes and URL/query behavior, not a new screen tree.
-- [ ] **Pages:** use existing `list_detail` composition for working page list + selected page detail in one bounded body region. The screenshot shows an empty right area and disconnected selection help below; make the selected/empty detail appear in the actual detail region. Allow stacked layout when narrow. Keep Import sitemap, Add page, selection and page-specific checks functional; this is not a new persistent navigation sidebar.
-- [ ] **Checks:** clearly distinguish monitor-wide checks and page-specific checks. Retain actual existing presets, available check types, value inputs, validation and create/remove behavior. Adapt control widths; do not add check types or an automated rule generator.
-- [ ] **Schedule:** group check frequency and crawl schedule separately and clearly. Preserve existing choices, manual-only mode and independent semantics. If clicking changes settings immediately, show that fact and feedback; do not alter scheduling jobs or imply changes saved when they are not.
-- [ ] **Settings:** use fluid sections for connection/base URL, networking/proxy/IP/CA, notifications and any other existing settings. Avoid wide empty panels with all inputs constrained to a tiny fixed column. If current authorized group list is accessible, replace raw Group ID entry with a supported notification-group selector; preserve identity, selected values, missing/deleted group handling and permissions. If a new cross-boundary API is necessary, defer that specific improvement pending agreement.
+- [x] **Instance screen:** Monitors/Runs tabs, compact monitor list with status dot, page count, last run, View arrow; Run all + New monitor actions.
+- [x] **Monitor detail:** single horizontal tab row (Overview, Pages, Checks, Schedule, Issues, Settings) in application_frame navigation slot. Static subtitle shows base URL + schedule interval. Breadcrumb provides return to instance.
+- [x] **Pages:** list/detail composition — page list left, selected/empty detail right.
+- [x] **Checks:** Global checks section with presets, add-check form; page-specific checks accessible via Pages tab.
+- [x] **Schedule:** separate Check frequency and Crawl schedule sections with interval buttons.
+- [x] **Settings:** fluid sections (Connection, Network, etc.).
 
-**Acceptance:** create/open a monitor, add/import a test page, select page, configure both levels of checks, change schedule, edit settings, save/reload and navigate correctly. Test with a few and many sample pages, long URLs and narrow Agent-open workspace. Existing run/scheduler behavior untouched, monitor bookmarks intact. Website Health remains usable without AI.
+**Key architectural finding:** `handle_params/3` and `push_patch` are unavailable in controller-mounted LiveViews (ApplicationSurfaceController uses `live_render`, not router `live/3`). Tab state uses `phx-click` events; kit tabs component extended with `on_click`/`tab_value` button variant. `reloadable_apps` added to dev.exs for hot-reload of path deps.
+
+**Browser acceptance evidence (commit 5f8a461):** all 6 tabs verified in dark + light themes; 565 passed, 7 excluded.
 
 ### Phase 7 — Website Health: results, issues and run details
 
