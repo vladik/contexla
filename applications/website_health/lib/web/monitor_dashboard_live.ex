@@ -120,6 +120,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
       |> assign(:available_locations, available_locations)
       |> assign(:location_mode, "any")
       |> assign(:intervals, @intervals)
+      |> assign(:page_title, instance.name)
       |> assign(:breadcrumbs, [
         %{label: "Applications", href: "/applications"},
         %{label: instance.name, href: "/applications/#{instance.id}"},
@@ -138,6 +139,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
 
           socket
           |> assign(:monitor, monitor)
+          |> assign(:page_title, monitor.name)
           |> assign(:interval, interval)
           |> assign(:crawl_interval, crawl_interval)
           |> assign(:location_mode, location_mode(monitor))

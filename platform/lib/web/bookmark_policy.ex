@@ -8,7 +8,10 @@ defmodule Contexla.Platform.Web.BookmarkPolicy do
   # :uuid = must be a UUID format; {:enum, values} = must be one of the values
   @surface_params [
     {~r|^/applications/[^/]+/monitor$|,
-     %{"monitor_id" => :uuid, "tab" => {:enum, ~w[overview pages checks schedule issues settings]}}},
+     %{
+       "monitor_id" => :uuid,
+       "tab" => {:enum, ~w[overview pages checks schedule issues settings]}
+     }},
     {~r|^/applications/[^/]+/runs$|, %{"run_id" => :uuid}},
     {~r|^/applications/[^/]+/monitor_runs$|, %{"monitor_id" => :uuid, "run_id" => :uuid}}
   ]
@@ -34,13 +37,23 @@ defmodule Contexla.Platform.Web.BookmarkPolicy do
   # Accepts both management paths (bookmarkable?/1) and audience paths (/v/:slug).
   def validate_and_normalize(raw) when is_binary(raw) do
     case URI.parse(raw) do
-      %URI{scheme: s} when s != nil -> {:error, :external_url}
-      %URI{host: h} when h != nil -> {:error, :external_url}
+      %URI{scheme: s} when s != nil ->
+        {:error, :external_url}
+
+      %URI{host: h} when h != nil ->
+        {:error, :external_url}
+
       %URI{path: path, query: query} when is_binary(path) ->
         cond do
-          not String.starts_with?(path, "/") -> {:error, :invalid_path}
-          String.contains?(path, "..") -> {:error, :path_traversal}
-          not storable_path?(path) -> {:error, :not_bookmarkable}
+          not String.starts_with?(path, "/") ->
+            {:error, :invalid_path}
+
+          String.contains?(path, "..") ->
+            {:error, :path_traversal}
+
+          not storable_path?(path) ->
+            {:error, :not_bookmarkable}
+
           true ->
             case validate_params(path, query) do
               {:ok, nil} -> {:ok, path}
@@ -155,8 +168,11 @@ defmodule Contexla.Platform.Web.BookmarkPolicy do
         spec ->
           Enum.reduce(spec, %{}, fn {param, validator}, acc ->
             case Map.get(params, param) do
-              nil -> acc
-              value -> if valid_param?(value, validator), do: Map.put(acc, param, value), else: acc
+              nil ->
+                acc
+
+              value ->
+                if valid_param?(value, validator), do: Map.put(acc, param, value), else: acc
             end
           end)
       end

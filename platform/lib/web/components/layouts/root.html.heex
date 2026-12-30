@@ -27,10 +27,8 @@
       current_user_context={assigns[:current_user_context]}
       current_path={assigns[:current_path] || "/"}
       current_url={assigns[:current_url] || "/"}
-      bookmark_mode={assigns[:bookmark_mode] || :client}
       user_bookmarks={assigns[:user_bookmarks] || []}
       page_title={assigns[:page_title] || ""}
-      bookmark_popup_open={assigns[:bookmark_popup_open] || false}
       breadcrumbs={assigns[:breadcrumbs] || []}
     >
       {@inner_content}

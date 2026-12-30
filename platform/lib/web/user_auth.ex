@@ -203,8 +203,7 @@ defmodule Contexla.Platform.Web.UserAuth do
           role: role
         } = ctx ->
           {Contexla.Platform.Applications.list_navigation_instances(ctx),
-           Contexla.Platform.Identity.list_bookmarks(user_id),
-           role}
+           Contexla.Platform.Identity.list_bookmarks(user_id), role}
 
         _ ->
           {[], [], nil}
@@ -220,17 +219,14 @@ defmodule Contexla.Platform.Web.UserAuth do
       socket
       |> Phoenix.Component.assign(:navigation_instances, instances)
       |> Phoenix.Component.assign(:user_bookmarks, bookmarks)
-      |> Phoenix.Component.assign(:bookmark_popup_open, false)
       |> Phoenix.Component.assign(:current_path, "/")
       |> Phoenix.Component.assign(:current_url, "/")
-      |> Phoenix.Component.assign(:bookmark_mode, :server)
       |> Phoenix.Component.assign(:breadcrumbs, [])
       |> Phoenix.LiveView.attach_hook(:navigation_path, :handle_params, fn _params, url, socket ->
         {:cont,
          socket
          |> Phoenix.Component.assign(:current_path, URI.parse(url).path)
-         |> Phoenix.Component.assign(:current_url, BookmarkPolicy.filter_url(url))
-         |> Phoenix.Component.assign(:bookmark_popup_open, false)}
+         |> Phoenix.Component.assign(:current_url, BookmarkPolicy.filter_url(url))}
       end)
 
     {:cont, socket}

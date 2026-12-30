@@ -14,8 +14,23 @@ defmodule Contexla.Platform.Test.Web.JobsLiveTabTest do
   test "count_terminal/0 counts only discarded jobs, not retryable", _ do
     before = JobAdmin.count_terminal()
 
-    Repo.insert!(%Oban.Job{worker: "Contexla.TestWorker", queue: "test", args: %{}, state: "discarded", max_attempts: 3, scheduled_at: DateTime.utc_now()})
-    Repo.insert!(%Oban.Job{worker: "Contexla.TestWorker", queue: "test", args: %{}, state: "retryable", max_attempts: 3, scheduled_at: DateTime.utc_now()})
+    Repo.insert!(%Oban.Job{
+      worker: "Contexla.TestWorker",
+      queue: "test",
+      args: %{},
+      state: "discarded",
+      max_attempts: 3,
+      scheduled_at: DateTime.utc_now()
+    })
+
+    Repo.insert!(%Oban.Job{
+      worker: "Contexla.TestWorker",
+      queue: "test",
+      args: %{},
+      state: "retryable",
+      max_attempts: 3,
+      scheduled_at: DateTime.utc_now()
+    })
 
     assert JobAdmin.count_terminal() == before + 1
   end

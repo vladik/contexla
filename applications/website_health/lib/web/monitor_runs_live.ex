@@ -26,6 +26,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorRunsLive do
         {:ok, monitor} ->
           socket
           |> assign(:monitor, monitor)
+          |> assign(:page_title, "#{monitor.name} Runs")
           |> assign(:breadcrumbs, [
             %{label: "Applications", href: "/applications"},
             %{label: instance.name, href: "/applications/#{instance.id}"},

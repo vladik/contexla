@@ -64,10 +64,8 @@ defmodule Contexla.Platform.Web.Router do
     |> Plug.Conn.assign(:root_shell, mode)
     |> Plug.Conn.assign(:current_path, conn.request_path)
     |> Plug.Conn.assign(:current_url, current_url)
-    |> Plug.Conn.assign(:bookmark_mode, :client)
     |> Plug.Conn.assign(:navigation_instances, instances)
     |> Plug.Conn.assign(:user_bookmarks, bookmarks)
-    |> Plug.Conn.assign(:bookmark_popup_open, false)
   end
 
   pipeline :api do

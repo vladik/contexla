@@ -49,7 +49,14 @@ defmodule Contexla.Platform.Test.Web.HomeLiveTest do
     end
 
     test "shows failed job count and discarded-tab link when discarded jobs exist", %{conn: conn} do
-      Repo.insert!(%Oban.Job{worker: "Contexla.TestWorker", queue: "test", args: %{}, state: "discarded", max_attempts: 3, scheduled_at: DateTime.utc_now()})
+      Repo.insert!(%Oban.Job{
+        worker: "Contexla.TestWorker",
+        queue: "test",
+        args: %{},
+        state: "discarded",
+        max_attempts: 3,
+        scheduled_at: DateTime.utc_now()
+      })
 
       {:ok, _view, html} = live(conn, ~p"/")
 
@@ -59,7 +66,14 @@ defmodule Contexla.Platform.Test.Web.HomeLiveTest do
     end
 
     test "does not show failed job count for retryable jobs", %{conn: conn} do
-      Repo.insert!(%Oban.Job{worker: "Contexla.TestWorker", queue: "test", args: %{}, state: "retryable", max_attempts: 3, scheduled_at: DateTime.utc_now()})
+      Repo.insert!(%Oban.Job{
+        worker: "Contexla.TestWorker",
+        queue: "test",
+        args: %{},
+        state: "retryable",
+        max_attempts: 3,
+        scheduled_at: DateTime.utc_now()
+      })
 
       {:ok, _view, html} = live(conn, ~p"/")
 
@@ -118,7 +132,14 @@ defmodule Contexla.Platform.Test.Web.HomeLiveTest do
     end
 
     test "does not show failed job count or link to job queue for operator", %{conn: conn} do
-      Repo.insert!(%Oban.Job{worker: "Contexla.TestWorker", queue: "test", args: %{}, state: "discarded", max_attempts: 3, scheduled_at: DateTime.utc_now()})
+      Repo.insert!(%Oban.Job{
+        worker: "Contexla.TestWorker",
+        queue: "test",
+        args: %{},
+        state: "discarded",
+        max_attempts: 3,
+        scheduled_at: DateTime.utc_now()
+      })
 
       {:ok, _view, html} = live(conn, ~p"/")
 

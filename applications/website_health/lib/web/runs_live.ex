@@ -14,6 +14,7 @@ defmodule Contexla.Applications.WebsiteHealth.Web.RunsLive do
     socket =
       socket
       |> assign(:instance, instance)
+      |> assign(:page_title, "#{instance.name} Runs")
       |> assign(:breadcrumbs, [
         %{label: "Applications", href: "/applications"},
         %{label: instance.name, href: "/applications/#{instance.id}"},

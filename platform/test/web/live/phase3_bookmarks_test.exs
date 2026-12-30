@@ -175,20 +175,20 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
       assert html =~ "hero-star-solid"
     end
 
-    test "star button renders popup anchor when not bookmarked", %{conn: conn} do
+    test "star button opens client popup when not bookmarked", %{conn: conn} do
       user = user_fixture()
       {:ok, _lv, html} = live(conn |> log_in_user(user), ~p"/connections")
 
-      assert html =~ ~s(phx-click="show_bookmark_popup")
+      assert html =~ "bookmark-popup-client"
     end
 
-    test "star button renders remove event when already bookmarked", %{conn: conn} do
+    test "star button renders remove form when already bookmarked", %{conn: conn} do
       user = user_fixture()
       {:ok, bm} = Identity.add_bookmark(user.id, "/connections", "Connections")
       {:ok, _lv, html} = live(conn |> log_in_user(user), ~p"/connections")
 
-      assert html =~ ~s(phx-click="remove_bookmark")
-      assert html =~ bm.id
+      assert html =~ ~s(/bookmarks/#{bm.id}/remove)
+      assert html =~ "Remove bookmark"
     end
   end
 
@@ -228,9 +228,8 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
       {:ok, bm} = Identity.add_bookmark(user.id, "/connections", "Connections")
       {:ok, _lv, html} = live(conn |> log_in_user(user), ~p"/")
 
-      assert html =~ ~s(phx-click="remove_bookmark")
-      assert html =~ ~s(phx-click="rename_bookmark") or html =~ ~s(phx-submit="rename_bookmark")
-      assert html =~ bm.id
+      assert html =~ ~s(/bookmarks/#{bm.id}/remove)
+      assert html =~ ~s(/bookmarks/#{bm.id}/rename)
     end
 
     test "shows move up/down controls for reordering", %{conn: conn} do
@@ -239,9 +238,7 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
       {:ok, bm_b} = Identity.add_bookmark(user.id, "/notifications", "Notifications")
       {:ok, _lv, html} = live(conn |> log_in_user(user), ~p"/")
 
-      assert html =~ ~s(phx-click="move_bookmark_up")
-      assert html =~ ~s(phx-click="move_bookmark_down")
-      assert html =~ bm_b.id
+      assert html =~ ~s(/bookmarks/#{bm_b.id}/move)
     end
   end
 
@@ -388,12 +385,14 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
 
     test "monitor surface: invalid monitor_id UUID is rejected" do
       path = "/applications/#{@valid_uuid}/monitor"
+
       assert {:error, {:invalid_param, "monitor_id"}} =
                BookmarkPolicy.validate_and_normalize("#{path}?monitor_id=not-a-uuid")
     end
 
     test "monitor surface: invalid tab value is rejected" do
       path = "/applications/#{@valid_uuid}/monitor"
+
       assert {:error, {:invalid_param, "tab"}} =
                BookmarkPolicy.validate_and_normalize("#{path}?tab=hacker")
     end
@@ -407,6 +406,7 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
 
     test "runs surface: invalid run_id is rejected" do
       path = "/applications/#{@valid_uuid}/runs"
+
       assert {:error, {:invalid_param, "run_id"}} =
                BookmarkPolicy.validate_and_normalize("#{path}?run_id=bad")
     end
@@ -488,27 +488,6 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
   end
 
   # ---------------------------------------------------------------------------
-  # Authorization enforcement — creation must check role (Finding 5 carry-forward)
-  # ---------------------------------------------------------------------------
-
-  describe "authorization: add_bookmark blocks admin paths for operators" do
-    test "operator cannot bookmark an admin-only path via LV event", %{conn: conn} do
-      user = user_fixture()
-      {:ok, lv, _html} = live(conn |> log_in_user(user), ~p"/connections")
-      render_submit(lv, "add_bookmark", %{"url" => "/secrets", "name" => "Secrets"})
-      assert Identity.list_bookmarks(user.id) == []
-    end
-
-    test "admin can bookmark an admin-only path via LV event", %{conn: conn} do
-      admin = admin_fixture()
-      {:ok, lv, _html} = live(conn |> log_in_user(admin), ~p"/connections")
-      render_submit(lv, "add_bookmark", %{"url" => "/secrets", "name" => "Secrets"})
-      bookmarks = Identity.list_bookmarks(admin.id)
-      assert Enum.any?(bookmarks, fn bm -> bm.url == "/secrets" end)
-    end
-  end
-
-  # ---------------------------------------------------------------------------
   # Role-based bookmark visibility — Finding 5
   # ---------------------------------------------------------------------------
 
@@ -532,26 +511,6 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
       {:ok, _bm} = Identity.add_bookmark(user.id, "/connections", "My Connections")
       {:ok, _lv, html} = live(conn |> log_in_user(user), ~p"/")
       assert html =~ "My Connections"
-    end
-  end
-
-  # ---------------------------------------------------------------------------
-  # add_bookmark event server-side URL validation — Finding 2 integration
-  # ---------------------------------------------------------------------------
-
-  describe "add_bookmark event rejects invalid URLs" do
-    test "rejects external URL — does not store bookmark", %{conn: conn} do
-      user = user_fixture()
-      {:ok, lv, _html} = live(conn |> log_in_user(user), ~p"/connections")
-      render_submit(lv, "add_bookmark", %{"url" => "https://evil.com", "name" => "Evil"})
-      assert Identity.list_bookmarks(user.id) == []
-    end
-
-    test "rejects path traversal — does not store bookmark", %{conn: conn} do
-      user = user_fixture()
-      {:ok, lv, _html} = live(conn |> log_in_user(user), ~p"/connections")
-      render_submit(lv, "add_bookmark", %{"url" => "/connections/../admin", "name" => "Traversal"})
-      assert Identity.list_bookmarks(user.id) == []
     end
   end
 
@@ -584,11 +543,10 @@ defmodule Contexla.Platform.Web.Phase3BookmarksTest do
       assert html =~ "Favorites"
     end
 
-    test "bookmark_popup_open starts false", %{conn: conn} do
+    test "bookmark popup is not open by default", %{conn: conn} do
       user = user_fixture()
       {:ok, lv, _html} = live(conn |> log_in_user(user), ~p"/connections")
 
-      # Popup is not rendered when bookmark_popup_open is false
       refute render(lv) =~ ~s(id="bookmark-popup")
     end
   end

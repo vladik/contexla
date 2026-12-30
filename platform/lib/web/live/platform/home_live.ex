@@ -161,7 +161,11 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
               >
                 <div class="flex items-center gap-2 text-sm">
                   <.icon name="hero-clock" class="size-4 shrink-0 text-warning" />
-                  <span>{format_count(elem(@pending_approvals, 1), "pending approval", "pending approvals")}</span>
+                  <span>{format_count(
+                    elem(@pending_approvals, 1),
+                    "pending approval",
+                    "pending approvals"
+                  )}</span>
                 </div>
                 <a href="/approvals" class="text-xs font-medium text-primary hover:underline">
                   Review approvals &rsaquo;
@@ -182,7 +186,11 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
               >
                 <div class="flex items-center gap-2 text-sm">
                   <.icon name="hero-exclamation-circle" class="size-4 shrink-0 text-danger" />
-                  <span>{format_count(elem(@failed_jobs, 1), "failed background job", "failed background jobs")}</span>
+                  <span>{format_count(
+                    elem(@failed_jobs, 1),
+                    "failed background job",
+                    "failed background jobs"
+                  )}</span>
                 </div>
                 <a
                   href="/admin/jobs?tab=discarded"
