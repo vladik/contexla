@@ -614,7 +614,7 @@ defmodule Contexla.Platform.Web.Layouts do
                 :if={bm}
                 type="button"
                 phx-click="remove_bookmark"
-                phx-value-id={bm && bm.id}
+                phx-value-id={bm.id}
                 class="grid size-9 place-items-center rounded-xl text-primary transition-colors hover:bg-surface-raised"
                 aria-label="Remove bookmark"
                 data-tooltip="Remove bookmark"
@@ -667,7 +667,7 @@ defmodule Contexla.Platform.Web.Layouts do
               >
                 <.icon name="hero-star" class="size-5" />
               </button>
-              <form :if={bm} action={"/bookmarks/#{bm && bm.id}/remove"} method="post" style="display:contents">
+              <form :if={bm} action={"/bookmarks/#{bm.id}/remove"} method="post" style="display:contents">
                 <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
                 <button
                   type="submit"
