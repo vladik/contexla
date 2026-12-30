@@ -37,6 +37,7 @@ defmodule Contexla.Platform.Identity do
 
   alias Contexla.Platform.Identity.{
     ApiTokens,
+    Bookmarks,
     Notifier,
     PasswordResets,
     User,
@@ -187,4 +188,15 @@ defmodule Contexla.Platform.Identity do
   end
 
   def context_for_api_token(_token), do: {:error, :unauthenticated}
+
+  # --- User bookmarks ---
+
+  def list_bookmarks(user_id), do: Bookmarks.list(user_id)
+  def find_bookmark(user_id, url), do: Bookmarks.find(user_id, url)
+  def add_bookmark(user_id, url, name), do: Bookmarks.add(user_id, url, name)
+  def remove_bookmark(user_id, bookmark_id), do: Bookmarks.remove(user_id, bookmark_id)
+  def rename_bookmark(user_id, bookmark_id, name), do: Bookmarks.rename(user_id, bookmark_id, name)
+  def move_bookmark_up(user_id, bookmark_id), do: Bookmarks.move_up(user_id, bookmark_id)
+  def move_bookmark_down(user_id, bookmark_id), do: Bookmarks.move_down(user_id, bookmark_id)
+  def reorder_bookmarks(user_id, ordered_ids), do: Bookmarks.reorder(user_id, ordered_ids)
 end

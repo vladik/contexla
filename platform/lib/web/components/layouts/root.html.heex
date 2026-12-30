@@ -26,7 +26,9 @@
       :if={assigns[:current_user_context] && assigns[:root_shell] != :public}
       current_user_context={assigns[:current_user_context]}
       current_path={assigns[:current_path] || "/"}
-      instances={assigns[:navigation_instances] || []}
+      user_bookmarks={assigns[:user_bookmarks] || []}
+      page_title={assigns[:page_title] || ""}
+      bookmark_popup_open={assigns[:bookmark_popup_open] || false}
       breadcrumbs={assigns[:breadcrumbs] || []}
     >
       {@inner_content}

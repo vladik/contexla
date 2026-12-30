@@ -289,11 +289,24 @@ window.addEventListener("phx:close_modal", ({detail: {id}}) => {
   if (el) el.style.display = ""
 })
 
+const installFavoritesSearch = () => {
+  document.addEventListener("input", event => {
+    const input = event.target.closest("[data-favorites-search]")
+    if (!input) return
+    const q = input.value.toLowerCase()
+    document.querySelectorAll("[data-favorite-name]").forEach(row => {
+      const name = row.dataset.favoriteName.toLowerCase()
+      row.classList.toggle("hidden", q !== "" && !name.includes(q))
+    })
+  })
+}
+
 installGlobalTooltips()
 installSidebarCollapse()
 installMobileSidebar()
 installIconPickers()
 installSidebarFlyouts()
+installFavoritesSearch()
 installAgentWorkspace()
 
 const Hooks = {

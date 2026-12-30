@@ -60,7 +60,74 @@ defmodule Contexla.Platform.Web do
         {:noreply, Phoenix.LiveView.clear_flash(socket)}
       end
 
+      def handle_event("show_bookmark_popup", _params, socket) do
+        {:noreply, Phoenix.Component.assign(socket, :bookmark_popup_open, true)}
+      end
+
+      def handle_event("close_bookmark_popup", _params, socket) do
+        {:noreply, Phoenix.Component.assign(socket, :bookmark_popup_open, false)}
+      end
+
+      def handle_event("add_bookmark", %{"url" => url, "name" => name}, socket) do
+        ctx = socket.assigns[:current_user_context]
+
+        if ctx && ctx.user do
+          trimmed = String.trim(name)
+          if trimmed != "", do: Contexla.Platform.Identity.add_bookmark(ctx.user.id, url, trimmed)
+        end
+
+        {:noreply,
+         socket
+         |> Contexla.Platform.Web.__reload_bookmarks__()
+         |> Phoenix.Component.assign(:bookmark_popup_open, false)}
+      end
+
+      def handle_event("remove_bookmark", %{"id" => id}, socket) do
+        ctx = socket.assigns[:current_user_context]
+        if ctx && ctx.user, do: Contexla.Platform.Identity.remove_bookmark(ctx.user.id, id)
+        {:noreply, Contexla.Platform.Web.__reload_bookmarks__(socket)}
+      end
+
+      def handle_event("rename_bookmark", %{"bookmark_id" => id, "name" => name}, socket) do
+        ctx = socket.assigns[:current_user_context]
+
+        if ctx && ctx.user do
+          trimmed = String.trim(name)
+
+          if trimmed != "",
+            do: Contexla.Platform.Identity.rename_bookmark(ctx.user.id, id, trimmed)
+        end
+
+        {:noreply, Contexla.Platform.Web.__reload_bookmarks__(socket)}
+      end
+
+      def handle_event("move_bookmark_up", %{"id" => id}, socket) do
+        ctx = socket.assigns[:current_user_context]
+        if ctx && ctx.user, do: Contexla.Platform.Identity.move_bookmark_up(ctx.user.id, id)
+        {:noreply, Contexla.Platform.Web.__reload_bookmarks__(socket)}
+      end
+
+      def handle_event("move_bookmark_down", %{"id" => id}, socket) do
+        ctx = socket.assigns[:current_user_context]
+        if ctx && ctx.user, do: Contexla.Platform.Identity.move_bookmark_down(ctx.user.id, id)
+        {:noreply, Contexla.Platform.Web.__reload_bookmarks__(socket)}
+      end
+
       unquote(html_helpers())
+    end
+  end
+
+  def __reload_bookmarks__(socket) do
+    case socket.assigns[:current_user_context] do
+      %{user: %{id: user_id}} ->
+        Phoenix.Component.assign(
+          socket,
+          :user_bookmarks,
+          Contexla.Platform.Identity.list_bookmarks(user_id)
+        )
+
+      _ ->
+        socket
     end
   end
 

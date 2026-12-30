@@ -22,10 +22,21 @@ defmodule Contexla.Platform.Web.Router do
 
     mode = if public_path?, do: :public, else: :platform
 
+    user_context = conn.assigns[:current_user_context]
+
     instances =
-      case conn.assigns[:current_user_context] do
+      case user_context do
         %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{}} = scope ->
           Contexla.Platform.Applications.list_navigation_instances(scope)
+
+        _other ->
+          []
+      end
+
+    bookmarks =
+      case user_context do
+        %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{id: uid}} ->
+          Contexla.Platform.Identity.list_bookmarks(uid)
 
         _other ->
           []
@@ -35,6 +46,8 @@ defmodule Contexla.Platform.Web.Router do
     |> Plug.Conn.assign(:root_shell, mode)
     |> Plug.Conn.assign(:current_path, conn.request_path)
     |> Plug.Conn.assign(:navigation_instances, instances)
+    |> Plug.Conn.assign(:user_bookmarks, bookmarks)
+    |> Plug.Conn.assign(:bookmark_popup_open, false)
   end
 
   pipeline :api do

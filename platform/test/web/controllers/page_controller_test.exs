@@ -15,7 +15,7 @@ defmodule Contexla.Platform.Test.Test.Web.PageControllerTest do
 
     response = html_response(conn, 200)
     assert response =~ "Applications"
-    assert response =~ "New Instance"
+    assert response =~ "Favorites"
     refute response =~ ">Apps<"
     assert html_response(conn, 200) =~ "data-mobile-sidebar-open"
     assert html_response(conn, 200) =~ ~s(aria-controls="app-sidebar")

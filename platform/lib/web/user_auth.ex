@@ -194,22 +194,30 @@ defmodule Contexla.Platform.Web.UserAuth do
   end
 
   def on_mount(:assign_navigation, _params, _session, socket) do
-    instances =
+    {instances, bookmarks} =
       case socket.assigns[:current_user_context] do
-        %Contexla.Platform.Identity.UserContext{user: %Contexla.Platform.Identity.User{}} = ctx ->
-          Contexla.Platform.Applications.list_navigation_instances(ctx)
+        %Contexla.Platform.Identity.UserContext{
+          user: %Contexla.Platform.Identity.User{id: user_id}
+        } = ctx ->
+          {Contexla.Platform.Applications.list_navigation_instances(ctx),
+           Contexla.Platform.Identity.list_bookmarks(user_id)}
 
         _ ->
-          []
+          {[], []}
       end
 
     socket =
       socket
       |> Phoenix.Component.assign(:navigation_instances, instances)
+      |> Phoenix.Component.assign(:user_bookmarks, bookmarks)
+      |> Phoenix.Component.assign(:bookmark_popup_open, false)
       |> Phoenix.Component.assign(:current_path, "/")
       |> Phoenix.Component.assign(:breadcrumbs, [])
       |> Phoenix.LiveView.attach_hook(:navigation_path, :handle_params, fn _params, url, socket ->
-        {:cont, Phoenix.Component.assign(socket, :current_path, URI.parse(url).path)}
+        {:cont,
+         socket
+         |> Phoenix.Component.assign(:current_path, URI.parse(url).path)
+         |> Phoenix.Component.assign(:bookmark_popup_open, false)}
       end)
 
     {:cont, socket}

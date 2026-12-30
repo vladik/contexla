@@ -28,7 +28,9 @@ defmodule Contexla.Platform.Web.Layouts do
   @doc "Renders the platform-owned authenticated shell."
   attr :current_user_context, :map, required: true
   attr :current_path, :string, default: "/"
-  attr :instances, :list, default: []
+  attr :user_bookmarks, :list, default: []
+  attr :page_title, :string, default: ""
+  attr :bookmark_popup_open, :boolean, default: false
   attr :breadcrumbs, :list, default: []
   slot :inner_block, required: true
 
@@ -88,40 +90,26 @@ defmodule Contexla.Platform.Web.Layouts do
           class="min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-2"
           aria-label="Platform navigation"
         >
-          <a
-            href="/applications/new"
+          <button
+            type="button"
             data-sidebar-row
-            data-tooltip="New Application Instance"
+            data-sidebar-flyout-toggle="favorites"
+            data-tooltip="Favorites"
             data-tooltip-position="side"
-            aria-current={if String.starts_with?(@current_path, "/applications/new"), do: "page"}
-            class={nav_item_class(String.starts_with?(@current_path, "/applications/new"))}
+            aria-expanded="false"
+            aria-controls="sidebar-flyout-favorites"
+            class={nav_item_class(favorites_active?(@user_bookmarks, @current_path))}
           >
-            <.icon name="hero-plus" class="size-4 shrink-0" />
-            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">New Instance</span>
-          </a>
-
-          <p
-            :if={@instances != []}
-            class="px-4 pb-1 pt-3 text-[9px] font-semibold uppercase tracking-[0.18em] text-text-muted"
-            data-sidebar-expanded
-          >
-            Instances
-          </p>
-
-          <a
-            :for={instance <- @instances}
-            href={"/applications/#{instance.id}"}
-            data-sidebar-row
-            data-tooltip={instance.name}
-            data-tooltip-position="side"
-            aria-current={if instance_active?(@current_path, instance.id), do: "page"}
-            class={nav_item_class(instance_active?(@current_path, instance.id))}
-          >
-            <span class="grid size-6 shrink-0 place-items-center">
-              <.icon name={instance.icon} class="size-4" />
+            <.icon name="hero-star" class="size-4 shrink-0" />
+            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Favorites</span>
+            <span
+              :if={@user_bookmarks != []}
+              data-sidebar-expanded
+              class="ml-auto shrink-0 text-[10px] font-medium text-text-muted"
+            >
+              {length(@user_bookmarks)}
             </span>
-            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">{instance.name}</span>
-          </a>
+          </button>
 
           <p
             class="px-4 pb-1 pt-3 text-[9px] font-semibold uppercase tracking-[0.18em] text-text-muted"
@@ -279,6 +267,119 @@ defmodule Contexla.Platform.Web.Layouts do
         </div>
       </aside>
 
+      <%!-- Favorites flyout panel --%>
+      <div
+        id="sidebar-flyout-favorites"
+        data-sidebar-flyout="favorites"
+        class="fixed inset-y-0 z-50 w-64 overflow-y-auto border-r border-border bg-surface shadow-xl hidden"
+        aria-label="Favorites"
+        aria-hidden="true"
+        inert
+      >
+        <div class="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
+          <span class="text-sm font-semibold text-text">Favorites</span>
+          <button
+            type="button"
+            data-sidebar-flyout-close
+            class="grid size-7 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
+            aria-label="Close favorites panel"
+          >
+            <.icon name="hero-x-mark" class="size-4" />
+          </button>
+        </div>
+
+        <div :if={@user_bookmarks == []} class="p-4 text-sm text-text-muted">
+          No favorites yet. Click ★ on any page to save it here.
+        </div>
+
+        <div :if={@user_bookmarks != []}>
+          <div class="border-b border-border p-2">
+            <input
+              type="text"
+              data-favorites-search
+              placeholder="Search favorites…"
+              class="w-full rounded-lg border border-border bg-bg px-3 py-1.5 text-xs text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
+            />
+          </div>
+          <nav class="p-2" aria-label="Favorites navigation">
+            <div
+              :for={{bm, idx} <- Enum.with_index(@user_bookmarks)}
+              data-favorite-name={bm.name}
+            >
+              <div class="group flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-surface-raised">
+                <a
+                  href={bm.url}
+                  class={[
+                    "flex min-w-0 flex-1 items-center gap-2 text-xs",
+                    if(bm.url == @current_path,
+                      do: "font-medium text-primary",
+                      else: "text-text-muted hover:text-text"
+                    )
+                  ]}
+                  data-tooltip={bm.name}
+                  data-tooltip-position="side"
+                >
+                  <.icon name="hero-star-solid" class="size-3.5 shrink-0 text-primary/60" />
+                  <span class="min-w-0 truncate">{bm.name}</span>
+                </a>
+                <div class="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                  <button
+                    :if={idx > 0}
+                    phx-click="move_bookmark_up"
+                    phx-value-id={bm.id}
+                    class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-text"
+                    title="Move up"
+                  >
+                    <.icon name="hero-chevron-up" class="size-3" />
+                  </button>
+                  <button
+                    :if={idx < length(@user_bookmarks) - 1}
+                    phx-click="move_bookmark_down"
+                    phx-value-id={bm.id}
+                    class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-text"
+                    title="Move down"
+                  >
+                    <.icon name="hero-chevron-down" class="size-3" />
+                  </button>
+                  <button
+                    phx-click={JS.toggle(to: "#rename-bm-#{bm.id}")}
+                    class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-text"
+                    title="Rename"
+                  >
+                    <.icon name="hero-pencil" class="size-3" />
+                  </button>
+                  <button
+                    phx-click="remove_bookmark"
+                    phx-value-id={bm.id}
+                    class="grid size-5 place-items-center rounded text-text-muted hover:bg-surface hover:text-red-500"
+                    title="Remove"
+                  >
+                    <.icon name="hero-trash" class="size-3" />
+                  </button>
+                </div>
+              </div>
+              <form id={"rename-bm-#{bm.id}"} class="hidden px-2 pb-1" phx-submit="rename_bookmark">
+                <input type="hidden" name="bookmark_id" value={bm.id} />
+                <div class="flex gap-1">
+                  <input
+                    name="name"
+                    value={bm.name}
+                    class="min-w-0 flex-1 rounded border border-border bg-bg px-2 py-1 text-xs text-text focus:border-primary focus:outline-none"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    class="rounded bg-primary px-2 py-1 text-[10px] font-medium text-white"
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+            </div>
+          </nav>
+        </div>
+      </div>
+
       <%!-- Management flyout panel --%>
       <div
         id="sidebar-flyout-management"
@@ -374,7 +475,7 @@ defmodule Contexla.Platform.Web.Layouts do
         type="button"
         data-sidebar-flyout-close
         class="fixed inset-0 z-40 hidden"
-        aria-label="Close management panel"
+        aria-label="Close panel"
       />
 
       <main class="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg">
@@ -423,6 +524,69 @@ defmodule Contexla.Platform.Web.Layouts do
             <% end %>
           </nav>
           <div class="min-w-0 flex-1 md:hidden" />
+
+          <%!-- Bookmark toggle — shown on eligible pages --%>
+          <div :if={bookmarkable?(@current_path)} class="relative shrink-0">
+            <button
+              :if={find_bookmark(@user_bookmarks, @current_path) == nil}
+              id="bookmark-btn"
+              type="button"
+              phx-click="show_bookmark_popup"
+              class="grid size-9 place-items-center rounded-xl text-text-muted transition-colors hover:bg-surface-raised"
+              aria-label="Add to favorites"
+              data-tooltip="Add to favorites"
+            >
+              <.icon name="hero-star" class="size-5" />
+            </button>
+            <button
+              :if={find_bookmark(@user_bookmarks, @current_path)}
+              id="bookmark-btn"
+              type="button"
+              phx-click="remove_bookmark"
+              phx-value-id={find_bookmark(@user_bookmarks, @current_path) && find_bookmark(@user_bookmarks, @current_path).id}
+              class="grid size-9 place-items-center rounded-xl text-primary transition-colors hover:bg-surface-raised"
+              aria-label="Remove bookmark"
+              data-tooltip="Remove bookmark"
+            >
+              <.icon name="hero-star-solid" class="size-5" />
+            </button>
+
+            <div
+              :if={@bookmark_popup_open}
+              id="bookmark-popup"
+              class="absolute right-0 top-full z-50 mt-1 w-64 rounded-xl border border-border bg-surface p-3 shadow-xl"
+            >
+              <form phx-submit="add_bookmark">
+                <input type="hidden" name="url" value={@current_path} />
+                <p class="mb-2 text-xs font-semibold text-text">Add to favorites</p>
+                <input
+                  id="bookmark-name-input"
+                  name="name"
+                  value={@page_title}
+                  class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
+                  placeholder="Name…"
+                  required
+                  autofocus
+                />
+                <div class="mt-2 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    phx-click="close_bookmark_popup"
+                    class="rounded-lg px-3 py-1.5 text-xs text-text-muted hover:text-text"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary/90"
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
           <button
             type="button"
             data-agent-workspace-toggle
@@ -597,6 +761,15 @@ defmodule Contexla.Platform.Web.Layouts do
 
   defp management_active?(current_path),
     do: Enum.any?(@management_prefixes, &String.starts_with?(current_path, &1))
+
+  defp favorites_active?(user_bookmarks, current_path),
+    do: Enum.any?(user_bookmarks, fn bm -> bm.url == current_path end)
+
+  defp find_bookmark(user_bookmarks, current_path),
+    do: Enum.find(user_bookmarks, fn bm -> bm.url == current_path end)
+
+  defp bookmarkable?(path) when is_binary(path),
+    do: not String.starts_with?(path, "/users/")
 
   defp agent_context(current_path, instances) do
     case Enum.find(instances, &instance_active?(current_path, &1.id)) do
