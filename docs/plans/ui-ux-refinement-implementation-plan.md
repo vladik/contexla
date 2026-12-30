@@ -512,9 +512,13 @@ All 7 browser acceptance checks passed: expanded/collapsed sidebar in both theme
 - [x] **Schedule:** separate Check frequency and Crawl schedule sections with interval buttons.
 - [x] **Settings:** fluid sections (Connection, Network, etc.).
 
-**Key architectural finding:** `handle_params/3` and `push_patch` are unavailable in controller-mounted LiveViews (ApplicationSurfaceController uses `live_render`, not router `live/3`). Tab state uses `phx-click` events; kit tabs component extended with `on_click`/`tab_value` button variant. `reloadable_apps` added to dev.exs for hot-reload of path deps.
+**Key architectural finding:** `handle_params/3` and `push_patch` are unavailable in controller-mounted LiveViews (ApplicationSurfaceController uses `live_render`, not router `live/3`). Tabs use `navigate=` links with full URLs (`/applications/:id/monitor?monitor_id=:id&tab=:tab`) — URL updates on click, direct links, back/forward and favorites all work correctly. Kit tabs component extended with `on_click`/`tab_value` button variant (available for non-navigating uses). `reloadable_apps` added to dev.exs for hot-reload of path deps.
 
-**Browser acceptance evidence (commit 5f8a461):** all 6 tabs verified in dark + light themes; 565 passed, 7 excluded.
+**Agent panel:** application surfaces render via `application_frame` through the ApplicationSurfaceController, not through `Layouts.app`. They do not share the platform AI panel — this is architecturally correct. The reflow requirement applies to platform screens; no action needed here.
+
+**Browser acceptance evidence (commits 5f8a461, 93e5b85):** all 6 tabs verified in dark + light themes; direct link `?tab=checks` confirmed; back button preserves prior tab URL; 565 passed, 7 excluded.
+
+**Deferred to Phase 8 regression matrix:** page create/remove, sitemap import (requires external URL), adding/removing checks, schedule button persistence, settings form save (require populated data beyond Phase 6 layout scope).
 
 ### Phase 7 — Website Health: results, issues and run details
 
