@@ -315,26 +315,29 @@ Deliver each phase independently; leave the software usable at every checkpoint.
 
 **Goal:** eliminate unnecessary global navigation hierarchy while preserving the completed Favorites and authorization behavior.
 
-- [ ] Implement the agreed grouped flat sidebar from Section 2.1 using existing SidebarNav/shell components. Workspace: Home, Applications, Views, Agent, Approvals. Management: Connections, Notifications, Activity. Administration (admin-only): Users, Secrets, Browsing, Settings, System. Direct routes are as mapped in Section 2.5; preserve actual role-specific access. No clickable headings.
-- [ ] Remove the Management flyout and its obsolete state/hooks/styles after its direct links work. Retain Favorites as the sole navigation flyout, and keep account menu, theme, collapse and mobile navigation intact. Use existing sidebar spacing and icons, thin group dividers in collapsed mode, accessible names/tooltips, and correct overflow.
-- [ ] **System interim (required before Phase 4C):** the System sidebar entry must link to `/operations`. That page must carry a visible Job Queue link to `/admin/jobs` so the existing Job Queue remains directly reachable during Phases 2–4B. Do not defer this requirement to Phase 4C wording; it must be verified in Phase 2 acceptance.
-- [ ] Verify selection states for nested/detailed routes, especially Application Surfaces, Users, Jobs/System and Browsing. Favorited state must not replace actual active destination. Favorites open-state and saved star are independent.
-- [ ] Remove Administration landing from global navigation. Ensure existing Home attention links and legacy Administration route still function. Avoid a transitional dead end.
-- [ ] Refine Favorites sizing, focus, dismissal, search, management controls, persistence and clipping only where necessary. Preserve existing click-to-open and Escape/navigation closure.
-- [ ] Make breadcrumbs and page headers compact and consistent (including direct Users and System naming). Preserve useful parent links and proper bookmark/Agent controls.
-- [ ] Use existing horizontal tab components in application frames, with visible active state, sensible overflow and working navigation. Establish the one-row-per-current-context pattern; apply Website Health's specific monitor tabs in Phase 6.
-- [ ] Ensure main content flexes when Agent opens, without a new contextual left sidebar, global width cap or duplicated scrollbars. Adjust component constraints using existing CSS/Tailwind utilities; do not introduce container queries or a JS resize framework. If a remaining gap is identified, document it for targeted resolution.
-- [ ] Preserve existing bookmark implementation: allowed paths, URL normalization, permitted query parameters (`monitor_id`, `run_id`, `tab` per reported implementation), user ownership, admin restrictions, CSRF-protected HTTP actions (corrected in `cea4542`), exact destination and persistence. Confirm the Views index regression fix (`7934f60`) is present before testing bookmark controls on the Views screen. Do not revert to broken shell events or restore the removed LiveView container. Confirm actual current implementation first.
+- [x] Implement the agreed grouped flat sidebar from Section 2.1 using existing SidebarNav/shell components. Workspace: Home, Applications, Views, Agent, Approvals. Management: Connections, Notifications, Activity. Administration (admin-only): Users, Secrets, Browsing, Settings, System. Direct routes are as mapped in Section 2.5; preserve actual role-specific access. No clickable headings.
+- [x] Remove the Management flyout and its obsolete state/hooks/styles after its direct links work. Retain Favorites as the sole navigation flyout, and keep account menu, theme, collapse and mobile navigation intact. Use existing sidebar spacing and icons, thin group dividers in collapsed mode, accessible names/tooltips, and correct overflow.
+- [x] **System interim (required before Phase 4C):** the System sidebar entry must link to `/operations`. That page must carry a visible Job Queue link to `/admin/jobs` so the existing Job Queue remains directly reachable during Phases 2–4B. Do not defer this requirement to Phase 4C wording; it must be verified in Phase 2 acceptance.
+- [x] Verify selection states for nested/detailed routes, especially Application Surfaces, Users, Jobs/System and Browsing. Favorited state must not replace actual active destination. Favorites open-state and saved star are independent.
+- [x] Remove Administration landing from global navigation. Ensure existing Home attention links and legacy Administration route still function. Avoid a transitional dead end.
+- [x] Refine Favorites sizing, focus, dismissal, search, management controls, persistence and clipping only where necessary. Preserve existing click-to-open and Escape/navigation closure.
+- [x] Make breadcrumbs and page headers compact and consistent (including direct Users and System naming). Preserve useful parent links and proper bookmark/Agent controls.
+- [x] Use existing horizontal tab components in application frames, with visible active state, sensible overflow and working navigation. Establish the one-row-per-current-context pattern; apply Website Health's specific monitor tabs in Phase 6.
+- [x] Ensure main content flexes when Agent opens, without a new contextual left sidebar, global width cap or duplicated scrollbars. Adjust component constraints using existing CSS/Tailwind utilities; do not introduce container queries or a JS resize framework. If a remaining gap is identified, document it for targeted resolution.
+- [x] Preserve existing bookmark implementation: allowed paths, URL normalization, permitted query parameters (`monitor_id`, `run_id`, `tab` per reported implementation), user ownership, admin restrictions, CSRF-protected HTTP actions (corrected in `cea4542`), exact destination and persistence. Confirm the Views index regression fix (`7934f60`) is present before testing bookmark controls on the Views screen. Do not revert to broken shell events or restore the removed LiveView container. Confirm actual current implementation first.
 
 **Acceptance:**
 
-- [ ] Administrator/operator and second-user regression checks; operator sees no Administration heading, links or dividers. Direct admin route/event denial remains enforced.
-- [ ] Expanded and collapsed sidebar have matching destinations/group order; direct Management links work with no flyout. Favorites and account interactions work, including keyboard and Escape.
-- [ ] **Connections, Notifications and Activity are reachable by direct sidebar link at this checkpoint.** These screens may remain visually unrefined (Phase 4A scope), but the navigation must work before Phase 2 is closed.
-- [ ] System sidebar entry links to `/operations`; a visible Job Queue link to `/admin/jobs` is present on that page. Both routes work and Jobs remains accessible.
-- [ ] Every current destination remains accessible; Users and legacy /admin links work directly.
-- [ ] Controller-rendered Application Surfaces and platform LiveViews continue functioning. Star add/remove/rename/move and exact monitor/run bookmarks still work after refresh. Bookmark controls on Views screen verified with `7934f60` fix present.
-- [ ] Breadcrumbs, current-path highlighting, context tabs and browser back/forward work. Tab overflow stays inside its region. Optional right panel does not obscure actions or cause full-shell overflow in either theme.
+- [x] Administrator/operator and second-user regression checks; operator sees no Administration heading, links or dividers. Direct admin route/event denial remains enforced.
+- [x] Expanded and collapsed sidebar have matching destinations/group order; direct Management links work with no flyout. Favorites and account interactions work, including keyboard and Escape.
+- [x] **Connections, Notifications and Activity are reachable by direct sidebar link at this checkpoint.** These screens may remain visually unrefined (Phase 4A scope), but the navigation must work before Phase 2 is closed.
+- [x] System sidebar entry links to `/operations`; a visible Job Queue link to `/admin/jobs` is present on that page. Both routes work and Jobs remains accessible.
+- [x] Every current destination remains accessible; Users and legacy /admin links work directly.
+- [x] Controller-rendered Application Surfaces and platform LiveViews continue functioning. Star add/remove/rename/move and exact monitor/run bookmarks still work after refresh. Bookmark controls on Views screen verified with `7934f60` fix present.
+- [x] Breadcrumbs, current-path highlighting, context tabs and browser back/forward work. Tab overflow stays inside its region. Optional right panel does not obscure actions or cause full-shell overflow in either theme.
+
+**Phase 2 verified and frozen — 2026-12-30, commit `2cbda22`.**
+All 7 browser acceptance checks passed: expanded/collapsed sidebar in both themes; operator sees no Administration section; Connections/Notifications/Activity open directly; active state persists on nested pages; Favorites flyout (search, add, remove) intact; System → Job Queue navigates to `/admin/jobs` with System highlighted; Agent panel opens without clipping form fields or actions.
 
 ### Phase 3 — Home and application discovery
 
