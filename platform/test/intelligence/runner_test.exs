@@ -2,6 +2,7 @@ defmodule Contexla.Platform.Test.Intelligence.RunnerTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
   alias Contexla.Platform.Intelligence.Runner
+  alias Contexla.Platform.Intelligence.{Approvals, Tools}
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
   # Stub provider that returns controlled completions.
@@ -163,6 +164,56 @@ defmodule Contexla.Platform.Test.Intelligence.RunnerTest do
           [%{role: :user, content: "RETURN_KNOWN_TOOL: contexla__list_instances"}],
           ctx: ctx,
           tools: ["contexla__list_instances"],
+          max_turns: 5
+        )
+
+      assert {:ok, _} = result
+    end
+  end
+
+  # --- Replay prevention: approved operation excluded from continuation ---
+
+  describe "run/2 — replay prevention" do
+    test "excluded operation alias is blocked at dispatch, no approval is created", %{ctx: ctx} do
+      excluded_alias = "contexla__list_instances"
+
+      restricted =
+        ctx
+        |> Tools.specs()
+        |> Enum.map(& &1.name)
+        |> Enum.reject(&(&1 == excluded_alias))
+
+      result =
+        Runner.run(
+          [%{role: :user, content: "RETURN_KNOWN_TOOL: contexla__list_instances"}],
+          ctx: ctx,
+          tools: restricted,
+          max_turns: 5
+        )
+
+      # Runner completes — the blocked tool_use is returned as an error to the provider.
+      assert {:ok, _} = result
+      # No approval request was created — dispatch guard fires before Approvals.create_request.
+      assert Approvals.count_pending(ctx) == 0
+    end
+
+    test "another operation in the restricted set remains dispatchable", %{ctx: ctx} do
+      excluded_alias = "contexla__list_instances"
+
+      restricted =
+        ctx
+        |> Tools.specs()
+        |> Enum.map(& &1.name)
+        |> Enum.reject(&(&1 == excluded_alias))
+
+      # Pick whichever non-excluded tool is first in the spec list — it must be reachable.
+      [first_allowed | _] = restricted
+
+      result =
+        Runner.run(
+          [%{role: :user, content: "RETURN_KNOWN_TOOL: #{first_allowed}"}],
+          ctx: ctx,
+          tools: restricted,
           max_turns: 5
         )
 

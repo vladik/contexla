@@ -5,7 +5,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
   alias Contexla.Platform.{Repo}
   alias Contexla.Platform.Intelligence
-  alias Contexla.Platform.Intelligence.{Approvals, Runner, Sessions}
+  alias Contexla.Platform.Intelligence.{Approvals, Runner, Sessions, Tools}
 
   @pubsub Contexla.PubSub
   @session_topic_prefix "agent:session:"
@@ -132,7 +132,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
       socket =
         socket
         |> assign(:turns, turns)
-        |> maybe_continue_after_approve(turns, appended_turn)
+        |> maybe_continue_after_approve(turns, appended_turn, resolved.operation_id)
         |> push_event("scroll_bottom", %{})
 
       {:noreply, reload_approvals(socket)}
@@ -922,7 +922,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   # continuation_turn is the outcome turn appended before this call. Its ID is used as
   # turn_id so that any subsequent approval requests raised during continuation are
   # correlated with this turn and their cards appear after the continuation response.
-  defp maybe_continue_after_approve(socket, turns, continuation_turn) do
+  defp maybe_continue_after_approve(socket, turns, continuation_turn, excluded_op_id) do
     provider = socket.assigns.provider
     session = socket.assigns.session
 
@@ -934,6 +934,14 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
       lv_pid = self()
       history = build_message_history(turns)
       turn_id = continuation_turn.id
+
+      excluded_alias = String.replace(excluded_op_id, ~r/[.\/]/, "__")
+
+      restricted_tools =
+        ctx
+        |> Tools.specs()
+        |> Enum.map(& &1.name)
+        |> Enum.reject(&(&1 == excluded_alias))
 
       case Sessions.begin_turn(session_id, "assistant") do
         {:error, _} ->
@@ -950,7 +958,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
                   result =
                     Runner.run(history,
                       ctx: ctx,
-                      tools: :all,
+                      tools: restricted_tools,
                       provider_key: session.provider_key,
                       model: session.model,
                       on_tool_call: fn name, _input ->
