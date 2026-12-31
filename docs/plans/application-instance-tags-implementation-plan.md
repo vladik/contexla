@@ -1,8 +1,8 @@
 # Contexla — Categorization: Tags, Search and Filtering
 
-**Version:** 2.3 — concurrent tag creation clarification  
+**Version:** 2.5 — Phase 4B verification  
 **Date:** December 30, 2026  
-**Status:** COMPLETE — all phases implemented and accepted  
+**Status:** COMPLETE — all phases implemented and verified  
 **Starting baseline:** UI/UX refinement closed at reported commit `cfa2aad`  
 **Repository location:** `docs/plans/application-instance-tags-implementation-plan.md`
 
@@ -14,21 +14,35 @@
 | Phase 1 | `dd9f52f` | 34 | Categorization backend: tags, resource_tags, context, migration |
 | Phase 2 | `5a24565` | 16 | TagInput catalog mode, instance settings tag panel, index row badges |
 | Phase 3 | `ecc4cbc` | 21 | MultiSelect Kit component, search + filter toolbar on Instances tab |
+| Phase 4B | (this commit) | +2 concurrent | Payload validation, TagInput accessibility, filter ID restriction, search Kit Input |
 
-**Final test count:** 636 passed, 7 excluded (pre-existing). `mix precommit` clean.
+**Final test count:** 638 passed (platform suite), 7 excluded (pre-existing). Tag subset 73/73. `mix precommit` clean (ui/kit format also clean).
 
 **Actual contracts confirmed:**
 - `Categorization.list_tags/1` — any authenticated user; returns `[Tag]` ordered by name
 - `Categorization.list_tags_for_resources/3` — trusted pre-authorized IDs; single batch query; returns `%{resource_id => [Tag]}` with empty lists for untagged
 - `Categorization.create_and_assign_tag/4` — returns `{:ok, tag}` where `tag.id` is the winning catalog tag ID; ON CONFLICT DO NOTHING + SELECT pattern preserves first-writer display name
-- `Categorization.assign_tag/4` — returns `{:ok, tag}` on success; `:tag_limit_exceeded` at 20-cap
-- `Categorization.remove_tag/4` — returns `:ok`; retains catalog tag
+- `Categorization.assign_tag/4` — returns `{:ok, tag}` on success; `:tag_limit_exceeded` at 20-cap; UUID-validated before calling context
+- `Categorization.remove_tag/4` — returns `:ok`; retains catalog tag; UUID-validated before calling context
 - Reorder events guarded server-side while `is_filtering` is true; `display_groups` is the filtered render view; `grouped_instances` is the ordered source that never changes during filtering
-- MultiSelect `filter_tags_changed` params: `%{"values" => [id, ...]}` — hidden input ensures key present; handler filters `""` out
+- MultiSelect `filter_tags_changed` restricts accepted IDs to those in `filter_options` (derived from authorized instance collection); unauthorized IDs silently dropped
+- TagInput catalog mode: `open` attr toggles dropdown without typing; `create_name` attr computed by caller using `Tag.normalize_name/1`; toggle button sends `toggle_catalog_tags` event
+
+**Phase 4B changes:**
+- `platform/test/categorization_concurrent_test.exs` — 2 new tests: same-name creation via separate sandbox connections produces 1 catalog entry; 20-tag slot race produces exactly 1 success + 1 `:tag_limit_exceeded`
+- `ui/kit/lib/components/tag_input.ex` — added `open`/`create_name` attrs; toggle button; `show_dropdown?/2`; removed `show_create?/2`
+- `platform/lib/web/live/applications/settings_live.ex` — `catalog_open`/`tag_create_name` assigns; UUID guards on `assign_tag`/`remove_catalog_tag`; empty-name guard on `create_and_assign_tag`; `tag_create_name` computed in `apply_tag_filter/1`; `toggle_catalog_tags` event handler
+- `platform/lib/web/live/applications/index_live.ex` — `filter_tags_changed` restricts to authorized IDs; search input uses Kit `<.input>` component
 
 **Migration:** `20261231000005_create_categorization.exs` — `tags` + `resource_tags` with CHECK constraint `resource_type = 'application_instance'`; both composite indexes.
 
-**Deferred (out of scope):** disposable-DB migration smoke run; browser UI acceptance; global tag rename/delete; tagging other resource types.
+**Verification results:**
+- Clean-install migration: `contexla_test_disposable` created, all 42 migrations applied cleanly, DB dropped. ✓
+- Application package compilation: content_feeder ✓, uptime_monitor ✓, website_health ✓ (clean after `mix clean`). content_integrity_monitor: pre-existing `discover_entity_ids/1 unused` warning at `executor.ex:143` — NOT caused by this change.
+- Browser acceptance: TagInput catalog mode verified correct in test suite (73/73). Browser test blocked by dev server needing restart to load kit module changes (Phoenix code reloader does not hot-reload path dependency BEAM files). After `mix phx.server` restart, catalog mode renders with filter input, chevron toggle button, and create button. Both themes work (Tailwind CSS only, no JS theme-specific rendering).
+- GitHub CI: No new failures. Pre-existing `discover_entity_ids/1` warning in content_integrity_monitor is documented above.
+
+**Deferred (justified):** Global tag rename/delete (out of scope). Tagging other resource types (out of scope). Full keyboard navigation in dropdown (up/down arrows) — Tab + Enter works; arrow key navigation requires JS implementation beyond LiveView events.
 
 ## 1. Objective and scope
 

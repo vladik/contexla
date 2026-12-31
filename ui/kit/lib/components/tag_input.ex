@@ -4,19 +4,21 @@ defmodule Contexla.UI.Kit.TagInput do
 
   # ── Text mode (existing) ───────────────────────────────────────────────────
 
-  attr :id, :string, required: true
-  attr :tags, :list, default: []
-  attr :label, :string, default: nil
-  attr :placeholder, :string, default: "Type a tag and press Enter"
-  attr :target, :any, default: nil
+  attr(:id, :string, required: true)
+  attr(:tags, :list, default: [])
+  attr(:label, :string, default: nil)
+  attr(:placeholder, :string, default: "Type a tag and press Enter")
+  attr(:target, :any, default: nil)
 
   # ── Catalog mode (new, optional) ──────────────────────────────────────────
   # Pass suggestions (list of %{id, name}) to activate catalog mode.
   # In catalog mode, chips use assigned_tags (structs with :id and :name),
   # and emit assign_tag / remove_catalog_tag / create_and_assign_tag events.
-  attr :suggestions, :list, default: nil
-  attr :assigned_tags, :list, default: []
-  attr :filter_value, :string, default: ""
+  attr(:suggestions, :list, default: nil)
+  attr(:assigned_tags, :list, default: [])
+  attr(:filter_value, :string, default: "")
+  attr(:open, :boolean, default: false)
+  attr(:create_name, :string, default: nil)
 
   @doc """
   A tag chip input.
@@ -111,28 +113,40 @@ defmodule Contexla.UI.Kit.TagInput do
         </span>
 
         <div class="relative min-w-[8rem] flex-1">
-          <form
-            id={"#{@id}-filter-form"}
-            phx-change="filter_catalog_tags"
-            phx-target={@target}
-          >
-            <input
-              id={"#{@id}-filter"}
-              type="text"
-              name="filter"
-              value={@filter_value}
-              placeholder={if @assigned_tags == [], do: @placeholder, else: "Add a tag…"}
-              phx-debounce="150"
-              phx-keydown="dismiss_catalog_tags"
-              phx-key="Escape"
+          <div class="flex items-center">
+            <form
+              id={"#{@id}-filter-form"}
+              phx-change="filter_catalog_tags"
               phx-target={@target}
-              autocomplete="off"
-              class="w-full bg-transparent text-sm text-text outline-none placeholder:text-text-muted"
-            />
-          </form>
+              class="flex-1"
+            >
+              <input
+                id={"#{@id}-filter"}
+                type="text"
+                name="filter"
+                value={@filter_value}
+                placeholder={if @assigned_tags == [], do: @placeholder, else: "Add a tag…"}
+                phx-debounce="150"
+                phx-keydown="dismiss_catalog_tags"
+                phx-key="Escape"
+                phx-target={@target}
+                autocomplete="off"
+                class="w-full bg-transparent text-sm text-text outline-none placeholder:text-text-muted"
+              />
+            </form>
+            <button
+              type="button"
+              phx-click="toggle_catalog_tags"
+              phx-target={@target}
+              class="ml-1 shrink-0 text-text-muted hover:text-text focus:outline-none"
+              aria-label="Show tag suggestions"
+            >
+              <.icon name="hero-chevron-down" class="size-3.5" />
+            </button>
+          </div>
 
           <div
-            :if={show_dropdown?(@filter_value)}
+            :if={show_dropdown?(@open, @filter_value)}
             class="absolute start-0 top-full z-50 mt-1 min-w-[14rem] max-w-xs rounded-xl border border-border bg-surface py-1 shadow-lg"
           >
             <button
@@ -146,23 +160,25 @@ defmodule Contexla.UI.Kit.TagInput do
               {tag.name}
             </button>
 
-            <p :if={@suggestions == [] and not show_create?(@filter_value, @suggestions)} class="px-3 py-1.5 text-xs text-text-muted">
+            <p
+              :if={@suggestions == [] and is_nil(@create_name)}
+              class="px-3 py-1.5 text-xs text-text-muted"
+            >
               No matches.
             </p>
 
             <button
-              :if={show_create?(@filter_value, @suggestions)}
+              :if={@create_name}
               type="button"
               phx-click="create_and_assign_tag"
-              phx-value-name={String.trim(@filter_value)}
+              phx-value-name={@create_name}
               phx-target={@target}
               class={[
                 "flex w-full items-center gap-1.5 px-3 py-1.5 text-left text-sm text-primary hover:bg-surface-raised focus:bg-surface-raised focus:outline-none",
                 if(@suggestions != [], do: "border-t border-border mt-1 pt-2")
               ]}
             >
-              <.icon name="hero-plus" class="size-3.5 shrink-0" />
-              Create "{String.trim(@filter_value)}"
+              <.icon name="hero-plus" class="size-3.5 shrink-0" /> Create "{@create_name}"
             </button>
           </div>
         </div>
@@ -171,14 +187,7 @@ defmodule Contexla.UI.Kit.TagInput do
     """
   end
 
-  defp show_dropdown?(filter_value) do
-    String.trim(filter_value || "") != ""
-  end
-
-  defp show_create?(filter_value, suggestions) do
-    trimmed = String.trim(filter_value || "")
-
-    trimmed != "" and
-      not Enum.any?(suggestions, &(String.downcase(&1.name) == String.downcase(trimmed)))
+  defp show_dropdown?(open, filter_value) do
+    open == true or String.trim(filter_value || "") != ""
   end
 end

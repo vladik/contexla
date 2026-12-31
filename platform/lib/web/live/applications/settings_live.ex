@@ -57,6 +57,8 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
      |> assign(:all_connections, all_connections)
      |> assign(:conn_assign_id, "")
      |> assign(:tag_filter, "")
+     |> assign(:catalog_open, false)
+     |> assign(:tag_create_name, nil)
      |> load_tags()
      |> apply_tag_filter()}
   end
@@ -293,59 +295,93 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   end
 
   @impl true
+  def handle_event("toggle_catalog_tags", _params, socket) do
+    {:noreply, assign(socket, :catalog_open, not socket.assigns.catalog_open)}
+  end
+
+  @impl true
   def handle_event("dismiss_catalog_tags", _params, socket) do
-    {:noreply, assign(socket, :tag_filter, "") |> apply_tag_filter()}
+    {:noreply,
+     socket |> assign(:tag_filter, "") |> assign(:catalog_open, false) |> apply_tag_filter()}
   end
 
   @impl true
   def handle_event("assign_tag", %{"tag_id" => tag_id}, socket) do
-    ctx = socket.assigns.current_user_context
-    instance = socket.assigns.instance
+    case Ecto.UUID.cast(tag_id) do
+      {:ok, _} ->
+        ctx = socket.assigns.current_user_context
+        instance = socket.assigns.instance
 
-    case Categorization.assign_tag(ctx, "application_instance", instance.id, tag_id) do
-      {:ok, _tag} ->
-        {:noreply, socket |> load_tags() |> assign(:tag_filter, "") |> apply_tag_filter()}
+        case Categorization.assign_tag(ctx, "application_instance", instance.id, tag_id) do
+          {:ok, _tag} ->
+            {:noreply,
+             socket
+             |> assign(:catalog_open, false)
+             |> load_tags()
+             |> assign(:tag_filter, "")
+             |> apply_tag_filter()}
 
-      {:error, :tag_limit_exceeded} ->
-        {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
+          {:error, :tag_limit_exceeded} ->
+            {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
 
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not assign tag.")}
+          {:error, _} ->
+            {:noreply, put_flash(socket, :error, "Could not assign tag.")}
+        end
+
+      :error ->
+        {:noreply, socket}
     end
   end
 
   @impl true
   def handle_event("remove_catalog_tag", %{"tag_id" => tag_id}, socket) do
-    ctx = socket.assigns.current_user_context
-    instance = socket.assigns.instance
+    case Ecto.UUID.cast(tag_id) do
+      {:ok, _} ->
+        ctx = socket.assigns.current_user_context
+        instance = socket.assigns.instance
 
-    case Categorization.remove_tag(ctx, "application_instance", instance.id, tag_id) do
-      :ok ->
-        {:noreply, socket |> load_tags() |> assign(:tag_filter, "") |> apply_tag_filter()}
+        case Categorization.remove_tag(ctx, "application_instance", instance.id, tag_id) do
+          :ok ->
+            {:noreply, socket |> load_tags() |> assign(:tag_filter, "") |> apply_tag_filter()}
 
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not remove tag.")}
+          {:error, _} ->
+            {:noreply, put_flash(socket, :error, "Could not remove tag.")}
+        end
+
+      :error ->
+        {:noreply, socket}
     end
   end
 
   @impl true
   def handle_event("create_and_assign_tag", %{"name" => name}, socket) do
-    ctx = socket.assigns.current_user_context
-    instance = socket.assigns.instance
+    case String.trim(name) do
+      "" ->
+        {:noreply, socket}
 
-    case Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, name) do
-      {:ok, _tag} ->
-        {:noreply, socket |> load_tags() |> assign(:tag_filter, "") |> apply_tag_filter()}
+      _trimmed ->
+        ctx = socket.assigns.current_user_context
+        instance = socket.assigns.instance
 
-      {:error, :tag_limit_exceeded} ->
-        {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
+        case Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, name) do
+          {:ok, _tag} ->
+            {:noreply,
+             socket
+             |> assign(:catalog_open, false)
+             |> load_tags()
+             |> assign(:tag_filter, "")
+             |> apply_tag_filter()}
 
-      {:error, cs} when is_struct(cs, Ecto.Changeset) ->
-        msg = Enum.map_join(cs.errors, ", ", fn {f, {m, _}} -> "#{f}: #{m}" end)
-        {:noreply, put_flash(socket, :error, "Invalid tag: #{msg}")}
+          {:error, :tag_limit_exceeded} ->
+            {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
 
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not create tag.")}
+          {:error, cs} when is_struct(cs, Ecto.Changeset) ->
+            msg = Enum.map_join(cs.errors, ", ", fn {f, {m, _}} -> "#{f}: #{m}" end)
+            {:noreply, put_flash(socket, :error, "Invalid tag: #{msg}")}
+
+          {:error, _} ->
+            {:noreply, put_flash(socket, :error, "Could not create tag.")}
+        end
     end
   end
 
@@ -371,7 +407,20 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
       |> Enum.reject(&MapSet.member?(assigned_ids, &1.id))
       |> filter_by_text(filter)
 
-    assign(socket, :filtered_catalog_tags, filtered)
+    create_name =
+      if String.trim(filter) != "" do
+        normalized = Categorization.Tag.normalize_name(String.trim(filter))
+
+        if Enum.any?(catalog, &(Categorization.Tag.normalize_name(&1.name) == normalized)),
+          do: nil,
+          else: String.trim(filter)
+      else
+        nil
+      end
+
+    socket
+    |> assign(:filtered_catalog_tags, filtered)
+    |> assign(:tag_create_name, create_name)
   end
 
   defp filter_by_text(tags, ""), do: tags
@@ -855,6 +904,8 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
             assigned_tags={@assigned_tags}
             suggestions={@filtered_catalog_tags}
             filter_value={@tag_filter}
+            open={@catalog_open}
+            create_name={@tag_create_name}
             placeholder="Select or create a tag…"
           />
           <p class="mt-2 text-xs text-text-muted">Changes save immediately.</p>

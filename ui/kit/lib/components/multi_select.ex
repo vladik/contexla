@@ -3,13 +3,13 @@ defmodule Contexla.UI.Kit.MultiSelect do
   use Phoenix.Component
   import Contexla.UI.Kit.Icon
 
-  attr :id, :string, required: true
-  attr :label, :string, required: true
-  attr :options, :list, default: []
+  attr(:id, :string, required: true)
+  attr(:label, :string, required: true)
+  attr(:options, :list, default: [])
   # list of %{value: string, label: string}
-  attr :selected_values, :list, default: []
-  attr :event, :string, default: "selection_changed"
-  attr :target, :any, default: nil
+  attr(:selected_values, :list, default: [])
+  attr(:event, :string, default: "selection_changed")
+  attr(:target, :any, default: nil)
 
   @doc """
   A compact multi-select dropdown backed by a checkbox list inside a details/summary

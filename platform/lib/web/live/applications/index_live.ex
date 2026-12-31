@@ -34,7 +34,13 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
 
   @impl true
   def handle_event("filter_tags_changed", %{"values" => values}, socket) do
-    selected = Enum.reject(values, &(&1 == ""))
+    authorized_ids = MapSet.new(socket.assigns.filter_options, & &1.value)
+
+    selected =
+      values
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.filter(&MapSet.member?(authorized_ids, &1))
+
     {:noreply, socket |> assign(:tag_filter_ids, selected) |> apply_instance_filter()}
   end
 
@@ -337,14 +343,15 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
           <%!-- Search + tag filter toolbar --%>
           <div class="mb-4 flex flex-wrap items-center gap-2">
             <form id="instance-search-form" phx-change="search_changed" class="min-w-[12rem] flex-1">
-              <input
+              <.input
+                id="instance-search"
                 type="search"
                 name="search"
                 value={@search_text}
                 placeholder="Search instances…"
                 phx-debounce="200"
                 autocomplete="off"
-                class="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
+                class="block w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
               />
             </form>
             <.multi_select

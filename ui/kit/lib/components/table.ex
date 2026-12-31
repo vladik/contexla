@@ -30,7 +30,10 @@ defmodule Contexla.UI.Kit.Table do
             <th
               :for={col <- @col}
               scope="col"
-              class={["px-3 py-2 text-xs font-medium uppercase tracking-wider text-text-muted", col_align(col[:align])]}
+              class={[
+                "px-3 py-2 text-xs font-medium uppercase tracking-wider text-text-muted",
+                col_align(col[:align])
+              ]}
             >
               {col[:label]}
             </th>
@@ -52,7 +55,11 @@ defmodule Contexla.UI.Kit.Table do
             <td
               :for={col <- @col}
               phx-click={@row_click && @row_click.(row)}
-              class={["px-3 py-2 text-sm text-text", col_align(col[:align]), @row_click && "hover:cursor-pointer"]}
+              class={[
+                "px-3 py-2 text-sm text-text",
+                col_align(col[:align]),
+                @row_click && "hover:cursor-pointer"
+              ]}
             >
               {render_slot(col, @row_item.(row))}
             </td>

@@ -201,7 +201,8 @@ defmodule Contexla.Platform.Test.Web.ApplicationsFilterLiveTest do
       assert html =~ inst_b.name
     end
 
-    test "unknown or malformed tag IDs in filter produce no matches but no crash", %{conn: conn} do
+    test "unknown or malformed tag IDs in filter are dropped and all instances remain visible",
+         %{conn: conn, inst_a: inst_a, inst_b: inst_b} do
       {:ok, view, _html} = live(conn, ~p"/applications")
 
       html =
@@ -209,7 +210,9 @@ defmodule Contexla.Platform.Test.Web.ApplicationsFilterLiveTest do
           "values" => ["00000000-0000-0000-0000-000000000000"]
         })
 
-      assert html =~ "No instances match the current filters"
+      # Unauthorized ID dropped; no active filter; all instances shown; no crash
+      assert html =~ inst_a.name
+      assert html =~ inst_b.name
     end
   end
 

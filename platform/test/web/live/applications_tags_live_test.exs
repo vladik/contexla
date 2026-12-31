@@ -203,12 +203,14 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
       assert html =~ "Changes save immediately"
     end
 
-    test "shows invalid tag error on empty name", %{conn: conn, instance: instance} do
+    test "silently ignores empty name without crashing", %{conn: conn, instance: instance} do
       {:ok, view, _html} = live(conn, ~p"/applications/#{instance.id}/settings")
 
       html = render_click(view, "create_and_assign_tag", %{"name" => ""})
 
-      assert html =~ "Invalid tag"
+      # Empty name guard returns noreply without flash — panel remains visible
+      assert html =~ "Tags"
+      refute html =~ "Invalid tag"
     end
   end
 
