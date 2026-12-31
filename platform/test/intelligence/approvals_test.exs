@@ -2,7 +2,8 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
   alias Contexla.Platform.Intelligence.{Approvals, Sessions}
-  alias Contexla.Platform.Applications
+  alias Contexla.Platform.{Applications, Repo}
+  alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.Operations.Run
   alias Contexla.Platform.Identity.User
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
@@ -254,6 +255,34 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       assert approved.execution_note == "requester_deactivated"
     end
 
+    test "deleted instance records execution_failed note", %{ctx: ctx, admin_ctx: admin_ctx} do
+      {:ok, instance} =
+        Applications.create_instance(admin_ctx, %{
+          "application_id" => "com.contexla.test.application",
+          "name" => "To-be-deleted Instance",
+          "config" => %{}
+        })
+
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: instance.id,
+          operation_id: "test.approved",
+          input: %{}
+        })
+
+      # Physically remove the instance from the DB after the request is created.
+      # Clear audit log entries first to satisfy the FK constraint.
+      {:ok, raw_id} = Ecto.UUID.dump(instance.id)
+      Repo.query!("DELETE FROM audit_log_entries WHERE application_instance_id = $1", [raw_id])
+      Repo.query!("DELETE FROM application_instances WHERE id = $1", [raw_id])
+
+      {:ok, approved} = Approvals.approve(admin_ctx, req.id)
+
+      assert approved.status == "approved"
+      assert approved.run_id == nil
+      assert approved.execution_note == "execution_failed"
+    end
+
     test "undeclared operation on real instance records execution_failed note", %{ctx: ctx, admin_ctx: admin_ctx} do
       {:ok, instance} =
         Applications.create_instance(admin_ctx, %{
@@ -363,6 +392,41 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       [run] = runs
       assert run.invoked_by_user_id == ctx.user.id
       assert run.approved_by_user_id == admin_ctx.user.id
+    end
+
+    test "concurrent approve/reject: exactly one decision, at most one execution", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx,
+      real_req: real_req,
+      instance: instance
+    } do
+      approve_task = Task.async(fn -> Approvals.approve(admin_ctx, real_req.id) end)
+      reject_task = Task.async(fn -> Approvals.reject(admin_ctx, real_req.id) end)
+
+      approve_result = Task.await(approve_task)
+      reject_result = Task.await(reject_task)
+
+      results = [approve_result, reject_result]
+      assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+      assert Enum.count(results, &match?({:error, {:already_resolved, _}}, &1)) == 1
+
+      # If approve won, exactly one Run was created; if reject won, zero Runs.
+      runs =
+        Repo.all(
+          from r in Run,
+            where:
+              r.operation_id == "test.approved" and
+                r.application_instance_id == ^instance.id
+        )
+
+      if match?({:ok, _}, approve_result) do
+        assert length(runs) == 1
+        [run] = runs
+        assert run.invoked_by_user_id == ctx.user.id
+        assert run.approved_by_user_id == admin_ctx.user.id
+      else
+        assert length(runs) == 0
+      end
     end
   end
 

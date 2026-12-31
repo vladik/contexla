@@ -1,6 +1,8 @@
 defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   use Contexla.Platform.Web, :live_view
 
+  require Logger
+
   alias Contexla.Platform.Intelligence
   alias Contexla.Platform.Intelligence.{Runner, Sessions}
 
@@ -201,9 +203,9 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
                 end
               rescue
                 e ->
-                  msg = "An unexpected error occurred: #{Exception.message(e)}"
+                  Logger.error("Agent task failed for turn #{assistant_turn_id}: #{Exception.message(e)}\n#{Exception.format_stacktrace(__STACKTRACE__)}")
 
-                  case Sessions.interrupt_turn(assistant_turn_id, msg) do
+                  case Sessions.interrupt_turn(assistant_turn_id, "An unexpected error occurred. Please try again.") do
                     {:ok, interrupted_turn} ->
                       Phoenix.PubSub.broadcast(@pubsub, @session_topic_prefix <> session_id, {:turn_completed, session_id, interrupted_turn})
 
