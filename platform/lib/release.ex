@@ -131,6 +131,9 @@ defmodule Contexla.Platform.Release do
 
   defp start_for_package_migrations! do
     Application.put_env(@app, :start_registered_packages, false)
+    # Bypass EnvironmentGuard and web endpoint — migrations run before the
+    # environment identity is registered so the guard would halt the process.
+    System.put_env("CONTEXLA_CLI", "1")
     start_app!()
   end
 
