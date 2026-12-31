@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Web.Applications.IndexLive do
   use Contexla.Platform.Web, :live_view
 
-  alias Contexla.Platform.{Applications, Identity, System}
+  alias Contexla.Platform.{Applications, Categorization, Identity, System}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -171,10 +171,16 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
         }
       end)
 
+    instance_ids = Enum.map(instances, & &1.id)
+
+    {:ok, instance_tags} =
+      Categorization.list_tags_for_resources(ctx, "application_instance", instance_ids)
+
     socket
     |> assign(:applications, applications)
     |> assign(:grouped_instances, grouped_instances)
     |> assign(:instance_count_by_app, instance_count_by_app)
+    |> assign(:instance_tags, instance_tags)
     |> assign(:can_create, can_create_instance?(ctx))
   end
 
@@ -322,6 +328,11 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                     >
                       {instance.description}
                     </p>
+                  </div>
+                  <% tags = Map.get(@instance_tags, instance.id, []) %>
+                  <div :if={tags != []} class="flex shrink-0 flex-wrap items-center gap-1">
+                    <.badge :for={tag <- Enum.take(tags, 3)} variant="neutral">{tag.name}</.badge>
+                    <.badge :if={length(tags) > 3} variant="neutral">+{length(tags) - 3} more</.badge>
                   </div>
                   <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
                 </a>

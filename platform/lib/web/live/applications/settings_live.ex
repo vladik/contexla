@@ -2,6 +2,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   use Contexla.Platform.Web, :live_view
 
   alias Contexla.Platform.Applications
+  alias Contexla.Platform.Categorization
   alias Contexla.Platform.Connections
   alias Contexla.Platform.Notifications
   alias Contexla.Platform.Webhooks
@@ -54,7 +55,10 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
      |> assign(:is_admin, is_admin)
      |> assign(:assigned_connection_ids, assigned_connection_ids)
      |> assign(:all_connections, all_connections)
-     |> assign(:conn_assign_id, "")}
+     |> assign(:conn_assign_id, "")
+     |> assign(:tag_filter, "")
+     |> load_tags()
+     |> apply_tag_filter()}
   end
 
   @impl true
@@ -281,6 +285,100 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
       {:error, changeset} ->
         {:noreply, assign(socket, :form, to_form(changeset, as: :instance))}
     end
+  end
+
+  @impl true
+  def handle_event("filter_catalog_tags", %{"filter" => text}, socket) do
+    {:noreply, assign(socket, :tag_filter, text) |> apply_tag_filter()}
+  end
+
+  @impl true
+  def handle_event("dismiss_catalog_tags", _params, socket) do
+    {:noreply, assign(socket, :tag_filter, "") |> apply_tag_filter()}
+  end
+
+  @impl true
+  def handle_event("assign_tag", %{"tag_id" => tag_id}, socket) do
+    ctx = socket.assigns.current_user_context
+    instance = socket.assigns.instance
+
+    case Categorization.assign_tag(ctx, "application_instance", instance.id, tag_id) do
+      {:ok, _tag} ->
+        {:noreply, socket |> load_tags() |> assign(:tag_filter, "") |> apply_tag_filter()}
+
+      {:error, :tag_limit_exceeded} ->
+        {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not assign tag.")}
+    end
+  end
+
+  @impl true
+  def handle_event("remove_catalog_tag", %{"tag_id" => tag_id}, socket) do
+    ctx = socket.assigns.current_user_context
+    instance = socket.assigns.instance
+
+    case Categorization.remove_tag(ctx, "application_instance", instance.id, tag_id) do
+      :ok ->
+        {:noreply, socket |> load_tags() |> assign(:tag_filter, "") |> apply_tag_filter()}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not remove tag.")}
+    end
+  end
+
+  @impl true
+  def handle_event("create_and_assign_tag", %{"name" => name}, socket) do
+    ctx = socket.assigns.current_user_context
+    instance = socket.assigns.instance
+
+    case Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, name) do
+      {:ok, _tag} ->
+        {:noreply, socket |> load_tags() |> assign(:tag_filter, "") |> apply_tag_filter()}
+
+      {:error, :tag_limit_exceeded} ->
+        {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
+
+      {:error, cs} when is_struct(cs, Ecto.Changeset) ->
+        msg = Enum.map_join(cs.errors, ", ", fn {f, {m, _}} -> "#{f}: #{m}" end)
+        {:noreply, put_flash(socket, :error, "Invalid tag: #{msg}")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not create tag.")}
+    end
+  end
+
+  defp load_tags(socket) do
+    ctx = socket.assigns.current_user_context
+    instance = socket.assigns.instance
+
+    {:ok, assigned} = Categorization.list_resource_tags(ctx, "application_instance", instance.id)
+    catalog = Categorization.list_tags(ctx)
+
+    socket
+    |> assign(:assigned_tags, assigned)
+    |> assign(:catalog_tags, catalog)
+  end
+
+  defp apply_tag_filter(socket) do
+    filter = socket.assigns[:tag_filter] || ""
+    catalog = socket.assigns.catalog_tags
+    assigned_ids = MapSet.new(socket.assigns.assigned_tags, & &1.id)
+
+    filtered =
+      catalog
+      |> Enum.reject(&MapSet.member?(assigned_ids, &1.id))
+      |> filter_by_text(filter)
+
+    assign(socket, :filtered_catalog_tags, filtered)
+  end
+
+  defp filter_by_text(tags, ""), do: tags
+
+  defp filter_by_text(tags, text) do
+    lower = String.downcase(text)
+    Enum.filter(tags, &String.contains?(String.downcase(&1.name), lower))
   end
 
   defp parse_int(nil, default), do: default
@@ -745,6 +843,21 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
               </UIButton.button>
             </div>
           </div>
+        </.panel>
+
+        <.panel
+          title="Tags"
+          description="Assign shared organizational tags to this Instance."
+          icon="hero-tag"
+        >
+          <.tag_input
+            id="instance-tags"
+            assigned_tags={@assigned_tags}
+            suggestions={@filtered_catalog_tags}
+            filter_value={@tag_filter}
+            placeholder="Select or create a tag…"
+          />
+          <p class="mt-2 text-xs text-text-muted">Changes save immediately.</p>
         </.panel>
 
         <.panel
