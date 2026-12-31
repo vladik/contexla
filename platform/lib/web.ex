@@ -95,6 +95,7 @@ defmodule Contexla.Platform.Web do
       # UI components
       import Contexla.UI.Kit.Icon
       import Contexla.UI.Kit.Input
+      import Contexla.UI.Kit.MultiSelect
       import Contexla.UI.Kit.TagInput
       import Contexla.UI.Layout.Components
       import Contexla.UI.Layout.ApplicationFrame

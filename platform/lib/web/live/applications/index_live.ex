@@ -10,6 +10,9 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
      |> assign(:page_title, "Applications")
      |> assign(:breadcrumbs, [%{label: "Applications", href: nil}])
      |> assign(:tab, :instances)
+     |> assign(:search_text, "")
+     |> assign(:tag_filter_ids, [])
+     |> assign(:is_filtering, false)
      |> load_data()}
   end
 
@@ -20,6 +23,36 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
 
   def handle_params(_params, _uri, socket) do
     {:noreply, assign(socket, :tab, :instances)}
+  end
+
+  # ── Filter events ──────────────────────────────────────────────────────────
+
+  @impl true
+  def handle_event("search_changed", %{"search" => text}, socket) do
+    {:noreply, socket |> assign(:search_text, text) |> apply_instance_filter()}
+  end
+
+  @impl true
+  def handle_event("filter_tags_changed", %{"values" => values}, socket) do
+    selected = Enum.reject(values, &(&1 == ""))
+    {:noreply, socket |> assign(:tag_filter_ids, selected) |> apply_instance_filter()}
+  end
+
+  @impl true
+  def handle_event("clear_filters", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:search_text, "")
+     |> assign(:tag_filter_ids, [])
+     |> apply_instance_filter()}
+  end
+
+  # ── Reorder events (blocked while filtering) ───────────────────────────────
+
+  @impl true
+  def handle_event(event, _params, %{assigns: %{is_filtering: true}} = socket)
+      when event in ["move_group_up", "move_group_down", "move_instance_up", "move_instance_down"] do
+    {:noreply, socket}
   end
 
   @impl true
@@ -33,6 +66,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
 
         socket
         |> assign(:grouped_instances, groups)
+        |> apply_instance_filter()
         |> save_order_preference()
       else
         socket
@@ -51,6 +85,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
 
         socket
         |> assign(:grouped_instances, groups)
+        |> apply_instance_filter()
         |> save_order_preference()
       else
         socket
@@ -91,6 +126,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
 
         socket
         |> assign(:grouped_instances, new_groups)
+        |> apply_instance_filter()
         |> save_order_preference()
       else
         socket
@@ -176,12 +212,67 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
     {:ok, instance_tags} =
       Categorization.list_tags_for_resources(ctx, "application_instance", instance_ids)
 
+    filter_options = compute_filter_options(instance_tags)
+
     socket
     |> assign(:applications, applications)
     |> assign(:grouped_instances, grouped_instances)
     |> assign(:instance_count_by_app, instance_count_by_app)
     |> assign(:instance_tags, instance_tags)
+    |> assign(:filter_options, filter_options)
     |> assign(:can_create, can_create_instance?(ctx))
+    |> apply_instance_filter()
+  end
+
+  defp compute_filter_options(instance_tags) do
+    instance_tags
+    |> Map.values()
+    |> List.flatten()
+    |> Enum.uniq_by(& &1.id)
+    |> Enum.sort_by(&{String.downcase(&1.name), &1.id})
+    |> Enum.map(&%{value: &1.id, label: &1.name})
+  end
+
+  defp apply_instance_filter(socket) do
+    search = String.trim(socket.assigns[:search_text] || "")
+    tag_ids = socket.assigns[:tag_filter_ids] || []
+    groups = socket.assigns.grouped_instances
+    instance_tags = socket.assigns.instance_tags
+
+    display_groups =
+      groups
+      |> Enum.map(fn group ->
+        instances =
+          Enum.filter(group.instances, fn inst ->
+            matches_search?(inst, group.app_name, search) and
+              matches_tags?(inst, instance_tags, tag_ids)
+          end)
+
+        %{group | instances: instances}
+      end)
+      |> Enum.reject(&(&1.instances == []))
+
+    is_filtering = search != "" or tag_ids != []
+
+    socket
+    |> assign(:display_groups, display_groups)
+    |> assign(:is_filtering, is_filtering)
+  end
+
+  defp matches_search?(_inst, _app_name, ""), do: true
+
+  defp matches_search?(inst, app_name, search) do
+    lower = String.downcase(search)
+    String.contains?(String.downcase(inst.name), lower) or
+      String.contains?(String.downcase(app_name), lower)
+  end
+
+  defp matches_tags?(_inst, _instance_tags, []), do: true
+
+  defp matches_tags?(inst, instance_tags, tag_ids) do
+    assigned = Map.get(instance_tags, inst.id, [])
+    assigned_ids = Enum.map(assigned, & &1.id)
+    Enum.any?(tag_ids, &(&1 in assigned_ids))
   end
 
   defp can_create_instance?(%{role: :admin}), do: true
@@ -242,6 +333,39 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
 
         <%!-- Instances tab --%>
         <div :if={@tab == :instances}>
+          <%!-- Search + tag filter toolbar --%>
+          <div class="mb-4 flex flex-wrap items-center gap-2">
+            <form id="instance-search-form" phx-change="search_changed" class="min-w-[12rem] flex-1">
+              <input
+                type="search"
+                name="search"
+                value={@search_text}
+                placeholder="Search instances…"
+                phx-debounce="200"
+                autocomplete="off"
+                class="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
+              />
+            </form>
+            <.multi_select
+              :if={@filter_options != []}
+              id="instance-tag-filter"
+              label="Tags"
+              options={@filter_options}
+              selected_values={@tag_filter_ids}
+              event="filter_tags_changed"
+            />
+            <UIButton.button
+              :if={@is_filtering}
+              type="button"
+              phx-click="clear_filters"
+              variant="ghost"
+              size="sm"
+            >
+              Clear
+            </UIButton.button>
+          </div>
+
+          <%!-- Empty state: no instances at all --%>
           <div
             :if={@grouped_instances == []}
             class="rounded-2xl border border-border bg-surface px-4 py-10 text-center text-sm text-text-muted sm:px-5"
@@ -256,8 +380,22 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
             </a>
           </div>
 
+          <%!-- Empty state: filters active but no matches --%>
           <div
-            :for={{group, group_idx} <- Enum.with_index(@grouped_instances)}
+            :if={@grouped_instances != [] and @display_groups == []}
+            class="rounded-2xl border border-border bg-surface px-4 py-10 text-center text-sm text-text-muted sm:px-5"
+          >
+            No instances match the current filters.
+            <button
+              phx-click="clear_filters"
+              class="ml-1 font-medium text-primary hover:underline"
+            >
+              Clear filters
+            </button>
+          </div>
+
+          <div
+            :for={{group, group_idx} <- Enum.with_index(@display_groups)}
             class="mb-4 overflow-hidden rounded-2xl border border-border bg-surface"
           >
             <div class="flex items-center justify-between border-b border-border px-4 py-3 sm:px-5">
@@ -267,7 +405,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                 </span>
                 <h2 class="text-sm font-semibold text-text">{group.app_name}</h2>
               </div>
-              <div class="flex items-center gap-0.5">
+              <div :if={not @is_filtering} class="flex items-center gap-0.5">
                 <button
                   :if={group_idx > 0}
                   phx-click="move_group_up"
@@ -278,7 +416,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                   <.icon name="hero-chevron-up" class="size-4" />
                 </button>
                 <button
-                  :if={group_idx < length(@grouped_instances) - 1}
+                  :if={group_idx < length(@display_groups) - 1}
                   phx-click="move_group_down"
                   phx-value-app_id={group.app_id}
                   class="rounded p-1 text-text-muted hover:bg-surface-raised hover:text-text"
@@ -294,7 +432,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                 :for={{instance, inst_idx} <- Enum.with_index(group.instances)}
                 class="flex items-center gap-1 px-3 py-2 sm:px-4"
               >
-                <div class="flex shrink-0 flex-col gap-0.5">
+                <div :if={not @is_filtering} class="flex shrink-0 flex-col gap-0.5">
                   <button
                     :if={inst_idx > 0}
                     phx-click="move_instance_up"

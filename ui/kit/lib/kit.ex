@@ -36,6 +36,7 @@ defmodule Contexla.UI.Kit do
       import Contexla.UI.Kit.Input
       import Contexla.UI.Kit.List
       import Contexla.UI.Kit.Modal
+      import Contexla.UI.Kit.MultiSelect
       import Contexla.UI.Kit.Table
       import Contexla.UI.Kit.Tabs
       import Contexla.UI.Kit.TagInput
