@@ -1,7 +1,7 @@
 defmodule Contexla.Platform.Test.Intelligence.SessionsTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
-  alias Contexla.Platform.Intelligence.{Sessions, Turn}
+  alias Contexla.Platform.Intelligence.Sessions
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
   setup do
@@ -20,6 +20,48 @@ defmodule Contexla.Platform.Test.Intelligence.SessionsTest do
       assert turn.status == "completed"
       assert turn.content == "hello"
       assert turn.role == "user"
+    end
+  end
+
+  describe "begin_response/2" do
+    test "atomically inserts user turn and pending assistant turn", %{session: session} do
+      {:ok, {user_turn, assistant_turn}} = Sessions.begin_response(session.id, "hello")
+
+      assert user_turn.role == "user"
+      assert user_turn.content == "hello"
+      assert user_turn.status == "completed"
+
+      assert assistant_turn.role == "assistant"
+      assert assistant_turn.status == "pending"
+      assert assistant_turn.content == nil
+    end
+
+    test "returns :already_pending when a pending assistant turn already exists", %{session: session} do
+      {:ok, _} = Sessions.begin_response(session.id, "first message")
+
+      assert {:error, :already_pending} = Sessions.begin_response(session.id, "second message")
+    end
+
+    test "concurrent begin_response: exactly one accepted", %{ctx: ctx} do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "anthropic", model: "claude-3-5-haiku"})
+
+      task1 = Task.async(fn -> Sessions.begin_response(session.id, "concurrent a") end)
+      task2 = Task.async(fn -> Sessions.begin_response(session.id, "concurrent b") end)
+
+      result1 = Task.await(task1)
+      result2 = Task.await(task2)
+
+      results = [result1, result2]
+      assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+      assert Enum.count(results, &match?({:error, :already_pending}, &1)) == 1
+    end
+
+    test "succeeds again after the pending turn is completed", %{session: session} do
+      {:ok, {_user_turn, assistant_turn}} = Sessions.begin_response(session.id, "first")
+      Sessions.complete_turn(assistant_turn.id, "done")
+
+      assert {:ok, _} = Sessions.begin_response(session.id, "second")
     end
   end
 
@@ -43,8 +85,29 @@ defmodule Contexla.Platform.Test.Intelligence.SessionsTest do
       assert completed.id == pending.id
     end
 
+    test "returns :already_resolved when turn is already completed", %{session: session} do
+      {:ok, pending} = Sessions.begin_turn(session.id, "assistant")
+      {:ok, _} = Sessions.complete_turn(pending.id, "first")
+
+      assert {:error, :already_resolved} = Sessions.complete_turn(pending.id, "second")
+    end
+
     test "returns :not_found for unknown turn id" do
       assert {:error, :not_found} = Sessions.complete_turn(Ecto.UUID.generate(), "text")
+    end
+
+    test "concurrent complete/complete: exactly one wins", %{session: session} do
+      {:ok, pending} = Sessions.begin_turn(session.id, "assistant")
+
+      task1 = Task.async(fn -> Sessions.complete_turn(pending.id, "response a") end)
+      task2 = Task.async(fn -> Sessions.complete_turn(pending.id, "response b") end)
+
+      result1 = Task.await(task1)
+      result2 = Task.await(task2)
+
+      results = [result1, result2]
+      assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+      assert Enum.count(results, &match?({:error, :already_resolved}, &1)) == 1
     end
   end
 
@@ -57,8 +120,32 @@ defmodule Contexla.Platform.Test.Intelligence.SessionsTest do
       assert interrupted.content == "The request timed out."
     end
 
+    test "returns :already_resolved when turn is already interrupted", %{session: session} do
+      {:ok, pending} = Sessions.begin_turn(session.id, "assistant")
+      {:ok, _} = Sessions.interrupt_turn(pending.id, "first error")
+
+      assert {:error, :already_resolved} = Sessions.interrupt_turn(pending.id, "second error")
+    end
+
     test "returns :not_found for unknown turn id" do
       assert {:error, :not_found} = Sessions.interrupt_turn(Ecto.UUID.generate(), "text")
+    end
+
+    test "concurrent complete/interrupt: exactly one terminal state wins", %{session: session} do
+      {:ok, pending} = Sessions.begin_turn(session.id, "assistant")
+
+      task1 = Task.async(fn -> Sessions.complete_turn(pending.id, "response") end)
+      task2 = Task.async(fn -> Sessions.interrupt_turn(pending.id, "error") end)
+
+      result1 = Task.await(task1)
+      result2 = Task.await(task2)
+
+      results = [result1, result2]
+      assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+      assert Enum.count(results, &match?({:error, :already_resolved}, &1)) == 1
+
+      final = Sessions.list_turns(session.id) |> Enum.find(&(&1.id == pending.id))
+      assert final.status in ["completed", "interrupted"]
     end
   end
 

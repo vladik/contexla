@@ -142,79 +142,100 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
           {s, false}
       end
 
-    {:ok, user_turn} = Sessions.append_turn(session.id, "user", content)
+    case Sessions.begin_response(session.id, content) do
+      {:error, :already_pending} ->
+        {:noreply, put_flash(socket, :error, "Another request is already in progress.")}
 
-    session =
-      if is_nil(session.title) do
-        {:ok, s} = Sessions.set_title(session, String.slice(content, 0, 60))
-        s
-      else
-        session
-      end
+      {:ok, {user_turn, assistant_turn}} ->
+        session =
+          if is_nil(session.title) do
+            {:ok, s} = Sessions.set_title(session, String.slice(content, 0, 60))
+            s
+          else
+            session
+          end
 
-    sessions =
-      if is_new,
-        do: Sessions.list_sessions(ctx),
-        else: update_session_in_list(socket.assigns.sessions, session)
+        sessions =
+          if is_new,
+            do: Sessions.list_sessions(ctx),
+            else: update_session_in_list(socket.assigns.sessions, session)
 
-    # Pre-create the assistant turn so its pending state survives page refresh and
-    # is visible to other browsers on the same session URL.
-    {:ok, assistant_turn} = Sessions.begin_turn(session.id, "assistant")
+        turns = socket.assigns.turns ++ [user_turn]
+        history = build_message_history(turns)
 
-    turns = socket.assigns.turns ++ [user_turn]
-    history = build_message_history(turns)
+        lv_pid = self()
+        turn_id = user_turn.id
+        assistant_turn_id = assistant_turn.id
+        session_id = session.id
 
-    lv_pid = self()
-    turn_id = user_turn.id
-    assistant_turn_id = assistant_turn.id
-    session_id = session.id
-
-    on_tool_call = fn name, _input ->
-      send(lv_pid, {:agent_tool_step, session_id, turn_id, name})
-    end
-
-    task =
-      Task.Supervisor.async_nolink(
-        Contexla.Platform.AgentTaskSupervisor,
-        fn ->
-          result =
-            Runner.run(history,
-              ctx: ctx,
-              tools: :all,
-              provider_key: session.provider_key,
-              model: session.model,
-              on_tool_call: on_tool_call,
-              max_turns: 6,
-              session_id: session_id,
-              turn_id: turn_id
-            )
-
-          text = format_result(result)
-          {:ok, completed_turn} = Sessions.complete_turn(assistant_turn_id, text)
-          Phoenix.PubSub.broadcast(@pubsub, @session_topic_prefix <> session_id, {:turn_completed, session_id, completed_turn})
-          completed_turn
+        on_tool_call = fn name, _input ->
+          send(lv_pid, {:agent_tool_step, session_id, turn_id, name})
         end
-      )
 
-    Process.send_after(self(), {:llm_timeout, session_id, turn_id}, @llm_timeout_ms)
+        task =
+          Task.Supervisor.async_nolink(
+            Contexla.Platform.AgentTaskSupervisor,
+            fn ->
+              try do
+                result =
+                  Runner.run(history,
+                    ctx: ctx,
+                    tools: :all,
+                    provider_key: session.provider_key,
+                    model: session.model,
+                    on_tool_call: on_tool_call,
+                    max_turns: 6,
+                    session_id: session_id,
+                    turn_id: turn_id
+                  )
 
-    socket =
-      socket
-      |> assign(:session, session)
-      |> assign(:sessions, sessions)
-      |> assign(:turns, turns)
-      |> assign(:tool_steps, [])
-      |> assign(:input, "")
-      |> assign(:pending, true)
-      |> assign(:pending_turn_id, turn_id)
-      |> assign(:pending_assistant_turn_id, assistant_turn_id)
-      |> assign(:pending_task, task)
-      |> push_event("scroll_bottom", %{})
+                text = format_result(result)
 
-    if is_new do
-      {:noreply, push_patch(socket, to: ~p"/agent/#{session_id}", replace: true)}
-    else
-      {:noreply, socket}
+                case Sessions.complete_turn(assistant_turn_id, text) do
+                  {:ok, completed_turn} ->
+                    Phoenix.PubSub.broadcast(@pubsub, @session_topic_prefix <> session_id, {:turn_completed, session_id, completed_turn})
+                    completed_turn
+
+                  {:error, _} ->
+                    nil
+                end
+              rescue
+                e ->
+                  msg = "An unexpected error occurred: #{Exception.message(e)}"
+
+                  case Sessions.interrupt_turn(assistant_turn_id, msg) do
+                    {:ok, interrupted_turn} ->
+                      Phoenix.PubSub.broadcast(@pubsub, @session_topic_prefix <> session_id, {:turn_completed, session_id, interrupted_turn})
+
+                    _ ->
+                      :ok
+                  end
+
+                  reraise e, __STACKTRACE__
+              end
+            end
+          )
+
+        Process.send_after(self(), {:llm_timeout, session_id, turn_id}, @llm_timeout_ms)
+
+        socket =
+          socket
+          |> assign(:session, session)
+          |> assign(:sessions, sessions)
+          |> assign(:turns, turns)
+          |> assign(:tool_steps, [])
+          |> assign(:input, "")
+          |> assign(:pending, true)
+          |> assign(:pending_turn_id, turn_id)
+          |> assign(:pending_assistant_turn_id, assistant_turn_id)
+          |> assign(:pending_task, task)
+          |> push_event("scroll_bottom", %{})
+
+        if is_new do
+          {:noreply, push_patch(socket, to: ~p"/agent/#{session_id}", replace: true)}
+        else
+          {:noreply, socket}
+        end
     end
   end
 
@@ -229,8 +250,8 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   end
 
   # Task completed: turn already persisted and PubSub broadcast fired inside the task.
-  # This message handles the case where the same LiveView process is still active.
-  def handle_info({ref, turn}, socket) when is_reference(ref) do
+  # Reload turns from DB to avoid duplicates when the socket already has a pending turn loaded.
+  def handle_info({ref, _turn}, socket) when is_reference(ref) do
     case socket.assigns.pending_task do
       %{ref: ^ref} ->
         Process.demonitor(ref, [:flush])
@@ -244,11 +265,9 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
           |> assign(:pending_task, nil)
           |> assign(:tool_steps, [])
 
-        if session_id == turn.agent_session_id do
-          {:noreply,
-           socket
-           |> assign(:turns, socket.assigns.turns ++ [turn])
-           |> push_event("scroll_bottom", %{})}
+        if session_id do
+          turns = Sessions.list_turns(session_id)
+          {:noreply, socket |> assign(:turns, turns) |> push_event("scroll_bottom", %{})}
         else
           {:noreply, socket}
         end
@@ -258,18 +277,23 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     end
   end
 
-  # Cross-browser/page-refresh completion: task completed in another browser or after refresh.
-  def handle_info({:turn_completed, session_id, turn}, socket) do
-    if socket.assigns.session && socket.assigns.session.id == session_id && socket.assigns.pending do
-      {:noreply,
-       socket
-       |> assign(:pending, false)
-       |> assign(:pending_turn_id, nil)
-       |> assign(:pending_assistant_turn_id, nil)
-       |> assign(:pending_task, nil)
-       |> assign(:tool_steps, [])
-       |> assign(:turns, socket.assigns.turns ++ [turn])
-       |> push_event("scroll_bottom", %{})}
+  # Cross-browser/page-refresh completion: reload from DB so all browsers converge on the
+  # same turn list regardless of their prior pending state.
+  def handle_info({:turn_completed, session_id, _turn}, socket) do
+    if socket.assigns.session && socket.assigns.session.id == session_id do
+      turns = Sessions.list_turns(session_id)
+      pending_turn = Sessions.get_pending_assistant_turn(session_id)
+
+      socket =
+        socket
+        |> assign(:turns, turns)
+        |> assign(:pending, pending_turn != nil)
+        |> assign(:pending_turn_id, if(pending_turn, do: pending_turn.id, else: nil))
+        |> assign(:pending_assistant_turn_id, if(pending_turn, do: pending_turn.id, else: nil))
+        |> assign(:pending_task, nil)
+        |> assign(:tool_steps, [])
+
+      {:noreply, socket |> push_event("scroll_bottom", %{})}
     else
       {:noreply, socket}
     end
@@ -284,12 +308,17 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
         message = "I encountered an error: #{format_task_error(reason)}"
 
         if assistant_turn_id do
-          {:ok, interrupted_turn} = Sessions.interrupt_turn(assistant_turn_id, message)
-          if session_id, do: Phoenix.PubSub.broadcast(@pubsub, @session_topic_prefix <> session_id, {:turn_completed, session_id, interrupted_turn})
+          case Sessions.interrupt_turn(assistant_turn_id, message) do
+            {:ok, interrupted_turn} ->
+              if session_id, do: Phoenix.PubSub.broadcast(@pubsub, @session_topic_prefix <> session_id, {:turn_completed, session_id, interrupted_turn})
+
+            {:error, _} ->
+              :ok
+          end
         end
 
         socket =
-          if session_id && assistant_turn_id do
+          if session_id do
             turns = Sessions.list_turns(session_id)
             assign(socket, :turns, turns)
           else
@@ -323,8 +352,13 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
         timeout_msg = "The request timed out. Please try a more specific question."
 
         if assistant_turn_id do
-          {:ok, interrupted_turn} = Sessions.interrupt_turn(assistant_turn_id, timeout_msg)
-          Phoenix.PubSub.broadcast(@pubsub, @session_topic_prefix <> session_id, {:turn_completed, session_id, interrupted_turn})
+          case Sessions.interrupt_turn(assistant_turn_id, timeout_msg) do
+            {:ok, interrupted_turn} ->
+              Phoenix.PubSub.broadcast(@pubsub, @session_topic_prefix <> session_id, {:turn_completed, session_id, interrupted_turn})
+
+            {:error, _} ->
+              :ok
+          end
         end
 
         socket =

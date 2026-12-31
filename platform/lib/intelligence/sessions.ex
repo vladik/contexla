@@ -47,6 +47,41 @@ defmodule Contexla.Platform.Intelligence.Sessions do
     |> Repo.insert()
   end
 
+  @doc """
+  Inserts a completed user turn and a pending assistant turn in a single transaction.
+  The partial unique index on (agent_session_id) WHERE role='assistant' AND status='pending'
+  prevents two pending assistant turns from existing at once.
+  """
+  @spec begin_response(binary(), String.t()) ::
+          {:ok, {Turn.t(), Turn.t()}} | {:error, :already_pending} | {:error, term()}
+  def begin_response(session_id, user_content) do
+    result =
+      Repo.transaction(fn ->
+        user_turn =
+          %Turn{}
+          |> Turn.changeset(%{
+            agent_session_id: session_id,
+            role: "user",
+            content: user_content,
+            status: "completed"
+          })
+          |> Repo.insert!()
+
+        case %Turn{}
+             |> Turn.changeset(%{agent_session_id: session_id, role: "assistant", status: "pending"})
+             |> Repo.insert() do
+          {:ok, assistant_turn} -> {user_turn, assistant_turn}
+          {:error, _changeset} -> Repo.rollback(:already_pending)
+        end
+      end)
+
+    case result do
+      {:ok, {u, a}} -> {:ok, {u, a}}
+      {:error, :already_pending} -> {:error, :already_pending}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   @doc "Creates a placeholder turn in pending status. Call complete_turn/2 when the response is ready."
   @spec begin_turn(binary(), String.t()) :: {:ok, Turn.t()} | {:error, Ecto.Changeset.t()}
   def begin_turn(session_id, role) do
@@ -55,21 +90,43 @@ defmodule Contexla.Platform.Intelligence.Sessions do
     |> Repo.insert()
   end
 
-  @doc "Atomically marks a pending turn as completed with its final content."
+  @doc "Conditionally marks a pending turn as completed. Returns :already_resolved if the turn was already terminal."
   @spec complete_turn(binary(), String.t()) :: {:ok, Turn.t()} | {:error, term()}
   def complete_turn(turn_id, content) do
-    case Repo.get(Turn, turn_id) do
-      nil -> {:error, :not_found}
-      turn -> turn |> Turn.changeset(%{status: "completed", content: content}) |> Repo.update()
+    now = DateTime.utc_now(:second)
+
+    case Repo.update_all(
+           from(t in Turn, where: t.id == ^turn_id and t.status == "pending"),
+           set: [status: "completed", content: content, updated_at: now]
+         ) do
+      {1, _} ->
+        {:ok, Repo.get!(Turn, turn_id)}
+
+      {0, _} ->
+        case Repo.get(Turn, turn_id) do
+          nil -> {:error, :not_found}
+          _ -> {:error, :already_resolved}
+        end
     end
   end
 
-  @doc "Marks a pending turn as interrupted with an explanatory message."
+  @doc "Conditionally marks a pending turn as interrupted. Returns :already_resolved if the turn was already terminal."
   @spec interrupt_turn(binary(), String.t()) :: {:ok, Turn.t()} | {:error, term()}
   def interrupt_turn(turn_id, content) do
-    case Repo.get(Turn, turn_id) do
-      nil -> {:error, :not_found}
-      turn -> turn |> Turn.changeset(%{status: "interrupted", content: content}) |> Repo.update()
+    now = DateTime.utc_now(:second)
+
+    case Repo.update_all(
+           from(t in Turn, where: t.id == ^turn_id and t.status == "pending"),
+           set: [status: "interrupted", content: content, updated_at: now]
+         ) do
+      {1, _} ->
+        {:ok, Repo.get!(Turn, turn_id)}
+
+      {0, _} ->
+        case Repo.get(Turn, turn_id) do
+          nil -> {:error, :not_found}
+          _ -> {:error, :already_resolved}
+        end
     end
   end
 

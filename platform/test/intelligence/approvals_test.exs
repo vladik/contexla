@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
   alias Contexla.Platform.Intelligence.{Approvals, Sessions}
-  alias Contexla.Platform.{Applications, Operations}
+  alias Contexla.Platform.Applications
   alias Contexla.Platform.Operations.Run
   alias Contexla.Platform.Identity.User
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
@@ -252,6 +252,28 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       assert approved.status == "approved"
       assert approved.run_id == nil
       assert approved.execution_note == "requester_deactivated"
+    end
+
+    test "undeclared operation on real instance records execution_failed note", %{ctx: ctx, admin_ctx: admin_ctx} do
+      {:ok, instance} =
+        Applications.create_instance(admin_ctx, %{
+          "application_id" => "com.contexla.test.application",
+          "name" => "Undeclared Op Test Instance",
+          "config" => %{}
+        })
+
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: instance.id,
+          operation_id: "test.does_not_exist",
+          input: %{}
+        })
+
+      {:ok, approved} = Approvals.approve(admin_ctx, req.id)
+
+      assert approved.status == "approved"
+      assert approved.run_id == nil
+      assert approved.execution_note == "execution_failed"
     end
 
     test "turn_id correlation is stored on approval request when provided", %{ctx: ctx, iid: iid} do
