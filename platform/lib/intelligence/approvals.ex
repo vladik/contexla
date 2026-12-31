@@ -7,13 +7,20 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   alias Contexla.Platform.Identity.{UserContext, User}
   alias Contexla.Platform.Intelligence.ApprovalRequest
 
+  @pubsub Contexla.PubSub
+  @pending_changed_topic "approvals:pending_changed"
+
   # --- Write ---
 
   @spec create_request(UserContext.t(), map()) :: {:ok, ApprovalRequest.t()} | {:error, Ecto.Changeset.t()}
   def create_request(%UserContext{user: user} = _ctx, attrs) do
-    %ApprovalRequest{}
-    |> ApprovalRequest.changeset(Map.put(attrs, :requested_by_user_id, user.id))
-    |> Repo.insert()
+    result =
+      %ApprovalRequest{}
+      |> ApprovalRequest.changeset(Map.put(attrs, :requested_by_user_id, user.id))
+      |> Repo.insert()
+
+    if match?({:ok, _}, result), do: Phoenix.PubSub.broadcast(@pubsub, @pending_changed_topic, :approvals_changed)
+    result
   end
 
   @spec approve(UserContext.t(), binary()) :: {:ok, ApprovalRequest.t()} | {:error, term()}
@@ -62,7 +69,9 @@ defmodule Contexla.Platform.Intelligence.Approvals do
           )
         end
 
-        {:ok, %{claimed_req | run_id: run_id, execution_note: execution_note}}
+        result = {:ok, %{claimed_req | run_id: run_id, execution_note: execution_note}}
+        Phoenix.PubSub.broadcast(@pubsub, @pending_changed_topic, :approvals_changed)
+        result
 
       {0, _} ->
         describe_failed_claim(ctx, request_id)
@@ -78,7 +87,9 @@ defmodule Contexla.Platform.Intelligence.Approvals do
            set: [status: "rejected", resolved_by_user_id: user.id, resolved_at: now]
          ) do
       {1, _} ->
-        {:ok, Repo.get!(ApprovalRequest, request_id)}
+        result = {:ok, Repo.get!(ApprovalRequest, request_id)}
+        Phoenix.PubSub.broadcast(@pubsub, @pending_changed_topic, :approvals_changed)
+        result
 
       {0, _} ->
         describe_failed_claim(ctx, request_id)
@@ -96,6 +107,14 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   @spec list_pending(UserContext.t()) :: [ApprovalRequest.t()]
   def list_pending(%UserContext{} = ctx) do
     base_pending_query(ctx)
+    |> order_by([r], asc: r.inserted_at)
+    |> Repo.all()
+  end
+
+  @spec list_pending_for_session(UserContext.t(), binary()) :: [ApprovalRequest.t()]
+  def list_pending_for_session(%UserContext{} = ctx, session_id) do
+    base_pending_query(ctx)
+    |> where([r], r.agent_session_id == ^session_id)
     |> order_by([r], asc: r.inserted_at)
     |> Repo.all()
   end

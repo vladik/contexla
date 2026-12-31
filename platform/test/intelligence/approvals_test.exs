@@ -473,4 +473,65 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       assert length(result) == 2
     end
   end
+
+  describe "list_pending_for_session/2" do
+    setup %{ctx: ctx, iid: iid} do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "anthropic", model: "claude-3-5-haiku"})
+
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: iid,
+          operation_id: "test.op",
+          input: %{},
+          agent_session_id: session.id
+        })
+
+      %{session: session, req: req}
+    end
+
+    test "returns pending approvals for the given session", %{ctx: ctx, session: session, req: req} do
+      result = Approvals.list_pending_for_session(ctx, session.id)
+      assert [found] = result
+      assert found.id == req.id
+    end
+
+    test "returns empty list when session has no approvals", %{ctx: ctx} do
+      {:ok, other_session} =
+        Sessions.create_session(ctx, %{provider_key: "anthropic", model: "claude-3-5-haiku"})
+
+      result = Approvals.list_pending_for_session(ctx, other_session.id)
+      assert result == []
+    end
+
+    test "does not return resolved approvals for the session", %{
+      ctx: ctx,
+      session: session,
+      req: req
+    } do
+      Approvals.reject(ctx, req.id)
+      result = Approvals.list_pending_for_session(ctx, session.id)
+      assert result == []
+    end
+
+    test "does not return approvals from other sessions", %{ctx: ctx, iid: iid} do
+      {:ok, other_session} =
+        Sessions.create_session(ctx, %{provider_key: "anthropic", model: "claude-3-5-haiku"})
+
+      {:ok, other_req} =
+        Approvals.create_request(ctx, %{
+          instance_id: iid,
+          operation_id: "test.other",
+          input: %{},
+          agent_session_id: other_session.id
+        })
+
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "anthropic", model: "claude-3-5-haiku"})
+
+      result = Approvals.list_pending_for_session(ctx, session.id)
+      assert result == []
+      _ = other_req
+    end
+  end
 end

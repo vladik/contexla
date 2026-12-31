@@ -4,10 +4,11 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   require Logger
 
   alias Contexla.Platform.Intelligence
-  alias Contexla.Platform.Intelligence.{Runner, Sessions}
+  alias Contexla.Platform.Intelligence.{Approvals, Runner, Sessions}
 
   @pubsub Contexla.PubSub
   @session_topic_prefix "agent:session:"
+  @approvals_topic "approvals:pending_changed"
 
   @max_content_bytes 32_000
   @llm_timeout_ms 360_000
@@ -30,7 +31,10 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
      |> assign(:pending_task, nil)
      |> assign(:tool_steps, [])
      |> assign(:show_mobile_sessions, false)
-     |> assign(:provider, Intelligence.default_provider())}
+     |> assign(:provider, Intelligence.default_provider())
+     |> assign(:tab, :conversation)
+     |> assign(:pending_approvals, [])
+     |> assign(:all_pending_approvals, [])}
   end
 
   @impl true
@@ -44,6 +48,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
         # Subscribe to this session's PubSub topic for cross-browser/refresh updates.
         if connected?(socket) do
           Phoenix.PubSub.subscribe(@pubsub, @session_topic_prefix <> session.id)
+          Phoenix.PubSub.subscribe(@pubsub, @approvals_topic)
         end
 
         # Detect a pending assistant turn that survived a page refresh or crash.
@@ -59,6 +64,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
           |> assign(:turns, turns)
           |> assign(:pending, pending)
           |> assign(:pending_turn_id, pending_turn_id)
+          |> reload_approvals()
 
         {:noreply, socket}
 
@@ -97,6 +103,40 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
       end
 
     {:noreply, socket |> assign(:sessions, sessions)}
+  end
+
+  def handle_event("switch_tab", %{"tab" => tab}, socket) do
+    {:noreply, assign(socket, :tab, String.to_existing_atom(tab))}
+  end
+
+  def handle_event("approve_inline", %{"id" => id}, socket) do
+    ctx = socket.assigns.current_user_context
+
+    case Approvals.approve(ctx, id) do
+      {:ok, _req} ->
+        {:noreply, socket |> put_flash(:info, "Operation approved.") |> reload_approvals()}
+
+      {:error, {:already_resolved, status}} ->
+        {:noreply, put_flash(socket, :error, "Request was already #{status}.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not approve.")}
+    end
+  end
+
+  def handle_event("reject_inline", %{"id" => id}, socket) do
+    ctx = socket.assigns.current_user_context
+
+    case Approvals.reject(ctx, id) do
+      {:ok, _req} ->
+        {:noreply, socket |> put_flash(:info, "Request rejected.") |> reload_approvals()}
+
+      {:error, {:already_resolved, status}} ->
+        {:noreply, put_flash(socket, :error, "Request was already #{status}.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not reject.")}
+    end
   end
 
   # Server-side guard: reject duplicate sends while a request is in flight
@@ -239,6 +279,10 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
           {:noreply, socket}
         end
     end
+  end
+
+  def handle_info(:approvals_changed, socket) do
+    {:noreply, reload_approvals(socket)}
   end
 
   @impl true
@@ -501,44 +545,94 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
           <%!-- Active session --%>
           <div :if={@provider && @session} class="flex flex-1 flex-col overflow-hidden">
-            <div
-              id="agent-messages"
-              class="flex-1 overflow-y-auto p-4"
-              phx-hook="ScrollBottom"
-            >
-              <div class="mx-auto max-w-2xl space-y-4">
-                <.turn :for={turn <- @turns} turn={turn} />
-                <div :if={@pending} class="flex items-start gap-3">
-                  <span class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary">
-                    <.icon name="hero-sparkles" class="size-3.5" />
-                  </span>
-                  <div class="mt-1 min-w-0">
-                    <div :if={@tool_steps == []} class="mt-0.5 flex gap-1">
-                      <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:0ms]" />
-                      <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:150ms]" />
-                      <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
-                    </div>
-                    <div :if={@tool_steps != []} class="space-y-0.5">
-                      <div
-                        :for={step <- @tool_steps}
-                        class="flex items-center gap-1.5 text-xs text-text-muted"
-                      >
-                        <.icon name="hero-wrench-screwdriver" class="size-3 shrink-0 text-primary" />
-                        <code class="font-mono">{step}</code>
-                      </div>
-                      <div class="flex gap-1 pt-0.5">
+            <%!-- Tab bar --%>
+            <div class="flex shrink-0 items-center gap-0.5 border-b border-border px-3 pt-1">
+              <.tab_button tab={:conversation} current={@tab} label="Conversation" badge={0} />
+              <.tab_button tab={:approvals} current={@tab} label="Approvals" badge={length(@pending_approvals)} />
+            </div>
+
+            <%!-- Conversation tab --%>
+            <div :if={@tab == :conversation} class="flex flex-1 flex-col overflow-hidden">
+              <div
+                id="agent-messages"
+                class="flex-1 overflow-y-auto p-4"
+                phx-hook="ScrollBottom"
+              >
+                <div class="mx-auto max-w-2xl space-y-4">
+                  <%= for {turn, idx} <- Enum.with_index(@turns) do %>
+                    <.turn turn={turn} />
+                    <%= if turn.role == "assistant" && idx > 0 do %>
+                      <% prev = Enum.at(@turns, idx - 1) %>
+                      <.approval_card
+                        :for={req <- approvals_for_turn(@pending_approvals, prev.id)}
+                        req={req}
+                      />
+                    <% end %>
+                  <% end %>
+                  <div :if={@pending} class="flex items-start gap-3">
+                    <span class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary">
+                      <.icon name="hero-sparkles" class="size-3.5" />
+                    </span>
+                    <div class="mt-1 min-w-0">
+                      <div :if={@tool_steps == []} class="mt-0.5 flex gap-1">
                         <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:0ms]" />
                         <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:150ms]" />
                         <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
+                      </div>
+                      <div :if={@tool_steps != []} class="space-y-0.5">
+                        <div
+                          :for={step <- @tool_steps}
+                          class="flex items-center gap-1.5 text-xs text-text-muted"
+                        >
+                          <.icon name="hero-wrench-screwdriver" class="size-3 shrink-0 text-primary" />
+                          <code class="font-mono">{step}</code>
+                        </div>
+                        <div class="flex gap-1 pt-0.5">
+                          <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:0ms]" />
+                          <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:150ms]" />
+                          <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
+              <div class="shrink-0 border-t border-border p-3">
+                <div class="mx-auto max-w-2xl">
+                  <.chat_input pending={@pending} input={@input} />
+                </div>
+              </div>
             </div>
-            <div class="shrink-0 border-t border-border p-3">
+
+            <%!-- Approvals tab --%>
+            <div :if={@tab == :approvals} class="flex-1 overflow-y-auto p-4">
               <div class="mx-auto max-w-2xl">
-                <.chat_input pending={@pending} input={@input} />
+                <div class="mb-4 flex items-center justify-between">
+                  <h2 class="text-sm font-semibold text-text">
+                    Pending
+                    <span
+                      :if={@all_pending_approvals != []}
+                      class="ml-1 rounded-full bg-primary-subtle px-2 py-0.5 text-xs font-medium text-primary"
+                    >
+                      {length(@all_pending_approvals)}
+                    </span>
+                  </h2>
+                  <a
+                    href="/approvals"
+                    class="text-xs text-text-muted transition-colors hover:text-primary"
+                  >
+                    View history →
+                  </a>
+                </div>
+                <.empty_state
+                  :if={@all_pending_approvals == []}
+                  icon="hero-check-circle"
+                  title="No pending approvals"
+                  description="Operations that require human approval will appear here."
+                />
+                <div :if={@all_pending_approvals != []} class="space-y-3">
+                  <.approval_card :for={req <- @all_pending_approvals} req={req} />
+                </div>
               </div>
             </div>
           </div>
@@ -573,6 +667,78 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
         @turn.role == "assistant" && "bg-surface border border-border text-text"
       ]}>
         {@turn.content}
+      </div>
+    </div>
+    """
+  end
+
+  attr :tab, :atom, required: true
+  attr :current, :atom, required: true
+  attr :label, :string, required: true
+  attr :badge, :integer, default: 0
+
+  defp tab_button(assigns) do
+    ~H"""
+    <button
+      phx-click="switch_tab"
+      phx-value-tab={@tab}
+      class={[
+        "relative flex items-center gap-1.5 border-b-2 px-3 pb-2 pt-1.5 text-xs font-medium transition-colors",
+        @tab == @current &&
+          "border-primary text-primary",
+        @tab != @current &&
+          "border-transparent text-text-muted hover:text-text"
+      ]}
+    >
+      {@label}
+      <span
+        :if={@badge > 0}
+        class="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white"
+      >
+        {@badge}
+      </span>
+    </button>
+    """
+  end
+
+  attr :req, :map, required: true
+
+  defp approval_card(assigns) do
+    ~H"""
+    <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-800/40 dark:bg-amber-900/10">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <.icon name="hero-clock" class="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <code class="font-mono text-xs font-medium text-text">{@req.operation_id}</code>
+          </div>
+          <div
+            :if={@req.input != %{}}
+            class="mt-1.5 max-h-20 overflow-y-auto rounded-lg bg-white/60 px-2 py-1.5 dark:bg-black/20"
+          >
+            <code class="whitespace-pre-wrap font-mono text-[11px] text-text-muted">
+              {Jason.encode!(@req.input, pretty: true)}
+            </code>
+          </div>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <UIButton.button
+            phx-click="reject_inline"
+            phx-value-id={@req.id}
+            size="sm"
+            variant="ghost"
+          >
+            Reject
+          </UIButton.button>
+          <UIButton.button
+            phx-click="approve_inline"
+            phx-value-id={@req.id}
+            size="sm"
+            variant="primary"
+          >
+            Approve
+          </UIButton.button>
+        </div>
       </div>
     </div>
     """
@@ -616,9 +782,9 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
   defp format_result({:ok, text}) when is_binary(text), do: text
 
-  defp format_result({:pending_approval, request_id}) do
-    "I've submitted a request for human approval (request ID: `#{request_id}`). " <>
-      "A team member needs to review and approve this in the **Approvals** page before the action can proceed."
+  defp format_result({:pending_approval, _request_id}) do
+    "I've submitted a request for human approval. " <>
+      "An approval card will appear below — approve or reject it to continue."
   end
 
   defp format_result({:error, reason}), do: "I encountered an error: #{format_error(reason)}"
@@ -631,6 +797,19 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   defp format_task_error(:killed), do: "The request was interrupted."
   defp format_task_error(:timeout), do: "The request timed out."
   defp format_task_error(reason), do: inspect(reason)
+
+  defp reload_approvals(socket) do
+    ctx = socket.assigns.current_user_context
+    session_id = socket.assigns.session && socket.assigns.session.id
+
+    socket
+    |> assign(:pending_approvals, if(session_id, do: Approvals.list_pending_for_session(ctx, session_id), else: []))
+    |> assign(:all_pending_approvals, Approvals.list_pending(ctx))
+  end
+
+  defp approvals_for_turn(pending_approvals, turn_id) do
+    Enum.filter(pending_approvals, &(&1.turn_id == turn_id))
+  end
 
   defp update_session_in_list(sessions, session) do
     if Enum.any?(sessions, &(&1.id == session.id)) do

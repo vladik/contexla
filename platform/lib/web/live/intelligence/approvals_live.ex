@@ -1,20 +1,28 @@
 defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
   use Contexla.Platform.Web, :live_view
 
+  alias Contexla.Platform.{Repo}
   alias Contexla.Platform.Intelligence.Approvals
+
+  @pubsub Contexla.PubSub
+  @approvals_topic "approvals:pending_changed"
 
   @impl true
   def mount(_params, _session, socket) do
-    ctx = socket.assigns.current_user_context
-    pending = Approvals.list_pending(ctx)
-    resolved = Approvals.list_resolved(ctx, limit: 20)
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(@pubsub, @approvals_topic)
+    end
 
     {:ok,
      socket
      |> assign(:page_title, "Approvals")
      |> assign(:breadcrumbs, [%{label: "Approvals", href: nil}])
-     |> assign(:pending, pending)
-     |> assign(:resolved, resolved)}
+     |> reload_requests()}
+  end
+
+  @impl true
+  def handle_info(:approvals_changed, socket) do
+    {:noreply, reload_requests(socket)}
   end
 
   @impl true
@@ -127,6 +135,10 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
         </div>
         <p class="mt-1 text-xs text-text-muted">
           Requested {@req.inserted_at |> Calendar.strftime("%b %d, %Y at %H:%M UTC")}
+          <span :if={@req.agent_session}>
+            · via Agent
+            <span :if={@req.agent_session.title}>· {@req.agent_session.title}</span>
+          </span>
         </p>
         <div
           :if={@req.input != %{}}
@@ -164,9 +176,11 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
 
   defp reload_requests(socket) do
     ctx = socket.assigns.current_user_context
+    pending = Approvals.list_pending(ctx) |> Repo.preload(:agent_session)
+    resolved = Approvals.list_resolved(ctx, limit: 20) |> Repo.preload(:agent_session)
 
     socket
-    |> assign(:pending, Approvals.list_pending(ctx))
-    |> assign(:resolved, Approvals.list_resolved(ctx, limit: 20))
+    |> assign(:pending, pending)
+    |> assign(:resolved, resolved)
   end
 end

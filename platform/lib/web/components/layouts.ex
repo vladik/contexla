@@ -24,6 +24,7 @@ defmodule Contexla.Platform.Web.Layouts do
   attr :user_bookmarks, :list, default: []
   attr :page_title, :string, default: ""
   attr :breadcrumbs, :list, default: []
+  attr :pending_approval_count, :integer, default: 0
   slot :inner_block, required: true
 
   def platform_shell(assigns) do
@@ -164,6 +165,13 @@ defmodule Contexla.Platform.Web.Layouts do
           >
             <.icon name="hero-check-circle" class="size-4 shrink-0" />
             <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Approvals</span>
+            <span
+              :if={@pending_approval_count > 0}
+              data-sidebar-expanded
+              class="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-white leading-none"
+            >
+              {@pending_approval_count}
+            </span>
           </a>
 
           <hr class="mx-3 my-1 border-border" data-sidebar-collapsed-only />

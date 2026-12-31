@@ -195,18 +195,20 @@ defmodule Contexla.Platform.Web.UserAuth do
 
   def on_mount(:assign_navigation, _params, _session, socket) do
     alias Contexla.Platform.Web.BookmarkPolicy
+    alias Contexla.Platform.Intelligence.Approvals
 
-    {instances, raw_bookmarks, role} =
+    {instances, raw_bookmarks, role, pending_approval_count} =
       case socket.assigns[:current_user_context] do
         %Contexla.Platform.Identity.UserContext{
           user: %Contexla.Platform.Identity.User{id: user_id},
           role: role
         } = ctx ->
           {Contexla.Platform.Applications.list_navigation_instances(ctx),
-           Contexla.Platform.Identity.list_bookmarks(user_id), role}
+           Contexla.Platform.Identity.list_bookmarks(user_id), role,
+           Approvals.count_pending(ctx)}
 
         _ ->
-          {[], [], nil}
+          {[], [], nil, 0}
       end
 
     bookmarks =
@@ -219,6 +221,7 @@ defmodule Contexla.Platform.Web.UserAuth do
       socket
       |> Phoenix.Component.assign(:navigation_instances, instances)
       |> Phoenix.Component.assign(:user_bookmarks, bookmarks)
+      |> Phoenix.Component.assign(:pending_approval_count, pending_approval_count)
       |> Phoenix.Component.assign(:current_path, "/")
       |> Phoenix.Component.assign(:current_url, "/")
       |> Phoenix.Component.assign(:breadcrumbs, [])

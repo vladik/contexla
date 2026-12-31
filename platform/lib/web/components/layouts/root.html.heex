@@ -30,6 +30,7 @@
       user_bookmarks={assigns[:user_bookmarks] || []}
       page_title={assigns[:page_title] || ""}
       breadcrumbs={assigns[:breadcrumbs] || []}
+      pending_approval_count={assigns[:pending_approval_count] || 0}
     >
       {@inner_content}
     </.platform_shell>
