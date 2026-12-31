@@ -140,7 +140,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Executor do
     end
   end
 
-  defp discover_entity_ids(%{connection_id: nil} = scope_source) do
+  defp discover_entity_ids(%{connection_id: nil} = scope_source, _instance_id) do
     ref_field = scope_source.ref_field || "ref"
     raw = scope_source.static_refs || "[]"
 

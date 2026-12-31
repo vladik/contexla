@@ -216,7 +216,10 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
   defp maybe_put_tools(map, tool_specs) do
     tools =
       Enum.map(tool_specs, fn %{name: name, description: description, input_schema: schema} ->
-        %{"type" => "function", "function" => %{"name" => name, "description" => description, "parameters" => schema}}
+        %{
+          "type" => "function",
+          "function" => %{"name" => name, "description" => description, "parameters" => schema}
+        }
       end)
 
     Map.merge(map, %{"tools" => tools, "tool_choice" => "auto"})
@@ -224,10 +227,12 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
 
   # --- Response parsing ---
 
-  defp parse_completion(%{
-         "choices" => [%{"message" => message, "finish_reason" => finish_reason} | _],
-         "model" => model
-       } = body) do
+  defp parse_completion(
+         %{
+           "choices" => [%{"message" => message, "finish_reason" => finish_reason} | _],
+           "model" => model
+         } = body
+       ) do
     usage = body["usage"] || %{}
 
     %{

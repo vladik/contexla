@@ -35,7 +35,8 @@ defmodule Contexla.Connectors.Sdk.Http.Fields do
         store: :settings,
         section: :connection,
         required: false,
-        hint: "Headers added to every outbound request. Use for static API keys, versioning headers, or vendor-required metadata.",
+        hint:
+          "Headers added to every outbound request. Use for static API keys, versioning headers, or vendor-required metadata.",
         placeholder: nil,
         options: nil,
         show_when: nil
@@ -310,7 +311,8 @@ defmodule Contexla.Connectors.Sdk.Http.Fields do
         store: :credentials,
         section: :authentication,
         required: false,
-        hint: "HMAC-SHA256 secret for verifying request signatures. Leave blank to accept all requests without verification.",
+        hint:
+          "HMAC-SHA256 secret for verifying request signatures. Leave blank to accept all requests without verification.",
         placeholder: nil,
         options: nil,
         show_when: nil
@@ -323,7 +325,8 @@ defmodule Contexla.Connectors.Sdk.Http.Fields do
         store: :settings,
         section: :authentication,
         required: false,
-        hint: "Reject requests with a timestamp older than this many seconds. Only checked when the sender includes a timestamp header. Leave blank for the default (300 s), or set 0 to disable.",
+        hint:
+          "Reject requests with a timestamp older than this many seconds. Only checked when the sender includes a timestamp header. Leave blank for the default (300 s), or set 0 to disable.",
         placeholder: "300",
         options: nil,
         show_when: nil

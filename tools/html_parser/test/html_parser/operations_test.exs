@@ -105,7 +105,8 @@ defmodule Contexla.Tools.HtmlParser.OperationsTest do
     end
 
     test "returns error when name missing" do
-      assert {:error, {:missing_param, _, _}} = Attribute.run(Map.put(@input, "selector", "a"), [])
+      assert {:error, {:missing_param, _, _}} =
+               Attribute.run(Map.put(@input, "selector", "a"), [])
     end
   end
 

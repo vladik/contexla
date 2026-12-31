@@ -150,6 +150,8 @@ defmodule Contexla.Connectors.Storage.Providers.AzureBlob do
     end
   end
 
-  defp encode_payload(payload) when is_map(payload), do: {Jason.encode!(payload), "application/json"}
+  defp encode_payload(payload) when is_map(payload),
+    do: {Jason.encode!(payload), "application/json"}
+
   defp encode_payload(payload) when is_binary(payload), do: {payload, "application/octet-stream"}
 end

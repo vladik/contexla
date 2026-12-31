@@ -54,7 +54,8 @@ defmodule Contexla.Connectors.Storage.Package do
         store: :settings,
         section: :connection,
         required: false,
-        hint: "AWS region, e.g. us-east-1. Defaults to us-east-1. For S3-compatible services set 'auto' or any value your provider requires.",
+        hint:
+          "AWS region, e.g. us-east-1. Defaults to us-east-1. For S3-compatible services set 'auto' or any value your provider requires.",
         placeholder: "us-east-1",
         options: nil,
         show_when: {:provider, "s3_compatible"}
@@ -67,7 +68,8 @@ defmodule Contexla.Connectors.Storage.Package do
         store: :settings,
         section: :connection,
         required: false,
-        hint: "Override the S3 endpoint for MinIO, SeaweedFS, Cloudflare R2, Backblaze B2, or other S3-compatible services. Leave blank for AWS S3. SeaweedFS default: http://host:8333",
+        hint:
+          "Override the S3 endpoint for MinIO, SeaweedFS, Cloudflare R2, Backblaze B2, or other S3-compatible services. Leave blank for AWS S3. SeaweedFS default: http://host:8333",
         placeholder: "https://s3.us-west-002.backblazeb2.com",
         options: nil,
         show_when: {:provider, "s3_compatible"}
@@ -153,7 +155,8 @@ defmodule Contexla.Connectors.Storage.Package do
         store: :credentials,
         section: :authentication,
         required: true,
-        hint: "Container-scoped SAS token (query string without leading ?). Must include read, write, delete, and list permissions. Stored encrypted.",
+        hint:
+          "Container-scoped SAS token (query string without leading ?). Must include read, write, delete, and list permissions. Stored encrypted.",
         placeholder: nil,
         options: nil,
         show_when: {:provider, "azure_blob"}
@@ -185,8 +188,12 @@ defmodule Contexla.Connectors.Storage.Package do
   def read(_, _), do: {:error, :unknown_provider}
 
   @impl true
-  def write(%{resource: key} = params, %{provider: "s3_compatible"} = state), do: S3.write(key, params, state)
-  def write(%{resource: key} = params, %{provider: "azure_blob"} = state), do: AzureBlob.write(key, params, state)
+  def write(%{resource: key} = params, %{provider: "s3_compatible"} = state),
+    do: S3.write(key, params, state)
+
+  def write(%{resource: key} = params, %{provider: "azure_blob"} = state),
+    do: AzureBlob.write(key, params, state)
+
   def write(_, _), do: {:error, :unknown_provider}
 
   @impl true
