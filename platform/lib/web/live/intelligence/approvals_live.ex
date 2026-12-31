@@ -9,15 +9,7 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    if connected?(socket) do
-      Phoenix.PubSub.subscribe(@pubsub, @approvals_topic)
-    end
-
-    {:ok,
-     socket
-     |> assign(:page_title, "Approvals")
-     |> assign(:breadcrumbs, [%{label: "Approvals", href: nil}])
-     |> reload_requests()}
+    {:ok, push_navigate(socket, to: ~p"/agent?tab=approvals")}
   end
 
   @impl true

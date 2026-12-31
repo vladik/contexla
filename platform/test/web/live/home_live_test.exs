@@ -45,7 +45,7 @@ defmodule Contexla.Platform.Test.Web.HomeLiveTest do
 
       assert html =~ "1 pending approval"
       assert html =~ "Review approvals"
-      assert html =~ ~s(href="/approvals")
+      assert html =~ ~s(href="/agent?tab=approvals")
     end
 
     test "shows failed job count and discarded-tab link when discarded jobs exist", %{conn: conn} do

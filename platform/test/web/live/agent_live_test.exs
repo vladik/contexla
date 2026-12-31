@@ -110,19 +110,20 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
   end
 
   describe "duplicate send guard" do
-    test "second send while pending is silently dropped", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/agent")
+    test "second send while pending is silently dropped", %{conn: conn, ctx: ctx} do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "stub", model: "stub-model"})
 
-      render_submit(view, "send", %{"content" => "first message"})
-      assert_patch(view)
+      # begin_response inserts a pending assistant turn, putting the LV in pending=true
+      # state at mount without starting any background task — no timing race.
+      {:ok, {_user_turn, _assistant_turn}} =
+        Sessions.begin_response(session.id, "first message")
 
-      html_after_first = render(view)
+      {:ok, view, _html} = live(conn, ~p"/agent/#{session.id}")
 
-      render_submit(view, "send", %{"content" => "second message"})
-      html_after_second = render(view)
+      render_submit(view, "send", %{"content" => "dropped-concurrent-message"})
 
-      # Second message should not appear — socket is still in pending state
-      assert html_after_first == html_after_second
+      refute render(view) =~ "dropped-concurrent-message"
     end
   end
 
@@ -175,6 +176,56 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
 
       html = render(view)
       refute html =~ "to archive"
+    end
+  end
+
+  describe "tab navigation" do
+    test "defaults to conversation tab", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/agent")
+
+      assert html =~ "Conversation"
+      assert html =~ "Approvals"
+    end
+
+    test "tab=approvals in URL renders approvals tab content", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
+
+      assert html =~ "No pending approvals"
+    end
+
+    test "approvals tab is accessible without a configured AI provider", %{conn: conn} do
+      Application.put_env(:contexla, :intelligence_providers, [])
+      on_exit(fn -> Application.put_env(:contexla, :intelligence_providers, [StubProvider]) end)
+
+      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
+
+      assert html =~ "No pending approvals"
+      refute html =~ "No AI provider configured"
+    end
+
+    test "approvals tab is accessible without a session", %{conn: conn} do
+      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
+
+      assert html =~ "No pending approvals"
+    end
+
+    test "switch_tab with invalid value is ignored", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/agent")
+
+      html_before = render(view)
+      render_click(view, "switch_tab", %{"tab" => "malicious_atom"})
+      html_after = render(view)
+
+      assert html_before == html_after
+    end
+
+    test "switch_tab updates URL with tab param", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/agent")
+
+      render_click(view, "switch_tab", %{"tab" => "approvals"})
+      new_path = assert_patch(view)
+
+      assert new_path =~ "tab=approvals"
     end
   end
 

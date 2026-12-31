@@ -17,7 +17,7 @@ defmodule Contexla.Platform.Test.Web.NavigationPhase2Test do
       assert html =~ ~s(href="/applications")
       assert html =~ ~s(href="/views")
       assert html =~ ~s(href="/agent")
-      assert html =~ ~s(href="/approvals")
+      refute html =~ ~s(href="/approvals")
     end
 
     test "shows Management section links directly in sidebar", %{conn: conn} do
@@ -78,7 +78,7 @@ defmodule Contexla.Platform.Test.Web.NavigationPhase2Test do
       assert html =~ ~s(href="/applications")
       assert html =~ ~s(href="/views")
       assert html =~ ~s(href="/agent")
-      assert html =~ ~s(href="/approvals")
+      refute html =~ ~s(href="/approvals")
       assert html =~ ~s(href="/connections")
       assert html =~ ~s(href="/notifications")
       assert html =~ ~s(href="/activities")

@@ -2,6 +2,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.Identity.User
   alias Contexla.Platform.Intelligence.{Session, Turn}
 
@@ -13,7 +14,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
     belongs_to :agent_session, Session
     belongs_to :turn, Turn
     belongs_to :resolved_by_user, User
-    field :instance_id, :binary_id
+    belongs_to :instance, Instance
     field :operation_id, :string
     field :input, :map, default: %{}
     field :status, :string, default: "pending"

@@ -167,7 +167,7 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
                     "pending approvals"
                   )}</span>
                 </div>
-                <a href="/approvals" class="text-xs font-medium text-primary hover:underline">
+                <a href="/agent?tab=approvals" class="text-xs font-medium text-primary hover:underline">
                   Review approvals &rsaquo;
                 </a>
               </div>

@@ -119,6 +119,14 @@ defmodule Contexla.Platform.Intelligence.Approvals do
     |> Repo.all()
   end
 
+  @spec list_for_session(UserContext.t(), binary()) :: [ApprovalRequest.t()]
+  def list_for_session(%UserContext{} = ctx, session_id) do
+    base_query(ctx)
+    |> where([r], r.agent_session_id == ^session_id)
+    |> order_by([r], asc: r.inserted_at)
+    |> Repo.all()
+  end
+
   @spec list_resolved(UserContext.t(), keyword()) :: [ApprovalRequest.t()]
   def list_resolved(%UserContext{} = ctx, opts \\ []) do
     limit = Keyword.get(opts, :limit, 20)

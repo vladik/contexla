@@ -153,18 +153,6 @@ defmodule Contexla.Platform.Web.Layouts do
           >
             <.icon name="hero-sparkles" class="size-4 shrink-0" />
             <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Agent</span>
-          </a>
-
-          <a
-            href="/approvals"
-            data-sidebar-row
-            data-tooltip="Approvals"
-            data-tooltip-position="side"
-            aria-current={if @current_path == "/approvals", do: "page"}
-            class={nav_item_class(@current_path == "/approvals")}
-          >
-            <.icon name="hero-check-circle" class="size-4 shrink-0" />
-            <span data-sidebar-expanded class="min-w-0 flex-1 truncate">Approvals</span>
             <span
               :if={@pending_approval_count > 0}
               data-sidebar-expanded
