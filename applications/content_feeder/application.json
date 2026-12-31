@@ -132,13 +132,12 @@
             "entry_id": {"type": "string"}
           }
         }
-      }
-    ],
-    "queries": [
+      },
       {
         "id": "feeder.feed.preview",
         "name": "Preview feed",
-        "description": "Fetch a feed URL and return entries without storing anything.",
+        "description": "Fetch a feed URL and return a sample of entries without storing anything. Makes an outbound HTTP request to the feed source.",
+        "requiresApproval": false,
         "inputSchema": {
           "type": "object",
           "required": ["feed_id"],
@@ -148,6 +147,7 @@
           }
         }
       }
-    ]
+    ],
+    "queries": []
   }
 }
