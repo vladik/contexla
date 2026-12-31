@@ -31,7 +31,7 @@ defmodule Contexla.Applications.ContentFeeder.Test.PackageTest do
     definition = Package.definition()
     surface_ids = Enum.map(definition.surfaces, & &1.id) |> Enum.sort()
 
-    assert surface_ids == [:feeds, :index, :new, :settings]
+    assert surface_ids == [:feeds, :index, :new, :runs, :settings]
   end
 
   test "validates valid instance config" do
