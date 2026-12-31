@@ -37,7 +37,12 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
       instance: instance
     } do
       {:ok, _} =
-        Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, "Production")
+        Categorization.create_and_assign_tag(
+          ctx,
+          "application_instance",
+          instance.id,
+          "Production"
+        )
 
       {:ok, _view, html} = live(conn, ~p"/applications/#{instance.id}/settings")
 
@@ -133,7 +138,12 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
     } do
       for i <- 1..20 do
         {:ok, _} =
-          Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, "LT #{i}")
+          Categorization.create_and_assign_tag(
+            ctx,
+            "application_instance",
+            instance.id,
+            "LT #{i}"
+          )
       end
 
       {:ok, view, _html} = live(conn, ~p"/applications/#{instance.id}/settings")
@@ -155,9 +165,14 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
           "config" => %{}
         })
 
-      {:ok, _} = Categorization.create_and_assign_tag(ctx, "application_instance", other.id, "Alpha")
-      {:ok, _} = Categorization.create_and_assign_tag(ctx, "application_instance", other.id, "Beta")
-      {:ok, _} = Categorization.create_and_assign_tag(ctx, "application_instance", other.id, "Gamma")
+      {:ok, _} =
+        Categorization.create_and_assign_tag(ctx, "application_instance", other.id, "Alpha")
+
+      {:ok, _} =
+        Categorization.create_and_assign_tag(ctx, "application_instance", other.id, "Beta")
+
+      {:ok, _} =
+        Categorization.create_and_assign_tag(ctx, "application_instance", other.id, "Gamma")
 
       {:ok, view, _html} = live(conn, ~p"/applications/#{instance.id}/settings")
 
@@ -209,7 +224,8 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
 
     test "shows up to three tag badges per row", %{conn: conn, ctx: ctx, instance: instance} do
       for name <- ["Alpha", "Beta", "Gamma"] do
-        {:ok, _} = Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, name)
+        {:ok, _} =
+          Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, name)
       end
 
       {:ok, _view, html} = live(conn, ~p"/applications")
@@ -226,7 +242,8 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
       instance: instance
     } do
       for name <- ["Alpha", "Beta", "Delta", "Gamma"] do
-        {:ok, _} = Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, name)
+        {:ok, _} =
+          Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, name)
       end
 
       {:ok, _view, html} = live(conn, ~p"/applications")
@@ -247,7 +264,12 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
         })
 
       {:ok, _} =
-        Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, "OnlyOnOne")
+        Categorization.create_and_assign_tag(
+          ctx,
+          "application_instance",
+          instance.id,
+          "OnlyOnOne"
+        )
 
       {:ok, _view, html} = live(conn, ~p"/applications")
 

@@ -263,6 +263,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
 
   defp matches_search?(inst, app_name, search) do
     lower = String.downcase(search)
+
     String.contains?(String.downcase(inst.name), lower) or
       String.contains?(String.downcase(app_name), lower)
   end

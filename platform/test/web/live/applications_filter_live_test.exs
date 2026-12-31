@@ -51,7 +51,11 @@ defmodule Contexla.Platform.Test.Web.ApplicationsFilterLiveTest do
       assert html =~ "instance-tag-filter"
     end
 
-    test "shows tag options matching assigned tags", %{conn: conn, tag_prod: tag_prod, tag_staging: tag_staging} do
+    test "shows tag options matching assigned tags", %{
+      conn: conn,
+      tag_prod: tag_prod,
+      tag_staging: tag_staging
+    } do
       {:ok, _view, html} = live(conn, ~p"/applications")
 
       assert html =~ tag_prod.name
@@ -265,7 +269,10 @@ defmodule Contexla.Platform.Test.Web.ApplicationsFilterLiveTest do
       refute html =~ "Clear"
     end
 
-    test "shows Clear button while filtering, hides after clear", %{conn: conn, tag_prod: tag_prod} do
+    test "shows Clear button while filtering, hides after clear", %{
+      conn: conn,
+      tag_prod: tag_prod
+    } do
       {:ok, view, _html} = live(conn, ~p"/applications")
 
       html = render_change(view, "filter_tags_changed", %{"values" => [tag_prod.id]})
@@ -295,7 +302,12 @@ defmodule Contexla.Platform.Test.Web.ApplicationsFilterLiveTest do
         })
 
       {:ok, tag_other} =
-        Categorization.create_and_assign_tag(ctx2, "application_instance", other_inst.id, "OtherTag")
+        Categorization.create_and_assign_tag(
+          ctx2,
+          "application_instance",
+          other_inst.id,
+          "OtherTag"
+        )
 
       _ = {ctx, inst_a, inst_b}
 

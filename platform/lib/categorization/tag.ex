@@ -45,6 +45,7 @@ defmodule Contexla.Platform.Categorization.Tag do
 
       raw ->
         display = raw |> String.trim() |> String.replace(~r/\s+/, " ")
+
         changeset
         |> put_change(:name, display)
         |> put_change(:normalized_name, String.downcase(display))

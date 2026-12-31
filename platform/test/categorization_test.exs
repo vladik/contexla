@@ -68,7 +68,12 @@ defmodule Contexla.Platform.CategorizationTest do
   describe "create_and_assign_tag/4" do
     test "creates a new catalog tag and assigns it", %{admin_ctx: ctx, instance: instance} do
       assert {:ok, tag} =
-               Categorization.create_and_assign_tag(ctx, @resource_type, instance.id, "Production")
+               Categorization.create_and_assign_tag(
+                 ctx,
+                 @resource_type,
+                 instance.id,
+                 "Production"
+               )
 
       assert tag.name == "Production"
       assert tag.normalized_name == "production"
@@ -129,7 +134,12 @@ defmodule Contexla.Platform.CategorizationTest do
 
     test "rejects control characters in tag name", %{admin_ctx: ctx, instance: instance} do
       assert {:error, _} =
-               Categorization.create_and_assign_tag(ctx, @resource_type, instance.id, "bad\x01tag")
+               Categorization.create_and_assign_tag(
+                 ctx,
+                 @resource_type,
+                 instance.id,
+                 "bad\x01tag"
+               )
     end
 
     test "rejects empty tag name", %{admin_ctx: ctx, instance: instance} do
@@ -202,7 +212,12 @@ defmodule Contexla.Platform.CategorizationTest do
       bad_ctx = %Contexla.Platform.Identity.UserContext{user: nil, role: :admin}
 
       assert {:error, :unauthorized} =
-               Categorization.assign_tag(bad_ctx, @resource_type, instance.id, Ecto.UUID.generate())
+               Categorization.assign_tag(
+                 bad_ctx,
+                 @resource_type,
+                 instance.id,
+                 Ecto.UUID.generate()
+               )
     end
   end
 
@@ -221,7 +236,8 @@ defmodule Contexla.Platform.CategorizationTest do
     end
 
     test "is a no-op when not assigned", %{admin_ctx: ctx, instance: instance} do
-      assert :ok = Categorization.remove_tag(ctx, @resource_type, instance.id, Ecto.UUID.generate())
+      assert :ok =
+               Categorization.remove_tag(ctx, @resource_type, instance.id, Ecto.UUID.generate())
     end
 
     test "does not remove catalog tag or other instance's assignment", %{
@@ -244,7 +260,12 @@ defmodule Contexla.Platform.CategorizationTest do
       bad_ctx = %Contexla.Platform.Identity.UserContext{user: nil, role: :admin}
 
       assert {:error, :unauthorized} =
-               Categorization.remove_tag(bad_ctx, @resource_type, instance.id, Ecto.UUID.generate())
+               Categorization.remove_tag(
+                 bad_ctx,
+                 @resource_type,
+                 instance.id,
+                 Ecto.UUID.generate()
+               )
     end
   end
 
@@ -276,8 +297,11 @@ defmodule Contexla.Platform.CategorizationTest do
       end
 
       # Re-assigning an existing tag is a no-op, not a limit error
-      {:ok, existing} = Categorization.create_and_assign_tag(ctx, @resource_type, instance.id, "Tag 1")
-      assert {:ok, ^existing} = Categorization.assign_tag(ctx, @resource_type, instance.id, existing.id)
+      {:ok, existing} =
+        Categorization.create_and_assign_tag(ctx, @resource_type, instance.id, "Tag 1")
+
+      assert {:ok, ^existing} =
+               Categorization.assign_tag(ctx, @resource_type, instance.id, existing.id)
     end
 
     test "cap is per-resource; other instances are unaffected", %{

@@ -25,7 +25,7 @@ defmodule Contexla.Platform.Repo.Migrations.CreateCategorization do
     create index(:resource_tags, [:tag_id, :resource_type, :resource_id])
 
     create constraint(:resource_tags, :resource_type_allowlist,
-      check: "resource_type = 'application_instance'"
-    )
+             check: "resource_type = 'application_instance'"
+           )
   end
 end
