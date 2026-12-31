@@ -4,9 +4,6 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
   alias Contexla.Platform.{Repo}
   alias Contexla.Platform.Intelligence.Approvals
 
-  @pubsub Contexla.PubSub
-  @approvals_topic "approvals:pending_changed"
-
   @impl true
   def mount(_params, _session, socket) do
     {:ok, push_navigate(socket, to: ~p"/agent")}
