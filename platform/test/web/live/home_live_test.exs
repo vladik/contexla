@@ -4,7 +4,7 @@ defmodule Contexla.Platform.Test.Web.HomeLiveTest do
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
   import Phoenix.LiveViewTest
 
-  alias Contexla.Platform.{Repo, Intelligence.Approvals}
+  alias Contexla.Platform.{Repo, Intelligence.Approvals, Intelligence.Sessions}
 
   describe "admin user" do
     setup %{conn: conn} do
@@ -34,11 +34,15 @@ defmodule Contexla.Platform.Test.Web.HomeLiveTest do
       instance_id = Ecto.UUID.generate()
       admin_ctx = Contexla.Platform.Identity.UserContext.for_user(admin)
 
+      {:ok, session} =
+        Sessions.create_session(admin_ctx, %{provider_key: "test", model: "test"})
+
       {:ok, _} =
         Approvals.create_request(admin_ctx, %{
           instance_id: instance_id,
           operation_id: "test.op",
-          input: %{}
+          input: %{},
+          agent_session_id: session.id
         })
 
       {:ok, _view, html} = live(conn, ~p"/")
@@ -119,11 +123,15 @@ defmodule Contexla.Platform.Test.Web.HomeLiveTest do
       instance_id = Ecto.UUID.generate()
       user_ctx = Contexla.Platform.Identity.UserContext.for_user(user)
 
+      {:ok, session} =
+        Sessions.create_session(user_ctx, %{provider_key: "test", model: "test"})
+
       {:ok, _} =
         Approvals.create_request(user_ctx, %{
           instance_id: instance_id,
           operation_id: "test.op",
-          input: %{}
+          input: %{},
+          agent_session_id: session.id
         })
 
       {:ok, _view, html} = live(conn, ~p"/")

@@ -125,10 +125,14 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
         continuation = approval_continuation(req)
 
         socket =
-          if session_id do
+          if session_id && req.agent_session_id == session_id do
             {:ok, _} = Sessions.append_turn(session_id, "assistant", continuation)
             turns = Sessions.list_turns(session_id)
-            socket |> assign(:turns, turns) |> push_event("scroll_bottom", %{})
+
+            socket
+            |> assign(:turns, turns)
+            |> maybe_continue_after_approve(turns)
+            |> push_event("scroll_bottom", %{})
           else
             socket
           end
@@ -149,9 +153,9 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     session_id = socket.assigns.session && socket.assigns.session.id
 
     case Approvals.reject(ctx, id) do
-      {:ok, _req} ->
+      {:ok, req} ->
         socket =
-          if session_id do
+          if session_id && req.agent_session_id == session_id do
             {:ok, _} =
               Sessions.append_turn(
                 session_id,
@@ -742,7 +746,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
           <div :if={map_size(@req.input) > 0} class="mt-1 pl-5 space-y-0.5">
             <p :for={{key, value} <- Enum.sort(@req.input)} class="text-[11px] text-text-muted">
               <span class="font-medium">{key}:</span>
-              {safe_param_value(value)}
+              {param_display_value(key, value)}
             </p>
           </div>
           <p :if={@outcome_text && @req.status != "pending"} class={@outcome_class}>
@@ -880,19 +884,131 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
   defp approval_continuation(_), do: "The operation was approved."
 
-  defp safe_param_value(v) when is_binary(v) and byte_size(v) > 80 do
-    "#{String.slice(v, 0, 40)}…"
-  end
+  @safe_param_names ~w[
+    body channel content count description destination endpoint
+    filename format from id interval kind label limit method mode
+    name operation path queue recipient resource role scope size
+    source subject table target template text title to type url
+  ]
 
-  defp safe_param_value(v) when is_binary(v), do: v
-  defp safe_param_value(v) when is_integer(v), do: Integer.to_string(v)
-  defp safe_param_value(v) when is_float(v), do: Float.to_string(v)
-  defp safe_param_value(true), do: "true"
-  defp safe_param_value(false), do: "false"
-  defp safe_param_value(nil), do: "null"
-  defp safe_param_value(v) when is_list(v), do: "[#{length(v)} item(s)]"
-  defp safe_param_value(v) when is_map(v), do: "[#{map_size(v)} field(s)]"
-  defp safe_param_value(_), do: "…"
+  defp param_display_value(key, _value) when key not in @safe_param_names, do: "[redacted]"
+
+  defp param_display_value(_key, v) when is_binary(v) and byte_size(v) > 120,
+    do: "#{String.slice(v, 0, 60)}…"
+
+  defp param_display_value(_key, v) when is_binary(v), do: v
+  defp param_display_value(_key, v) when is_integer(v), do: Integer.to_string(v)
+  defp param_display_value(_key, v) when is_float(v), do: Float.to_string(v)
+  defp param_display_value(_key, true), do: "true"
+  defp param_display_value(_key, false), do: "false"
+  defp param_display_value(_key, nil), do: "null"
+  defp param_display_value(_key, v) when is_list(v), do: "[#{length(v)} item(s)]"
+  defp param_display_value(_key, v) when is_map(v), do: "[#{map_size(v)} field(s)]"
+  defp param_display_value(_key, _), do: "…"
+
+  defp maybe_continue_after_approve(socket, turns) do
+    provider = socket.assigns.provider
+    session = socket.assigns.session
+
+    if is_nil(provider) || is_nil(session) || socket.assigns.pending do
+      socket
+    else
+      session_id = session.id
+      ctx = socket.assigns.current_user_context
+      lv_pid = self()
+      history = build_message_history(turns)
+
+      last_user_turn_id =
+        turns
+        |> Enum.filter(&(&1.role == "user" && &1.status == "completed"))
+        |> List.last()
+        |> case do
+          nil -> nil
+          t -> t.id
+        end
+
+      case Sessions.begin_turn(session_id, "assistant") do
+        {:error, _} ->
+          socket
+
+        {:ok, assistant_turn} ->
+          assistant_turn_id = assistant_turn.id
+
+          task =
+            Task.Supervisor.async_nolink(
+              Contexla.Platform.AgentTaskSupervisor,
+              fn ->
+                try do
+                  result =
+                    Runner.run(history,
+                      ctx: ctx,
+                      tools: :all,
+                      provider_key: session.provider_key,
+                      model: session.model,
+                      on_tool_call: fn name, _input ->
+                        send(lv_pid, {:agent_tool_step, session_id, assistant_turn_id, name})
+                      end,
+                      max_turns: 6,
+                      session_id: session_id,
+                      turn_id: last_user_turn_id
+                    )
+
+                  text = format_result(result)
+
+                  case Sessions.complete_turn(assistant_turn_id, text) do
+                    {:ok, completed_turn} ->
+                      Phoenix.PubSub.broadcast(
+                        @pubsub,
+                        @session_topic_prefix <> session_id,
+                        {:turn_completed, session_id, completed_turn}
+                      )
+
+                      completed_turn
+
+                    {:error, _} ->
+                      nil
+                  end
+                rescue
+                  e ->
+                    Logger.error(
+                      "Agent continuation failed for turn #{assistant_turn_id}: #{Exception.message(e)}\n#{Exception.format_stacktrace(__STACKTRACE__)}"
+                    )
+
+                    case Sessions.interrupt_turn(
+                           assistant_turn_id,
+                           "An unexpected error occurred. Please try again."
+                         ) do
+                      {:ok, interrupted_turn} ->
+                        Phoenix.PubSub.broadcast(
+                          @pubsub,
+                          @session_topic_prefix <> session_id,
+                          {:turn_completed, session_id, interrupted_turn}
+                        )
+
+                      _ ->
+                        :ok
+                    end
+
+                    reraise e, __STACKTRACE__
+                end
+              end
+            )
+
+          Process.send_after(
+            self(),
+            {:llm_timeout, session_id, assistant_turn_id},
+            @llm_timeout_ms
+          )
+
+          socket
+          |> assign(:pending, true)
+          |> assign(:pending_turn_id, assistant_turn_id)
+          |> assign(:pending_assistant_turn_id, assistant_turn_id)
+          |> assign(:pending_task, task)
+          |> assign(:tool_steps, [])
+      end
+    end
+  end
 
   defp reload_approvals(socket) do
     ctx = socket.assigns.current_user_context

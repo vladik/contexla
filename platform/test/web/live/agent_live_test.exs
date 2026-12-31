@@ -209,6 +209,90 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
     end
   end
 
+  describe "inline approvals" do
+    alias Contexla.Platform.Intelligence.Approvals
+
+    test "approve_inline appends continuation only when request belongs to current session",
+         %{conn: conn, ctx: ctx} do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "stub", model: "stub-model"})
+
+      {:ok, other_session} =
+        Sessions.create_session(ctx, %{provider_key: "stub", model: "stub-model"})
+
+      {:ok, _} = Sessions.append_turn(session.id, "user", "do something")
+      {:ok, _} = Sessions.append_turn(session.id, "assistant", "asking for approval")
+
+      # Approval belongs to other_session, not the currently viewed session
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: Ecto.UUID.generate(),
+          operation_id: "test.op",
+          input: %{},
+          agent_session_id: other_session.id
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/agent/#{session.id}")
+
+      render_click(view, "approve_inline", %{"id" => req.id})
+
+      turns_after = Sessions.list_turns(session.id)
+      # No continuation turn was appended to session — only original 2 turns
+      assert length(turns_after) == 2
+    end
+
+    test "approve_inline appends continuation when request belongs to current session",
+         %{conn: conn, ctx: ctx} do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "stub", model: "stub-model"})
+
+      {:ok, _} = Sessions.append_turn(session.id, "user", "do something")
+      {:ok, _} = Sessions.append_turn(session.id, "assistant", "asking for approval")
+
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: Ecto.UUID.generate(),
+          operation_id: "test.op",
+          input: %{},
+          agent_session_id: session.id
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/agent/#{session.id}")
+
+      render_click(view, "approve_inline", %{"id" => req.id})
+
+      turns_after = Sessions.list_turns(session.id)
+      # Continuation turn was appended
+      assert length(turns_after) >= 3
+      last_turn = List.last(turns_after)
+      assert last_turn.role in ["assistant", "pending"]
+    end
+
+    test "sensitive parameter keys are redacted in approval card",
+         %{conn: conn, ctx: ctx} do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "stub", model: "stub-model"})
+
+      {:ok, user_turn} = Sessions.append_turn(session.id, "user", "run something")
+      {:ok, _} = Sessions.append_turn(session.id, "assistant", "asking for approval")
+
+      {:ok, _req} =
+        Approvals.create_request(ctx, %{
+          instance_id: Ecto.UUID.generate(),
+          operation_id: "test.op",
+          input: %{"password" => "super_secret", "name" => "my-resource"},
+          agent_session_id: session.id,
+          turn_id: user_turn.id
+        })
+
+      {:ok, _view, html} = live(conn, ~p"/agent/#{session.id}")
+
+      assert html =~ "[redacted]"
+      refute html =~ "super_secret"
+      assert html =~ "my-resource"
+    end
+  end
+
   describe "session URL handling" do
     test "navigating to a valid session loads its turns", %{conn: conn, ctx: ctx} do
       {:ok, session} =

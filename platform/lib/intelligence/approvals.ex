@@ -107,6 +107,13 @@ defmodule Contexla.Platform.Intelligence.Approvals do
     |> Repo.aggregate(:count)
   end
 
+  @spec count_pending_sessions(UserContext.t()) :: non_neg_integer()
+  def count_pending_sessions(%UserContext{} = ctx) do
+    base_pending_query(ctx)
+    |> where([r], not is_nil(r.agent_session_id))
+    |> Repo.aggregate(:count)
+  end
+
   @spec list_pending(UserContext.t()) :: [ApprovalRequest.t()]
   def list_pending(%UserContext{} = ctx) do
     base_pending_query(ctx)

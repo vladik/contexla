@@ -35,7 +35,7 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
 
     pending_approvals =
       try do
-        {:ok, Approvals.count_pending(ctx)}
+        {:ok, Approvals.count_pending_sessions(ctx)}
       rescue
         _ -> :error
       end
