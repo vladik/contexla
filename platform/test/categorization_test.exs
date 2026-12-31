@@ -428,4 +428,119 @@ defmodule Contexla.Platform.CategorizationTest do
       assert 0 == Repo.aggregate(ResourceTag, :count)
     end
   end
+
+  # ── sync_instance_tags ─────────────────────────────────────────────────────
+
+  describe "sync_instance_tags/6" do
+    test "atomically removes, assigns, and creates tags in one transaction", %{
+      admin_ctx: ctx,
+      instance: instance,
+      instance2: instance2
+    } do
+      {:ok, to_remove} =
+        Categorization.create_and_assign_tag(ctx, @resource_type, instance.id, "ToRemove")
+
+      {:ok, to_assign} =
+        Categorization.create_and_assign_tag(ctx, @resource_type, instance2.id, "ToAssign")
+
+      result =
+        Categorization.sync_instance_tags(
+          ctx,
+          @resource_type,
+          instance.id,
+          [to_remove.id],
+          [to_assign.id],
+          ["BrandNew"]
+        )
+
+      assert {:ok, _} = result
+
+      {:ok, assigned} = Categorization.list_resource_tags(ctx, @resource_type, instance.id)
+      names = Enum.map(assigned, & &1.name)
+
+      refute "ToRemove" in names
+      assert "ToAssign" in names
+      assert "BrandNew" in names
+    end
+
+    test "rolls back all changes when a create exceeds the tag limit", %{
+      admin_ctx: ctx,
+      instance: instance
+    } do
+      for i <- 1..19 do
+        {:ok, _} =
+          Categorization.create_and_assign_tag(ctx, @resource_type, instance.id, "Tag#{i}")
+      end
+
+      result =
+        Categorization.sync_instance_tags(
+          ctx,
+          @resource_type,
+          instance.id,
+          [],
+          [],
+          ["WillFit", "WillExceed"]
+        )
+
+      assert {:error, :tag_limit_exceeded} = result
+
+      all_tags = Categorization.list_tags(ctx)
+      refute Enum.any?(all_tags, &(&1.name == "WillFit"))
+      refute Enum.any?(all_tags, &(&1.name == "WillExceed"))
+
+      {:ok, assigned} = Categorization.list_resource_tags(ctx, @resource_type, instance.id)
+      assert 19 == length(assigned)
+    end
+
+    test "is idempotent for concurrent same-name creation", %{
+      admin_ctx: ctx,
+      instance: instance,
+      instance2: instance2
+    } do
+      task1 =
+        Task.async(fn ->
+          Categorization.sync_instance_tags(
+            ctx,
+            @resource_type,
+            instance.id,
+            [],
+            [],
+            ["Concurrent"]
+          )
+        end)
+
+      task2 =
+        Task.async(fn ->
+          Categorization.sync_instance_tags(
+            ctx,
+            @resource_type,
+            instance2.id,
+            [],
+            [],
+            ["Concurrent"]
+          )
+        end)
+
+      Task.await(task1)
+      Task.await(task2)
+
+      tags = Categorization.list_tags(ctx)
+      concurrent_tags = Enum.filter(tags, &(&1.name == "Concurrent"))
+      assert 1 == length(concurrent_tags)
+    end
+
+    test "returns unauthorized for unauthenticated context", %{instance: instance} do
+      bad_ctx = %Contexla.Platform.Identity.UserContext{user: nil, role: :admin}
+
+      assert {:error, :unauthorized} =
+               Categorization.sync_instance_tags(
+                 bad_ctx,
+                 @resource_type,
+                 instance.id,
+                 [],
+                 [],
+                 []
+               )
+    end
+  end
 end

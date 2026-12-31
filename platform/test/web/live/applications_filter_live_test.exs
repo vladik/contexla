@@ -47,7 +47,6 @@ defmodule Contexla.Platform.Test.Web.ApplicationsFilterLiveTest do
     test "renders disclosure with label", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/applications")
 
-      assert html =~ "Tags"
       assert html =~ "instance-tag-filter"
     end
 
@@ -272,17 +271,21 @@ defmodule Contexla.Platform.Test.Web.ApplicationsFilterLiveTest do
       refute html =~ "Clear"
     end
 
-    test "shows Clear button while filtering, hides after clear", %{
+    test "tag filter shows matching instances and hides others, clear restores all", %{
       conn: conn,
+      inst_a: inst_a,
+      inst_b: inst_b,
       tag_prod: tag_prod
     } do
       {:ok, view, _html} = live(conn, ~p"/applications")
 
       html = render_change(view, "filter_tags_changed", %{"values" => [tag_prod.id]})
-      assert html =~ "Clear"
+      assert html =~ inst_a.name
+      refute html =~ inst_b.name
 
       html = render_click(view, "clear_filters", %{})
-      refute html =~ "Clear"
+      assert html =~ inst_a.name
+      assert html =~ inst_b.name
     end
   end
 

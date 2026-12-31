@@ -183,6 +183,79 @@ defmodule Contexla.Platform.Categorization do
   def create_and_assign_tag(%UserContext{}, _resource_type, _resource_id, _name),
     do: {:error, :unauthorized}
 
+  @doc """
+  Atomically syncs tag assignments for a single resource in one transaction.
+
+  Removes the given `remove_ids`, assigns the given existing `assign_ids`,
+  and creates+assigns each name in `create_names`. All changes commit or all
+  roll back together — no partial updates are possible.
+  """
+  def sync_instance_tags(
+        %UserContext{user: %User{}} = ctx,
+        resource_type,
+        resource_id,
+        remove_ids,
+        assign_ids,
+        create_names
+      ) do
+    with :ok <- validate_resource_type(resource_type),
+         {:ok, _instance} <- fetch_authorized_instance(ctx, resource_id) do
+      Repo.transaction(fn ->
+        Enum.each(remove_ids, fn tag_id ->
+          {count, _} =
+            from(rt in ResourceTag,
+              where:
+                rt.resource_type == ^resource_type and
+                  rt.resource_id == ^resource_id and
+                  rt.tag_id == ^tag_id
+            )
+            |> Repo.delete_all()
+
+          if count > 0 do
+            case AuditLog.record(ctx, %{
+                   action: "tag.unassigned",
+                   resource_type: resource_type,
+                   resource_id: resource_id,
+                   application_instance_id: resource_id,
+                   metadata: %{"tag_id" => tag_id}
+                 }) do
+              {:ok, _} -> :ok
+              {:error, reason} -> Repo.rollback({:audit_failed, reason})
+            end
+          end
+        end)
+
+        Enum.each(assign_ids, fn tag_id ->
+          with {:ok, tag} <- get_tag(tag_id),
+               {:ok, _} <- do_assign_in_tx(ctx, resource_type, resource_id, tag) do
+            :ok
+          else
+            {:error, reason} -> Repo.rollback(reason)
+          end
+        end)
+
+        Enum.each(create_names, fn name ->
+          with {:ok, tag} <- find_or_create_tag(ctx, name),
+               {:ok, _} <- do_assign_in_tx(ctx, resource_type, resource_id, tag) do
+            :ok
+          else
+            {:error, reason} -> Repo.rollback(reason)
+          end
+        end)
+      end)
+    end
+  end
+
+  def sync_instance_tags(
+        %UserContext{},
+        _resource_type,
+        _resource_id,
+        _removes,
+        _assigns,
+        _creates
+      ),
+      do: {:error, :unauthorized}
+
   @doc "Finds or creates a catalog tag by name without assigning it to any resource."
   def ensure_tag(%UserContext{user: %User{}} = ctx, name) do
     find_or_create_tag(ctx, name)

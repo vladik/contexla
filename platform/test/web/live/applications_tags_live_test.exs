@@ -28,7 +28,7 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
       {:ok, _view, html} = live(conn, ~p"/applications/#{instance.id}/settings")
 
       assert html =~ "Tags"
-      assert html =~ "Changes save immediately"
+      assert html =~ "Changes are saved when you click Save settings below."
     end
 
     test "shows existing assigned tags as chips on mount", %{
@@ -200,7 +200,7 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
       {:ok, _view, html} = live(user_conn, ~p"/applications/#{instance.id}/settings")
 
       assert html =~ "Tags"
-      assert html =~ "Changes save immediately"
+      assert html =~ "Changes are saved when you click Save settings below."
     end
 
     test "silently ignores empty name without crashing", %{conn: conn, instance: instance} do
@@ -211,6 +211,69 @@ defmodule Contexla.Platform.Test.Web.ApplicationsTagsLiveTest do
       # Empty name guard returns noreply without flash — panel remains visible
       assert html =~ "Tags"
       refute html =~ "Invalid tag"
+    end
+
+    # ── Deferred save regression tests ──────────────────────────────────────────
+
+    test "new tag chip appears immediately but is not persisted until Save", %{
+      conn: conn,
+      ctx: ctx,
+      instance: instance
+    } do
+      {:ok, view, _html} = live(conn, ~p"/applications/#{instance.id}/settings")
+
+      html = render_click(view, "create_and_assign_tag", %{"name" => "PendingTag"})
+
+      # Chip is visible in the UI
+      assert html =~ "PendingTag"
+
+      # Tag does NOT exist in the DB yet
+      refute Enum.any?(Categorization.list_tags(ctx), &(&1.name == "PendingTag"))
+    end
+
+    test "pending tag is discarded when removed before Save", %{
+      conn: conn,
+      ctx: ctx,
+      instance: instance
+    } do
+      {:ok, view, _html} = live(conn, ~p"/applications/#{instance.id}/settings")
+
+      html = render_click(view, "create_and_assign_tag", %{"name" => "EphemeralTag"})
+
+      # Still not in DB
+      refute Enum.any?(Categorization.list_tags(ctx), &(&1.name == "EphemeralTag"))
+
+      # Instance starts with no tags so the only chip UUID is the pending one
+      [[_, temp_id]] = Regex.scan(~r/phx-value-tag_id="([0-9a-f-]{36})"/, html)
+
+      render_click(view, "remove_catalog_tag", %{"tag_id" => temp_id})
+
+      # Chip gone and still not in DB
+      html = render(view)
+      refute html =~ "EphemeralTag"
+      refute Enum.any?(Categorization.list_tags(ctx), &(&1.name == "EphemeralTag"))
+    end
+
+    test "navigating away without saving leaves DB unchanged", %{
+      conn: conn,
+      ctx: ctx,
+      instance: instance
+    } do
+      {:ok, tag} =
+        Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, "Existing")
+
+      {:ok, view, _html} = live(conn, ~p"/applications/#{instance.id}/settings")
+
+      # Remove an existing tag and add a pending one — do NOT save
+      render_click(view, "remove_catalog_tag", %{"tag_id" => tag.id})
+      render_click(view, "create_and_assign_tag", %{"name" => "Unsaved"})
+
+      # DB is unchanged from before we opened the form
+      {:ok, still_assigned} =
+        Categorization.list_resource_tags(ctx, "application_instance", instance.id)
+
+      assert Enum.any?(still_assigned, &(&1.id == tag.id))
+      refute Enum.any?(Categorization.list_tags(ctx), &(&1.name == "Unsaved"))
     end
   end
 

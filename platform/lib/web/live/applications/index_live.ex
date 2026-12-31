@@ -428,7 +428,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                   :if={group_idx > 0}
                   phx-click="move_group_up"
                   phx-value-app_id={group.app_id}
-                  class="rounded p-1 text-text-muted opacity-0 transition-opacity group-hover/header:opacity-100"
+                  class="rounded p-1 text-text-muted [@media(hover:hover)]:opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100"
                   aria-label="Move group up"
                 >
                   <.icon name="hero-chevron-up" class="size-4" />
@@ -437,7 +437,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                   :if={group_idx < length(@display_groups) - 1}
                   phx-click="move_group_down"
                   phx-value-app_id={group.app_id}
-                  class="rounded p-1 text-text-muted opacity-0 transition-opacity group-hover/header:opacity-100"
+                  class="rounded p-1 text-text-muted [@media(hover:hover)]:opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100"
                   aria-label="Move group down"
                 >
                   <.icon name="hero-chevron-down" class="size-4" />
@@ -450,7 +450,10 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                 :for={{instance, inst_idx} <- Enum.with_index(group.instances)}
                 class="group/row flex items-center gap-1 px-3 py-2 sm:px-4"
               >
-                <div :if={not @is_filtering} class="flex shrink-0 flex-col gap-0 opacity-0 transition-opacity group-hover/row:opacity-100">
+                <div
+                  :if={not @is_filtering}
+                  class="flex shrink-0 flex-col gap-0 [@media(hover:hover)]:opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+                >
                   <button
                     :if={inst_idx > 0}
                     phx-click="move_instance_up"

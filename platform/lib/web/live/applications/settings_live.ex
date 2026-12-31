@@ -59,6 +59,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
      |> assign(:tag_filter, "")
      |> assign(:catalog_open, false)
      |> assign(:tag_create_name, nil)
+     |> assign(:pending_tags, %{})
      |> load_tags()
      |> apply_tag_filter()}
   end
@@ -279,25 +280,39 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
       {:ok, instance} ->
         current_ids = MapSet.new(socket.assigns.assigned_tags, & &1.id)
         original_ids = socket.assigns.original_tag_ids
+        pending = socket.assigns.pending_tags
 
-        Enum.each(MapSet.difference(original_ids, current_ids), fn tag_id ->
-          Categorization.remove_tag(ctx, "application_instance", instance.id, tag_id)
-        end)
+        remove_ids = original_ids |> MapSet.difference(current_ids) |> MapSet.to_list()
 
-        tag_errors =
-          MapSet.difference(current_ids, original_ids)
-          |> Enum.reduce([], fn tag_id, errs ->
-            case Categorization.assign_tag(ctx, "application_instance", instance.id, tag_id) do
-              {:ok, _} -> errs
-              {:error, reason} -> [reason | errs]
-            end
-          end)
+        {pending_new_ids, real_assign_ids} =
+          current_ids
+          |> MapSet.difference(original_ids)
+          |> MapSet.to_list()
+          |> Enum.split_with(&Map.has_key?(pending, &1))
+
+        create_names = Enum.map(pending_new_ids, &pending[&1])
+
+        tag_result =
+          if remove_ids == [] and real_assign_ids == [] and create_names == [] do
+            {:ok, :no_changes}
+          else
+            Categorization.sync_instance_tags(
+              ctx,
+              "application_instance",
+              instance.id,
+              remove_ids,
+              real_assign_ids,
+              create_names
+            )
+          end
 
         socket =
-          if tag_errors == [] do
-            put_flash(socket, :success, "Instance settings updated.")
-          else
-            put_flash(socket, :error, "Settings saved but some tag changes failed.")
+          case tag_result do
+            {:ok, _} ->
+              put_flash(socket, :success, "Instance settings updated.")
+
+            {:error, _} ->
+              put_flash(socket, :error, "Settings saved but some tag changes failed.")
           end
 
         {:noreply, redirect(socket, to: "/applications/#{instance.id}/settings")}
@@ -355,11 +370,18 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   def handle_event("remove_catalog_tag", %{"tag_id" => tag_id}, socket) do
     case Ecto.UUID.cast(tag_id) do
       {:ok, _} ->
-        updated = Enum.reject(socket.assigns.assigned_tags, &(&1.id == tag_id))
+        is_pending = Map.has_key?(socket.assigns.pending_tags, tag_id)
+
+        updated_catalog =
+          if is_pending,
+            do: Enum.reject(socket.assigns.catalog_tags, &(&1.id == tag_id)),
+            else: socket.assigns.catalog_tags
 
         {:noreply,
          socket
-         |> assign(:assigned_tags, updated)
+         |> assign(:assigned_tags, Enum.reject(socket.assigns.assigned_tags, &(&1.id == tag_id)))
+         |> assign(:catalog_tags, updated_catalog)
+         |> assign(:pending_tags, Map.delete(socket.assigns.pending_tags, tag_id))
          |> assign(:tag_filter, "")
          |> apply_tag_filter()}
 
@@ -374,42 +396,43 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
       "" ->
         {:noreply, socket}
 
-      _trimmed ->
+      trimmed ->
         if length(socket.assigns.assigned_tags) >= 20 do
           {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
         else
-          ctx = socket.assigns.current_user_context
+          normalized = Categorization.Tag.normalize_name(trimmed)
 
-          case Categorization.ensure_tag(ctx, name) do
-            {:ok, tag} ->
-              already_assigned = Enum.any?(socket.assigns.assigned_tags, &(&1.id == tag.id))
+          case Enum.find(
+                 socket.assigns.catalog_tags,
+                 &(Categorization.Tag.normalize_name(&1.name) == normalized)
+               ) do
+            %{} = existing ->
+              already_assigned = Enum.any?(socket.assigns.assigned_tags, &(&1.id == existing.id))
 
-              updated_assigned =
+              updated =
                 if already_assigned,
                   do: socket.assigns.assigned_tags,
-                  else: socket.assigns.assigned_tags ++ [tag]
-
-              already_in_catalog = Enum.any?(socket.assigns.catalog_tags, &(&1.id == tag.id))
-
-              updated_catalog =
-                if already_in_catalog,
-                  do: socket.assigns.catalog_tags,
-                  else: socket.assigns.catalog_tags ++ [tag]
+                  else: socket.assigns.assigned_tags ++ [existing]
 
               {:noreply,
                socket
-               |> assign(:catalog_tags, updated_catalog)
-               |> assign(:assigned_tags, updated_assigned)
+               |> assign(:assigned_tags, updated)
                |> assign(:catalog_open, false)
                |> assign(:tag_filter, "")
                |> apply_tag_filter()}
 
-            {:error, cs} when is_struct(cs, Ecto.Changeset) ->
-              msg = Enum.map_join(cs.errors, ", ", fn {f, {m, _}} -> "#{f}: #{m}" end)
-              {:noreply, put_flash(socket, :error, "Invalid tag: #{msg}")}
+            nil ->
+              temp_id = Ecto.UUID.generate()
+              pending_tag = %Categorization.Tag{id: temp_id, name: trimmed}
 
-            {:error, _} ->
-              {:noreply, put_flash(socket, :error, "Could not create tag.")}
+              {:noreply,
+               socket
+               |> assign(:pending_tags, Map.put(socket.assigns.pending_tags, temp_id, trimmed))
+               |> assign(:catalog_tags, socket.assigns.catalog_tags ++ [pending_tag])
+               |> assign(:assigned_tags, socket.assigns.assigned_tags ++ [pending_tag])
+               |> assign(:catalog_open, false)
+               |> assign(:tag_filter, "")
+               |> apply_tag_filter()}
           end
         end
     end
@@ -958,7 +981,9 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
             create_name={@tag_create_name}
             placeholder="Select or create a tag…"
           />
-          <p class="mt-2 text-xs text-text-muted">Changes save immediately.</p>
+          <p class="mt-2 text-xs text-text-muted">
+            Changes are saved when you click Save settings below.
+          </p>
         </.panel>
 
         <.panel
