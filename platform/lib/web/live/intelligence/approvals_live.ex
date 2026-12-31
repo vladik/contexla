@@ -9,7 +9,7 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, push_navigate(socket, to: ~p"/agent?tab=approvals")}
+    {:ok, push_navigate(socket, to: ~p"/agent")}
   end
 
   @impl true
@@ -128,8 +128,7 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
         <p class="mt-1 text-xs text-text-muted">
           Requested {@req.inserted_at |> Calendar.strftime("%b %d, %Y at %H:%M UTC")}
           <span :if={@req.agent_session}>
-            · via Agent
-            <span :if={@req.agent_session.title}>· {@req.agent_session.title}</span>
+            · via Agent <span :if={@req.agent_session.title}>· {@req.agent_session.title}</span>
           </span>
         </p>
         <div

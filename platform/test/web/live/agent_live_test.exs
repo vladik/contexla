@@ -130,7 +130,11 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
   describe "subsequent sends on existing session" do
     test "do not create a new session", %{conn: conn, ctx: ctx} do
       {:ok, session} =
-        Sessions.create_session(ctx, %{provider_key: "stub", model: "stub-model", title: "existing"})
+        Sessions.create_session(ctx, %{
+          provider_key: "stub",
+          model: "stub-model",
+          title: "existing"
+        })
 
       {:ok, _turn} = Sessions.append_turn(session.id, "user", "prior question")
       {:ok, _turn} = Sessions.append_turn(session.id, "assistant", "prior answer")
@@ -179,53 +183,29 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
     end
   end
 
-  describe "tab navigation" do
-    test "defaults to conversation tab", %{conn: conn} do
+  describe "conversation workspace" do
+    test "chat interface is shown at /agent when provider is configured", %{conn: conn} do
       {:ok, _view, html} = live(conn, ~p"/agent")
 
-      assert html =~ "Conversation"
-      assert html =~ "Approvals"
+      assert html =~ "Ask questions, delegate tasks"
     end
 
-    test "tab=approvals in URL renders approvals tab content", %{conn: conn} do
-      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
+    test "conversation history is shown without an AI provider", %{conn: conn, ctx: ctx} do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "stub", model: "stub-model", title: "test"})
 
-      assert html =~ "No pending approvals"
-    end
+      {:ok, _} = Sessions.append_turn(session.id, "user", "user question history")
+      {:ok, _} = Sessions.append_turn(session.id, "assistant", "assistant answer history")
 
-    test "approvals tab is accessible without a configured AI provider", %{conn: conn} do
       Application.put_env(:contexla, :intelligence_providers, [])
       on_exit(fn -> Application.put_env(:contexla, :intelligence_providers, [StubProvider]) end)
 
-      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
+      {:ok, _view, html} = live(conn, ~p"/agent/#{session.id}")
 
-      assert html =~ "No pending approvals"
-      refute html =~ "No AI provider configured"
-    end
-
-    test "approvals tab is accessible without a session", %{conn: conn} do
-      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
-
-      assert html =~ "No pending approvals"
-    end
-
-    test "switch_tab with invalid value is ignored", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/agent")
-
-      html_before = render(view)
-      render_click(view, "switch_tab", %{"tab" => "malicious_atom"})
-      html_after = render(view)
-
-      assert html_before == html_after
-    end
-
-    test "switch_tab updates URL with tab param", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/agent")
-
-      render_click(view, "switch_tab", %{"tab" => "approvals"})
-      new_path = assert_patch(view)
-
-      assert new_path =~ "tab=approvals"
+      assert html =~ "user question history"
+      assert html =~ "assistant answer history"
+      assert html =~ "No AI provider configured"
+      refute html =~ "Ask a question or describe a task"
     end
   end
 

@@ -5,6 +5,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
   alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.Identity.User
   alias Contexla.Platform.Intelligence.{Session, Turn}
+  alias Contexla.Platform.Operations.Run
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -15,11 +16,11 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
     belongs_to :turn, Turn
     belongs_to :resolved_by_user, User
     belongs_to :instance, Instance
+    belongs_to :operation_run, Run, foreign_key: :run_id
     field :operation_id, :string
     field :input, :map, default: %{}
     field :status, :string, default: "pending"
     field :resolved_at, :utc_datetime
-    field :run_id, :binary_id
     field :execution_note, :string
     timestamps(type: :utc_datetime)
   end
