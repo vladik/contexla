@@ -36,7 +36,9 @@ defmodule Contexla.Platform.Test.Intelligence.SessionsTest do
       assert assistant_turn.content == nil
     end
 
-    test "returns :already_pending when a pending assistant turn already exists", %{session: session} do
+    test "returns :already_pending when a pending assistant turn already exists", %{
+      session: session
+    } do
       {:ok, _} = Sessions.begin_response(session.id, "first message")
 
       assert {:error, :already_pending} = Sessions.begin_response(session.id, "second message")

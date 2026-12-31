@@ -23,9 +23,9 @@ defmodule Contexla.Platform.Intelligence.Turn do
     |> validate_inclusion(:status, ["pending", "completed", "interrupted"])
     |> validate_content_when_completed()
     |> unique_constraint(:agent_session_id,
-         name: :intelligence_turns_one_pending_assistant_per_session,
-         message: "already has a pending assistant turn"
-       )
+      name: :intelligence_turns_one_pending_assistant_per_session,
+      message: "already has a pending assistant turn"
+    )
   end
 
   defp validate_content_when_completed(changeset) do

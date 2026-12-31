@@ -47,7 +47,12 @@ defmodule Contexla.Platform.Test.Intelligence.RunnerTest do
              stop_reason: :tool_use,
              content: [
                %{type: :text, text: "Let me call a tool."},
-               %{type: :tool_use, id: "tool_1", name: "injected__fake_tool", input: %{"arg" => "value"}}
+               %{
+                 type: :tool_use,
+                 id: "tool_1",
+                 name: "injected__fake_tool",
+                 input: %{"arg" => "value"}
+               }
              ]
            }}
 

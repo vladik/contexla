@@ -43,7 +43,12 @@ defmodule Contexla.Platform.Intelligence.Sessions do
           {:ok, Turn.t()} | {:error, Ecto.Changeset.t()}
   def append_turn(session_id, role, content) do
     %Turn{}
-    |> Turn.changeset(%{agent_session_id: session_id, role: role, content: content, status: "completed"})
+    |> Turn.changeset(%{
+      agent_session_id: session_id,
+      role: role,
+      content: content,
+      status: "completed"
+    })
     |> Repo.insert()
   end
 
@@ -68,7 +73,11 @@ defmodule Contexla.Platform.Intelligence.Sessions do
           |> Repo.insert!()
 
         case %Turn{}
-             |> Turn.changeset(%{agent_session_id: session_id, role: "assistant", status: "pending"})
+             |> Turn.changeset(%{
+               agent_session_id: session_id,
+               role: "assistant",
+               status: "pending"
+             })
              |> Repo.insert() do
           {:ok, assistant_turn} -> {user_turn, assistant_turn}
           {:error, _changeset} -> Repo.rollback(:already_pending)
@@ -134,7 +143,10 @@ defmodule Contexla.Platform.Intelligence.Sessions do
   @spec get_pending_assistant_turn(binary()) :: Turn.t() | nil
   def get_pending_assistant_turn(session_id) do
     Turn
-    |> where([t], t.agent_session_id == ^session_id and t.role == "assistant" and t.status == "pending")
+    |> where(
+      [t],
+      t.agent_session_id == ^session_id and t.role == "assistant" and t.status == "pending"
+    )
     |> order_by([t], desc: t.inserted_at)
     |> limit(1)
     |> Repo.one()

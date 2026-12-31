@@ -12,14 +12,17 @@ defmodule Contexla.Platform.Intelligence.Approvals do
 
   # --- Write ---
 
-  @spec create_request(UserContext.t(), map()) :: {:ok, ApprovalRequest.t()} | {:error, Ecto.Changeset.t()}
+  @spec create_request(UserContext.t(), map()) ::
+          {:ok, ApprovalRequest.t()} | {:error, Ecto.Changeset.t()}
   def create_request(%UserContext{user: user} = _ctx, attrs) do
     result =
       %ApprovalRequest{}
       |> ApprovalRequest.changeset(Map.put(attrs, :requested_by_user_id, user.id))
       |> Repo.insert()
 
-    if match?({:ok, _}, result), do: Phoenix.PubSub.broadcast(@pubsub, @pending_changed_topic, :approvals_changed)
+    if match?({:ok, _}, result),
+      do: Phoenix.PubSub.broadcast(@pubsub, @pending_changed_topic, :approvals_changed)
+
     result
   end
 
@@ -138,11 +141,15 @@ defmodule Contexla.Platform.Intelligence.Approvals do
     |> Repo.all()
   end
 
-  @spec get_request(UserContext.t(), binary()) :: {:ok, ApprovalRequest.t()} | {:error, :not_found}
+  @spec get_request(UserContext.t(), binary()) ::
+          {:ok, ApprovalRequest.t()} | {:error, :not_found}
   def get_request(%UserContext{} = ctx, request_id) do
     case Repo.get(ApprovalRequest, request_id) do
-      nil -> {:error, :not_found}
-      %ApprovalRequest{} = req -> if authorized_to_access?(ctx, req), do: {:ok, req}, else: {:error, :not_found}
+      nil ->
+        {:error, :not_found}
+
+      %ApprovalRequest{} = req ->
+        if authorized_to_access?(ctx, req), do: {:ok, req}, else: {:error, :not_found}
     end
   end
 

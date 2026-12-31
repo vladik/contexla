@@ -36,7 +36,9 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
 
   describe "create_request/2" do
     test "sets requested_by_user_id from ctx, not from attrs", %{ctx: ctx, iid: iid} do
-      {:ok, req} = Approvals.create_request(ctx, %{instance_id: iid, operation_id: "x", input: %{}})
+      {:ok, req} =
+        Approvals.create_request(ctx, %{instance_id: iid, operation_id: "x", input: %{}})
+
       assert req.requested_by_user_id == ctx.user.id
     end
 
@@ -79,7 +81,12 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
   end
 
   describe "list_pending/1" do
-    test "returns own pending requests only", %{ctx: ctx, req: req, other_ctx: other_ctx, iid: iid} do
+    test "returns own pending requests only", %{
+      ctx: ctx,
+      req: req,
+      other_ctx: other_ctx,
+      iid: iid
+    } do
       {:ok, _} =
         Approvals.create_request(other_ctx, %{
           instance_id: iid,
@@ -92,7 +99,11 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       assert hd(result).id == req.id
     end
 
-    test "admin sees all pending requests", %{admin_ctx: admin_ctx, iid: iid, other_ctx: other_ctx} do
+    test "admin sees all pending requests", %{
+      admin_ctx: admin_ctx,
+      iid: iid,
+      other_ctx: other_ctx
+    } do
       {:ok, _} =
         Approvals.create_request(other_ctx, %{
           instance_id: iid,
@@ -283,7 +294,10 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       assert approved.execution_note == "execution_failed"
     end
 
-    test "undeclared operation on real instance records execution_failed note", %{ctx: ctx, admin_ctx: admin_ctx} do
+    test "undeclared operation on real instance records execution_failed note", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx
+    } do
       {:ok, instance} =
         Applications.create_instance(admin_ctx, %{
           "application_id" => "com.contexla.test.application",
@@ -342,7 +356,10 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       %{instance: instance, real_req: real_req}
     end
 
-    test "approve executes operation and records run_id", %{admin_ctx: admin_ctx, real_req: real_req} do
+    test "approve executes operation and records run_id", %{
+      admin_ctx: admin_ctx,
+      real_req: real_req
+    } do
       {:ok, approved} = Approvals.approve(admin_ctx, real_req.id)
 
       assert approved.status == "approved"
@@ -490,7 +507,11 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       %{session: session, req: req}
     end
 
-    test "returns pending approvals for the given session", %{ctx: ctx, session: session, req: req} do
+    test "returns pending approvals for the given session", %{
+      ctx: ctx,
+      session: session,
+      req: req
+    } do
       result = Approvals.list_pending_for_session(ctx, session.id)
       assert [found] = result
       assert found.id == req.id

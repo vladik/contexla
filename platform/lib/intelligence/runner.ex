@@ -176,6 +176,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
               Logger.warning("tool call rejected: no tools were advertised for this request",
                 tool: name
               )
+
               {:ok, "Error: tool calls are not enabled for this request"}
 
             not MapSet.member?(allowed_names, name) ->
@@ -186,9 +187,16 @@ defmodule Contexla.Platform.Intelligence.Runner do
               {:ok, "Error: tool calls require a ctx"}
 
             true ->
-              case Tools.dispatch(ctx, name, input, session_id: meta.session_id, turn_id: meta.turn_id) do
-                {:ok, text} -> {:ok, text}
-                {:pending_approval, request_id} -> {:pending_approval, request_id}
+              case Tools.dispatch(ctx, name, input,
+                     session_id: meta.session_id,
+                     turn_id: meta.turn_id
+                   ) do
+                {:ok, text} ->
+                  {:ok, text}
+
+                {:pending_approval, request_id} ->
+                  {:pending_approval, request_id}
+
                 {:error, _} ->
                   Logger.warning("tool dispatch failed", tool: name)
                   {:ok, "Error: tool execution failed"}

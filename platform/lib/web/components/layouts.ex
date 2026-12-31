@@ -594,7 +594,6 @@ defmodule Contexla.Platform.Web.Layouts do
               </form>
             </div>
           </div>
-
         </header>
 
         <div class="flex-1 overflow-y-auto">
@@ -604,7 +603,6 @@ defmodule Contexla.Platform.Web.Layouts do
     </div>
     """
   end
-
 
   attr :class, :any, default: nil
 
@@ -667,7 +665,6 @@ defmodule Contexla.Platform.Web.Layouts do
     ]
   end
 
-
   defp applications_active?(current_path),
     do: String.starts_with?(current_path, "/applications")
 
@@ -684,5 +681,4 @@ defmodule Contexla.Platform.Web.Layouts do
 
   defp bookmarkable?(path),
     do: Contexla.Platform.Web.BookmarkPolicy.bookmarkable?(path)
-
 end

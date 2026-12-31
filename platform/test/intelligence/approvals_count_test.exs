@@ -28,7 +28,9 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsCountTest do
 
   test "count_pending/1 excludes another user's pending requests", %{ctx: ctx, instance_id: iid} do
     other_ctx = user_context_fixture(user_fixture())
-    {:ok, _} = Approvals.create_request(other_ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
+
+    {:ok, _} =
+      Approvals.create_request(other_ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
 
     assert Approvals.count_pending(ctx) == 0
   end
@@ -38,7 +40,8 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsCountTest do
     user: user,
     instance_id: iid
   } do
-    {:ok, _} = Approvals.create_request(ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
+    {:ok, _} =
+      Approvals.create_request(ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
 
     Repo.insert!(%ApprovalRequest{
       requested_by_user_id: user.id,
@@ -69,8 +72,12 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsCountTest do
 
     # user's request via their own ctx
     user_ctx = user_context_fixture(user)
-    {:ok, _} = Approvals.create_request(user_ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
-    {:ok, _} = Approvals.create_request(other_ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
+
+    {:ok, _} =
+      Approvals.create_request(user_ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
+
+    {:ok, _} =
+      Approvals.create_request(other_ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
 
     assert Approvals.count_pending(admin_ctx) == 2
   end
