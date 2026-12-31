@@ -1990,7 +1990,9 @@ defmodule Contexla.Applications.WebsiteHealth.Web.MonitorDashboardLive do
   defp interval_label(_), do: "manual only"
 
   defp monitor_subtitle(monitor, interval) do
-    base = if monitor.base_url && monitor.base_url != "", do: monitor.base_url, else: "No base URL"
+    base =
+      if monitor.base_url && monitor.base_url != "", do: monitor.base_url, else: "No base URL"
+
     "#{base} · #{interval_label(interval)}"
   end
 

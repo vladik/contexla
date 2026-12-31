@@ -97,10 +97,13 @@ defmodule Contexla.UI.Layout.Components do
       <h3 class={["font-semibold text-text", if(@compact, do: "mt-3 text-sm", else: "mt-5")]}>
         {@title}
       </h3>
-      <p :if={@description} class={[
-        "mx-auto leading-6 text-text-muted",
-        if(@compact, do: "mt-1 max-w-sm text-xs", else: "mt-2 max-w-xl text-sm")
-      ]}>
+      <p
+        :if={@description}
+        class={[
+          "mx-auto leading-6 text-text-muted",
+          if(@compact, do: "mt-1 max-w-sm text-xs", else: "mt-2 max-w-xl text-sm")
+        ]}
+      >
         {@description}
       </p>
       <div :if={@actions != []} class={if(@compact, do: "mt-3", else: "mt-5")}>

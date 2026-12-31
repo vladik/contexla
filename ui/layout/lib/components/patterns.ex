@@ -38,7 +38,10 @@ defmodule Contexla.UI.Layout.Patterns do
         </p>
       </div>
       <div class={[@body_class || "space-y-4", "p-4 sm:p-5"]}>{render_slot(@inner_block)}</div>
-      <div :if={@actions != []} class="flex items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
+      <div
+        :if={@actions != []}
+        class="flex items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5"
+      >
         {render_slot(@actions)}
       </div>
     </section>
