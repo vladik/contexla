@@ -109,6 +109,20 @@ defmodule Contexla.Platform.Web.McpController do
 
       {:error, text} ->
         {:ok, %{content: [%{type: "text", text: text}], isError: true}}
+
+      {:pending_approval, request_id} ->
+        {:ok,
+         %{
+           content: [
+             %{
+               type: "text",
+               text:
+                 "Approval required. A human must review and approve this action before it can proceed. " <>
+                   "request_id=#{request_id}"
+             }
+           ],
+           isError: false
+         }}
     end
   end
 

@@ -53,9 +53,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
       system = build_system(ctx, opts)
       tool_specs = build_tool_specs(ctx, Keyword.get(opts, :tools, :none))
 
-      if session_id = Keyword.get(opts, :session_id) do
-        Process.put(:agent_session_id, session_id)
-      end
+      session_id = Keyword.get(opts, :session_id)
 
       case resolve_credential_opts(provider) do
         {:ok, cred_opts} ->
@@ -68,7 +66,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
             ctx,
             max_turns,
             on_tool_call,
-            cred_opts
+            cred_opts,
+            session_id
           )
 
         {:error, _} = err ->
@@ -88,7 +87,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
          _scope,
          0,
          _on_tool_call,
-         _cred_opts
+         _cred_opts,
+         _session_id
        ) do
     {:error, :max_turns}
   end
@@ -102,7 +102,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
          ctx,
          turns_left,
          on_tool_call,
-         cred_opts
+         cred_opts,
+         session_id
        ) do
     call_opts =
       [model: model, system: system]
@@ -123,7 +124,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
           ctx,
           turns_left - 1,
           on_tool_call,
-          cred_opts
+          cred_opts,
+          session_id
         )
 
       {:error, reason} ->
@@ -141,7 +143,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
          ctx,
          turns_left,
          on_tool_call,
-         cred_opts
+         cred_opts,
+         session_id
        )
        when is_list(blocks) do
     tool_use_blocks = Enum.filter(blocks, &(block_type(&1) == "tool_use"))
@@ -180,7 +183,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
               {:ok, "Error: tool calls require a ctx"}
 
             true ->
-              case Tools.dispatch(ctx, name, input) do
+              case Tools.dispatch(ctx, name, input, session_id: session_id) do
                 {:ok, text} -> {:ok, text}
                 {:pending_approval, request_id} -> {:pending_approval, request_id}
                 {:error, _} ->
@@ -216,7 +219,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
           ctx,
           turns_left,
           on_tool_call,
-          cred_opts
+          cred_opts,
+          session_id
         )
     end
   end
@@ -231,7 +235,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
          _scope,
          _turns_left,
          _on_tool_call,
-         _cred_opts
+         _cred_opts,
+         _session_id
        ) do
     {:ok, extract_text(content)}
   end

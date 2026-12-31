@@ -18,6 +18,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
     field :status, :string, default: "pending"
     field :resolved_at, :utc_datetime
     field :run_id, :binary_id
+    field :execution_note, :string
     timestamps(type: :utc_datetime)
   end
 
@@ -32,7 +33,8 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
       :status,
       :resolved_by_user_id,
       :resolved_at,
-      :run_id
+      :run_id,
+      :execution_note
     ])
     |> validate_required([:requested_by_user_id, :instance_id, :operation_id, :input])
     |> validate_inclusion(:status, ["pending", "approved", "rejected"])

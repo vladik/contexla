@@ -29,22 +29,36 @@ defmodule Contexla.Platform.Intelligence.Approvals do
       {1, _} ->
         claimed_req = Repo.get!(ApprovalRequest, request_id)
 
-        # Execute as the original requester, not the approver. If the requester no
-        # longer exists, record the approval decision but skip execution.
-        run_id =
+        # Execute as the original requester, not the approver. Skip and record note
+        # if the requester no longer exists or has been deactivated.
+        {run_id, execution_note} =
           case Repo.get(User, claimed_req.requested_by_user_id) do
             nil ->
-              nil
+              {nil, "requester_not_found"}
+
+            %User{deactivated_at: at} when not is_nil(at) ->
+              {nil, "requester_deactivated"}
 
             requester ->
               invoke_ctx = UserContext.for_user(requester)
-              execute_approved(invoke_ctx, claimed_req)
+
+              case execute_approved(invoke_ctx, claimed_req, approver_id: approver.id) do
+                {:ok, rid} -> {rid, nil}
+                {:error, note} -> {nil, note}
+              end
           end
 
-        if run_id do
+        update_attrs = if run_id, do: [run_id: run_id], else: []
+
+        update_attrs =
+          if execution_note,
+            do: Keyword.put(update_attrs, :execution_note, execution_note),
+            else: update_attrs
+
+        if update_attrs != [] do
           Repo.update_all(
             from(r in ApprovalRequest, where: r.id == ^claimed_req.id),
-            set: [run_id: run_id]
+            set: update_attrs
           )
         end
 
@@ -130,15 +144,20 @@ defmodule Contexla.Platform.Intelligence.Approvals do
     admin?(ctx) || req.requested_by_user_id == ctx.user.id
   end
 
-  defp execute_approved(ctx, req) do
-    case Operations.invoke(ctx, req.instance_id, req.operation_id, req.input,
-           transport: :command,
-           approved: true
-         ) do
-      {:ok, _result, run} -> run.id
-      {:download, _contents, _opts, run} -> run.id
-      {:error, _reason, run} when not is_nil(run) -> run.id
-      _ -> nil
+  defp execute_approved(ctx, req, opts) do
+    approver_id = Keyword.get(opts, :approver_id)
+
+    invoke_opts =
+      [transport: :command, approved: true]
+      |> then(fn o ->
+        if approver_id, do: Keyword.put(o, :approver_id, approver_id), else: o
+      end)
+
+    case Operations.invoke(ctx, req.instance_id, req.operation_id, req.input, invoke_opts) do
+      {:ok, _result, run} -> {:ok, run.id}
+      {:download, _contents, _dl_opts, run} -> {:ok, run.id}
+      {:error, _reason, run} when not is_nil(run) -> {:ok, run.id}
+      _ -> {:error, "execution_failed"}
     end
   end
 

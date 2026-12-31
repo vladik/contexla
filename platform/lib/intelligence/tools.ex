@@ -32,13 +32,13 @@ defmodule Contexla.Platform.Intelligence.Tools do
   full catalog before dispatching — unadvertised canonical names are never accepted.
   Returns {:ok, result_text}, {:error, error_text}, or {:pending_approval, request_id}.
   """
-  @spec dispatch(UserContext.t(), String.t(), map()) ::
+  @spec dispatch(UserContext.t(), String.t(), map(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()} | {:pending_approval, String.t()}
-  def dispatch(%UserContext{} = ctx, alias_name, input) do
+  def dispatch(%UserContext{} = ctx, alias_name, input, opts \\ []) do
     alias_map = Map.new(raw_specs(), fn spec -> {to_alias(spec.name), spec.name} end)
 
     case Map.fetch(alias_map, alias_name) do
-      {:ok, canonical} -> dispatch_canonical(ctx, canonical, input)
+      {:ok, canonical} -> dispatch_canonical(ctx, canonical, input, opts)
       :error -> {:error, "Unknown tool: #{alias_name}"}
     end
   end
@@ -176,7 +176,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
   # --- Canonical dispatch ---
 
-  defp dispatch_canonical(%UserContext{} = ctx, name, input) do
+  defp dispatch_canonical(%UserContext{} = ctx, name, input, opts) do
     case name do
       "contexla.list_instances" ->
         list_instances(ctx)
@@ -196,7 +196,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
       _ ->
         case parse_name(name) do
           {:tool, tool_id, op} -> invoke_tool_package(ctx, tool_id, op, input)
-          :application_operation -> invoke_app_operation(ctx, name, input)
+          :application_operation -> invoke_app_operation(ctx, name, input, opts)
         end
     end
   end
@@ -321,7 +321,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
     end
   end
 
-  defp invoke_app_operation(%UserContext{} = ctx, op_id, args) do
+  defp invoke_app_operation(%UserContext{} = ctx, op_id, args, opts) do
+    session_id = Keyword.get(opts, :session_id)
     instance_id = Map.get(args, "instance_id")
     input = Map.drop(args, ["instance_id"])
 
@@ -342,9 +343,6 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
         case result do
           {:error, {:approval_required, _}} ->
-            # Store the originating agent session ID if Runner put one in the process dict.
-            session_id = Process.get(:agent_session_id)
-
             attrs =
               %{instance_id: instance_id, operation_id: op_id, input: input}
               |> then(fn a ->

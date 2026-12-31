@@ -93,6 +93,7 @@ defmodule Contexla.Platform.Operations do
       when is_binary(operation_id) and is_map(input) do
     transport = Keyword.get(opts, :transport, :command)
     approved? = Keyword.get(opts, :approved, false)
+    approver_id = Keyword.get(opts, :approver_id)
 
     with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
          {:ok, {entry, definition}} <-
@@ -103,7 +104,7 @@ defmodule Contexla.Platform.Operations do
          true <- function_exported?(entry, :execute_operation, 3),
          :ok <- JsonSchema.validate(input, operation.input_schema),
          :ok <- require_approval(operation, approved?),
-         {:ok, run} <- start_run(ctx, instance, operation, input, approved?) do
+         {:ok, run} <- start_run(ctx, instance, operation, input, approved?, approver_id) do
       execute(entry, operation, instance, ctx, input, run)
     else
       nil -> {:error, :operation_not_declared}
@@ -149,11 +150,11 @@ defmodule Contexla.Platform.Operations do
     if running >= max_concurrent, do: {:error, :concurrency_limit}, else: :ok
   end
 
-  defp start_run(ctx, instance, operation, input, approved?) do
+  defp start_run(ctx, instance, operation, input, approved?, approver_id) do
     now = DateTime.utc_now(:second)
 
     approved_by_user_id =
-      if operation.requires_approval and approved?, do: ctx.user.id, else: nil
+      if operation.requires_approval and approved?, do: approver_id || ctx.user.id, else: nil
 
     approved_at =
       if operation.requires_approval and approved?, do: now, else: nil
