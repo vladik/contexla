@@ -32,10 +32,10 @@ defmodule Contexla.Platform.Test.Web.HomeLiveTest do
       admin: admin
     } do
       instance_id = Ecto.UUID.generate()
+      admin_ctx = Contexla.Platform.Identity.UserContext.for_user(admin)
 
       {:ok, _} =
-        Approvals.create_request(%{
-          requested_by_user_id: admin.id,
+        Approvals.create_request(admin_ctx, %{
           instance_id: instance_id,
           operation_id: "test.op",
           input: %{}
@@ -117,10 +117,10 @@ defmodule Contexla.Platform.Test.Web.HomeLiveTest do
 
     test "shows pending approval count for operator", %{conn: conn, user: user} do
       instance_id = Ecto.UUID.generate()
+      user_ctx = Contexla.Platform.Identity.UserContext.for_user(user)
 
       {:ok, _} =
-        Approvals.create_request(%{
-          requested_by_user_id: user.id,
+        Approvals.create_request(user_ctx, %{
           instance_id: instance_id,
           operation_id: "test.op",
           input: %{}

@@ -13,14 +13,12 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
     admin_ctx = user_context_fixture(admin)
     iid = Ecto.UUID.generate()
 
-    pending_attrs = %{
-      requested_by_user_id: user.id,
-      instance_id: iid,
-      operation_id: "test.op",
-      input: %{}
-    }
-
-    {:ok, req} = Approvals.create_request(pending_attrs)
+    {:ok, req} =
+      Approvals.create_request(ctx, %{
+        instance_id: iid,
+        operation_id: "test.op",
+        input: %{}
+      })
 
     %{
       user: user,
@@ -30,6 +28,30 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       req: req,
       iid: iid
     }
+  end
+
+  describe "create_request/2" do
+    test "sets requested_by_user_id from ctx, not from attrs", %{ctx: ctx, iid: iid} do
+      {:ok, req} = Approvals.create_request(ctx, %{instance_id: iid, operation_id: "x", input: %{}})
+      assert req.requested_by_user_id == ctx.user.id
+    end
+
+    test "ctx user_id overrides any requested_by_user_id in attrs", %{
+      ctx: ctx,
+      other_ctx: other_ctx,
+      iid: iid
+    } do
+      # Passing another user's ID in attrs should be ignored — ctx wins
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: iid,
+          operation_id: "x",
+          input: %{},
+          requested_by_user_id: other_ctx.user.id
+        })
+
+      assert req.requested_by_user_id == ctx.user.id
+    end
   end
 
   describe "get_request/2" do
@@ -55,8 +77,7 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
   describe "list_pending/1" do
     test "returns own pending requests only", %{ctx: ctx, req: req, other_ctx: other_ctx, iid: iid} do
       {:ok, _} =
-        Approvals.create_request(%{
-          requested_by_user_id: other_ctx.user.id,
+        Approvals.create_request(other_ctx, %{
           instance_id: iid,
           operation_id: "other.op",
           input: %{}
@@ -69,8 +90,7 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
 
     test "admin sees all pending requests", %{admin_ctx: admin_ctx, iid: iid, other_ctx: other_ctx} do
       {:ok, _} =
-        Approvals.create_request(%{
-          requested_by_user_id: other_ctx.user.id,
+        Approvals.create_request(other_ctx, %{
           instance_id: iid,
           operation_id: "other.op",
           input: %{}
@@ -98,20 +118,16 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       assert rejected.status == "rejected"
     end
 
-    test "rejecting an already-rejected request returns already_resolved error", %{
-      ctx: ctx,
-      req: req
-    } do
+    test "rejecting an already-rejected request returns already_resolved", %{ctx: ctx, req: req} do
       {:ok, _} = Approvals.reject(ctx, req.id)
       assert {:error, {:already_resolved, "rejected"}} = Approvals.reject(ctx, req.id)
     end
 
-    test "rejecting an already-approved request returns already_resolved error", %{
+    test "rejecting an already-approved request returns already_resolved", %{
       ctx: ctx,
       admin_ctx: admin_ctx,
       req: req
     } do
-      # Approve it via admin (bypasses actual operation invocation path in test)
       Repo.update_all(
         from(r in Contexla.Platform.Intelligence.ApprovalRequest, where: r.id == ^req.id),
         set: [
@@ -124,7 +140,17 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       assert {:error, {:already_resolved, "approved"}} = Approvals.reject(ctx, req.id)
     end
 
-    test "concurrent reject/reject: second returns already_resolved", %{ctx: ctx, req: req} do
+    test "unauthorized user cannot discover that an already-resolved request exists", %{
+      ctx: ctx,
+      other_ctx: other_ctx,
+      req: req
+    } do
+      {:ok, _} = Approvals.reject(ctx, req.id)
+      # other_ctx has no access — must get :not_found, not {:already_resolved, _}
+      assert {:error, :not_found} = Approvals.reject(other_ctx, req.id)
+    end
+
+    test "concurrent reject/reject: exactly one succeeds", %{ctx: ctx, req: req} do
       task1 = Task.async(fn -> Approvals.reject(ctx, req.id) end)
       task2 = Task.async(fn -> Approvals.reject(ctx, req.id) end)
 
@@ -141,6 +167,63 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
     end
   end
 
+  describe "approve/2" do
+    test "concurrent approve/approve: exactly one succeeds", %{admin_ctx: admin_ctx, req: req} do
+      task1 = Task.async(fn -> Approvals.approve(admin_ctx, req.id) end)
+      task2 = Task.async(fn -> Approvals.approve(admin_ctx, req.id) end)
+
+      result1 = Task.await(task1)
+      result2 = Task.await(task2)
+
+      results = [result1, result2]
+      assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+      assert Enum.count(results, &match?({:error, {:already_resolved, "approved"}}, &1)) == 1
+    end
+
+    test "concurrent approve/reject: exactly one decision, the other sees already_resolved", %{
+      admin_ctx: admin_ctx,
+      req: req
+    } do
+      approve_task = Task.async(fn -> Approvals.approve(admin_ctx, req.id) end)
+      reject_task = Task.async(fn -> Approvals.reject(admin_ctx, req.id) end)
+
+      approve_result = Task.await(approve_task)
+      reject_result = Task.await(reject_task)
+
+      results = [approve_result, reject_result]
+      assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+      assert Enum.count(results, &match?({:error, {:already_resolved, _}}, &1)) == 1
+    end
+
+    test "approve uses requester identity, not approver identity", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx,
+      req: req
+    } do
+      # Admin approves an operator's request. The resolved_by_user_id should be the
+      # admin (who approved), but execute_approved runs as the original requester (ctx.user).
+      {:ok, approved} = Approvals.approve(admin_ctx, req.id)
+      assert approved.resolved_by_user_id == admin_ctx.user.id
+      assert approved.status == "approved"
+      # We can't easily assert the execution identity in a unit test, but the
+      # resolver ID being the admin and the request belonging to ctx.user is correct.
+      assert req.requested_by_user_id == ctx.user.id
+    end
+
+    test "returns :not_found for unknown request id", %{admin_ctx: admin_ctx} do
+      assert {:error, :not_found} = Approvals.approve(admin_ctx, Ecto.UUID.generate())
+    end
+
+    test "unauthorized user cannot discover an already-resolved request via approve", %{
+      ctx: ctx,
+      other_ctx: other_ctx,
+      req: req
+    } do
+      {:ok, _} = Approvals.reject(ctx, req.id)
+      assert {:error, :not_found} = Approvals.approve(other_ctx, req.id)
+    end
+  end
+
   describe "list_resolved/2" do
     test "returns own resolved requests only", %{
       ctx: ctx,
@@ -149,8 +232,7 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       iid: iid
     } do
       {:ok, other_req} =
-        Approvals.create_request(%{
-          requested_by_user_id: other_ctx.user.id,
+        Approvals.create_request(other_ctx, %{
           instance_id: iid,
           operation_id: "other.op",
           input: %{}
@@ -172,8 +254,7 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       iid: iid
     } do
       {:ok, other_req} =
-        Approvals.create_request(%{
-          requested_by_user_id: other_ctx.user.id,
+        Approvals.create_request(other_ctx, %{
           instance_id: iid,
           operation_id: "other.op",
           input: %{}

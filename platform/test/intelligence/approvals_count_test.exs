@@ -17,32 +17,18 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsCountTest do
 
   test "count_pending/1 counts only the requesting user's pending requests", %{
     ctx: ctx,
-    user: user,
     instance_id: iid
   } do
-    pending_attrs = %{
-      requested_by_user_id: user.id,
-      instance_id: iid,
-      operation_id: "test.op",
-      input: %{}
-    }
-
-    {:ok, _} = Approvals.create_request(pending_attrs)
-    {:ok, _} = Approvals.create_request(pending_attrs)
+    base = %{instance_id: iid, operation_id: "test.op", input: %{}}
+    {:ok, _} = Approvals.create_request(ctx, base)
+    {:ok, _} = Approvals.create_request(ctx, base)
 
     assert Approvals.count_pending(ctx) == 2
   end
 
   test "count_pending/1 excludes another user's pending requests", %{ctx: ctx, instance_id: iid} do
-    other_user = user_fixture()
-
-    {:ok, _} =
-      Approvals.create_request(%{
-        requested_by_user_id: other_user.id,
-        instance_id: iid,
-        operation_id: "test.op",
-        input: %{}
-      })
+    other_ctx = user_context_fixture(user_fixture())
+    {:ok, _} = Approvals.create_request(other_ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
 
     assert Approvals.count_pending(ctx) == 0
   end
@@ -52,14 +38,7 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsCountTest do
     user: user,
     instance_id: iid
   } do
-    base = %{
-      requested_by_user_id: user.id,
-      instance_id: iid,
-      operation_id: "test.op",
-      input: %{}
-    }
-
-    {:ok, _} = Approvals.create_request(base)
+    {:ok, _} = Approvals.create_request(ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
 
     Repo.insert!(%ApprovalRequest{
       requested_by_user_id: user.id,
@@ -85,19 +64,13 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsCountTest do
   end
 
   test "admin context counts all users' pending requests", %{user: user, instance_id: iid} do
-    admin = admin_fixture()
-    admin_ctx = user_context_fixture(admin)
-    other_user = user_fixture()
+    admin_ctx = user_context_fixture(admin_fixture())
+    other_ctx = user_context_fixture(user_fixture())
 
-    for uid <- [user.id, other_user.id] do
-      {:ok, _} =
-        Approvals.create_request(%{
-          requested_by_user_id: uid,
-          instance_id: iid,
-          operation_id: "test.op",
-          input: %{}
-        })
-    end
+    # user's request via their own ctx
+    user_ctx = user_context_fixture(user)
+    {:ok, _} = Approvals.create_request(user_ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
+    {:ok, _} = Approvals.create_request(other_ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
 
     assert Approvals.count_pending(admin_ctx) == 2
   end

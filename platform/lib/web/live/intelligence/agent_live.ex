@@ -155,7 +155,8 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
               provider_key: session.provider_key,
               model: session.model,
               on_tool_call: on_tool_call,
-              max_turns: 6
+              max_turns: 6,
+              session_id: session_id
             )
 
           text = format_result(result)
@@ -517,6 +518,12 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   end
 
   defp format_result({:ok, text}) when is_binary(text), do: text
+
+  defp format_result({:pending_approval, request_id}) do
+    "I've submitted a request for human approval (request ID: `#{request_id}`). " <>
+      "A team member needs to review and approve this in the **Approvals** page before the action can proceed."
+  end
+
   defp format_result({:error, reason}), do: "I encountered an error: #{format_error(reason)}"
 
   defp format_error({:api_error, status, msg}), do: "API error #{status}: #{msg}"

@@ -88,12 +88,10 @@ defmodule Contexla.Platform.Test.Intelligence.ToolsTest do
   describe "dispatch/3 — approval scoping" do
     test "user can read their own approval request", %{
       ctx: ctx,
-      user: user,
       instance_id: iid
     } do
       {:ok, req} =
-        Approvals.create_request(%{
-          requested_by_user_id: user.id,
+        Approvals.create_request(ctx, %{
           instance_id: iid,
           operation_id: "test.read_own",
           input: %{}
@@ -107,13 +105,12 @@ defmodule Contexla.Platform.Test.Intelligence.ToolsTest do
     end
 
     test "user cannot read another user's approval request", %{
+      ctx: owner_ctx,
       other_ctx: other_ctx,
-      user: owner,
       instance_id: iid
     } do
       {:ok, req} =
-        Approvals.create_request(%{
-          requested_by_user_id: owner.id,
+        Approvals.create_request(owner_ctx, %{
           instance_id: iid,
           operation_id: "test.cross_user_read",
           input: %{}

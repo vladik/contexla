@@ -30,9 +30,10 @@ defmodule Contexla.Platform.Intelligence.Tools do
   @doc """
   Dispatches a tool call by exposed alias name. Looks up the canonical ID from the
   full catalog before dispatching — unadvertised canonical names are never accepted.
-  Returns {:ok, result_text} or {:error, error_text}.
+  Returns {:ok, result_text}, {:error, error_text}, or {:pending_approval, request_id}.
   """
-  @spec dispatch(UserContext.t(), String.t(), map()) :: {:ok, String.t()} | {:error, String.t()}
+  @spec dispatch(UserContext.t(), String.t(), map()) ::
+          {:ok, String.t()} | {:error, String.t()} | {:pending_approval, String.t()}
   def dispatch(%UserContext{} = ctx, alias_name, input) do
     alias_map = Map.new(raw_specs(), fn spec -> {to_alias(spec.name), spec.name} end)
 
@@ -341,20 +342,18 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
         case result do
           {:error, {:approval_required, _}} ->
-            case Approvals.create_request(%{
-                   requested_by_user_id: ctx.user.id,
-                   instance_id: instance_id,
-                   operation_id: op_id,
-                   input: input
-                 }) do
-              {:ok, req} ->
-                text =
-                  "Operation '#{op_id}' requires human approval.\n" <>
-                    "approval_request_id=#{req.id}\n" <>
-                    "A human must approve this in the Contexla approval queue.\n" <>
-                    "Call contexla__get_approval with this request_id to check the decision."
+            # Store the originating agent session ID if Runner put one in the process dict.
+            session_id = Process.get(:agent_session_id)
 
-                {:ok, text}
+            attrs =
+              %{instance_id: instance_id, operation_id: op_id, input: input}
+              |> then(fn a ->
+                if session_id, do: Map.put(a, :agent_session_id, session_id), else: a
+              end)
+
+            case Approvals.create_request(ctx, attrs) do
+              {:ok, req} ->
+                {:pending_approval, req.id}
 
               {:error, _} ->
                 {:error, "Failed to create approval request for '#{op_id}'"}
@@ -501,7 +500,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp format_error({:approval_required, _}), do: "approval required"
   defp format_error({:schema_validation_failed, _}), do: "input schema validation failed"
   defp format_error(reason) when is_atom(reason), do: to_string(reason)
-  defp format_error(_reason), do: "execution failed"
+  defp format_error({code, _}) when is_atom(code), do: to_string(code)
+  defp format_error(_), do: "execution failed"
 
   defp extract_invocation_error_code(%{"code" => code}) when is_binary(code), do: code
   defp extract_invocation_error_code(_), do: "tool_execution_failed"

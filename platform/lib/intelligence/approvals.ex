@@ -9,27 +9,37 @@ defmodule Contexla.Platform.Intelligence.Approvals do
 
   # --- Write ---
 
-  @spec create_request(map()) :: {:ok, ApprovalRequest.t()} | {:error, Ecto.Changeset.t()}
-  def create_request(attrs) do
+  @spec create_request(UserContext.t(), map()) :: {:ok, ApprovalRequest.t()} | {:error, Ecto.Changeset.t()}
+  def create_request(%UserContext{user: user} = _ctx, attrs) do
     %ApprovalRequest{}
-    |> ApprovalRequest.changeset(attrs)
+    |> ApprovalRequest.changeset(Map.put(attrs, :requested_by_user_id, user.id))
     |> Repo.insert()
   end
 
   @spec approve(UserContext.t(), binary()) :: {:ok, ApprovalRequest.t()} | {:error, term()}
-  def approve(%UserContext{user: %User{} = user} = ctx, request_id) do
+  def approve(%UserContext{user: %User{} = approver} = ctx, request_id) do
     now = DateTime.utc_now(:second)
 
     # Atomic conditional claim: only succeeds if status is still pending and
     # the caller is authorized. Zero rows returned = already resolved or unauthorized.
     case Repo.update_all(
            pending_claim_query(ctx, request_id),
-           set: [status: "approved", resolved_by_user_id: user.id, resolved_at: now]
+           set: [status: "approved", resolved_by_user_id: approver.id, resolved_at: now]
          ) do
       {1, _} ->
         claimed_req = Repo.get!(ApprovalRequest, request_id)
-        invoke_ctx = UserContext.for_user(user)
-        run_id = execute_approved(invoke_ctx, claimed_req)
+
+        # Execute as the original requester, not the approver. If the requester no
+        # longer exists, record the approval decision but skip execution.
+        run_id =
+          case Repo.get(User, claimed_req.requested_by_user_id) do
+            nil ->
+              nil
+
+            requester ->
+              invoke_ctx = UserContext.for_user(requester)
+              execute_approved(invoke_ctx, claimed_req)
+          end
 
         if run_id do
           Repo.update_all(
@@ -41,7 +51,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
         {:ok, %{claimed_req | run_id: run_id}}
 
       {0, _} ->
-        describe_failed_claim(request_id)
+        describe_failed_claim(ctx, request_id)
     end
   end
 
@@ -57,7 +67,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
         {:ok, Repo.get!(ApprovalRequest, request_id)}
 
       {0, _} ->
-        describe_failed_claim(request_id)
+        describe_failed_claim(ctx, request_id)
     end
   end
 
@@ -134,11 +144,20 @@ defmodule Contexla.Platform.Intelligence.Approvals do
 
   # Returns a safe error when an atomic claim produced 0 rows, distinguishing
   # "already resolved" from "not found / not authorized" without leaking existence.
-  defp describe_failed_claim(request_id) do
+  # An unauthorized caller gets :not_found regardless of whether the request exists.
+  defp describe_failed_claim(ctx, request_id) do
     case Repo.get(ApprovalRequest, request_id) do
-      nil -> {:error, :not_found}
-      %{status: "pending"} -> {:error, :not_found}
-      %{status: status} -> {:error, {:already_resolved, status}}
+      nil ->
+        {:error, :not_found}
+
+      %{status: "pending"} ->
+        # Shouldn't be reachable after a failed atomic claim, but treat as not found.
+        {:error, :not_found}
+
+      req ->
+        if authorized_to_access?(ctx, req),
+          do: {:error, {:already_resolved, req.status}},
+          else: {:error, :not_found}
     end
   end
 end

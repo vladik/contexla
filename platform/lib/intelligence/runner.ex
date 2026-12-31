@@ -26,8 +26,10 @@ defmodule Contexla.Platform.Intelligence.Runner do
   - `model:`        String.t()                     Model to use; defaults to provider default
   - `max_turns:`    integer                        Agentic loop limit; default 10
   - `on_tool_call:` (name, input -> any)           Callback fired before each tool dispatch
+  - `session_id:`   String.t()                     Agent session ID stored for approval correlation
   """
-  @spec run([map()], keyword()) :: {:ok, String.t()} | {:error, term()}
+  @spec run([map()], keyword()) ::
+          {:ok, String.t()} | {:error, term()} | {:pending_approval, String.t()}
   def run(messages, opts \\ []) do
     provider =
       case Keyword.get(opts, :provider_key) do
@@ -50,6 +52,10 @@ defmodule Contexla.Platform.Intelligence.Runner do
       on_tool_call = Keyword.get(opts, :on_tool_call)
       system = build_system(ctx, opts)
       tool_specs = build_tool_specs(ctx, Keyword.get(opts, :tools, :none))
+
+      if session_id = Keyword.get(opts, :session_id) do
+        Process.put(:agent_session_id, session_id)
+      end
 
       case resolve_credential_opts(provider) do
         {:ok, cred_opts} ->
@@ -144,61 +150,75 @@ defmodule Contexla.Platform.Intelligence.Runner do
 
     allowed_names = MapSet.new(tool_specs, & &1.name)
 
-    tool_results =
-      Enum.map(tool_use_blocks, fn block ->
+    # Process tool calls one at a time. Stop immediately if any requires approval —
+    # the loop does not continue and no further tool calls are dispatched.
+    dispatch_result =
+      Enum.reduce_while(tool_use_blocks, {:ok, []}, fn block, {:ok, acc} ->
         id = block[:id] || block["id"]
         name = block[:name] || block["name"]
         input = block[:input] || block["input"] || %{}
 
         if is_function(on_tool_call, 2), do: on_tool_call.(name, input)
 
-        result_text =
+        outcome =
           cond do
             not is_map(input) ->
               Logger.warning("tool call rejected: input is not a map", tool: name)
-              "Error: tool input must be an object"
+              {:ok, "Error: tool input must be an object"}
 
             tool_specs == [] ->
               Logger.warning("tool call rejected: no tools were advertised for this request",
                 tool: name
               )
-              "Error: tool calls are not enabled for this request"
+              {:ok, "Error: tool calls are not enabled for this request"}
 
             not MapSet.member?(allowed_names, name) ->
               Logger.warning("tool call rejected: not in allowed set", tool: name)
-              "Error: tool '#{name}' is not available"
+              {:ok, "Error: tool '#{name}' is not available"}
 
             is_nil(ctx) ->
-              "Error: tool calls require a ctx"
+              {:ok, "Error: tool calls require a ctx"}
 
             true ->
               case Tools.dispatch(ctx, name, input) do
-                {:ok, text} ->
-                  text
-
-                {:error, _reason} ->
+                {:ok, text} -> {:ok, text}
+                {:pending_approval, request_id} -> {:pending_approval, request_id}
+                {:error, _} ->
                   Logger.warning("tool dispatch failed", tool: name)
-                  "Error: tool execution failed"
+                  {:ok, "Error: tool execution failed"}
               end
           end
 
-        %{type: :tool_result, tool_use_id: id, content: result_text}
+        case outcome do
+          {:pending_approval, request_id} ->
+            {:halt, {:pending_approval, request_id}}
+
+          {:ok, result_text} ->
+            tool_result = %{type: :tool_result, tool_use_id: id, content: result_text}
+            {:cont, {:ok, acc ++ [tool_result]}}
+        end
       end)
 
-    user_msg = %{role: :user, content: tool_results}
-    new_messages = messages ++ [assistant_msg, user_msg]
+    case dispatch_result do
+      {:pending_approval, request_id} ->
+        {:pending_approval, request_id}
 
-    loop(
-      new_messages,
-      provider,
-      system,
-      tool_specs,
-      model,
-      ctx,
-      turns_left,
-      on_tool_call,
-      cred_opts
-    )
+      {:ok, tool_results} ->
+        user_msg = %{role: :user, content: tool_results}
+        new_messages = messages ++ [assistant_msg, user_msg]
+
+        loop(
+          new_messages,
+          provider,
+          system,
+          tool_specs,
+          model,
+          ctx,
+          turns_left,
+          on_tool_call,
+          cred_opts
+        )
+    end
   end
 
   defp handle_completion(
