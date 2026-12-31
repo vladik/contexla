@@ -35,6 +35,7 @@ defmodule Contexla.Platform.Application do
           Contexla.Platform.EnvironmentGuard,
           {Oban, maintenance_oban_opts},
           {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
+          {Task.Supervisor, name: Contexla.Platform.AgentTaskSupervisor},
           Contexla.Platform.BundleRegistry.Installer,
           Contexla.Platform.BundleRegistry.Store
         ]
@@ -47,6 +48,7 @@ defmodule Contexla.Platform.Application do
           Contexla.Platform.EnvironmentGuard,
           {Oban, oban_opts},
           {Finch, name: Contexla.Platform.Finch, pools: %{default: [size: 25, count: 4]}},
+          {Task.Supervisor, name: Contexla.Platform.AgentTaskSupervisor},
           Contexla.Platform.Connections.OAuth.StateStore,
           Contexla.Platform.Connections.Gateway.Guard,
           Contexla.Platform.Connections.Gateway.SessionSupervisor,

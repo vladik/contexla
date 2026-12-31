@@ -20,8 +20,7 @@ defmodule Contexla.Platform.Test.Test.Web.PageControllerTest do
     assert html_response(conn, 200) =~ "data-mobile-sidebar-open"
     assert html_response(conn, 200) =~ ~s(aria-controls="app-sidebar")
     assert html_response(conn, 200) =~ ~s|localStorage.getItem("sidebar-collapsed")|
-    assert response =~ ~s(data-agent-workspace-toggle)
-    assert response =~ ~s(id="agent-workspace")
+    assert response =~ ~s(href="/agent")
   end
 
   test "renders the platform-owned Application chooser", %{conn: conn} do

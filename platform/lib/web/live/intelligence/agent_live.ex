@@ -4,6 +4,9 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   alias Contexla.Platform.Intelligence
   alias Contexla.Platform.Intelligence.{Runner, Sessions}
 
+  @max_content_bytes 32_000
+  @llm_timeout_ms 360_000
+
   @impl true
   def mount(_params, _session, socket) do
     ctx = socket.assigns.current_user_context
@@ -17,7 +20,10 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
      |> assign(:turns, [])
      |> assign(:input, "")
      |> assign(:pending, false)
+     |> assign(:pending_turn_id, nil)
+     |> assign(:pending_task, nil)
      |> assign(:tool_steps, [])
+     |> assign(:show_mobile_sessions, false)
      |> assign(:provider, Intelligence.default_provider())}
   end
 
@@ -48,6 +54,10 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     {:noreply, push_patch(socket, to: ~p"/agent")}
   end
 
+  def handle_event("toggle_mobile_sessions", _params, socket) do
+    {:noreply, assign(socket, :show_mobile_sessions, not socket.assigns.show_mobile_sessions)}
+  end
+
   def handle_event("archive_session", %{"id" => id}, socket) do
     ctx = socket.assigns.current_user_context
     Sessions.archive_session(ctx, id)
@@ -63,134 +73,219 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     {:noreply, socket |> assign(:sessions, sessions)}
   end
 
-  def handle_event("send", %{"content" => content}, socket)
-      when content == "" or content == "\n" do
+  # Server-side guard: reject duplicate sends while a request is in flight
+  def handle_event("send", _params, %{assigns: %{pending: true}} = socket) do
     {:noreply, socket}
   end
 
   def handle_event("send", %{"content" => content}, socket) do
+    content = String.trim(content)
+
+    cond do
+      content == "" ->
+        {:noreply, socket}
+
+      byte_size(content) > @max_content_bytes ->
+        {:noreply, put_flash(socket, :error, "Message is too long.")}
+
+      is_nil(socket.assigns.provider) ->
+        {:noreply, put_flash(socket, :error, "No AI provider configured.")}
+
+      match?(%{status: "archived"}, socket.assigns.session) ->
+        {:noreply, put_flash(socket, :error, "This session is archived.")}
+
+      true ->
+        do_send(content, socket)
+    end
+  end
+
+  defp do_send(content, socket) do
     ctx = socket.assigns.current_user_context
     provider = socket.assigns.provider
 
-    if is_nil(provider) do
-      {:noreply, put_flash(socket, :error, "No AI provider configured.")}
-    else
-      {session, is_new} =
-        case socket.assigns.session do
-          nil ->
-            {:ok, s} =
-              Sessions.create_session(ctx, %{
-                provider_key: provider.key,
-                model: List.first(provider.models)
-              })
+    {session, is_new} =
+      case socket.assigns.session do
+        nil ->
+          {:ok, s} =
+            Sessions.create_session(ctx, %{
+              provider_key: provider.key,
+              model: List.first(provider.models)
+            })
 
-            {s, true}
+          {s, true}
 
-          s ->
-            {s, false}
-        end
-
-      {:ok, user_turn} = Sessions.append_turn(session.id, "user", content)
-
-      session =
-        if is_nil(session.title) do
-          {:ok, s} = Sessions.set_title(session, String.slice(content, 0, 60))
-          s
-        else
-          session
-        end
-
-      sessions =
-        if is_new,
-          do: Sessions.list_sessions(ctx),
-          else: update_session_in_list(socket.assigns.sessions, session)
-
-      turns = socket.assigns.turns ++ [user_turn]
-
-      lv_pid = self()
-      history = build_message_history(turns)
-
-      on_tool_call = fn name, _input ->
-        send(lv_pid, {:agent_tool_step, session.id, name})
+        s ->
+          {s, false}
       end
 
-      Task.start(fn ->
-        result =
-          Runner.run(history,
-            ctx: ctx,
-            tools: :all,
-            provider_key: session.provider_key,
-            model: session.model,
-            on_tool_call: on_tool_call,
-            max_turns: 6
-          )
+    {:ok, user_turn} = Sessions.append_turn(session.id, "user", content)
 
-        send(lv_pid, {:llm_response, session.id, result})
-      end)
+    session =
+      if is_nil(session.title) do
+        {:ok, s} = Sessions.set_title(session, String.slice(content, 0, 60))
+        s
+      else
+        session
+      end
 
-      Process.send_after(self(), {:llm_timeout, session.id}, 360_000)
+    sessions =
+      if is_new,
+        do: Sessions.list_sessions(ctx),
+        else: update_session_in_list(socket.assigns.sessions, session)
 
-      {:noreply,
-       socket
-       |> assign(:session, session)
-       |> assign(:sessions, sessions)
-       |> assign(:turns, turns)
-       |> assign(:tool_steps, [])
-       |> assign(:input, "")
-       |> assign(:pending, true)
-       |> push_event("scroll_bottom", %{})}
+    turns = socket.assigns.turns ++ [user_turn]
+    history = build_message_history(turns)
+
+    lv_pid = self()
+    turn_id = user_turn.id
+    session_id = session.id
+
+    on_tool_call = fn name, _input ->
+      send(lv_pid, {:agent_tool_step, session_id, turn_id, name})
+    end
+
+    task =
+      Task.Supervisor.async_nolink(
+        Contexla.Platform.AgentTaskSupervisor,
+        fn ->
+          result =
+            Runner.run(history,
+              ctx: ctx,
+              tools: :all,
+              provider_key: session.provider_key,
+              model: session.model,
+              on_tool_call: on_tool_call,
+              max_turns: 6
+            )
+
+          text = format_result(result)
+          {:ok, turn} = Sessions.append_turn(session_id, "assistant", text)
+          turn
+        end
+      )
+
+    Process.send_after(self(), {:llm_timeout, session_id, turn_id}, @llm_timeout_ms)
+
+    socket =
+      socket
+      |> assign(:session, session)
+      |> assign(:sessions, sessions)
+      |> assign(:turns, turns)
+      |> assign(:tool_steps, [])
+      |> assign(:input, "")
+      |> assign(:pending, true)
+      |> assign(:pending_turn_id, turn_id)
+      |> assign(:pending_task, task)
+      |> push_event("scroll_bottom", %{})
+
+    if is_new do
+      {:noreply, push_patch(socket, to: ~p"/agent/#{session_id}", replace: true)}
+    else
+      {:noreply, socket}
     end
   end
 
   @impl true
-  def handle_info({:agent_tool_step, session_id, name}, socket) do
-    if socket.assigns.session && socket.assigns.session.id == session_id do
-      steps = socket.assigns.tool_steps ++ [name]
-      {:noreply, assign(socket, :tool_steps, steps)}
+  def handle_info({:agent_tool_step, session_id, turn_id, name}, socket) do
+    if socket.assigns.pending_turn_id == turn_id &&
+         socket.assigns.session && socket.assigns.session.id == session_id do
+      {:noreply, assign(socket, :tool_steps, socket.assigns.tool_steps ++ [name])}
     else
       {:noreply, socket}
     end
   end
 
-  def handle_info({:llm_timeout, session_id}, socket) do
-    if socket.assigns.session && socket.assigns.session.id == session_id &&
-         socket.assigns.pending do
-      {:ok, turn} =
-        Sessions.append_turn(
-          session_id,
-          "assistant",
-          "The request timed out. Please try a more specific question."
-        )
+  # Task completed: result already persisted in DB by the task
+  def handle_info({ref, turn}, socket) when is_reference(ref) do
+    case socket.assigns.pending_task do
+      %{ref: ^ref} ->
+        Process.demonitor(ref, [:flush])
+        session_id = socket.assigns.session && socket.assigns.session.id
 
-      {:noreply,
-       socket
-       |> assign(:turns, socket.assigns.turns ++ [turn])
-       |> assign(:tool_steps, [])
-       |> assign(:pending, false)}
-    else
-      {:noreply, socket}
-    end
-  end
+        socket =
+          socket
+          |> assign(:pending, false)
+          |> assign(:pending_turn_id, nil)
+          |> assign(:pending_task, nil)
+          |> assign(:tool_steps, [])
 
-  def handle_info({:llm_response, session_id, result}, socket) do
-    if socket.assigns.session && socket.assigns.session.id == session_id do
-      text =
-        case result do
-          {:ok, text} when is_binary(text) -> text
-          {:error, reason} -> "I encountered an error: #{format_error(reason)}"
+        if session_id == turn.agent_session_id do
+          {:noreply,
+           socket
+           |> assign(:turns, socket.assigns.turns ++ [turn])
+           |> push_event("scroll_bottom", %{})}
+        else
+          {:noreply, socket}
         end
 
-      {:ok, turn} = Sessions.append_turn(session_id, "assistant", text)
-      turns = socket.assigns.turns ++ [turn]
+      _ ->
+        {:noreply, socket}
+    end
+  end
 
-      {:noreply,
-       socket
-       |> assign(:turns, turns)
-       |> assign(:tool_steps, [])
-       |> assign(:pending, false)
-       |> push_event("scroll_bottom", %{})}
+  # Task crashed: append error turn if viewing the originating session
+  def handle_info({:DOWN, ref, :process, _pid, reason}, socket) when is_reference(ref) do
+    case socket.assigns.pending_task do
+      %{ref: ^ref} ->
+        pending_turn_id = socket.assigns.pending_turn_id
+        session_id = socket.assigns.session && socket.assigns.session.id
+
+        if session_id && pending_turn_id do
+          Sessions.append_turn(
+            session_id,
+            "assistant",
+            "I encountered an error: #{format_task_error(reason)}"
+          )
+        end
+
+        {:noreply,
+         socket
+         |> assign(:pending, false)
+         |> assign(:pending_turn_id, nil)
+         |> assign(:pending_task, nil)
+         |> assign(:tool_steps, [])}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_info({:llm_timeout, session_id, turn_id}, socket) do
+    if socket.assigns.pending_turn_id == turn_id && socket.assigns.pending do
+      task = socket.assigns.pending_task
+
+      # Only fire timeout if the task is still alive; if it already completed, its
+      # {ref, turn} message is in the mailbox and will clear pending state momentarily.
+      if task && Process.alive?(task.pid) do
+        Process.demonitor(task.ref, [:flush])
+        Task.Supervisor.terminate_child(Contexla.Platform.AgentTaskSupervisor, task.pid)
+
+        {:ok, _} =
+          Sessions.append_turn(
+            session_id,
+            "assistant",
+            "The request timed out. Please try a more specific question."
+          )
+
+        socket =
+          if socket.assigns.session && socket.assigns.session.id == session_id do
+            turns = Sessions.list_turns(session_id)
+            assign(socket, :turns, turns)
+          else
+            socket
+          end
+
+        {:noreply,
+         socket
+         |> assign(:pending, false)
+         |> assign(:pending_turn_id, nil)
+         |> assign(:pending_task, nil)
+         |> assign(:tool_steps, [])}
+      else
+        {:noreply, socket}
+      end
     else
-      {:noreply, assign(socket, :pending, false)}
+      {:noreply, socket}
     end
   end
 
@@ -204,43 +299,58 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
       instances={@navigation_instances}
     >
       <div class="flex h-full overflow-hidden">
-        <%!-- Sessions sidebar --%>
-        <aside class="hidden w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex">
+        <%!-- Sessions sidebar — hidden on mobile unless toggled, always shown on lg+ --%>
+        <aside
+          id="sessions-sidebar"
+          class={[
+            "w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex",
+            if(@show_mobile_sessions, do: "flex", else: "hidden")
+          ]}
+          aria-label="Conversation sessions"
+        >
           <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-3">
             <h2 class="text-xs font-semibold text-text">Sessions</h2>
-            <button
-              phx-click="new_session"
-              class="grid size-6 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-primary"
-              title="New session"
-            >
-              <.icon name="hero-plus" class="size-3.5" />
-            </button>
+            <div class="flex items-center gap-1">
+              <button
+                phx-click="new_session"
+                class="grid size-6 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-primary"
+                aria-label="New session"
+              >
+                <.icon name="hero-plus" class="size-3.5" />
+              </button>
+              <button
+                phx-click="toggle_mobile_sessions"
+                class="grid size-6 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text lg:hidden"
+                aria-label="Close sessions panel"
+              >
+                <.icon name="hero-x-mark" class="size-3.5" />
+              </button>
+            </div>
           </div>
-          <div class="flex-1 overflow-y-auto py-1">
+          <div class="flex-1 overflow-y-auto py-1" role="list" aria-label="Sessions">
             <p :if={@sessions == []} class="px-3 py-4 text-xs text-text-muted">
               No sessions yet.
             </p>
-            <div :for={s <- @sessions}>
+            <div :for={s <- @sessions} class="group/row relative" role="listitem">
               <button
                 phx-click="select_session"
                 phx-value-id={s.id}
                 class={[
-                  "group flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-surface-raised",
+                  "flex w-full items-center px-3 py-2 pr-8 text-left text-xs transition-colors hover:bg-surface-raised",
                   @session && @session.id == s.id && "bg-primary-subtle text-primary font-medium"
                 ]}
               >
                 <span class="min-w-0 flex-1 truncate">
                   {s.title || "New session"}
                 </span>
-                <button
-                  phx-click="archive_session"
-                  phx-value-id={s.id}
-                  class="hidden shrink-0 text-text-muted hover:text-red-500 group-hover:block"
-                  title="Archive"
-                  onclick="event.stopPropagation()"
-                >
-                  <.icon name="hero-x-mark" class="size-3" />
-                </button>
+              </button>
+              <button
+                phx-click="archive_session"
+                phx-value-id={s.id}
+                class="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/row:opacity-100 focus:opacity-100 text-text-muted hover:text-red-500"
+                aria-label={"Archive #{s.title || "session"}"}
+              >
+                <.icon name="hero-x-mark" class="size-3" />
               </button>
             </div>
           </div>
@@ -248,6 +358,18 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
         <%!-- Main chat area --%>
         <div class="flex flex-1 flex-col overflow-hidden">
+          <%!-- Mobile sessions toggle bar (hidden on lg+) --%>
+          <div class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 lg:hidden">
+            <button
+              phx-click="toggle_mobile_sessions"
+              class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
+              aria-expanded={to_string(@show_mobile_sessions)}
+              aria-controls="sessions-sidebar"
+            >
+              <.icon name="hero-bars-3" class="size-3.5" />
+              Sessions
+            </button>
+          </div>
           <%!-- No provider --%>
           <div :if={is_nil(@provider)} class="flex flex-1 items-center justify-center p-6">
             <div class="max-w-xs text-center">
@@ -394,10 +516,17 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     end)
   end
 
+  defp format_result({:ok, text}) when is_binary(text), do: text
+  defp format_result({:error, reason}), do: "I encountered an error: #{format_error(reason)}"
+
   defp format_error({:api_error, status, msg}), do: "API error #{status}: #{msg}"
   defp format_error({:request_failed, reason}), do: "Request failed: #{inspect(reason)}"
   defp format_error(:api_key_not_configured), do: "API key not configured."
   defp format_error(other), do: inspect(other)
+
+  defp format_task_error(:killed), do: "The request was interrupted."
+  defp format_task_error(:timeout), do: "The request timed out."
+  defp format_task_error(reason), do: inspect(reason)
 
   defp update_session_in_list(sessions, session) do
     if Enum.any?(sessions, &(&1.id == session.id)) do

@@ -13,12 +13,6 @@ defmodule Contexla.Platform.Web.Layouts do
   def app(assigns) do
     ~H"""
     {render_slot(@inner_block)}
-    <.agent_workspace
-      :if={@current_user_context && not String.starts_with?(@current_path, "/agent")}
-      current_user_context={@current_user_context}
-      current_path={@current_path}
-      instances={@instances}
-    />
     <Contexla.UI.Kit.Toast.toast flash={@flash} id="platform-toast-group" />
     """
   end
@@ -605,17 +599,6 @@ defmodule Contexla.Platform.Web.Layouts do
             </div>
           </div>
 
-          <button
-            :if={not String.starts_with?(@current_path, "/agent")}
-            type="button"
-            data-agent-workspace-toggle
-            class="grid size-9 shrink-0 place-items-center rounded-xl text-text-muted transition-colors hover:bg-surface-raised hover:text-primary"
-            aria-label="Open Contexla Agent"
-            aria-controls="agent-workspace"
-            aria-expanded="false"
-          >
-            <.icon name="hero-sparkles" class="size-5" />
-          </button>
         </header>
 
         <div class="flex-1 overflow-y-auto">
@@ -626,80 +609,6 @@ defmodule Contexla.Platform.Web.Layouts do
     """
   end
 
-  @doc "Renders the platform-owned Agent workspace shell."
-  attr :current_user_context, :map, required: true
-  attr :current_path, :string, default: "/"
-  attr :instances, :list, default: []
-
-  def agent_workspace(assigns) do
-    assigns = assign(assigns, :context, agent_context(assigns.current_path, assigns.instances))
-
-    ~H"""
-    <aside
-      id="agent-workspace"
-      data-agent-workspace
-      class="agent-workspace"
-      aria-label="Contexla Agent"
-      aria-hidden="true"
-      inert
-    >
-      <div class="agent-workspace-inner">
-        <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
-          <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-primary-subtle text-primary">
-            <.icon name="hero-sparkles" class="size-4" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <h2 class="truncate text-sm font-semibold text-text">Contexla Agent</h2>
-            <p class="truncate text-[11px] text-text-muted">AI workspace</p>
-          </div>
-          <button
-            type="button"
-            data-agent-workspace-close
-            class="grid size-8 shrink-0 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
-            aria-label="Close Contexla Agent"
-          >
-            <.icon name="hero-x-mark" class="size-4" />
-          </button>
-        </header>
-
-        <div class="border-b border-border bg-surface-raised/60 px-4 py-3">
-          <div class="mb-1.5 flex items-center justify-between gap-2">
-            <span class="text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted">
-              Current context
-            </span>
-            <span class="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium text-text-muted">
-              {@context.level}
-            </span>
-          </div>
-          <div class="flex items-center gap-2.5">
-            <span class="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-surface text-primary">
-              <.icon name={@context.icon} class="size-4" />
-            </span>
-            <div class="min-w-0">
-              <p class="truncate text-xs font-semibold text-text">{@context.title}</p>
-              <p class="truncate text-[11px] text-text-muted">{@context.area}</p>
-            </div>
-          </div>
-        </div>
-
-        <.live_component
-          module={Contexla.Platform.Web.Intelligence.AiPanelComponent}
-          id="ai-panel"
-          current_user_context={@current_user_context}
-          current_path={@current_path}
-          instances={@instances}
-        />
-      </div>
-    </aside>
-    <button
-      id="agent-workspace-backdrop"
-      type="button"
-      data-agent-workspace-close
-      class="fixed inset-0 z-40 hidden bg-[#0F1330]/45 backdrop-blur-[2px] lg:hidden"
-      aria-label="Close Contexla Agent"
-    />
-    """
-  end
 
   attr :class, :any, default: nil
 
@@ -762,8 +671,6 @@ defmodule Contexla.Platform.Web.Layouts do
     ]
   end
 
-  defp instance_active?(current_path, instance_id),
-    do: String.starts_with?(current_path, "/applications/#{instance_id}")
 
   defp applications_active?(current_path),
     do: String.starts_with?(current_path, "/applications")
@@ -782,81 +689,4 @@ defmodule Contexla.Platform.Web.Layouts do
   defp bookmarkable?(path),
     do: Contexla.Platform.Web.BookmarkPolicy.bookmarkable?(path)
 
-  defp agent_context(current_path, instances) do
-    case Enum.find(instances, &instance_active?(current_path, &1.id)) do
-      nil ->
-        platform_agent_context(current_path)
-
-      instance ->
-        %{
-          level: "Application Instance",
-          title: instance.name,
-          area: instance_area(current_path, instance),
-          icon: instance.icon
-        }
-    end
-  end
-
-  defp platform_agent_context(current_path) do
-    {title, area, icon} =
-      cond do
-        current_path == "/" ->
-          {"Home", "Platform overview", "hero-home"}
-
-        String.starts_with?(current_path, "/applications/new") ->
-          {"New Application Instance", "Application setup", "hero-plus"}
-
-        String.starts_with?(current_path, "/agent") ->
-          {"Agent", "AI workspace", "hero-sparkles"}
-
-        current_path == "/approvals" ->
-          {"Approvals", "Pending agent approval requests", "hero-check-circle"}
-
-        current_path == "/connections" ->
-          {"Connections", "External system connections", "hero-link"}
-
-        String.starts_with?(current_path, "/secrets") ->
-          {"Secrets", "Installation credentials", "hero-key"}
-
-        current_path == "/notifications" ->
-          {"Notifications", "Notification groups and recipients", "hero-bell"}
-
-        current_path == "/settings" ->
-          {"Platform settings", "Installation configuration", "hero-cog-6-tooth"}
-
-        String.starts_with?(current_path, "/views") ->
-          {"Views", "Audience presentation views", "hero-presentation-chart-line"}
-
-        String.starts_with?(current_path, "/activities") ->
-          {"Activity", "Operation runs and connection events", "hero-bolt"}
-
-        String.starts_with?(current_path, "/operations") ->
-          {"System", "Platform health, runtime packages and audit", "hero-command-line"}
-
-        current_path == "/admin/users" ->
-          {"Users", "Platform user accounts", "hero-users"}
-
-        current_path == "/admin/jobs" ->
-          {"Job Queue", "Failed and discarded background jobs", "hero-queue-list"}
-
-        String.starts_with?(current_path, "/users/settings") ->
-          {"Account settings", "Administrator account", "hero-user-circle"}
-
-        true ->
-          {"Applications", "Platform overview", "hero-squares-2x2"}
-      end
-
-    %{level: "Platform", title: title, area: area, icon: icon}
-  end
-
-  defp instance_area(current_path, instance) do
-    suffix = String.replace_prefix(current_path, "/applications/#{instance.id}", "")
-
-    case suffix do
-      "" -> "Application overview"
-      "/" -> "Application overview"
-      "/settings" -> "General settings"
-      path -> path |> String.trim("/") |> String.replace(~r/[-_]/, " ") |> String.capitalize()
-    end
-  end
 end

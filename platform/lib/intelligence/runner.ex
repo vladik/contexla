@@ -37,7 +37,7 @@ defmodule Contexla.Platform.Intelligence.Runner do
         key ->
           case Intelligence.fetch_provider(key) do
             {:ok, p} -> p
-            _ -> Intelligence.default_provider()
+            _ -> nil
           end
       end
 
@@ -142,6 +142,8 @@ defmodule Contexla.Platform.Intelligence.Runner do
 
     assistant_msg = %{role: :assistant, content: blocks}
 
+    allowed_names = MapSet.new(tool_specs, & &1.name)
+
     tool_results =
       Enum.map(tool_use_blocks, fn block ->
         id = block[:id] || block["id"]
@@ -151,17 +153,33 @@ defmodule Contexla.Platform.Intelligence.Runner do
         if is_function(on_tool_call, 2), do: on_tool_call.(name, input)
 
         result_text =
-          if ctx do
-            case Tools.dispatch(ctx, name, input) do
-              {:ok, text} ->
-                text
+          cond do
+            not is_map(input) ->
+              Logger.warning("tool call rejected: input is not a map", tool: name)
+              "Error: tool input must be an object"
 
-              {:error, _reason} ->
-                Logger.warning("tool dispatch failed", tool: name)
-                "Error: tool execution failed"
-            end
-          else
-            "Error: tool calls require a ctx"
+            tool_specs == [] ->
+              Logger.warning("tool call rejected: no tools were advertised for this request",
+                tool: name
+              )
+              "Error: tool calls are not enabled for this request"
+
+            not MapSet.member?(allowed_names, name) ->
+              Logger.warning("tool call rejected: not in allowed set", tool: name)
+              "Error: tool '#{name}' is not available"
+
+            is_nil(ctx) ->
+              "Error: tool calls require a ctx"
+
+            true ->
+              case Tools.dispatch(ctx, name, input) do
+                {:ok, text} ->
+                  text
+
+                {:error, _reason} ->
+                  Logger.warning("tool dispatch failed", tool: name)
+                  "Error: tool execution failed"
+              end
           end
 
         %{type: :tool_result, tool_use_id: id, content: result_text}

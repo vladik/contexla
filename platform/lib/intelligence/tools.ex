@@ -4,6 +4,11 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
   Provides tool specs (for LLM context) and dispatch (for executing tool calls).
   Used by Intelligence.Runner, AgentLive, background agents, and McpController.
+
+  Tool names exposed to providers use the double-underscore alias convention:
+  dots and slashes in canonical IDs are replaced with __ (e.g. website_health.get_status
+  becomes website_health__get_status). Canonical IDs are preserved internally, in
+  stored approvals, runs, audit, and all Application APIs.
   """
 
   alias Contexla.Platform.{Operations, Applications, Connections, Tools}
@@ -13,45 +18,35 @@ defmodule Contexla.Platform.Intelligence.Tools do
   alias Contexla.Platform.BundleRegistry
 
   @doc """
-  Returns all tool specs for the given ctx.
+  Returns all tool specs for the given ctx with exposed alias names.
   Format: [%{name: string, description: string, input_schema: map}]
   """
   @spec specs(UserContext.t()) :: [map()]
   def specs(%UserContext{}) do
-    platform_specs() ++ application_specs() ++ tool_package_specs()
+    raw_specs()
+    |> Enum.map(fn spec -> %{spec | name: to_alias(spec.name)} end)
   end
 
   @doc """
-  Dispatches a tool call by name. Returns {:ok, result_text} or {:error, error_text}.
-  The result text is formatted for LLM consumption as a tool_result content block.
+  Dispatches a tool call by exposed alias name. Looks up the canonical ID from the
+  full catalog before dispatching — unadvertised canonical names are never accepted.
+  Returns {:ok, result_text} or {:error, error_text}.
   """
   @spec dispatch(UserContext.t(), String.t(), map()) :: {:ok, String.t()} | {:error, String.t()}
-  def dispatch(%UserContext{} = ctx, name, input) do
-    case name do
-      "contexla.list_instances" ->
-        list_instances(ctx)
+  def dispatch(%UserContext{} = ctx, alias_name, input) do
+    alias_map = Map.new(raw_specs(), fn spec -> {to_alias(spec.name), spec.name} end)
 
-      "contexla.list_connections" ->
-        list_connections()
-
-      "contexla.get_invocation" ->
-        get_invocation(ctx, Map.get(input, "invocation_id"))
-
-      "contexla.get_approval" ->
-        get_approval(Map.get(input, "request_id"))
-
-      "contexla.get_operation_run" ->
-        get_operation_run(ctx, Map.get(input, "run_id"))
-
-      _ ->
-        case parse_name(name) do
-          {:tool, tool_id, op} -> invoke_tool_package(ctx, tool_id, op, input)
-          :application_operation -> invoke_app_operation(ctx, name, input)
-        end
+    case Map.fetch(alias_map, alias_name) do
+      {:ok, canonical} -> dispatch_canonical(ctx, canonical, input)
+      :error -> {:error, "Unknown tool: #{alias_name}"}
     end
   end
 
-  # --- Specs ---
+  # --- Raw specs (canonical names) ---
+
+  defp raw_specs do
+    platform_specs() ++ application_specs() ++ tool_package_specs()
+  end
 
   defp platform_specs do
     [
@@ -165,7 +160,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
         input_schema =
           (op_schema[:input_schema] || %{})
           |> strip_operation_field()
-          |> with_optional_instance_id()
+          |> with_instance_id()
 
         %{
           name: "#{definition.id}/#{op_name}",
@@ -178,7 +173,32 @@ defmodule Contexla.Platform.Intelligence.Tools do
     _ -> []
   end
 
-  # --- Dispatch ---
+  # --- Canonical dispatch ---
+
+  defp dispatch_canonical(%UserContext{} = ctx, name, input) do
+    case name do
+      "contexla.list_instances" ->
+        list_instances(ctx)
+
+      "contexla.list_connections" ->
+        list_connections(ctx)
+
+      "contexla.get_invocation" ->
+        get_invocation(ctx, Map.get(input, "invocation_id"))
+
+      "contexla.get_approval" ->
+        get_approval(ctx, Map.get(input, "request_id"))
+
+      "contexla.get_operation_run" ->
+        get_operation_run(ctx, Map.get(input, "run_id"))
+
+      _ ->
+        case parse_name(name) do
+          {:tool, tool_id, op} -> invoke_tool_package(ctx, tool_id, op, input)
+          :application_operation -> invoke_app_operation(ctx, name, input)
+        end
+    end
+  end
 
   defp list_instances(%UserContext{} = ctx) do
     instances = Applications.list_navigation_instances(ctx)
@@ -195,7 +215,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
     {:ok, text}
   end
 
-  defp list_connections do
+  defp list_connections(%UserContext{}) do
     connections = Connections.list_connections()
 
     text =
@@ -255,10 +275,10 @@ defmodule Contexla.Platform.Intelligence.Tools do
     end
   end
 
-  defp get_approval(nil), do: {:error, "Missing required argument: request_id"}
+  defp get_approval(_ctx, nil), do: {:error, "Missing required argument: request_id"}
 
-  defp get_approval(request_id) do
-    case Approvals.get_request(request_id) do
+  defp get_approval(%UserContext{} = ctx, request_id) do
+    case Approvals.get_request(ctx, request_id) do
       {:ok, req} ->
         parts = ["id=#{req.id}", "status=#{req.status}", "operation_id=#{req.operation_id}"]
         parts = if req.run_id, do: parts ++ ["run_id=#{req.run_id}"], else: parts
@@ -304,39 +324,45 @@ defmodule Contexla.Platform.Intelligence.Tools do
     instance_id = Map.get(args, "instance_id")
     input = Map.drop(args, ["instance_id"])
 
-    if is_nil(instance_id) do
-      {:error, "Missing required argument: instance_id"}
-    else
-      result =
-        Operations.invoke(ctx, instance_id, op_id, input,
-          transport: :command,
-          approved: false
-        )
+    cond do
+      is_nil(instance_id) ->
+        {:error, "Missing required argument: instance_id"}
 
-      case result do
-        {:error, {:approval_required, _}} ->
-          case Approvals.create_request(%{
-                 requested_by_user_id: ctx.user.id,
-                 instance_id: instance_id,
-                 operation_id: op_id,
-                 input: input
-               }) do
-            {:ok, req} ->
-              text =
-                "Operation '#{op_id}' requires human approval.\n" <>
-                  "approval_request_id=#{req.id}\n" <>
-                  "A human must approve this in the Contexla approval queue.\n" <>
-                  "Call contexla.get_approval with this request_id to check the decision."
+      not valid_uuid?(instance_id) ->
+        {:error,
+         "Invalid instance_id format. Call contexla__list_instances to get valid IDs, then retry with an ID from that list."}
 
-              {:ok, text}
+      true ->
+        result =
+          Operations.invoke(ctx, instance_id, op_id, input,
+            transport: :command,
+            approved: false
+          )
 
-            {:error, _} ->
-              {:error, "Failed to create approval request for '#{op_id}'"}
-          end
+        case result do
+          {:error, {:approval_required, _}} ->
+            case Approvals.create_request(%{
+                   requested_by_user_id: ctx.user.id,
+                   instance_id: instance_id,
+                   operation_id: op_id,
+                   input: input
+                 }) do
+              {:ok, req} ->
+                text =
+                  "Operation '#{op_id}' requires human approval.\n" <>
+                    "approval_request_id=#{req.id}\n" <>
+                    "A human must approve this in the Contexla approval queue.\n" <>
+                    "Call contexla__get_approval with this request_id to check the decision."
 
-        other ->
-          text_from_run(other)
-      end
+                {:ok, text}
+
+              {:error, _} ->
+                {:error, "Failed to create approval request for '#{op_id}'"}
+            end
+
+          other ->
+            text_from_run(other)
+        end
     end
   end
 
@@ -349,41 +375,30 @@ defmodule Contexla.Platform.Intelligence.Tools do
         instance_id = Map.get(args, "instance_id")
         input = args |> Map.drop(["instance_id"]) |> Map.put("operation", operation)
 
-        resolved_id =
-          cond do
-            valid_uuid?(instance_id) -> instance_id
-            true -> auto_instance_id(ctx)
-          end
+        if not valid_uuid?(instance_id) do
+          {:error,
+           "Missing or invalid instance_id. Call contexla__list_instances to get valid IDs, then retry with an ID from that list."}
+        else
+          try do
+            case Services.request_tool(
+                   ctx.user.id,
+                   instance_id,
+                   definition.id,
+                   definition.version,
+                   input
+                 ) do
+              {:ok, invocation} ->
+                poll_invocation(ctx, invocation.id, deadline())
 
-        cond do
-          is_nil(resolved_id) ->
-            {:error, "No application instances found. Create one at /applications/new first."}
+              {:error, {:version_mismatch, actual, _}} ->
+                {:error, "Tool version mismatch: registry has v#{actual}"}
 
-          not valid_uuid?(resolved_id) ->
-            {:error,
-             "'#{resolved_id}' is not a valid instance ID. Call contexla.list_instances to get the actual IDs, then retry with a real one from that list."}
-
-          true ->
-            try do
-              case Services.request_tool(
-                     ctx.user.id,
-                     resolved_id,
-                     definition.id,
-                     definition.version,
-                     input
-                   ) do
-                {:ok, invocation} ->
-                  poll_invocation(ctx, invocation.id, deadline())
-
-                {:error, {:version_mismatch, actual, _}} ->
-                  {:error, "Tool version mismatch: registry has v#{actual}"}
-
-                {:error, reason} ->
-                  {:error, "Tool error: #{format_error(reason)}"}
-              end
-            rescue
-              _e -> {:error, "Tool invocation failed"}
+              {:error, reason} ->
+                {:error, "Tool error: #{format_error(reason)}"}
             end
+          rescue
+            _e -> {:error, "Tool invocation failed"}
+          end
         end
 
       {:error, :not_found} ->
@@ -425,6 +440,10 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
   defp deadline, do: System.monotonic_time(:millisecond) + @tool_poll_timeout_ms
 
+  # --- Helpers ---
+
+  defp to_alias(name), do: String.replace(name, ~r/[.\/]/, "__")
+
   defp valid_uuid?(id) when is_binary(id),
     do: String.match?(id, ~r/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
 
@@ -446,8 +465,6 @@ defmodule Contexla.Platform.Intelligence.Tools do
     {:error, "Operation error: #{format_error(reason)}"}
   end
 
-  # --- Helpers ---
-
   defp parse_name(name) do
     case String.split(name, "/", parts: 2) do
       [tool_id, op] when op != "" -> {:tool, tool_id, op}
@@ -459,7 +476,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
     id_prop = %{
       "instance_id" => %{
         "type" => "string",
-        "description" => "Application Instance ID (from contexla.list_instances)"
+        "description" => "Application Instance ID (from contexla__list_instances)"
       }
     }
 
@@ -470,27 +487,6 @@ defmodule Contexla.Platform.Intelligence.Tools do
       "properties" => Map.merge(id_prop, existing_props),
       "required" => ["instance_id" | Enum.reject(existing_required, &(&1 == "instance_id"))]
     })
-  end
-
-  defp with_optional_instance_id(schema) do
-    id_prop = %{
-      "instance_id" => %{
-        "type" => "string",
-        "description" =>
-          "Application Instance ID. Optional — if omitted, an available instance is selected automatically."
-      }
-    }
-
-    existing_props = Map.get(schema, "properties", %{})
-
-    Map.merge(schema, %{"properties" => Map.merge(id_prop, existing_props)})
-  end
-
-  defp auto_instance_id(%UserContext{} = ctx) do
-    case Applications.list_navigation_instances(ctx) do
-      [instance | _] -> instance.id
-      [] -> nil
-    end
   end
 
   defp strip_operation_field(schema) do
