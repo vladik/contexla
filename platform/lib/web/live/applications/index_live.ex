@@ -416,19 +416,19 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
             :for={{group, group_idx} <- Enum.with_index(@display_groups)}
             class="mb-4 overflow-hidden rounded-2xl border border-border bg-surface"
           >
-            <div class="flex items-center justify-between border-b border-border px-4 py-3 sm:px-5">
+            <div class="group/header flex items-center justify-between border-b border-border px-4 py-3 sm:px-5">
               <div class="flex items-center gap-2.5">
                 <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary">
                   <.icon name={group.app_icon} class="size-4" />
                 </span>
                 <h2 class="text-sm font-semibold text-text">{group.app_name}</h2>
               </div>
-              <div :if={not @is_filtering} class="flex items-center gap-0.5">
+              <div :if={not @is_filtering} class="flex items-center gap-0">
                 <button
                   :if={group_idx > 0}
                   phx-click="move_group_up"
                   phx-value-app_id={group.app_id}
-                  class="rounded p-1 text-text-muted hover:bg-surface-raised hover:text-text"
+                  class="rounded p-1 text-text-muted opacity-0 transition-opacity group-hover/header:opacity-100"
                   aria-label="Move group up"
                 >
                   <.icon name="hero-chevron-up" class="size-4" />
@@ -437,7 +437,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                   :if={group_idx < length(@display_groups) - 1}
                   phx-click="move_group_down"
                   phx-value-app_id={group.app_id}
-                  class="rounded p-1 text-text-muted hover:bg-surface-raised hover:text-text"
+                  class="rounded p-1 text-text-muted opacity-0 transition-opacity group-hover/header:opacity-100"
                   aria-label="Move group down"
                 >
                   <.icon name="hero-chevron-down" class="size-4" />
@@ -448,15 +448,15 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
             <div class="divide-y divide-border">
               <div
                 :for={{instance, inst_idx} <- Enum.with_index(group.instances)}
-                class="flex items-center gap-1 px-3 py-2 sm:px-4"
+                class="group/row flex items-center gap-1 px-3 py-2 sm:px-4"
               >
-                <div :if={not @is_filtering} class="flex shrink-0 flex-col gap-0.5">
+                <div :if={not @is_filtering} class="flex shrink-0 flex-col gap-0 opacity-0 transition-opacity group-hover/row:opacity-100">
                   <button
                     :if={inst_idx > 0}
                     phx-click="move_instance_up"
                     phx-value-instance_id={instance.id}
                     phx-value-app_id={group.app_id}
-                    class="rounded p-0.5 text-text-muted hover:bg-surface-raised hover:text-text"
+                    class="text-text-muted"
                     aria-label="Move instance up"
                   >
                     <.icon name="hero-chevron-up" class="size-3.5" />
@@ -466,7 +466,7 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                     phx-click="move_instance_down"
                     phx-value-instance_id={instance.id}
                     phx-value-app_id={group.app_id}
-                    class="rounded p-0.5 text-text-muted hover:bg-surface-raised hover:text-text"
+                    class="text-text-muted"
                     aria-label="Move instance down"
                   >
                     <.icon name="hero-chevron-down" class="size-3.5" />
@@ -474,21 +474,25 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
                 </div>
                 <a
                   href={"/applications/#{instance.id}"}
-                  class="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-lg px-2 py-1.5 transition hover:bg-surface-raised"
+                  class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5"
                 >
-                  <div class="min-w-0">
-                    <p class="truncate text-sm font-medium text-text">{instance.name}</p>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p class="truncate text-sm font-medium text-text">{instance.name}</p>
+                      <% tags = Map.get(@instance_tags, instance.id, []) %>
+                      <div :if={tags != []} class="flex flex-wrap items-center gap-1">
+                        <.badge :for={tag <- Enum.take(tags, 3)} variant="neutral">{tag.name}</.badge>
+                        <.badge :if={length(tags) > 3} variant="neutral">
+                          +{length(tags) - 3} more
+                        </.badge>
+                      </div>
+                    </div>
                     <p
                       :if={instance.description && instance.description != ""}
                       class="mt-0.5 truncate text-xs text-text-muted"
                     >
                       {instance.description}
                     </p>
-                  </div>
-                  <% tags = Map.get(@instance_tags, instance.id, []) %>
-                  <div :if={tags != []} class="flex shrink-0 flex-wrap items-center gap-1">
-                    <.badge :for={tag <- Enum.take(tags, 3)} variant="neutral">{tag.name}</.badge>
-                    <.badge :if={length(tags) > 3} variant="neutral">+{length(tags) - 3} more</.badge>
                   </div>
                   <.icon name="hero-chevron-right" class="size-4 shrink-0 text-text-muted" />
                 </a>
