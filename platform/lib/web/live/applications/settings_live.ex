@@ -273,16 +273,34 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
 
   @impl true
   def handle_event("save", %{"instance" => attrs}, socket) do
-    case Applications.update_instance_settings(
-           socket.assigns.current_user_context,
-           socket.assigns.instance.id,
-           attrs
-         ) do
+    ctx = socket.assigns.current_user_context
+
+    case Applications.update_instance_settings(ctx, socket.assigns.instance.id, attrs) do
       {:ok, instance} ->
-        {:noreply,
-         socket
-         |> put_flash(:success, "Instance settings updated.")
-         |> redirect(to: "/applications/#{instance.id}/settings")}
+        current_ids = MapSet.new(socket.assigns.assigned_tags, & &1.id)
+        original_ids = socket.assigns.original_tag_ids
+
+        Enum.each(MapSet.difference(original_ids, current_ids), fn tag_id ->
+          Categorization.remove_tag(ctx, "application_instance", instance.id, tag_id)
+        end)
+
+        tag_errors =
+          MapSet.difference(current_ids, original_ids)
+          |> Enum.reduce([], fn tag_id, errs ->
+            case Categorization.assign_tag(ctx, "application_instance", instance.id, tag_id) do
+              {:ok, _} -> errs
+              {:error, reason} -> [reason | errs]
+            end
+          end)
+
+        socket =
+          if tag_errors == [] do
+            put_flash(socket, :success, "Instance settings updated.")
+          else
+            put_flash(socket, :error, "Settings saved but some tag changes failed.")
+          end
+
+        {:noreply, redirect(socket, to: "/applications/#{instance.id}/settings")}
 
       {:error, changeset} ->
         {:noreply, assign(socket, :form, to_form(changeset, as: :instance))}
@@ -309,23 +327,23 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   def handle_event("assign_tag", %{"tag_id" => tag_id}, socket) do
     case Ecto.UUID.cast(tag_id) do
       {:ok, _} ->
-        ctx = socket.assigns.current_user_context
-        instance = socket.assigns.instance
+        if length(socket.assigns.assigned_tags) >= 20 do
+          {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
+        else
+          case Enum.find(socket.assigns.catalog_tags, &(&1.id == tag_id)) do
+            nil ->
+              {:noreply, socket}
 
-        case Categorization.assign_tag(ctx, "application_instance", instance.id, tag_id) do
-          {:ok, _tag} ->
-            {:noreply,
-             socket
-             |> assign(:catalog_open, false)
-             |> load_tags()
-             |> assign(:tag_filter, "")
-             |> apply_tag_filter()}
+            tag ->
+              updated = socket.assigns.assigned_tags ++ [tag]
 
-          {:error, :tag_limit_exceeded} ->
-            {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
-
-          {:error, _} ->
-            {:noreply, put_flash(socket, :error, "Could not assign tag.")}
+              {:noreply,
+               socket
+               |> assign(:assigned_tags, updated)
+               |> assign(:catalog_open, false)
+               |> assign(:tag_filter, "")
+               |> apply_tag_filter()}
+          end
         end
 
       :error ->
@@ -337,16 +355,13 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   def handle_event("remove_catalog_tag", %{"tag_id" => tag_id}, socket) do
     case Ecto.UUID.cast(tag_id) do
       {:ok, _} ->
-        ctx = socket.assigns.current_user_context
-        instance = socket.assigns.instance
+        updated = Enum.reject(socket.assigns.assigned_tags, &(&1.id == tag_id))
 
-        case Categorization.remove_tag(ctx, "application_instance", instance.id, tag_id) do
-          :ok ->
-            {:noreply, socket |> load_tags() |> assign(:tag_filter, "") |> apply_tag_filter()}
-
-          {:error, _} ->
-            {:noreply, put_flash(socket, :error, "Could not remove tag.")}
-        end
+        {:noreply,
+         socket
+         |> assign(:assigned_tags, updated)
+         |> assign(:tag_filter, "")
+         |> apply_tag_filter()}
 
       :error ->
         {:noreply, socket}
@@ -360,27 +375,42 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
         {:noreply, socket}
 
       _trimmed ->
-        ctx = socket.assigns.current_user_context
-        instance = socket.assigns.instance
+        if length(socket.assigns.assigned_tags) >= 20 do
+          {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
+        else
+          ctx = socket.assigns.current_user_context
 
-        case Categorization.create_and_assign_tag(ctx, "application_instance", instance.id, name) do
-          {:ok, _tag} ->
-            {:noreply,
-             socket
-             |> assign(:catalog_open, false)
-             |> load_tags()
-             |> assign(:tag_filter, "")
-             |> apply_tag_filter()}
+          case Categorization.ensure_tag(ctx, name) do
+            {:ok, tag} ->
+              already_assigned = Enum.any?(socket.assigns.assigned_tags, &(&1.id == tag.id))
 
-          {:error, :tag_limit_exceeded} ->
-            {:noreply, put_flash(socket, :error, "This instance already has 20 tags.")}
+              updated_assigned =
+                if already_assigned,
+                  do: socket.assigns.assigned_tags,
+                  else: socket.assigns.assigned_tags ++ [tag]
 
-          {:error, cs} when is_struct(cs, Ecto.Changeset) ->
-            msg = Enum.map_join(cs.errors, ", ", fn {f, {m, _}} -> "#{f}: #{m}" end)
-            {:noreply, put_flash(socket, :error, "Invalid tag: #{msg}")}
+              already_in_catalog = Enum.any?(socket.assigns.catalog_tags, &(&1.id == tag.id))
 
-          {:error, _} ->
-            {:noreply, put_flash(socket, :error, "Could not create tag.")}
+              updated_catalog =
+                if already_in_catalog,
+                  do: socket.assigns.catalog_tags,
+                  else: socket.assigns.catalog_tags ++ [tag]
+
+              {:noreply,
+               socket
+               |> assign(:catalog_tags, updated_catalog)
+               |> assign(:assigned_tags, updated_assigned)
+               |> assign(:catalog_open, false)
+               |> assign(:tag_filter, "")
+               |> apply_tag_filter()}
+
+            {:error, cs} when is_struct(cs, Ecto.Changeset) ->
+              msg = Enum.map_join(cs.errors, ", ", fn {f, {m, _}} -> "#{f}: #{m}" end)
+              {:noreply, put_flash(socket, :error, "Invalid tag: #{msg}")}
+
+            {:error, _} ->
+              {:noreply, put_flash(socket, :error, "Could not create tag.")}
+          end
         end
     end
   end
@@ -413,6 +443,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
 
     socket
     |> assign(:assigned_tags, assigned)
+    |> assign(:original_tag_ids, MapSet.new(assigned, & &1.id))
     |> assign(:catalog_tags, catalog)
   end
 

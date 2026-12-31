@@ -113,38 +113,26 @@ defmodule Contexla.UI.Kit.TagInput do
         </span>
 
         <div class="relative min-w-[8rem] flex-1">
-          <div class="flex items-center">
-            <form
-              id={"#{@id}-filter-form"}
-              phx-change="filter_catalog_tags"
-              phx-submit="submit_catalog_tag"
+          <form
+            id={"#{@id}-filter-form"}
+            phx-change="filter_catalog_tags"
+            phx-submit="submit_catalog_tag"
+            phx-target={@target}
+          >
+            <input
+              id={"#{@id}-filter"}
+              type="text"
+              name="filter"
+              value={@filter_value}
+              placeholder={if @assigned_tags == [], do: @placeholder, else: "Add a tag…"}
+              phx-debounce="150"
+              phx-keydown="dismiss_catalog_tags"
+              phx-key="Escape"
               phx-target={@target}
-              class="flex-1"
-            >
-              <input
-                id={"#{@id}-filter"}
-                type="text"
-                name="filter"
-                value={@filter_value}
-                placeholder={if @assigned_tags == [], do: @placeholder, else: "Add a tag…"}
-                phx-debounce="150"
-                phx-keydown="dismiss_catalog_tags"
-                phx-key="Escape"
-                phx-target={@target}
-                autocomplete="off"
-                class="w-full bg-transparent text-sm text-text outline-none placeholder:text-text-muted"
-              />
-            </form>
-            <button
-              type="button"
-              phx-click="toggle_catalog_tags"
-              phx-target={@target}
-              class="ml-1 shrink-0 text-text-muted hover:text-text focus:outline-none"
-              aria-label="Show tag suggestions"
-            >
-              <.icon name="hero-chevron-down" class="size-3.5" />
-            </button>
-          </div>
+              autocomplete="off"
+              class="w-full bg-transparent text-sm text-text outline-none placeholder:text-text-muted"
+            />
+          </form>
 
           <div
             :if={show_dropdown?(@open, @filter_value)}

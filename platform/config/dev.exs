@@ -20,10 +20,16 @@ config :contexla, Contexla.Platform.Repo,
 config :contexla, Contexla.Platform.Web.Endpoint,
   # Binding to loopback ipv4 address prevents access from other machines.
   # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.
-  http: [ip: {127, 0, 0, 1}, thousand_island_options: [silent_terminate_on_error: true]],
+  http: [
+    ip: {127, 0, 0, 1},
+    thousand_island_options: [
+      silent_terminate_on_error: true,
+      transport_options: [keepalive: true, nodelay: true]
+    ]
+  ],
   check_origin: false,
   code_reloader: true,
-  reloadable_apps: [:contexla, :contexla_website_health, :contexla_content_feeder],
+  reloadable_apps: [:contexla],
   debug_errors: true,
   secret_key_base: "Z3Od/0iRO19v6aUaUl/CIDFNo8SgNvcejwGVFfDhF5WEAa8CwDWtPKiKrn1qMkLF",
   watchers: [
@@ -74,8 +80,7 @@ config :phoenix_live_view,
   # Changing this configuration will require mix clean and a full recompile.
   debug_heex_annotations: true,
   debug_attributes: true,
-  # Enable helpful, but potentially expensive runtime checks
-  enable_expensive_runtime_checks: true
+  enable_expensive_runtime_checks: false
 
 # Packages (applications, connectors, tools) are registered via environment variables.
 # Use scripts/dev.ps1 to compile all packages and start the platform in one command.

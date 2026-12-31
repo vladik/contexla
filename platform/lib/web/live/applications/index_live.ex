@@ -381,15 +381,6 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
               selected_values={@tag_filter_ids}
               event="filter_tags_changed"
             />
-            <UIButton.button
-              :if={@tag_filter_ids != []}
-              type="button"
-              phx-click="clear_filters"
-              variant="ghost"
-              size="sm"
-            >
-              Clear
-            </UIButton.button>
           </div>
 
           <%!-- Empty state: no instances at all --%>

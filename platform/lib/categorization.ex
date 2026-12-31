@@ -183,6 +183,13 @@ defmodule Contexla.Platform.Categorization do
   def create_and_assign_tag(%UserContext{}, _resource_type, _resource_id, _name),
     do: {:error, :unauthorized}
 
+  @doc "Finds or creates a catalog tag by name without assigning it to any resource."
+  def ensure_tag(%UserContext{user: %User{}} = ctx, name) do
+    find_or_create_tag(ctx, name)
+  end
+
+  def ensure_tag(%UserContext{}, _name), do: {:error, :unauthorized}
+
   # ── Private helpers ──────────────────────────────────────────────────────────
 
   defp validate_resource_type(type) when type in @supported_types, do: :ok
