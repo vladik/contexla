@@ -11,13 +11,24 @@ defmodule Contexla.Platform.Intelligence.Turn do
     belongs_to :agent_session, Session
     field :role, :string
     field :content, :string
-    timestamps(type: :utc_datetime, updated_at: false)
+    field :status, :string, default: "completed"
+    timestamps(type: :utc_datetime)
   end
 
   def changeset(turn, attrs) do
     turn
-    |> cast(attrs, [:agent_session_id, :role, :content])
-    |> validate_required([:agent_session_id, :role, :content])
+    |> cast(attrs, [:agent_session_id, :role, :content, :status])
+    |> validate_required([:agent_session_id, :role, :status])
     |> validate_inclusion(:role, ["user", "assistant"])
+    |> validate_inclusion(:status, ["pending", "completed", "interrupted"])
+    |> validate_content_when_completed()
+  end
+
+  defp validate_content_when_completed(changeset) do
+    if get_field(changeset, :status) == "completed" do
+      validate_required(changeset, [:content])
+    else
+      changeset
+    end
   end
 end

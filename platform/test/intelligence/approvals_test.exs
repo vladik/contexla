@@ -1,7 +1,10 @@
 defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
-  alias Contexla.Platform.Intelligence.Approvals
+  alias Contexla.Platform.Intelligence.{Approvals, Sessions}
+  alias Contexla.Platform.{Applications, Operations}
+  alias Contexla.Platform.Operations.Run
+  alias Contexla.Platform.Identity.User
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
   setup do
@@ -221,6 +224,123 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
     } do
       {:ok, _} = Approvals.reject(ctx, req.id)
       assert {:error, :not_found} = Approvals.approve(other_ctx, req.id)
+    end
+  end
+
+  describe "approve/2 — execution outcomes" do
+    test "unreachable instance records execution_failed note", %{admin_ctx: admin_ctx, req: req} do
+      # req.instance_id is a generated UUID with no matching DB row — execute_approved fails.
+      {:ok, approved} = Approvals.approve(admin_ctx, req.id)
+
+      assert approved.status == "approved"
+      assert approved.run_id == nil
+      assert approved.execution_note == "execution_failed"
+    end
+
+    test "deactivated requester skips execution and records note", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx,
+      iid: iid
+    } do
+      {:ok, req2} =
+        Approvals.create_request(ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
+
+      Repo.update!(User.deactivate_changeset(ctx.user))
+
+      {:ok, approved} = Approvals.approve(admin_ctx, req2.id)
+
+      assert approved.status == "approved"
+      assert approved.run_id == nil
+      assert approved.execution_note == "requester_deactivated"
+    end
+
+    test "turn_id correlation is stored on approval request when provided", %{ctx: ctx, iid: iid} do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "anthropic", model: "claude-3-5-haiku"})
+
+      {:ok, turn} = Sessions.append_turn(session.id, "user", "run something that needs approval")
+
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: iid,
+          operation_id: "test.op",
+          input: %{},
+          turn_id: turn.id
+        })
+
+      assert req.turn_id == turn.id
+    end
+  end
+
+  describe "approve/2 — with real executable operation" do
+    setup %{ctx: ctx, admin_ctx: admin_ctx} do
+      {:ok, instance} =
+        Applications.create_instance(admin_ctx, %{
+          "application_id" => "com.contexla.test.application",
+          "name" => "Approval Test Instance",
+          "config" => %{}
+        })
+
+      {:ok, real_req} =
+        Approvals.create_request(ctx, %{
+          instance_id: instance.id,
+          operation_id: "test.approved",
+          input: %{}
+        })
+
+      %{instance: instance, real_req: real_req}
+    end
+
+    test "approve executes operation and records run_id", %{admin_ctx: admin_ctx, real_req: real_req} do
+      {:ok, approved} = Approvals.approve(admin_ctx, real_req.id)
+
+      assert approved.status == "approved"
+      assert approved.run_id != nil
+      assert approved.execution_note == nil
+    end
+
+    test "audit: invoked_by_user_id = requester, approved_by_user_id = approver", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx,
+      real_req: real_req
+    } do
+      {:ok, approved} = Approvals.approve(admin_ctx, real_req.id)
+
+      assert approved.run_id != nil
+      run = Repo.get!(Run, approved.run_id)
+      assert run.invoked_by_user_id == ctx.user.id
+      assert run.approved_by_user_id == admin_ctx.user.id
+      assert run.approval_required == true
+    end
+
+    test "concurrent approve/approve: exactly one execution", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx,
+      real_req: real_req,
+      instance: instance
+    } do
+      task1 = Task.async(fn -> Approvals.approve(admin_ctx, real_req.id) end)
+      task2 = Task.async(fn -> Approvals.approve(admin_ctx, real_req.id) end)
+
+      result1 = Task.await(task1)
+      result2 = Task.await(task2)
+
+      results = [result1, result2]
+      assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+      assert Enum.count(results, &match?({:error, {:already_resolved, "approved"}}, &1)) == 1
+
+      runs =
+        Repo.all(
+          from r in Run,
+            where:
+              r.operation_id == "test.approved" and
+                r.application_instance_id == ^instance.id
+        )
+
+      assert length(runs) == 1
+      [run] = runs
+      assert run.invoked_by_user_id == ctx.user.id
+      assert run.approved_by_user_id == admin_ctx.user.id
     end
   end
 

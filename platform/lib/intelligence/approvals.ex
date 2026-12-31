@@ -62,7 +62,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
           )
         end
 
-        {:ok, %{claimed_req | run_id: run_id}}
+        {:ok, %{claimed_req | run_id: run_id, execution_note: execution_note}}
 
       {0, _} ->
         describe_failed_claim(ctx, request_id)

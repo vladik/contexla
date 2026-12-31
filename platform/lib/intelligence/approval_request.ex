@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
   import Ecto.Changeset
 
   alias Contexla.Platform.Identity.User
-  alias Contexla.Platform.Intelligence.Session
+  alias Contexla.Platform.Intelligence.{Session, Turn}
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
@@ -11,6 +11,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
   schema "intelligence_approval_requests" do
     belongs_to :requested_by_user, User
     belongs_to :agent_session, Session
+    belongs_to :turn, Turn
     belongs_to :resolved_by_user, User
     field :instance_id, :binary_id
     field :operation_id, :string
@@ -27,6 +28,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
     |> cast(attrs, [
       :requested_by_user_id,
       :agent_session_id,
+      :turn_id,
       :instance_id,
       :operation_id,
       :input,

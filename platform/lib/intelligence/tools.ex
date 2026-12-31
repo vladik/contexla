@@ -284,6 +284,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
         parts = ["id=#{req.id}", "status=#{req.status}", "operation_id=#{req.operation_id}"]
         parts = if req.run_id, do: parts ++ ["run_id=#{req.run_id}"], else: parts
         parts = if req.resolved_at, do: parts ++ ["resolved_at=#{req.resolved_at}"], else: parts
+        parts = if req.execution_note, do: parts ++ ["execution_note=#{req.execution_note}"], else: parts
         {:ok, Enum.join(parts, "\n")}
 
       {:error, :not_found} ->
@@ -323,6 +324,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
   defp invoke_app_operation(%UserContext{} = ctx, op_id, args, opts) do
     session_id = Keyword.get(opts, :session_id)
+    turn_id = Keyword.get(opts, :turn_id)
     instance_id = Map.get(args, "instance_id")
     input = Map.drop(args, ["instance_id"])
 
@@ -345,9 +347,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
           {:error, {:approval_required, _}} ->
             attrs =
               %{instance_id: instance_id, operation_id: op_id, input: input}
-              |> then(fn a ->
-                if session_id, do: Map.put(a, :agent_session_id, session_id), else: a
-              end)
+              |> then(fn a -> if session_id, do: Map.put(a, :agent_session_id, session_id), else: a end)
+              |> then(fn a -> if turn_id, do: Map.put(a, :turn_id, turn_id), else: a end)
 
             case Approvals.create_request(ctx, attrs) do
               {:ok, req} ->

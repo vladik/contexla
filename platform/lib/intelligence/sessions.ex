@@ -43,8 +43,44 @@ defmodule Contexla.Platform.Intelligence.Sessions do
           {:ok, Turn.t()} | {:error, Ecto.Changeset.t()}
   def append_turn(session_id, role, content) do
     %Turn{}
-    |> Turn.changeset(%{agent_session_id: session_id, role: role, content: content})
+    |> Turn.changeset(%{agent_session_id: session_id, role: role, content: content, status: "completed"})
     |> Repo.insert()
+  end
+
+  @doc "Creates a placeholder turn in pending status. Call complete_turn/2 when the response is ready."
+  @spec begin_turn(binary(), String.t()) :: {:ok, Turn.t()} | {:error, Ecto.Changeset.t()}
+  def begin_turn(session_id, role) do
+    %Turn{}
+    |> Turn.changeset(%{agent_session_id: session_id, role: role, status: "pending"})
+    |> Repo.insert()
+  end
+
+  @doc "Atomically marks a pending turn as completed with its final content."
+  @spec complete_turn(binary(), String.t()) :: {:ok, Turn.t()} | {:error, term()}
+  def complete_turn(turn_id, content) do
+    case Repo.get(Turn, turn_id) do
+      nil -> {:error, :not_found}
+      turn -> turn |> Turn.changeset(%{status: "completed", content: content}) |> Repo.update()
+    end
+  end
+
+  @doc "Marks a pending turn as interrupted with an explanatory message."
+  @spec interrupt_turn(binary(), String.t()) :: {:ok, Turn.t()} | {:error, term()}
+  def interrupt_turn(turn_id, content) do
+    case Repo.get(Turn, turn_id) do
+      nil -> {:error, :not_found}
+      turn -> turn |> Turn.changeset(%{status: "interrupted", content: content}) |> Repo.update()
+    end
+  end
+
+  @doc "Returns the most recent pending assistant turn for the session, or nil if none."
+  @spec get_pending_assistant_turn(binary()) :: Turn.t() | nil
+  def get_pending_assistant_turn(session_id) do
+    Turn
+    |> where([t], t.agent_session_id == ^session_id and t.role == "assistant" and t.status == "pending")
+    |> order_by([t], desc: t.inserted_at)
+    |> limit(1)
+    |> Repo.one()
   end
 
   @spec set_title(Session.t(), String.t()) :: {:ok, Session.t()} | {:error, Ecto.Changeset.t()}
