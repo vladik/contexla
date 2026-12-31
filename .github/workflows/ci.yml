@@ -133,6 +133,12 @@ jobs:
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
       - run: mix test
+      - name: Pre-download Tailwind binary
+        run: |
+          mkdir -p _build
+          curl -fsSL "https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.0/tailwindcss-linux-x64" \
+            -o "_build/tailwind-linux-x64-4.3.0"
+          chmod +x "_build/tailwind-linux-x64-4.3.0"
       - run: mix assets.setup
       - run: mix assets.deploy
 
@@ -174,6 +180,12 @@ jobs:
           otp-version: "27"
           elixir-version: "1.20.2"
       - run: mix deps.get --only prod
+      - name: Pre-download Tailwind binary
+        run: |
+          mkdir -p _build
+          curl -fsSL "https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.0/tailwindcss-linux-x64" \
+            -o "_build/tailwind-linux-x64-4.3.0"
+          chmod +x "_build/tailwind-linux-x64-4.3.0"
       - run: mix assets.setup
       - run: mix assets.deploy
       - run: mix release contexla --overwrite
