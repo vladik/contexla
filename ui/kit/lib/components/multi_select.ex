@@ -5,6 +5,7 @@ defmodule Contexla.UI.Kit.MultiSelect do
 
   attr(:id, :string, required: true)
   attr(:label, :string, required: true)
+  attr(:icon, :string, default: nil)
   attr(:options, :list, default: [])
   # list of %{value: string, label: string}
   attr(:selected_values, :list, default: [])
@@ -23,6 +24,7 @@ defmodule Contexla.UI.Kit.MultiSelect do
     ~H"""
     <details id={@id} class="relative">
       <summary class="flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm transition-colors hover:bg-surface-raised [&::-webkit-details-marker]:hidden">
+        <.icon :if={@icon} name={@icon} class="size-4 shrink-0 text-text-muted" />
         <span class={if @selected_values == [], do: "text-text-muted", else: "font-medium text-text"}>
           {@label}
         </span>

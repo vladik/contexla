@@ -385,6 +385,25 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
     end
   end
 
+  @impl true
+  def handle_event("submit_catalog_tag", _params, socket) do
+    cond do
+      socket.assigns.tag_create_name != nil ->
+        handle_event(
+          "create_and_assign_tag",
+          %{"name" => socket.assigns.tag_create_name},
+          socket
+        )
+
+      socket.assigns.filtered_catalog_tags != [] ->
+        first = hd(socket.assigns.filtered_catalog_tags)
+        handle_event("assign_tag", %{"tag_id" => first.id}, socket)
+
+      true ->
+        {:noreply, socket}
+    end
+  end
+
   defp load_tags(socket) do
     ctx = socket.assigns.current_user_context
     instance = socket.assigns.instance

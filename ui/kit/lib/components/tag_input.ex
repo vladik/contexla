@@ -117,6 +117,7 @@ defmodule Contexla.UI.Kit.TagInput do
             <form
               id={"#{@id}-filter-form"}
               phx-change="filter_catalog_tags"
+              phx-submit="submit_catalog_tag"
               phx-target={@target}
               class="flex-1"
             >

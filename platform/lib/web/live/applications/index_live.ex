@@ -45,6 +45,11 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
   end
 
   @impl true
+  def handle_event("clear_search", _params, socket) do
+    {:noreply, socket |> assign(:search_text, "") |> apply_instance_filter()}
+  end
+
+  @impl true
   def handle_event("clear_filters", _params, socket) do
     {:noreply,
      socket
@@ -342,28 +347,42 @@ defmodule Contexla.Platform.Web.Applications.IndexLive do
         <div :if={@tab == :instances}>
           <%!-- Search + tag filter toolbar --%>
           <div class="mb-4 flex flex-wrap items-center gap-2">
-            <form id="instance-search-form" phx-change="search_changed" class="min-w-[12rem] flex-1">
-              <.input
+            <form
+              id="instance-search-form"
+              phx-change="search_changed"
+              class="relative min-w-[12rem] flex-1"
+            >
+              <input
                 id="instance-search"
-                type="search"
+                type="text"
                 name="search"
                 value={@search_text}
                 placeholder="Search instances…"
                 phx-debounce="200"
                 autocomplete="off"
-                class="block w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
+                class="block w-full rounded-lg border border-border bg-surface py-1.5 pl-3 pr-8 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none"
               />
+              <button
+                :if={@search_text != ""}
+                type="button"
+                phx-click="clear_search"
+                class="absolute inset-y-0 right-2 flex items-center text-text-muted hover:text-text focus:outline-none"
+                aria-label="Clear search"
+              >
+                <.icon name="hero-x-mark" class="size-4" />
+              </button>
             </form>
             <.multi_select
               :if={@filter_options != []}
               id="instance-tag-filter"
-              label="Tags"
+              label="Filter"
+              icon="hero-tag"
               options={@filter_options}
               selected_values={@tag_filter_ids}
               event="filter_tags_changed"
             />
             <UIButton.button
-              :if={@is_filtering}
+              :if={@tag_filter_ids != []}
               type="button"
               phx-click="clear_filters"
               variant="ghost"
