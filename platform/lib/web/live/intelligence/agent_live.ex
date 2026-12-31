@@ -119,25 +119,30 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     ctx = socket.assigns.current_user_context
     session_id = socket.assigns.session && socket.assigns.session.id
 
-    case Approvals.approve(ctx, id) do
-      {:ok, req} ->
-        req = Repo.preload(req, :operation_run)
-        continuation = approval_continuation(req)
+    with {:ok, req} <- Approvals.get_request(ctx, id),
+         :ok <- require_session_match(req, session_id),
+         {:ok, resolved} <- Approvals.approve(ctx, id) do
+      resolved = Repo.preload(resolved, :operation_run)
 
-        socket =
-          if session_id && req.agent_session_id == session_id do
-            {:ok, _} = Sessions.append_turn(session_id, "assistant", continuation)
-            turns = Sessions.list_turns(session_id)
+      {:ok, appended_turn} =
+        Sessions.append_turn(session_id, "assistant", approval_continuation(resolved))
 
-            socket
-            |> assign(:turns, turns)
-            |> maybe_continue_after_approve(turns)
-            |> push_event("scroll_bottom", %{})
-          else
-            socket
-          end
+      turns = Sessions.list_turns(session_id)
 
-        {:noreply, reload_approvals(socket)}
+      socket =
+        socket
+        |> assign(:turns, turns)
+        |> maybe_continue_after_approve(turns, appended_turn)
+        |> push_event("scroll_bottom", %{})
+
+      {:noreply, reload_approvals(socket)}
+    else
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Approval request not found.")}
+
+      {:error, :wrong_session} ->
+        {:noreply,
+         put_flash(socket, :error, "Approval request does not belong to this conversation.")}
 
       {:error, {:already_resolved, status}} ->
         {:noreply,
@@ -152,24 +157,30 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     ctx = socket.assigns.current_user_context
     session_id = socket.assigns.session && socket.assigns.session.id
 
-    case Approvals.reject(ctx, id) do
-      {:ok, req} ->
-        socket =
-          if session_id && req.agent_session_id == session_id do
-            {:ok, _} =
-              Sessions.append_turn(
-                session_id,
-                "assistant",
-                "The operation request was rejected and will not be executed."
-              )
+    with {:ok, req} <- Approvals.get_request(ctx, id),
+         :ok <- require_session_match(req, session_id),
+         {:ok, _resolved} <- Approvals.reject(ctx, id) do
+      {:ok, _} =
+        Sessions.append_turn(
+          session_id,
+          "assistant",
+          "Operation `#{req.operation_id}` was rejected and will not be executed."
+        )
 
-            turns = Sessions.list_turns(session_id)
-            socket |> assign(:turns, turns) |> push_event("scroll_bottom", %{})
-          else
-            socket
-          end
+      turns = Sessions.list_turns(session_id)
 
-        {:noreply, reload_approvals(socket)}
+      {:noreply,
+       socket
+       |> assign(:turns, turns)
+       |> push_event("scroll_bottom", %{})
+       |> reload_approvals()}
+    else
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Approval request not found.")}
+
+      {:error, :wrong_session} ->
+        {:noreply,
+         put_flash(socket, :error, "Approval request does not belong to this conversation.")}
 
       {:error, {:already_resolved, status}} ->
         {:noreply,
@@ -866,30 +877,28 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
   defp run_outcome(_), do: {:pending, nil, ""}
 
-  defp approval_continuation(%{operation_run: %{status: :succeeded}}) do
-    "The operation was approved and executed successfully."
+  defp approval_continuation(%{operation_id: op_id, operation_run: %{status: :succeeded}}) do
+    "Operation `#{op_id}` was approved and executed successfully. Continue with any remaining work."
   end
 
-  defp approval_continuation(%{operation_run: %{status: :failed}}) do
-    "The operation was approved, but the execution failed. Check the Activity page for details."
+  defp approval_continuation(%{operation_id: op_id, operation_run: %{status: :failed}}) do
+    "Operation `#{op_id}` was approved, but the execution failed. Check the Activity page for details. Continue with any remaining work."
   end
 
-  defp approval_continuation(%{operation_run: %{status: :running}}) do
-    "The operation was approved and is now running."
+  defp approval_continuation(%{operation_id: op_id, operation_run: %{status: :running}}) do
+    "Operation `#{op_id}` was approved and is now running."
   end
 
-  defp approval_continuation(%{execution_note: note}) when not is_nil(note) do
-    "The operation was approved, but I was unable to execute it: #{human_note(note)}."
+  defp approval_continuation(%{operation_id: op_id, execution_note: note})
+       when not is_nil(note) do
+    "Operation `#{op_id}` was approved, but could not be executed: #{human_note(note)}."
   end
 
-  defp approval_continuation(_), do: "The operation was approved."
+  defp approval_continuation(%{operation_id: op_id}), do: "Operation `#{op_id}` was approved."
 
-  @safe_param_names ~w[
-    body channel content count description destination endpoint
-    filename format from id interval kind label limit method mode
-    name operation path queue recipient resource role scope size
-    source subject table target template text title to type url
-  ]
+  # Conservative allowlist: only structural/metadata fields whose values cannot
+  # plausibly contain credentials, tokens, signed URLs, or personal data.
+  @safe_param_names ~w[count format id interval kind limit method mode name operation queue role scope size table type]
 
   defp param_display_value(key, _value) when key not in @safe_param_names, do: "[redacted]"
 
@@ -906,7 +915,14 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   defp param_display_value(_key, v) when is_map(v), do: "[#{map_size(v)} field(s)]"
   defp param_display_value(_key, _), do: "…"
 
-  defp maybe_continue_after_approve(socket, turns) do
+  defp require_session_match(%{agent_session_id: req_sid}, session_id) do
+    if session_id && req_sid == session_id, do: :ok, else: {:error, :wrong_session}
+  end
+
+  # continuation_turn is the outcome turn appended before this call. Its ID is used as
+  # turn_id so that any subsequent approval requests raised during continuation are
+  # correlated with this turn and their cards appear after the continuation response.
+  defp maybe_continue_after_approve(socket, turns, continuation_turn) do
     provider = socket.assigns.provider
     session = socket.assigns.session
 
@@ -917,15 +933,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
       ctx = socket.assigns.current_user_context
       lv_pid = self()
       history = build_message_history(turns)
-
-      last_user_turn_id =
-        turns
-        |> Enum.filter(&(&1.role == "user" && &1.status == "completed"))
-        |> List.last()
-        |> case do
-          nil -> nil
-          t -> t.id
-        end
+      turn_id = continuation_turn.id
 
       case Sessions.begin_turn(session_id, "assistant") do
         {:error, _} ->
@@ -950,7 +958,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
                       end,
                       max_turns: 6,
                       session_id: session_id,
-                      turn_id: last_user_turn_id
+                      turn_id: turn_id
                     )
 
                   text = format_result(result)

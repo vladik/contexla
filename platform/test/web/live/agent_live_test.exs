@@ -237,8 +237,12 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
       render_click(view, "approve_inline", %{"id" => req.id})
 
       turns_after = Sessions.list_turns(session.id)
-      # No continuation turn was appended to session — only original 2 turns
+      # No continuation turn appended — only the original 2 turns
       assert length(turns_after) == 2
+
+      # Request must remain pending (resolution was blocked before Approvals.approve was called)
+      {:ok, still_pending} = Approvals.get_request(ctx, req.id)
+      assert still_pending.status == "pending"
     end
 
     test "approve_inline appends continuation when request belongs to current session",
@@ -262,10 +266,40 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
       render_click(view, "approve_inline", %{"id" => req.id})
 
       turns_after = Sessions.list_turns(session.id)
-      # Continuation turn was appended
+      # Outcome continuation turn appended
       assert length(turns_after) >= 3
-      last_turn = List.last(turns_after)
-      assert last_turn.role in ["assistant", "pending"]
+
+      continuation =
+        turns_after
+        |> Enum.filter(&(&1.role == "assistant" && &1.status == "completed"))
+        |> List.last()
+
+      assert continuation.content =~ "test.op"
+    end
+
+    test "approve_inline with provider shows pending state for LLM continuation",
+         %{conn: conn, ctx: ctx} do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "stub", model: "stub-model"})
+
+      {:ok, user_turn} = Sessions.append_turn(session.id, "user", "do multiple tasks")
+      {:ok, _} = Sessions.append_turn(session.id, "assistant", "requesting approval for step 1")
+
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: Ecto.UUID.generate(),
+          operation_id: "test.op",
+          input: %{},
+          agent_session_id: session.id,
+          turn_id: user_turn.id
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/agent/#{session.id}")
+
+      # StubProvider is active — after approve the LV should be in pending state
+      html = render_click(view, "approve_inline", %{"id" => req.id})
+
+      assert html =~ "animate-bounce"
     end
 
     test "sensitive parameter keys are redacted in approval card",
