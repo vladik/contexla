@@ -2,9 +2,33 @@
 
 **Version:** 2.3 — concurrent tag creation clarification  
 **Date:** December 30, 2026  
-**Status:** Proposed for phased implementation  
+**Status:** COMPLETE — all phases implemented and accepted  
 **Starting baseline:** UI/UX refinement closed at reported commit `cfa2aad`  
-**Suggested repository location:** `docs/plans/application-instance-tags-implementation-plan.md`
+**Repository location:** `docs/plans/application-instance-tags-implementation-plan.md`
+
+## Implementation summary
+
+| Phase | Commit | Tests | Description |
+|---|---|---|---|
+| Phase 0 | — | — | Baseline verification; no code changes |
+| Phase 1 | `dd9f52f` | 34 | Categorization backend: tags, resource_tags, context, migration |
+| Phase 2 | `5a24565` | 16 | TagInput catalog mode, instance settings tag panel, index row badges |
+| Phase 3 | `ecc4cbc` | 21 | MultiSelect Kit component, search + filter toolbar on Instances tab |
+
+**Final test count:** 636 passed, 7 excluded (pre-existing). `mix precommit` clean.
+
+**Actual contracts confirmed:**
+- `Categorization.list_tags/1` — any authenticated user; returns `[Tag]` ordered by name
+- `Categorization.list_tags_for_resources/3` — trusted pre-authorized IDs; single batch query; returns `%{resource_id => [Tag]}` with empty lists for untagged
+- `Categorization.create_and_assign_tag/4` — returns `{:ok, tag}` where `tag.id` is the winning catalog tag ID; ON CONFLICT DO NOTHING + SELECT pattern preserves first-writer display name
+- `Categorization.assign_tag/4` — returns `{:ok, tag}` on success; `:tag_limit_exceeded` at 20-cap
+- `Categorization.remove_tag/4` — returns `:ok`; retains catalog tag
+- Reorder events guarded server-side while `is_filtering` is true; `display_groups` is the filtered render view; `grouped_instances` is the ordered source that never changes during filtering
+- MultiSelect `filter_tags_changed` params: `%{"values" => [id, ...]}` — hidden input ensures key present; handler filters `""` out
+
+**Migration:** `20261231000005_create_categorization.exs` — `tags` + `resource_tags` with CHECK constraint `resource_type = 'application_instance'`; both composite indexes.
+
+**Deferred (out of scope):** disposable-DB migration smoke run; browser UI acceptance; global tag rename/delete; tagging other resource types.
 
 ## 1. Objective and scope
 
