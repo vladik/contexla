@@ -244,6 +244,28 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   end
 
   @impl true
+  def handle_event("set_status", %{"status" => raw_status}, socket) do
+    if socket.assigns.is_admin do
+      ctx = socket.assigns.current_user_context
+      instance = socket.assigns.instance
+      status = String.to_existing_atom(raw_status)
+
+      case Applications.update_instance_status(ctx, instance.id, status) do
+        {:ok, updated} ->
+          {:noreply,
+           socket
+           |> assign(:instance, updated)
+           |> put_flash(:success, "Instance status changed to #{status}.")}
+
+        {:error, _} ->
+          {:noreply, put_flash(socket, :error, "Could not update instance status.")}
+      end
+    else
+      {:noreply, put_flash(socket, :error, "Only administrators can change instance status.")}
+    end
+  end
+
+  @impl true
   def handle_event("save", %{"instance" => attrs}, socket) do
     case Applications.update_instance_settings(
            socket.assigns.current_user_context,
@@ -656,6 +678,73 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
             </div>
             <UIButton.button type="submit" variant="primary" size="sm">Assign</UIButton.button>
           </form>
+        </.panel>
+
+        <.panel
+          :if={@is_admin}
+          title="Lifecycle"
+          description="Control whether this Instance can serve published Views and accept new operations."
+          icon="hero-power"
+        >
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <span class={[
+                "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
+                case @instance.status do
+                  :draft -> "bg-surface-raised text-text-muted"
+                  :active -> "bg-primary-subtle text-primary"
+                  :archived -> "bg-danger/10 text-danger"
+                end
+              ]}>
+                {String.capitalize(to_string(@instance.status))}
+              </span>
+              <span class="text-sm text-text-muted">
+                {case @instance.status do
+                  :draft ->
+                    "Draft — cannot serve published Views. Activate to allow publishing."
+
+                  :active ->
+                    "Active — Views can be published and served. Archive to decommission."
+
+                  :archived ->
+                    "Archived — View publishing and serving is disabled."
+                end}
+              </span>
+            </div>
+            <div class="flex shrink-0 gap-2">
+              <UIButton.button
+                :if={@instance.status == :draft}
+                type="button"
+                phx-click="set_status"
+                phx-value-status="active"
+                variant="primary"
+                size="sm"
+              >
+                Activate
+              </UIButton.button>
+              <UIButton.button
+                :if={@instance.status == :active}
+                type="button"
+                phx-click="set_status"
+                phx-value-status="archived"
+                variant="ghost"
+                size="sm"
+                class="text-danger hover:text-danger"
+              >
+                Archive
+              </UIButton.button>
+              <UIButton.button
+                :if={@instance.status == :archived}
+                type="button"
+                phx-click="set_status"
+                phx-value-status="active"
+                variant="ghost"
+                size="sm"
+              >
+                Reactivate
+              </UIButton.button>
+            </div>
+          </div>
         </.panel>
 
         <.panel

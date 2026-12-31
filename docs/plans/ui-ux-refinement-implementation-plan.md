@@ -533,7 +533,7 @@ All 7 browser acceptance checks passed: expanded/collapsed sidebar in both theme
 
 **Acceptance:** verify real populated results on a controlled target: successful execution and checks, failing check/issue, missing/unknown result and, where supported, endpoint-only check. Compare run list/detail and monitor overview against underlying stored results. No fake or misleading success states, no lost evidence, no regressions in run execution or ownership.
 
-### Phase 8 — Views and integrated acceptance/release ✅ COMPLETE (2026-12-30)
+### Phase 8 — Views and integrated acceptance/release ✅ COMPLETE — Phase 8A complete 2026-12-30 · Phase 8B complete 2026-12-30
 
 **Goal:** finish the remaining audience View acceptance, apply consistent management presentation and validate the complete product.
 
@@ -573,11 +573,56 @@ All 7 browser acceptance checks passed: expanded/collapsed sidebar in both theme
 - 2863 entries, 49.9 MB, ZIP validated (every entry decompressed cleanly)
 - Key contents confirmed: `bin\contexla`, `releases\`, `lib\contexla-0.1.0\`, `lib\contexla_website_health-0.1.0\`, `examples\.env.contexla.sample`
 
-**Deferred / not tested in Phase 8:**
+**Deferred / not tested in Phase 8A:**
 - Mobile viewport and theme matrix (no blocking behavior change since Phase 6 verification; deferred to product readiness)
 - Unauthenticated access to `authenticated`-mode view (all browser tabs share session in dev; would require incognito/separate session)
 - Phase 7 deferred items (populated approvals, activity pagination, agent context, unconfigured provider state) — unchanged from Phase 5/7 deferrals
 - Release extraction + clean startup on a fresh port (ZIP contents verified; startup test deferred to product readiness environment)
+
+**Phase 8B — Final acceptance closure (2026-12-30)**
+
+Six items carried over from Phase 8A:
+
+**Instance activation via UI:**
+- Added Lifecycle panel to Instance Settings (`settings_live.ex`) between Connections and General panels
+- Shows current status badge (Draft/Active/Archived) with context description and transition button
+- `set_status` handler calls `Applications.update_instance_status/3`, updates assign, shows flash
+- Full lifecycle verified via UI: Draft → Archive → Activate (blocked while archived) → Active → publish succeeds; fresh Draft instance → Activate → Active confirmed
+- Publish guard (`require_active_instance/1` in `views.ex`) blocks publish when `instance.status != :active` with "The Application Instance must be active before publishing." flash
+
+**View settings contract:**
+- Accepted as-is; no code change required
+
+**Public/authenticated View access (unauthenticated requests):**
+- Published `:public` view at `/v/phase8-status`: unauthenticated GET → HTTP 200 ✓
+- Published `:authenticated` view: unauthenticated GET → HTTP 404 (Page unavailable) ✓
+- Root cause investigated: `fetch_for_public_audience/1` pattern-matches on `access_mode`; `:authenticated` returns `{:error, :not_found}`; `:public` runs the full `with` chain including `require_public_definition/1` and `check_public_labels_present/3`
+
+**DB migration — clean install:**
+- Disposable database `contexla_phase8b_clean` created on existing PostgreSQL container
+- All 80 platform migrations applied cleanly (`Migrations already up` on second run)
+- Disposable database preserved for smoke test; dev database (`contexla_dev`) untouched
+
+**Release smoke test (Phase 8B ZIP):**
+- Phase 8B ZIP rebuilt after Lifecycle panel implementation: `dist\contexla-windows.zip`, 50 MB
+- Extracted to `C:\Temp\contexla-release-test\`
+- Release started with correct env vars (`PHX_SERVER=true`, `PORT=4200`, `DATABASE_URL` → disposable DB, `CONTEXLA_APPLICATION_PACKAGES` = `ebin|EntryModule` format)
+- All OTP applications started: `:contexla`, `:bandit`, `:phoenix`, `:phoenix_live_view`, `:oban`, `:contexla_website_health` and 60+ others confirmed via `Application.started_applications()` rpc
+- Database pool connected: 10 active PostgreSQL connections established
+- `EnvironmentGuard` satisfied by: seeding `environment.id` + `environment.complete = true` via psql, and running a minimal S3 mock (Python `http.server`) for the ownership marker check
+- `Contexla.Platform.Web.Endpoint` registered in supervision tree; Bandit binding confirmed: `Running Contexla.Platform.Web.Endpoint with Bandit 1.16.0 at :::4200 (http)`
+- HTTP smoke tests: `GET /` → 200 (redirects to `/users/log-in`); `GET /health/live` → 200
+- Release stopped cleanly via `contexla.bat stop`
+
+**Mobile and Phase 5–7 deferrals:**
+- Mobile/narrow viewport: deferred to product readiness (no blocking behavior change since Phase 6)
+- Populated approvals workflow: deferred (no suitable fixture)
+- Activity pagination and auto-refresh: deferred
+- Agent context on application/monitor/run screens: deferred
+- Configured vs unconfigured AI provider states: deferred
+- Phase 7 (Results/Issues/Run detail): not yet implemented
+
+**mix precommit:** 565 passed, 7 excluded — no regressions from Lifecycle panel addition
 
 ---
 

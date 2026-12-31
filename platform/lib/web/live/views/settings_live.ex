@@ -495,6 +495,15 @@ defmodule Contexla.Platform.Web.Views.SettingsLive do
                 title="Configuration"
                 description={"Settings for #{@definition.label}."}
               >
+                <%!--
+                  Dynamic dispatch: settings/1 is called as a plain function, not
+                  via the <.component> syntax. __changed__: %{} satisfies the
+                  Phoenix.Component assigns contract required by the ~H sigil inside
+                  the view module. The view module uses Map.merge (not assign/2) to
+                  build its own assigns, avoiding the assign/2 plain-map error.
+                  Both are needed: Map.merge removes the error source; __changed__
+                  provides the tracking key the ~H macro expects.
+                --%>
                 {@definition.module.settings(%{
                   settings_data: @settings_data,
                   config: @view_config,
