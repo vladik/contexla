@@ -31,21 +31,39 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
   def handle_event("approve_external", %{"id" => id}, socket) do
     ctx = socket.assigns.current_user_context
 
-    case Approvals.approve(ctx, id) do
-      {:ok, _req} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "Approved and executed.")
-         |> load_approvals()}
+    with {:ok, req} <- Approvals.get_request(ctx, id),
+         :ok <- require_external(req) do
+      case Approvals.approve(ctx, id) do
+        {:ok, %{run_id: run_id}} when not is_nil(run_id) ->
+          {:noreply,
+           socket
+           |> put_flash(:info, "Approved. Operation submitted.")
+           |> load_approvals()}
 
-      {:error, {:already_resolved, status}} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Request was already #{status}.")
-         |> load_approvals()}
+        {:ok, %{execution_note: note}} when not is_nil(note) ->
+          {:noreply,
+           socket
+           |> put_flash(:warning, "Approved, but execution did not complete: #{note}.")
+           |> load_approvals()}
 
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not approve.")}
+        {:ok, _req} ->
+          {:noreply, socket |> put_flash(:info, "Approved.") |> load_approvals()}
+
+        {:error, {:already_resolved, status}} ->
+          {:noreply,
+           socket
+           |> put_flash(:error, "Request was already #{status}.")
+           |> load_approvals()}
+
+        {:error, _} ->
+          {:noreply, put_flash(socket, :error, "Could not approve.")}
+      end
+    else
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Approval request not found.")}
+
+      {:error, :session_approval} ->
+        {:noreply, put_flash(socket, :error, "This approval belongs to an Agent conversation.")}
     end
   end
 
@@ -53,23 +71,32 @@ defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
   def handle_event("reject_external", %{"id" => id}, socket) do
     ctx = socket.assigns.current_user_context
 
-    case Approvals.reject(ctx, id) do
-      {:ok, _req} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "Request rejected.")
-         |> load_approvals()}
+    with {:ok, req} <- Approvals.get_request(ctx, id),
+         :ok <- require_external(req) do
+      case Approvals.reject(ctx, id) do
+        {:ok, _req} ->
+          {:noreply, socket |> put_flash(:info, "Request rejected.") |> load_approvals()}
 
-      {:error, {:already_resolved, status}} ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "Request was already #{status}.")
-         |> load_approvals()}
+        {:error, {:already_resolved, status}} ->
+          {:noreply,
+           socket
+           |> put_flash(:error, "Request was already #{status}.")
+           |> load_approvals()}
 
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not reject.")}
+        {:error, _} ->
+          {:noreply, put_flash(socket, :error, "Could not reject.")}
+      end
+    else
+      {:error, :not_found} ->
+        {:noreply, put_flash(socket, :error, "Approval request not found.")}
+
+      {:error, :session_approval} ->
+        {:noreply, put_flash(socket, :error, "This approval belongs to an Agent conversation.")}
     end
   end
+
+  defp require_external(%{agent_session_id: nil}), do: :ok
+  defp require_external(_), do: {:error, :session_approval}
 
   defp load_approvals(socket) do
     ctx = socket.assigns.current_user_context

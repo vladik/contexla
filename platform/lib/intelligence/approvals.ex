@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
 
   import Ecto.Query, warn: false
 
-  alias Contexla.Platform.{Operations, Repo}
+  alias Contexla.Platform.{Identity, Operations, Repo}
   alias Contexla.Platform.Identity.{UserContext, User}
   alias Contexla.Platform.Intelligence.ApprovalRequest
 
@@ -201,20 +201,34 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   end
 
   defp execute_approved(ctx, req, opts) do
-    approver_id = Keyword.get(opts, :approver_id)
+    case check_originating_token(req) do
+      :ok ->
+        approver_id = Keyword.get(opts, :approver_id)
 
-    invoke_opts =
-      [transport: :command, approved: true]
-      |> then(fn o ->
-        if approver_id, do: Keyword.put(o, :approver_id, approver_id), else: o
-      end)
+        invoke_opts =
+          [transport: :command, approved: true]
+          |> then(fn o ->
+            if approver_id, do: Keyword.put(o, :approver_id, approver_id), else: o
+          end)
 
-    case Operations.invoke(ctx, req.instance_id, req.operation_id, req.input, invoke_opts) do
-      {:ok, _result, run} -> {:ok, run.id}
-      {:download, _contents, _dl_opts, run} -> {:ok, run.id}
-      {:error, _reason, run} when not is_nil(run) -> {:ok, run.id}
-      _ -> {:error, "execution_failed"}
+        case Operations.invoke(ctx, req.instance_id, req.operation_id, req.input, invoke_opts) do
+          {:ok, _result, run} -> {:ok, run.id}
+          {:download, _contents, _dl_opts, run} -> {:ok, run.id}
+          {:error, _reason, run} when not is_nil(run) -> {:ok, run.id}
+          _ -> {:error, "execution_failed"}
+        end
+
+      {:error, note} ->
+        {:error, note}
     end
+  end
+
+  defp check_originating_token(%{api_token_id: nil}), do: :ok
+
+  defp check_originating_token(%{api_token_id: token_id}) do
+    if Identity.api_token_exists?(token_id),
+      do: :ok,
+      else: {:error, "originating_token_revoked"}
   end
 
   # Returns a safe error when an atomic claim produced 0 rows, distinguishing

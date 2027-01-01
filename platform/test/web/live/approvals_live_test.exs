@@ -92,6 +92,25 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
       assert resolved.status == "rejected"
     end
 
+    test "approve_external is blocked for session-linked approvals", %{conn: conn, ctx: ctx} do
+      alias Contexla.Platform.Intelligence.Sessions
+
+      {:ok, session} = Sessions.create_session(ctx, %{provider_key: "test", model: "test"})
+
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: Ecto.UUID.generate(),
+          operation_id: "session.only",
+          input: %{},
+          agent_session_id: session.id
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/approvals")
+
+      html = render_click(view, "approve_external", %{"id" => req.id})
+      assert html =~ "Agent conversation"
+    end
+
     test "sensitive parameters are redacted", %{conn: conn, ctx: ctx} do
       {:ok, _req} =
         Approvals.create_request(ctx, %{

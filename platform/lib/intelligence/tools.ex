@@ -22,8 +22,9 @@ defmodule Contexla.Platform.Intelligence.Tools do
   Format: [%{name: string, description: string, input_schema: map}]
   """
   @spec specs(UserContext.t()) :: [map()]
-  def specs(%UserContext{}) do
-    raw_specs()
+  def specs(%UserContext{} = ctx) do
+    raw_specs(ctx)
+    |> dedup_aliases()
     |> Enum.map(fn spec -> %{spec | name: to_alias(spec.name)} end)
   end
 
@@ -35,7 +36,10 @@ defmodule Contexla.Platform.Intelligence.Tools do
   @spec dispatch(UserContext.t(), String.t(), map(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()} | {:pending_approval, String.t()}
   def dispatch(%UserContext{} = ctx, alias_name, input, opts \\ []) do
-    alias_map = Map.new(raw_specs(), fn spec -> {to_alias(spec.name), spec.name} end)
+    alias_map =
+      raw_specs(ctx)
+      |> dedup_aliases()
+      |> Map.new(fn spec -> {to_alias(spec.name), spec.name} end)
 
     case Map.fetch(alias_map, alias_name) do
       {:ok, canonical} -> dispatch_canonical(ctx, canonical, input, opts)
@@ -45,8 +49,24 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
   # --- Raw specs (canonical names) ---
 
-  defp raw_specs do
-    platform_specs() ++ application_specs() ++ tool_package_specs()
+  defp raw_specs(ctx) do
+    platform_specs() ++ application_specs(ctx) ++ tool_package_specs()
+  end
+
+  defp dedup_aliases(specs) do
+    Enum.reduce(specs, {[], MapSet.new()}, fn spec, {acc, seen} ->
+      alias = to_alias(spec.name)
+
+      if MapSet.member?(seen, alias) do
+        require Logger
+        Logger.warning("Tool alias collision on #{alias} (#{spec.name} skipped)")
+        {acc, seen}
+      else
+        {[spec | acc], MapSet.put(seen, alias)}
+      end
+    end)
+    |> elem(0)
+    |> Enum.reverse()
   end
 
   defp platform_specs do
@@ -126,7 +146,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
     ]
   end
 
-  defp application_specs do
+  defp application_specs(_ctx) do
     BundleRegistry.applications()
     |> Enum.flat_map(fn definition ->
       Enum.map(definition.operations, fn op ->
@@ -356,6 +376,10 @@ defmodule Contexla.Platform.Intelligence.Tools do
                 if session_id, do: Map.put(a, :agent_session_id, session_id), else: a
               end)
               |> then(fn a -> if turn_id, do: Map.put(a, :turn_id, turn_id), else: a end)
+              |> then(fn a ->
+                token_id = Keyword.get(opts, :token_id)
+                if token_id, do: Map.put(a, :api_token_id, token_id), else: a
+              end)
 
             case Approvals.create_request(ctx, attrs) do
               {:ok, req} ->

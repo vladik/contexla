@@ -204,7 +204,8 @@ defmodule Contexla.Platform.Web.UserAuth do
           role: role
         } = ctx ->
           {Contexla.Platform.Applications.list_navigation_instances(ctx),
-           Contexla.Platform.Identity.list_bookmarks(user_id), role, Approvals.count_pending(ctx)}
+           Contexla.Platform.Identity.list_bookmarks(user_id), role,
+           Approvals.count_pending_sessions(ctx)}
 
         _ ->
           {[], [], nil, 0}

@@ -52,6 +52,8 @@ defmodule Contexla.Platform.Identity.ApiTokens do
 
   def verify(_), do: {:error, :invalid_token}
 
+  def exists?(id), do: not is_nil(Repo.get(ApiToken, id))
+
   defp touch_last_used(token) do
     token
     |> ApiToken.changeset(%{last_used_at: DateTime.utc_now(:second)})

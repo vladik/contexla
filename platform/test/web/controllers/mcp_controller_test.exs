@@ -78,6 +78,15 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
         refute tool["name"] =~ "/", "expected no slashes in tool name: #{tool["name"]}"
       end
     end
+
+    test "all inputSchemas have type:object", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("tools/list")) |> json_response(200)
+
+      for tool <- response["result"]["tools"] do
+        assert tool["inputSchema"]["type"] == "object",
+               "#{tool["name"]} inputSchema missing type:object"
+      end
+    end
   end
 
   # --- tools/call ---
@@ -105,10 +114,22 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
       assert response["result"]["isError"] == true
     end
 
-    test "missing name/arguments returns -32602", %{conn: conn, token: token} do
+    test "missing arguments returns -32602", %{conn: conn, token: token} do
       response =
         conn
         |> post_mcp(token, rpc("tools/call", %{name: "contexla__list_instances"}))
+        |> json_response(200)
+
+      assert response["error"]["code"] == -32_602
+    end
+
+    test "non-map arguments returns -32602", %{conn: conn, token: token} do
+      response =
+        conn
+        |> post_mcp(
+          token,
+          rpc("tools/call", %{name: "contexla__list_instances", arguments: "bad"})
+        )
         |> json_response(200)
 
       assert response["error"]["code"] == -32_602
@@ -152,6 +173,82 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
       content_text = hd(response["result"]["content"])["text"]
       assert content_text =~ "request_id="
     end
+
+    test "stores api_token_id on the approval request", %{
+      conn: conn,
+      token: raw_token,
+      instance: instance
+    } do
+      alias Contexla.Platform.Intelligence.Approvals
+      alias Contexla.Platform.Identity.UserContext
+
+      user = user_fixture()
+      {:ok, raw, stored_token} = Identity.create_api_token(user, "token-audit-test")
+
+      authed_conn =
+        conn
+        |> put_req_header("authorization", "Bearer #{raw}")
+        |> put_req_header("content-type", "application/json")
+
+      # Use admin instance
+      response =
+        authed_conn
+        |> post(
+          "/api/mcp",
+          rpc("tools/call", %{
+            name: "test__approved",
+            arguments: %{instance_id: instance.id}
+          })
+        )
+        |> json_response(200)
+
+      content_text = hd(response["result"]["content"])["text"]
+      [_, request_id] = Regex.run(~r/request_id=(\S+)/, content_text)
+
+      ctx = UserContext.for_user(user)
+      {:ok, req} = Approvals.get_request(ctx, request_id)
+      assert req.api_token_id == stored_token.id
+    end
+
+    test "revoking token prevents execution of pending approval", %{
+      conn: conn,
+      instance: instance,
+      user: user
+    } do
+      alias Contexla.Platform.Intelligence.Approvals
+      alias Contexla.Platform.Identity.UserContext
+
+      {:ok, raw, stored_token} = Identity.create_api_token(user, "revoke-test")
+
+      authed_conn =
+        conn
+        |> put_req_header("authorization", "Bearer #{raw}")
+        |> put_req_header("content-type", "application/json")
+
+      response =
+        authed_conn
+        |> post(
+          "/api/mcp",
+          rpc("tools/call", %{
+            name: "test__approved",
+            arguments: %{instance_id: instance.id}
+          })
+        )
+        |> json_response(200)
+
+      content_text = hd(response["result"]["content"])["text"]
+      [_, request_id] = Regex.run(~r/request_id=(\S+)/, content_text)
+
+      # Revoke the token
+      Identity.revoke_api_token(stored_token.id, user.id)
+
+      # Approve — execution must be blocked
+      admin_ctx = Contexla.Platform.Identity.UserContext.for_user(admin_fixture())
+      {:ok, resolved} = Approvals.approve(admin_ctx, request_id)
+
+      assert resolved.execution_note == "originating_token_revoked"
+      assert is_nil(resolved.run_id)
+    end
   end
 
   # --- Authentication ---
@@ -162,18 +259,9 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
       assert response["result"]["tools"]
     end
 
-    test "configured API key is accepted", %{conn: conn} do
-      admin = admin_fixture()
-
-      # Ensure there is a first admin for the API-key path
-      assert admin
-
-      Application.put_env(:contexla, :mcp_api_key, "test-static-key-#{System.unique_integer()}")
-      key = Application.get_env(:contexla, :mcp_api_key)
-      on_exit(fn -> Application.delete_env(:contexla, :mcp_api_key) end)
-
-      response = conn |> post_mcp(key, rpc("tools/list")) |> json_response(200)
-      assert response["result"]["tools"]
+    test "non-ctx_ bearer token returns 401", %{conn: conn} do
+      response = conn |> post_mcp("some-static-key", rpc("tools/list")) |> json_response(401)
+      assert response["error"]["code"] == -32_001
     end
 
     test "missing Authorization header returns 401", %{conn: conn} do
@@ -186,10 +274,19 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
       assert response["error"]["code"] == -32_001
     end
 
-    test "invalid token returns 401", %{conn: conn} do
+    test "invalid ctx_ token returns 401", %{conn: conn} do
       response =
         conn |> post_mcp("ctx_invalid_token_value", rpc("tools/list")) |> json_response(401)
 
+      assert response["error"]["code"] == -32_001
+    end
+
+    test "revoked token is rejected", %{conn: conn, token: raw_token, user: user} do
+      tokens = Identity.list_api_tokens(user.id)
+      token = Enum.find(tokens, &(&1.name == "mcp-test"))
+      Identity.revoke_api_token(token.id, user.id)
+
+      response = conn |> post_mcp(raw_token, rpc("tools/list")) |> json_response(401)
       assert response["error"]["code"] == -32_001
     end
   end
@@ -213,6 +310,16 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
         |> json_response(200)
 
       assert response["error"]["code"] == -32_600
+    end
+
+    test "non-scalar id returns -32600 with null id", %{conn: conn, token: token} do
+      response =
+        conn
+        |> post_mcp(token, %{jsonrpc: "2.0", id: [1, 2], method: "tools/list"})
+        |> json_response(200)
+
+      assert response["error"]["code"] == -32_600
+      assert is_nil(response["id"])
     end
   end
 end

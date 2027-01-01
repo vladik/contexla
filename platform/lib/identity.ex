@@ -165,6 +165,8 @@ defmodule Contexla.Platform.Identity do
 
   def verify_api_token(raw_token), do: ApiTokens.verify(raw_token)
 
+  def api_token_exists?(id), do: ApiTokens.exists?(id)
+
   @doc """
   Resolves a UserContext from a verified ApiToken.
 
