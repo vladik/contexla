@@ -25,27 +25,40 @@ defmodule Contexla.Platform.Web.McpController do
   alias Contexla.Platform.Intelligence.Tools
   alias Contexla.Platform.Identity
 
-  # Rejects browsers that shouldn't be talking to this endpoint.
-  @allowed_origin_hosts ["localhost", "127.0.0.1", "[::1]"]
+  @negotiated_protocol_version "2025-11-25"
+  @accepted_protocol_versions ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
 
   def get(conn, _params) do
     send_resp(conn, 405, "")
   end
 
   def handle(conn, params) do
-    with :ok <- validate_origin(conn) do
+    with :ok <- validate_origin(conn),
+         :ok <- validate_protocol_version(conn) do
       if not Map.has_key?(params, "id") do
-        # True JSON-RPC notification (id key absent) — spec requires no response body.
-        # Authenticate to prevent unauthenticated message injection. Return 202 per spec.
-        case authenticate(conn) do
-          {:ok, _ctx, _token_id} -> send_resp(conn, 202, "")
-          {:error, :unauthenticated} -> send_resp(conn, 401, "")
+        if valid_notification?(params) do
+          case authenticate(conn) do
+            {:ok, _ctx, _token_id} -> send_resp(conn, 202, "")
+            {:error, :unauthenticated} -> send_resp(conn, 401, "")
+          end
+        else
+          send_resp(conn, 400, "")
         end
       else
         handle_request(conn, params)
       end
     else
-      {:error, :forbidden_origin} -> send_resp(conn, 403, "")
+      {:error, :forbidden_origin} ->
+        send_resp(conn, 403, "")
+
+      {:error, :unsupported_version} ->
+        conn
+        |> put_status(400)
+        |> json(%{
+          jsonrpc: "2.0",
+          id: nil,
+          error: %{code: -32_600, message: "Unsupported MCP protocol version"}
+        })
     end
   end
 
@@ -62,7 +75,7 @@ defmodule Contexla.Platform.Web.McpController do
     else
       with {:ok, ctx, token_id} <- authenticate(conn),
            {:ok, method} <- validate_jsonrpc(params) do
-        conn = put_resp_header(conn, "mcp-protocol-version", "2025-11-25")
+        conn = put_resp_header(conn, "mcp-protocol-version", @negotiated_protocol_version)
 
         case dispatch(ctx, method, params["params"] || %{}, token_id: token_id) do
           {:ok, result} ->
@@ -100,6 +113,17 @@ defmodule Contexla.Platform.Web.McpController do
   defp valid_jsonrpc_id?(id) when is_integer(id), do: true
   defp valid_jsonrpc_id?(_), do: false
 
+  # A valid notification has jsonrpc 2.0, a string method, and an optional object params.
+  defp valid_notification?(%{"jsonrpc" => "2.0", "method" => m} = params) when is_binary(m) do
+    case Map.get(params, "params") do
+      nil -> true
+      p when is_map(p) -> true
+      _ -> false
+    end
+  end
+
+  defp valid_notification?(_), do: false
+
   defp authenticate(conn) do
     with ["Bearer " <> key] <- get_req_header(conn, "authorization"),
          true <- String.starts_with?(key, "ctx_"),
@@ -118,42 +142,76 @@ defmodule Contexla.Platform.Web.McpController do
         :ok
 
       [origin] ->
-        host = allowed_host()
+        if allowed_origin?(origin), do: :ok, else: {:error, :forbidden_origin}
 
-        if allowed_origin?(origin, host),
-          do: :ok,
-          else: {:error, :forbidden_origin}
+      _multiple ->
+        {:error, :forbidden_origin}
     end
   end
 
-  defp allowed_origin?(origin, configured_host) do
+  defp allowed_origin?(origin) do
     case URI.parse(origin) do
-      %URI{host: h} when is_binary(h) ->
-        h == configured_host or h in @allowed_origin_hosts
+      %URI{scheme: s, host: h} = uri when is_binary(s) and is_binary(h) ->
+        build_origin(s, h, uri.port) == configured_origin()
 
       _ ->
         false
     end
   end
 
-  defp allowed_host do
-    Application.get_env(:contexla_platform_web, Contexla.Platform.Web.Endpoint, [])
-    |> get_in([:url, :host])
-    |> case do
-      nil -> System.get_env("PHX_HOST", "localhost")
-      host -> host
+  defp build_origin(scheme, host, port) do
+    default = if scheme == "https", do: 443, else: 80
+
+    if is_nil(port) or port == default,
+      do: "#{scheme}://#{host}",
+      else: "#{scheme}://#{host}:#{port}"
+  end
+
+  defp configured_origin do
+    cfg = Application.get_env(:contexla, Contexla.Platform.Web.Endpoint, [])
+    url = Keyword.get(cfg, :url, [])
+
+    case Keyword.get(url, :scheme) do
+      nil ->
+        # No explicit scheme — dev/test: derive from http binding.
+        port = get_in(cfg, [:http, :port]) || 4000
+        "http://localhost:#{port}"
+
+      scheme ->
+        host = Keyword.get(url, :host, System.get_env("PHX_HOST", "localhost"))
+        port = Keyword.get(url, :port)
+        build_origin(scheme, host, port)
     end
   end
 
-  defp validate_jsonrpc(%{"jsonrpc" => "2.0", "method" => method}) when is_binary(method),
-    do: {:ok, method}
+  defp validate_protocol_version(conn) do
+    case get_req_header(conn, "mcp-protocol-version") do
+      [] ->
+        :ok
+
+      [version] when version in @accepted_protocol_versions ->
+        :ok
+
+      _ ->
+        {:error, :unsupported_version}
+    end
+  end
+
+  defp validate_jsonrpc(%{"jsonrpc" => "2.0", "method" => method} = params)
+       when is_binary(method) do
+    case Map.get(params, "params") do
+      nil -> {:ok, method}
+      p when is_map(p) -> {:ok, method}
+      _ -> {:error, :invalid_request}
+    end
+  end
 
   defp validate_jsonrpc(_), do: {:error, :invalid_request}
 
   defp dispatch(_ctx, "initialize", _params, _opts) do
     {:ok,
      %{
-       protocolVersion: "2025-11-25",
+       protocolVersion: @negotiated_protocol_version,
        capabilities: %{tools: %{}},
        serverInfo: %{name: "Contexla Platform", version: "1.0"}
      }}
@@ -194,7 +252,8 @@ defmodule Contexla.Platform.Web.McpController do
                    "request_id=#{request_id}"
              }
            ],
-           isError: false
+           isError: false,
+           structuredContent: %{status: "pending_approval", request_id: request_id}
          }}
     end
   end

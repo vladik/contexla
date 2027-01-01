@@ -16,6 +16,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   alias Contexla.Platform.Intelligence.Approvals
   alias Contexla.Platform.Identity.UserContext
   alias Contexla.Platform.BundleRegistry
+  alias Contexla.Platform.Validators.JsonSchema
 
   @doc """
   Returns all tool specs for the given ctx with exposed alias names.
@@ -36,16 +37,30 @@ defmodule Contexla.Platform.Intelligence.Tools do
   @spec dispatch(UserContext.t(), String.t(), map(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()} | {:pending_approval, String.t()}
   def dispatch(%UserContext{} = ctx, alias_name, input, opts \\ []) do
-    alias_map =
+    spec_map =
       raw_specs(ctx)
       |> dedup_aliases()
-      |> Map.new(fn spec -> {to_alias(spec.name), spec.name} end)
+      |> Map.new(fn spec -> {to_alias(spec.name), spec} end)
 
-    case Map.fetch(alias_map, alias_name) do
-      {:ok, canonical} -> dispatch_canonical(ctx, canonical, input, opts)
-      :error -> {:error, "Unknown tool: #{alias_name}"}
+    case Map.fetch(spec_map, alias_name) do
+      {:ok, spec} ->
+        case JsonSchema.validate(input, spec.input_schema) do
+          :ok ->
+            dispatch_canonical(ctx, spec.name, input, opts)
+
+          {:error, detail} ->
+            {:error, "Invalid arguments: #{format_schema_error(detail)}"}
+        end
+
+      :error ->
+        {:error, "Unknown tool: #{alias_name}"}
     end
   end
+
+  defp format_schema_error(%{missing: keys}), do: "missing required #{Enum.join(keys, ", ")}"
+  defp format_schema_error(%{unexpected: keys}), do: "unexpected fields #{Enum.join(keys, ", ")}"
+  defp format_schema_error(%{expected: type, path: path}), do: "expected #{type} at #{path}"
+  defp format_schema_error(other), do: inspect(other)
 
   # --- Raw specs (canonical names) ---
 

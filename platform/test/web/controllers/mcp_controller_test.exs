@@ -107,6 +107,43 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
       |> get("/api/mcp")
       |> response(405)
     end
+
+    test "returns 405 even with Accept: text/event-stream" do
+      build_conn()
+      |> put_req_header("accept", "text/event-stream")
+      |> get("/api/mcp")
+      |> response(405)
+    end
+  end
+
+  # --- Protocol version validation ---
+
+  describe "MCP-Protocol-Version header" do
+    test "absent header is permitted (backward compat)", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("tools/list")) |> json_response(200)
+      assert is_list(response["result"]["tools"])
+    end
+
+    test "supported version header is accepted", %{conn: conn, token: token} do
+      response =
+        conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("mcp-protocol-version", "2025-11-25")
+        |> post("/api/mcp", rpc("tools/list"))
+        |> json_response(200)
+
+      assert is_list(response["result"]["tools"])
+    end
+
+    test "unsupported version header returns 400", %{conn: conn, token: token} do
+      conn
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("mcp-protocol-version", "1999-01-01")
+      |> post("/api/mcp", rpc("tools/list"))
+      |> response(400)
+    end
   end
 
   # --- tools/list ---
@@ -367,12 +404,28 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
       |> response(403)
     end
 
-    test "localhost Origin is permitted", %{conn: conn, token: token} do
+    test "multiple Origin headers return 403", %{conn: conn, token: token} do
+      # Phoenix merges repeated headers into a list — simulate via put_req_header twice
+      conn
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> Plug.Conn.put_req_header("origin", "http://localhost:4002")
+      |> Plug.Conn.put_req_header("origin", "http://localhost:4002")
+      |> post("/api/mcp", rpc("tools/list"))
+      |> response(403)
+    end
+
+    test "configured local origin is permitted", %{conn: conn, token: token} do
+      # Derive the configured origin the same way the controller does.
+      cfg = Application.get_env(:contexla, Contexla.Platform.Web.Endpoint, [])
+      port = get_in(cfg, [:http, :port]) || 4000
+      origin = "http://localhost:#{port}"
+
       response =
         conn
         |> put_req_header("authorization", "Bearer #{token}")
         |> put_req_header("content-type", "application/json")
-        |> put_req_header("origin", "http://localhost:4000")
+        |> put_req_header("origin", origin)
         |> post("/api/mcp", rpc("tools/list"))
         |> json_response(200)
 
@@ -409,6 +462,61 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
 
       assert response["error"]["code"] == -32_600
       assert is_nil(response["id"])
+    end
+
+    test "params as array returns -32600", %{conn: conn, token: token} do
+      response =
+        conn
+        |> post_mcp(token, %{jsonrpc: "2.0", id: 1, method: "tools/list", params: [1, 2, 3]})
+        |> json_response(200)
+
+      assert response["error"]["code"] == -32_600
+    end
+
+    test "notification with params array returns 400", %{conn: conn, token: token} do
+      notification = %{jsonrpc: "2.0", method: "notifications/initialized", params: [1, 2]}
+
+      conn
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> post("/api/mcp", notification)
+      |> response(400)
+    end
+  end
+
+  # --- tools/call — structured approval response ---
+
+  describe "tools/call — structuredContent" do
+    setup do
+      {:ok, instance} =
+        Contexla.Platform.Applications.create_instance(
+          Contexla.Platform.Identity.UserContext.for_user(admin_fixture()),
+          %{
+            "application_id" => "com.contexla.test.application",
+            "name" => "Structured Content Test Instance",
+            "config" => %{}
+          }
+        )
+
+      %{instance: instance}
+    end
+
+    test "pending approval response includes structuredContent with request_id", %{
+      conn: conn,
+      token: token,
+      instance: instance
+    } do
+      response =
+        conn
+        |> post_mcp(
+          token,
+          rpc("tools/call", %{name: "test__approved", arguments: %{instance_id: instance.id}})
+        )
+        |> json_response(200)
+
+      assert response["result"]["isError"] == false
+      assert response["result"]["structuredContent"]["status"] == "pending_approval"
+      assert is_binary(response["result"]["structuredContent"]["request_id"])
     end
   end
 end

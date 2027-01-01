@@ -99,6 +99,10 @@ defmodule Contexla.Platform.Web.Router do
     pipe_through :api
 
     post "/", McpController, :handle
+  end
+
+  # GET handled outside :api pipeline so Accept: text/event-stream returns 405, not 406.
+  scope "/api/mcp", Contexla.Platform.Web do
     get "/", McpController, :get
   end
 

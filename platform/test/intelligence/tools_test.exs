@@ -186,6 +186,41 @@ defmodule Contexla.Platform.Test.Intelligence.ToolsTest do
     end
   end
 
+  # --- Argument schema validation ---
+
+  describe "dispatch/3 — schema validation" do
+    test "rejects unexpected field for a platform tool with additionalProperties:false", %{
+      ctx: ctx
+    } do
+      # list_instances has additionalProperties: false and empty properties.
+      result = Tools.dispatch(ctx, "contexla__list_instances", %{"unexpected_key" => "value"})
+      assert {:error, msg} = result
+      assert msg =~ "Invalid arguments"
+      assert msg =~ "unexpected"
+    end
+
+    test "rejects wrong type for a required UUID field", %{ctx: ctx} do
+      # get_approval requires request_id as a string; integer should fail.
+      result = Tools.dispatch(ctx, "contexla__get_approval", %{"request_id" => 12_345})
+      assert {:error, msg} = result
+      assert msg =~ "Invalid arguments"
+    end
+
+    test "rejects missing required field before execution — no Side effects", %{ctx: ctx} do
+      alias Contexla.Platform.Operations.Run
+
+      run_count_before = Contexla.Platform.Repo.aggregate(Run, :count)
+
+      # test.approved requires instance_id; calling with %{} fails schema validation before execution.
+      result = Tools.dispatch(ctx, "test__approved", %{})
+      assert {:error, msg} = result
+      assert msg =~ "Invalid arguments"
+
+      run_count_after = Contexla.Platform.Repo.aggregate(Run, :count)
+      assert run_count_before == run_count_after
+    end
+  end
+
   # --- Alias deduplication ---
 
   describe "dedup_aliases — collision exclusion" do
