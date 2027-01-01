@@ -11,7 +11,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
   stored approvals, runs, audit, and all Application APIs.
   """
 
-  alias Contexla.Platform.{Operations, Applications, Connections, Tools}
+  alias Contexla.Platform.{Operations, Applications, Connections, Identity, Tools}
   alias Contexla.Platform.Applications.Services
   alias Contexla.Platform.Intelligence.Approvals
   alias Contexla.Platform.Identity.UserContext
@@ -24,9 +24,15 @@ defmodule Contexla.Platform.Intelligence.Tools do
   """
   @spec specs(UserContext.t()) :: [map()]
   def specs(%UserContext{} = ctx) do
-    raw_specs(ctx)
-    |> dedup_aliases()
-    |> Enum.map(fn spec -> %{spec | name: to_alias(spec.name)} end)
+    case Identity.refresh_user_context(ctx) do
+      {:ok, current} ->
+        raw_specs(current)
+        |> dedup_aliases()
+        |> Enum.map(fn spec -> %{spec | name: to_alias(spec.name)} end)
+
+      {:error, :unauthenticated} ->
+        []
+    end
   end
 
   @doc """
@@ -37,6 +43,13 @@ defmodule Contexla.Platform.Intelligence.Tools do
   @spec dispatch(UserContext.t(), String.t(), map(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()} | {:pending_approval, String.t()}
   def dispatch(%UserContext{} = ctx, alias_name, input, opts \\ []) do
+    case Identity.refresh_user_context(ctx) do
+      {:ok, current} -> dispatch_active(current, alias_name, input, opts)
+      {:error, :unauthenticated} -> {:error, "Authentication required"}
+    end
+  end
+
+  defp dispatch_active(ctx, alias_name, input, opts) do
     spec_map =
       raw_specs(ctx)
       |> dedup_aliases()

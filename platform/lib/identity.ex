@@ -53,7 +53,12 @@ defmodule Contexla.Platform.Identity do
 
   def create_user(attrs), do: Users.create(attrs)
 
-  def deactivate_user(%User{} = user), do: Users.deactivate(user)
+  def deactivate_user(%User{} = user) do
+    with {:ok, _} = result <- Users.deactivate(user) do
+      notify_authorization_changed(user.id)
+      result
+    end
+  end
 
   def reactivate_user(%User{} = user), do: Users.reactivate(user)
 
@@ -61,7 +66,24 @@ defmodule Contexla.Platform.Identity do
 
   def reset_user_password(%User{} = user, attrs), do: Users.reset_password(user, attrs)
 
-  def update_user_role(%User{} = user, role), do: Users.update_role(user, role)
+  def update_user_role(%User{} = user, role) do
+    with {:ok, _} = result <- Users.update_role(user, role) do
+      notify_authorization_changed(user.id)
+      result
+    end
+  end
+
+  def subscribe_authorization_changes(%UserContext{user: %User{id: id}}) do
+    Phoenix.PubSub.subscribe(Contexla.PubSub, "identity:authorization:#{id}")
+  end
+
+  defp notify_authorization_changed(id) do
+    Phoenix.PubSub.broadcast(
+      Contexla.PubSub,
+      "identity:authorization:#{id}",
+      :user_authorization_changed
+    )
+  end
 
   def transfer_ownership(%User{} = owner, %User{} = new_owner),
     do: Users.transfer_ownership(owner, new_owner)
@@ -77,6 +99,12 @@ defmodule Contexla.Platform.Identity do
 
   def get_user(id), do: Users.get(id)
   def get_user!(id), do: Users.get!(id)
+
+  @doc "Refreshes the active user and role for a previously authenticated actor."
+  def refresh_user_context(%UserContext{user: %User{id: id}}) when is_binary(id),
+    do: active_user_context(id)
+
+  def refresh_user_context(%UserContext{}), do: {:error, :unauthenticated}
 
   def get_first_admin, do: Users.get_first_admin()
 
@@ -174,13 +202,7 @@ defmodule Contexla.Platform.Identity do
   For platform-scoped tokens, resolves the first admin.
   Returns `{:ok, %UserContext{}}` or `{:error, :unauthenticated}`.
   """
-  def context_for_api_token(%{scope: "user:" <> user_id}) do
-    case Users.get(user_id) do
-      nil -> {:error, :unauthenticated}
-      %{deactivated_at: ts} when not is_nil(ts) -> {:error, :unauthenticated}
-      user -> {:ok, UserContext.for_user(user)}
-    end
-  end
+  def context_for_api_token(%{scope: "user:" <> user_id}), do: active_user_context(user_id)
 
   def context_for_api_token(%{scope: "platform"}) do
     case Users.get_first_admin() do
@@ -191,6 +213,13 @@ defmodule Contexla.Platform.Identity do
   end
 
   def context_for_api_token(_token), do: {:error, :unauthenticated}
+
+  defp active_user_context(id) do
+    case Users.get(id) do
+      %User{deactivated_at: nil} = user -> {:ok, UserContext.for_user(user)}
+      _ -> {:error, :unauthenticated}
+    end
+  end
 
   # --- User bookmarks ---
 

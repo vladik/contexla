@@ -36,6 +36,47 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
     }
   end
 
+  test "a demoted administrator's existing context loses cross-user reads and decisions",
+       %{admin_ctx: admin, ctx: requester, req: foreign, iid: iid} do
+    {:ok, own} =
+      Approvals.create_request(admin, %{instance_id: iid, operation_id: "own.op", input: %{}})
+
+    assert {:ok, _} = Approvals.get_request(admin, foreign.id)
+    assert Approvals.count_pending_external(admin) == 2
+    assert {:ok, _} = Identity.update_user_role(admin.user, :operator)
+
+    assert {:error, :not_found} = Approvals.get_request(admin, foreign.id)
+    assert {:error, :not_found} = Approvals.approve(admin, foreign.id)
+    assert {:error, :not_found} = Approvals.reject(admin, foreign.id)
+    assert {:ok, %{status: "pending"}} = Approvals.get_request(requester, foreign.id)
+    assert [%{id: id}] = Approvals.list_pending_external(admin)
+    assert id == own.id
+    assert Approvals.count_pending_external(admin) == 1
+    refute Repo.exists?(Run)
+
+    assert {:ok, %{status: "rejected", resolved_by_user_id: resolver}} =
+             Approvals.reject(admin, own.id)
+
+    assert resolver == admin.user.id
+    assert {:ok, _} = Approvals.reject(requester, foreign.id)
+    assert [%{id: ^id}] = Approvals.list_resolved(admin)
+    assert {:error, :not_found} = Approvals.get_request(admin, foreign.id)
+  end
+
+  test "a deactivated user's existing context cannot read or decide its own requests",
+       %{ctx: ctx, req: request, admin_ctx: admin} do
+    assert {:ok, _} = Identity.deactivate_user(ctx.user)
+
+    assert Approvals.count_pending(ctx) == 0
+    assert Approvals.list_pending(ctx) == []
+    assert Approvals.list_resolved(ctx) == []
+    assert {:error, :not_found} = Approvals.get_request(ctx, request.id)
+    assert {:error, :not_found} = Approvals.approve(ctx, request.id)
+    assert {:error, :not_found} = Approvals.reject(ctx, request.id)
+    assert {:ok, %{status: "pending"}} = Approvals.get_request(admin, request.id)
+    refute Repo.exists?(Run)
+  end
+
   describe "create_request/2" do
     test "sets requested_by_user_id from ctx, not from attrs", %{ctx: ctx, iid: iid} do
       {:ok, req} =

@@ -4,7 +4,8 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
   import Phoenix.LiveViewTest
 
-  alias Contexla.Platform.Intelligence.Approvals
+  alias Contexla.Platform.Identity
+  alias Contexla.Platform.Intelligence.{Approvals, Sessions}
 
   setup %{conn: conn} do
     user = user_fixture()
@@ -137,6 +138,71 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
     end
   end
 
+  test "operator badge counts only its external request and own conversation",
+       %{conn: conn, ctx: operator} do
+    other = user_context_fixture(admin_fixture())
+    {own_external, own_session, _} = approval_pair(operator, "own")
+    {foreign_external, foreign_session, foreign_conversation} = approval_pair(other, "foreign")
+
+    {:ok, view, html} = live(conn, ~p"/agent?tab=approvals")
+    assert badge?(view, "2")
+
+    assert has_element?(
+             view,
+             ~s(button[phx-click="approve_external"][phx-value-id="#{own_external.id}"])
+           )
+
+    assert has_element?(view, ~s(a[href="/agent/#{own_session.id}"]), "own.conversation")
+    refute html =~ foreign_external.operation_id
+    refute html =~ foreign_conversation.operation_id
+    refute html =~ foreign_session.id
+    assert Approvals.count_pending_sessions(operator) == 1
+  end
+
+  test "admin sees external requests and its own conversation, then loses cross-user actions on demotion",
+       %{conn: conn} do
+    admin = user_context_fixture(admin_fixture())
+    other = user_context_fixture(user_fixture())
+    {own_external, own_session, _} = approval_pair(admin, "own")
+    {foreign_external, foreign_session, foreign_conversation} = approval_pair(other, "foreign")
+    {resolved_external, _, resolved_conversation} = approval_pair(other, "resolved")
+    {:ok, _} = Approvals.reject(other, resolved_external.id)
+    {:ok, _} = Approvals.reject(other, resolved_conversation.id)
+
+    {:ok, view, html} = live(log_in_user(conn, admin.user), ~p"/agent?tab=approvals")
+    assert badge?(view, "3")
+
+    assert has_element?(
+             view,
+             ~s(button[phx-click="approve_external"][phx-value-id="#{foreign_external.id}"])
+           )
+
+    assert has_element?(view, ~s(a[href="/agent/#{own_session.id}"]), "own.conversation")
+    assert html =~ resolved_external.operation_id
+    refute html =~ foreign_conversation.operation_id
+    refute html =~ resolved_conversation.operation_id
+    refute html =~ foreign_session.id
+    assert Approvals.count_pending_sessions(admin) == 1
+
+    assert {:ok, _} = Identity.update_user_role(admin.user, :operator)
+    :sys.get_state(view.pid)
+    assert badge?(view, "2")
+    refute render(view) =~ resolved_external.operation_id
+
+    for action <- ["approve_external", "reject_external"] do
+      view
+      |> with_target("#agent-approvals")
+      |> render_click(action, %{"id" => foreign_external.id})
+    end
+
+    assert {:ok, %{status: "pending"}} = Approvals.get_request(other, foreign_external.id)
+
+    assert has_element?(
+             view,
+             ~s(button[phx-click="approve_external"][phx-value-id="#{own_external.id}"])
+           )
+  end
+
   test "legacy approvals path redirects to the Agent tab", %{conn: conn} do
     assert {:error, {_, %{to: "/agent?tab=approvals"}}} = live(conn, ~p"/approvals")
   end
@@ -146,5 +212,28 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
       assert {:error, {:redirect, %{to: "/users/log-in"}}} =
                live(build_conn(), ~p"/agent?tab=approvals")
     end
+  end
+
+  defp badge?(view, count) do
+    has_element?(view, ~s(#agent-tabs a[href="/agent?tab=approvals"] span), count)
+  end
+
+  defp approval_pair(ctx, label) do
+    {:ok, session} = Sessions.create_session(ctx, %{provider_key: "test", model: "test"})
+    attrs = %{instance_id: Ecto.UUID.generate(), input: %{}}
+
+    {:ok, external} =
+      Approvals.create_request(ctx, Map.put(attrs, :operation_id, label <> ".external"))
+
+    {:ok, conversation} =
+      Approvals.create_request(
+        ctx,
+        Map.merge(attrs, %{
+          operation_id: label <> ".conversation",
+          agent_session_id: session.id
+        })
+      )
+
+    {external, session, conversation}
   end
 end

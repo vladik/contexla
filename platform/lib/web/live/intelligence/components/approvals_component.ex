@@ -8,7 +8,17 @@ defmodule Contexla.Platform.Web.Intelligence.Components.ApprovalsComponent do
 
   @impl true
   def update(assigns, socket) do
-    {:ok, socket |> assign(assigns) |> load_approvals()}
+    {approvals, conversation_requests} =
+      Enum.split_with(assigns.pending_requests, &is_nil(&1.agent_session_id))
+
+    {:ok,
+     socket
+     |> assign(assigns)
+     |> assign(
+       approvals: Repo.preload(approvals, :instance),
+       conversation_requests: conversation_requests,
+       history: Repo.preload(assigns.history, [:instance, :operation_run])
+     )}
   end
 
   @impl true
@@ -20,24 +30,16 @@ defmodule Contexla.Platform.Web.Intelligence.Components.ApprovalsComponent do
       case Approvals.approve(ctx, id) do
         {:ok, %{run_id: run_id}} when not is_nil(run_id) ->
           {:noreply,
-           socket
-           |> notify(:info, "Approved. View the execution outcome in Recent decisions.")
-           |> load_approvals()}
+           notify(socket, :info, "Approved. View the execution outcome in Recent decisions.")}
 
         {:ok, %{execution_note: note}} when not is_nil(note) ->
-          {:noreply,
-           socket
-           |> notify(:error, "Approved, but execution did not complete: #{note}.")
-           |> load_approvals()}
+          {:noreply, notify(socket, :error, "Approved, but execution did not complete: #{note}.")}
 
         {:ok, _req} ->
-          {:noreply, socket |> notify(:info, "Approved.") |> load_approvals()}
+          {:noreply, notify(socket, :info, "Approved.")}
 
         {:error, {:already_resolved, status}} ->
-          {:noreply,
-           socket
-           |> notify(:error, "Request was already #{status}.")
-           |> load_approvals()}
+          {:noreply, notify(socket, :error, "Request was already #{status}.")}
 
         {:error, _} ->
           {:noreply, notify(socket, :error, "Could not approve.")}
@@ -59,13 +61,10 @@ defmodule Contexla.Platform.Web.Intelligence.Components.ApprovalsComponent do
          :ok <- require_external(req) do
       case Approvals.reject(ctx, id) do
         {:ok, _req} ->
-          {:noreply, socket |> notify(:info, "Request rejected.") |> load_approvals()}
+          {:noreply, notify(socket, :info, "Request rejected.")}
 
         {:error, {:already_resolved, status}} ->
-          {:noreply,
-           socket
-           |> notify(:error, "Request was already #{status}.")
-           |> load_approvals()}
+          {:noreply, notify(socket, :error, "Request was already #{status}.")}
 
         {:error, _} ->
           {:noreply, notify(socket, :error, "Could not reject.")}
@@ -85,30 +84,6 @@ defmodule Contexla.Platform.Web.Intelligence.Components.ApprovalsComponent do
   defp notify(socket, kind, message) do
     send(self(), {:approval_flash, kind, message})
     socket
-  end
-
-  defp load_approvals(socket) do
-    ctx = socket.assigns.current_user_context
-
-    approvals =
-      ctx
-      |> Approvals.list_pending_external()
-      |> Repo.preload(:instance)
-
-    conversation_requests =
-      ctx
-      |> Approvals.list_pending()
-      |> Enum.filter(&(&1.agent_session_id && &1.requested_by_user_id == ctx.user.id))
-      |> Repo.preload(:instance)
-
-    history =
-      ctx |> Approvals.list_resolved(limit: 10) |> Repo.preload([:instance, :operation_run])
-
-    assign(socket,
-      approvals: approvals,
-      conversation_requests: conversation_requests,
-      history: history
-    )
   end
 
   @impl true

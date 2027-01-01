@@ -5,7 +5,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
 
   alias Contexla.Platform.{Applications, Identity, Operations, Repo}
   alias Contexla.Platform.Identity.{UserContext, User}
-  alias Contexla.Platform.Intelligence.ApprovalRequest
+  alias Contexla.Platform.Intelligence.{ApprovalRequest, Session}
 
   @pubsub Contexla.PubSub
   @pending_changed_topic "approvals:pending_changed"
@@ -13,8 +13,14 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   # --- Write ---
 
   @spec create_request(UserContext.t(), map(), String.t() | nil) ::
-          {:ok, ApprovalRequest.t()} | {:error, Ecto.Changeset.t()}
-  def create_request(%UserContext{user: user} = ctx, attrs, observed_version \\ nil) do
+          {:ok, ApprovalRequest.t()} | {:error, Ecto.Changeset.t() | :unauthenticated}
+  def create_request(%UserContext{} = ctx, attrs, observed_version \\ nil) do
+    with {:ok, current} <- Identity.refresh_user_context(ctx) do
+      insert_request(current, attrs, observed_version)
+    end
+  end
+
+  defp insert_request(%UserContext{user: user} = ctx, attrs, observed_version) do
     version =
       observed_version ||
         case Applications.fetch_stored_instance(ctx, Map.get(attrs, :instance_id)) do
@@ -36,12 +42,14 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   end
 
   @spec approve(UserContext.t(), binary()) :: {:ok, ApprovalRequest.t()} | {:error, term()}
-  def approve(%UserContext{} = ctx, request_id) do
+  def approve(%UserContext{user: %User{}} = ctx, request_id) do
     case Ecto.UUID.cast(request_id) do
       {:ok, id} -> approve_valid(ctx, id)
       :error -> {:error, :not_found}
     end
   end
+
+  def approve(%UserContext{}, _request_id), do: {:error, :not_found}
 
   defp approve_valid(%UserContext{user: %User{} = approver} = ctx, request_id) do
     now = DateTime.utc_now(:second)
@@ -98,12 +106,14 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   end
 
   @spec reject(UserContext.t(), binary()) :: {:ok, ApprovalRequest.t()} | {:error, term()}
-  def reject(%UserContext{} = ctx, request_id) do
+  def reject(%UserContext{user: %User{}} = ctx, request_id) do
     case Ecto.UUID.cast(request_id) do
       {:ok, id} -> reject_valid(ctx, id)
       :error -> {:error, :not_found}
     end
   end
+
+  def reject(%UserContext{}, _request_id), do: {:error, :not_found}
 
   defp reject_valid(%UserContext{user: %User{} = user} = ctx, request_id) do
     now = DateTime.utc_now(:second)
@@ -133,6 +143,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   @spec count_pending_sessions(UserContext.t()) :: non_neg_integer()
   def count_pending_sessions(%UserContext{} = ctx) do
     base_pending_query(ctx)
+    |> agent_workflow(ctx)
     |> where([r], not is_nil(r.agent_session_id))
     |> Repo.aggregate(:count)
   end
@@ -159,9 +170,18 @@ defmodule Contexla.Platform.Intelligence.Approvals do
     |> Repo.all()
   end
 
+  @doc "Pending requests accessible from Agent's external queue or a conversation the actor owns."
+  def list_agent_pending(%UserContext{} = ctx) do
+    base_pending_query(ctx)
+    |> agent_workflow(ctx)
+    |> order_by([r], asc: r.inserted_at)
+    |> Repo.all()
+  end
+
   @spec list_pending_for_session(UserContext.t(), binary()) :: [ApprovalRequest.t()]
   def list_pending_for_session(%UserContext{} = ctx, session_id) do
     base_pending_query(ctx)
+    |> agent_workflow(ctx)
     |> where([r], r.agent_session_id == ^session_id)
     |> order_by([r], asc: r.inserted_at)
     |> Repo.all()
@@ -170,6 +190,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   @spec list_for_session(UserContext.t(), binary()) :: [ApprovalRequest.t()]
   def list_for_session(%UserContext{} = ctx, session_id) do
     base_query(ctx)
+    |> agent_workflow(ctx)
     |> where([r], r.agent_session_id == ^session_id)
     |> order_by([r], asc: r.inserted_at)
     |> Repo.all()
@@ -179,7 +200,10 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   def list_resolved(%UserContext{} = ctx, opts \\ []) do
     limit = Keyword.get(opts, :limit, 20)
 
-    base_query(ctx)
+    query = base_query(ctx)
+    query = if opts[:workflow] == :agent, do: agent_workflow(query, ctx), else: query
+
+    query
     |> where([r], r.status in ["approved", "rejected"])
     |> order_by([r], desc: r.resolved_at)
     |> limit(^limit)
@@ -190,8 +214,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
           {:ok, ApprovalRequest.t()} | {:error, :not_found}
   def get_request(%UserContext{} = ctx, request_id) do
     with {:ok, id} <- Ecto.UUID.cast(request_id),
-         %ApprovalRequest{} = req <- Repo.get(ApprovalRequest, id),
-         true <- authorized_to_access?(ctx, req) do
+         %ApprovalRequest{} = req <- Repo.one(where(base_query(ctx), [r], r.id == ^id)) do
       {:ok, req}
     else
       _ -> {:error, :not_found}
@@ -200,16 +223,32 @@ defmodule Contexla.Platform.Intelligence.Approvals do
 
   # --- Private ---
 
-  defp admin?(%UserContext{role: :admin}), do: true
-  defp admin?(_), do: false
+  # Keep the active actor and current role in the SQL predicate, including the atomic claim.
+  defp base_query(%UserContext{user: %User{id: id}}) do
+    actor =
+      from(u in User,
+        where: u.id == ^id and is_nil(u.deactivated_at),
+        where: u.role == :admin or u.id == parent_as(:request).requested_by_user_id,
+        select: 1
+      )
 
-  defp base_query(ctx) do
-    if admin?(ctx) do
-      from(r in ApprovalRequest)
-    else
-      from(r in ApprovalRequest, where: r.requested_by_user_id == ^ctx.user.id)
-    end
+    from(r in ApprovalRequest, as: :request, where: exists(subquery(actor)))
   end
+
+  defp base_query(%UserContext{}), do: from(r in ApprovalRequest, as: :request, where: false)
+
+  defp agent_workflow(query, %UserContext{user: %User{id: id}}) do
+    own_sessions = from(s in Session, where: s.user_id == ^id, select: s.id)
+
+    where(
+      query,
+      [r],
+      is_nil(r.agent_session_id) or
+        (r.requested_by_user_id == ^id and r.agent_session_id in subquery(own_sessions))
+    )
+  end
+
+  defp agent_workflow(query, %UserContext{}), do: query
 
   defp base_pending_query(ctx) do
     base_query(ctx) |> where([r], r.status == "pending")
@@ -217,10 +256,6 @@ defmodule Contexla.Platform.Intelligence.Approvals do
 
   defp pending_claim_query(ctx, request_id) do
     base_pending_query(ctx) |> where([r], r.id == ^request_id)
-  end
-
-  defp authorized_to_access?(ctx, req) do
-    admin?(ctx) || req.requested_by_user_id == ctx.user.id
   end
 
   defp execute_approved(ctx, req, opts) do
@@ -269,18 +304,12 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   # "already resolved" from "not found / not authorized" without leaking existence.
   # An unauthorized caller gets :not_found regardless of whether the request exists.
   defp describe_failed_claim(ctx, request_id) do
-    case Repo.get(ApprovalRequest, request_id) do
-      nil ->
-        {:error, :not_found}
+    case get_request(ctx, request_id) do
+      {:ok, %{status: status}} when status in ["approved", "rejected"] ->
+        {:error, {:already_resolved, status}}
 
-      %{status: "pending"} ->
-        # Shouldn't be reachable after a failed atomic claim, but treat as not found.
+      _ ->
         {:error, :not_found}
-
-      req ->
-        if authorized_to_access?(ctx, req),
-          do: {:error, {:already_resolved, req.status}},
-          else: {:error, :not_found}
     end
   end
 end

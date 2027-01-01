@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
   require Logger
 
-  alias Contexla.Platform.{Repo}
+  alias Contexla.Platform.{Identity, Repo}
   alias Contexla.Platform.Intelligence
   alias Contexla.Platform.Intelligence.{Approvals, Runner, Sessions, Tools}
   alias Contexla.Platform.Web.Intelligence.Components.ApprovalsComponent
@@ -23,6 +23,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
     if connected?(socket) do
       Phoenix.PubSub.subscribe(@pubsub, @approvals_topic)
+      Identity.subscribe_authorization_changes(ctx)
     end
 
     {:ok,
@@ -54,11 +55,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
     case Sessions.get_session(ctx, session_id) do
       {:ok, session} ->
-        if connected?(socket) and
-             (!socket.assigns.session || socket.assigns.session.id != session.id) do
-          unsubscribe_session(socket)
-          Phoenix.PubSub.subscribe(@pubsub, @session_topic_prefix <> session.id)
-        end
+        subscribe_session(socket, session.id)
 
         provider =
           case Intelligence.fetch_provider(session.provider_key) do
@@ -92,8 +89,11 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
      |> assign(:session, nil)
      |> assign(:provider, Intelligence.default_provider())
      |> assign(:turns, [])
+     |> assign(:input, "")
      |> assign(:pending, false)
      |> assign(:pending_turn_id, nil)
+     |> assign(:tool_steps, [])
+     |> assign(:show_mobile_sessions, false)
      |> reload_approvals()}
   end
 
@@ -115,17 +115,20 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
   def handle_event("archive_session", %{"id" => id}, socket) do
     ctx = socket.assigns.current_user_context
-    Sessions.archive_session(ctx, id)
-    sessions = Sessions.list_sessions(ctx)
 
-    socket =
-      if socket.assigns.session && socket.assigns.session.id == id do
-        socket |> assign(:session, nil) |> assign(:turns, [])
-      else
-        socket
-      end
+    case Sessions.archive_session(ctx, id) do
+      {:ok, _session} ->
+        socket = assign(socket, :sessions, Sessions.list_sessions(ctx))
 
-    {:noreply, socket |> assign(:sessions, sessions)}
+        if match?(%{id: ^id}, socket.assigns.session) do
+          {:noreply, push_patch(socket, to: ~p"/agent", replace: true)}
+        else
+          {:noreply, socket}
+        end
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "Could not archive the conversation.")}
+    end
   end
 
   def handle_event("approve_inline", %{"id" => id}, socket) do
@@ -268,6 +271,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
         turn_id = user_turn.id
         assistant_turn_id = assistant_turn.id
         session_id = session.id
+        subscribe_session(socket, session_id)
 
         on_tool_call = fn name, _input ->
           send(lv_pid, {:agent_tool_step, session_id, assistant_turn_id, name})
@@ -309,6 +313,10 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     {:noreply, reload_approvals(socket)}
   end
 
+  def handle_info(:user_authorization_changed, socket) do
+    {:noreply, reload_approvals(socket)}
+  end
+
   def handle_info({:approval_flash, kind, message}, socket) do
     {:noreply, socket |> put_flash(kind, message) |> reload_approvals()}
   end
@@ -335,6 +343,13 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     end
 
     {:noreply, refresh_response(socket, session_id)}
+  end
+
+  defp subscribe_session(socket, session_id) do
+    if connected?(socket) and !match?(%{id: ^session_id}, socket.assigns.session) do
+      unsubscribe_session(socket)
+      Phoenix.PubSub.subscribe(@pubsub, @session_topic_prefix <> session_id)
+    end
   end
 
   defp unsubscribe_session(%{assigns: %{session: %{id: id}}}) do
@@ -458,7 +473,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
               if @session, do: ~p"/agent/#{@session.id}?tab=approvals", else: ~p"/agent?tab=approvals"
             }
             selected={@tab == :approvals}
-            badge={if @pending_approval_count > 0, do: Integer.to_string(@pending_approval_count)}
+            badge={if @pending_approvals != [], do: Integer.to_string(length(@pending_approvals))}
           />
         </.tabs>
         <.live_component
@@ -466,7 +481,8 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
           module={ApprovalsComponent}
           id="agent-approvals"
           current_user_context={@current_user_context}
-          pending_approval_count={@pending_approval_count}
+          pending_requests={@pending_approvals}
+          history={@approval_history}
         />
         <div :if={@tab == :conversations} class="flex min-h-0 flex-1 overflow-hidden">
           <%!-- Sessions sidebar — hidden on mobile unless toggled, always shown on lg+ --%>
@@ -952,7 +968,14 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
           |> Repo.preload([:instance, :operation_run]),
         else: []
 
-    all_pending = Approvals.list_pending(ctx)
+    all_pending = Approvals.list_agent_pending(ctx)
+
+    history =
+      if socket.assigns.tab == :approvals do
+        Approvals.list_resolved(ctx, workflow: :agent, limit: 10)
+      else
+        []
+      end
 
     sessions_with_pending =
       all_pending
@@ -962,7 +985,8 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
     socket
     |> assign(:session_approvals, session_approvals)
-    |> assign(:pending_approval_count, length(all_pending))
+    |> assign(:pending_approvals, all_pending)
+    |> assign(:approval_history, history)
     |> assign(:sessions_with_pending, sessions_with_pending)
   end
 

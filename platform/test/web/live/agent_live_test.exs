@@ -90,6 +90,86 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
       refute html =~ "second question"
     end
 
+    test "archiving an active response releases its subscription and allows an immediate new conversation",
+         %{conn: conn, ctx: ctx, first: first} do
+      {:ok, view, _} = live(conn, ~p"/agent/#{first.id}")
+      topic = "agent:session:#{first.id}"
+
+      assert Enum.any?(Registry.lookup(Contexla.PubSub, topic), fn {pid, _} -> pid == view.pid end)
+
+      render_submit(view, "send", %{"content" => "finish after archive"})
+      assert_receive {:provider_started, old_provider, "finish after archive"}, 1_500
+      assert has_element?(view, "#agent-input[disabled]")
+
+      render_click(view, "archive_session", %{"id" => first.id})
+      assert_patch(view, ~p"/agent")
+      refute has_element?(view, "#agent-input[disabled]")
+
+      refute Enum.any?(Registry.lookup(Contexla.PubSub, topic), fn {pid, _} -> pid == view.pid end)
+
+      assert {:ok, %{status: "archived"}} = Sessions.get_session(ctx, first.id)
+
+      render_submit(view, "send", %{"content" => "new conversation"})
+      assert_patch(view) =~ ~r|/agent/[a-f0-9-]{36}|
+      assert_receive {:provider_started, new_provider, "new conversation"}, 1_500
+
+      send(old_provider, {:finish, {:ok, %{content: "archived answer"}}})
+      first_id = first.id
+      assert_receive {:turn_completed, ^first_id, %{content: "archived answer"}}, 1_500
+      assert has_element?(view, "#agent-input[disabled]")
+      refute render(view) =~ "archived answer"
+
+      [new] = Enum.filter(Sessions.list_sessions(ctx), &(&1.title == "new conversation"))
+      Phoenix.PubSub.subscribe(Contexla.PubSub, "agent:session:#{new.id}")
+      send(new_provider, {:finish, {:ok, %{content: "new answer"}}})
+      new_id = new.id
+      assert_receive {:turn_completed, ^new_id, %{content: "new answer"}}, 1_500
+      assert render(view) =~ "new answer"
+      refute has_element?(view, "#agent-input[disabled]")
+      assert Enum.any?(Sessions.list_turns(first.id), &(&1.content == "archived answer"))
+    end
+
+    test "deactivating the user while the provider is running prevents its next tool call",
+         %{conn: conn, ctx: ctx, first: first} do
+      alias Contexla.Platform.{Applications, Identity}
+      alias Contexla.Platform.Operations.Run
+
+      {:ok, instance} =
+        Applications.create_instance(ctx, %{
+          "application_id" => "com.contexla.test.application",
+          "name" => "Deactivation fixture"
+        })
+
+      {:ok, view, _} = live(conn, ~p"/agent/#{first.id}")
+      render_submit(view, "send", %{"content" => "call the echo operation"})
+      assert_receive {:provider_started, provider, "call the echo operation"}, 1_500
+      assert {:ok, _} = Identity.deactivate_user(ctx.user)
+
+      send(
+        provider,
+        {:finish,
+         {:ok,
+          %{
+            stop_reason: :tool_use,
+            content: [
+              %{
+                type: :tool_use,
+                id: "late-call",
+                name: "test__echo",
+                input: %{"instance_id" => instance.id, "message" => "blocked"}
+              }
+            ]
+          }}}
+      )
+
+      assert_receive {:provider_started, ^provider, [%{content: "Error: tool execution failed"}]},
+                     1_500
+
+      refute Repo.exists?(Run)
+      send(provider, {:finish, {:ok, %{content: "tool denied"}}})
+      assert_receive {:turn_completed, _, %{content: "tool denied"}}, 1_500
+    end
+
     test "disconnect leaves the response running and ownership still applies on reconnect",
          %{conn: conn, first: first} do
       {:ok, view, _} = live(conn, ~p"/agent/#{first.id}")
