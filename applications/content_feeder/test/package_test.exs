@@ -23,6 +23,7 @@ defmodule Contexla.Applications.ContentFeeder.Test.PackageTest do
              "feeder.feed.preview",
              "feeder.feed.receive",
              "feeder.feed.resume",
+             "feeder.get_status",
              "feeder.schedule.check"
            ]
   end
@@ -32,6 +33,23 @@ defmodule Contexla.Applications.ContentFeeder.Test.PackageTest do
     surface_ids = Enum.map(definition.surfaces, & &1.id) |> Enum.sort()
 
     assert surface_ids == [:feeds, :index, :new, :runs, :settings]
+  end
+
+  test "declares a stored status query while preview remains a command" do
+    operations = Package.definition().operations
+    status = Enum.find(operations, &(&1.id == "feeder.get_status"))
+    preview = Enum.find(operations, &(&1.id == "feeder.feed.preview"))
+
+    assert %{type: :query, requires_approval: false} = status
+
+    assert status.input_schema == %{
+             "type" => "object",
+             "additionalProperties" => false,
+             "properties" => %{}
+           }
+
+    assert get_in(status.output_schema, ["properties", "recent_runs", "maxItems"]) == 5
+    assert %{type: :command} = preview
   end
 
   test "validates valid instance config" do

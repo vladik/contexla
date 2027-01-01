@@ -193,7 +193,20 @@ defmodule Contexla.Platform.Operations do
         kind, reason -> {:caught, kind, reason}
       end
 
-    complete_result(result, run)
+    completed_result = complete_result(result, run)
+
+    if operation.type != :query do
+      event_type =
+        if match?({:error, _, _}, completed_result),
+          do: "operation.failed",
+          else: "operation.completed"
+
+      Task.start(fn ->
+        Webhooks.dispatch_event(instance.id, event_type, %{run_id: run.id})
+      end)
+    end
+
+    completed_result
   end
 
   defp complete_result({:ok, result}, run) do
@@ -301,12 +314,6 @@ defmodule Contexla.Platform.Operations do
         enqueue_rerun(instance_id, completed.triggers_operation_id, downstream_input)
       end)
     end
-
-    event_type = if status == :succeeded, do: "operation.completed", else: "operation.failed"
-
-    Task.start(fn ->
-      Webhooks.dispatch_event(instance_id, event_type, %{run_id: completed.id})
-    end)
 
     completed
   end

@@ -34,6 +34,15 @@ defmodule Contexla.Platform.Test.OperationsTest do
     assert run.output == %{"type" => "result"}
     assert run.application_version == "1.0.0"
     assert Repo.get!(Run, run.id).completed_at
+
+    Oban.Testing.assert_enqueued(
+      [
+        repo: Repo,
+        worker: Contexla.Platform.Webhooks.DispatchWorker,
+        args: %{run_id: run.id, event_type: "operation.completed"}
+      ],
+      500
+    )
   end
 
   test "rejects undeclared Operations without creating a run", context do
@@ -105,6 +114,11 @@ defmodule Contexla.Platform.Test.OperationsTest do
              )
 
     assert run.output["type"] == "download"
+
+    Oban.Testing.refute_enqueued(
+      [repo: Repo, worker: Contexla.Platform.Webhooks.DispatchWorker, args: %{run_id: run.id}],
+      100
+    )
   end
 
   test "records a normalized failure without persisting arbitrary error details", context do

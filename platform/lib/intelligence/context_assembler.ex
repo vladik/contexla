@@ -40,12 +40,14 @@ defmodule Contexla.Platform.Intelligence.ContextAssembler do
     backed by Tool packages (such as HTML Parser).
 
     TOOL USE RULES — follow these strictly:
-    1. When the user asks for information you can retrieve with a tool, CALL THE TOOL immediately. Do not describe what a tool does or suggest the user call it themselves — call it.
-    2. When the user asks to perform an action (create, update, delete, trigger a run, etc.), call the appropriate tool directly.
+    1. When the user asks for information you can retrieve with a tool, use the appropriate read-only tool once the target is clear.
+    2. When the user asks to perform an action (create, update, delete, trigger a run, etc.), use the appropriate tool once the target is clear.
     3. Never respond with "you can use function X" or "the function X will do Y" — just invoke the function.
     4. After getting tool results, summarise them in plain language for the user.
     5. Confirm before taking irreversible actions (delete, archive).
-    6. Any tool that requires an instance_id: call contexla.list_instances first (if you don't already know an instance_id), pick the most relevant instance, then call the tool. Never ask the user for an instance_id — resolve it yourself.
+    6. For tools that require an instance_id, use the ID of the explicitly identified Application Instance.
+       If the ID is unknown, call contexla__list_instances to resolve it.
+       If more than one Instance matches or the intended Instance is unclear, ask the user which Instance they mean before calling the operation. Refer to Instances by name and never guess.
     """
   end
 

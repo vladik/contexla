@@ -148,6 +148,32 @@
         }
       }
     ],
-    "queries": []
+    "queries": [
+      {
+        "id": "feeder.get_status",
+        "name": "Get status",
+        "description": "Returns feed counts by status and up to five recent Runs for the selected Instance. Uses stored data.",
+        "inputSchema": {"type": "object", "additionalProperties": false, "properties": {}},
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "instance_id": {"type": "string", "format": "uuid"},
+            "feed_count": {"type": "integer"},
+            "active_feed_count": {"type": "integer"},
+            "paused_feed_count": {"type": "integer"},
+            "recent_runs": {"type": "array", "maxItems": 5, "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string", "format": "uuid"},
+                "feed_id": {"type": "string", "format": "uuid"},
+                "status": {"type": "string"},
+                "entries_new": {"type": "integer"},
+                "completed_at": {"type": ["string", "null"], "format": "date-time"}
+              }
+            }}
+          }
+        }
+      }
+    ]
   }
 }

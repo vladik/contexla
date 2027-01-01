@@ -105,6 +105,48 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
     }
   end
 
+  @doc "Compact read-only status summary for Agent/MCP queries."
+  def status_summary(%Instance{} = instance) do
+    monitor_count =
+      Monitor
+      |> where([m], m.application_instance_id == ^instance.id and m.status != :archived)
+      |> repo().aggregate(:count)
+
+    open_issue_count =
+      Issue
+      |> join(:inner, [i], m in Monitor, on: m.id == i.monitor_id)
+      |> where(
+        [i, m],
+        m.application_instance_id == ^instance.id and m.status != :archived and
+          i.status in [:open, :acknowledged]
+      )
+      |> repo().aggregate(:count)
+
+    last_run =
+      Run
+      |> where([r], r.application_instance_id == ^instance.id)
+      |> order_by([r], desc: r.inserted_at, desc: r.id)
+      |> limit(1)
+      |> select([r], %{
+        "id" => r.id,
+        "status" => r.status,
+        "monitor_id" => r.monitor_id,
+        "inserted_at" => r.inserted_at
+      })
+      |> repo().one()
+
+    %{
+      "instance_id" => instance.id,
+      "monitor_count" => monitor_count,
+      "open_issue_count" => open_issue_count,
+      "last_run" =>
+        case last_run do
+          nil -> nil
+          run -> Map.update!(run, "status", &to_string/1)
+        end
+    }
+  end
+
   def transition_issue(%Instance{} = instance, issue_id, target)
       when target in [:acknowledged, :resolved] do
     with :ok <- ensure_instance(instance),

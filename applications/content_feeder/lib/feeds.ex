@@ -14,6 +14,16 @@ defmodule Contexla.Applications.ContentFeeder.Feeds do
     |> Runtime.repo!().all()
   end
 
+  @doc "Returns feed counts by status for an Instance."
+  def feed_counts_by_status(instance_id) do
+    Feed
+    |> where(application_instance_id: ^instance_id)
+    |> group_by([feed], feed.status)
+    |> select([feed], {feed.status, count(feed.id)})
+    |> Runtime.repo!().all()
+    |> Map.new()
+  end
+
   def get_feed!(id), do: Runtime.repo!().get!(Feed, id)
 
   def get_feed(id) do
@@ -247,7 +257,7 @@ defmodule Contexla.Applications.ContentFeeder.Feeds do
 
     Run
     |> where(application_instance_id: ^instance_id)
-    |> order_by([r], desc: r.inserted_at)
+    |> order_by([r], desc: r.inserted_at, desc: r.id)
     |> limit(^limit)
     |> preload(:feed)
     |> Runtime.repo!().all()

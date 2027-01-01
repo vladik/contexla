@@ -265,9 +265,9 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
       (message["tool_calls"] || [])
       |> Enum.map(fn tc ->
         input =
-          case Jason.decode(tc["function"]["arguments"] || "{}") do
-            {:ok, map} -> map
-            _ -> %{}
+          case Jason.decode(tc["function"]["arguments"]) do
+            {:ok, input} when is_map(input) -> input
+            _ -> raise ArgumentError, "expected tool arguments as a JSON object"
           end
 
         %{

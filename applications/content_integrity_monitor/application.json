@@ -73,6 +73,30 @@
         }
       }
     ],
-    "queries": []
+    "queries": [
+      {
+        "id": "integrity.get_status",
+        "name": "Get status",
+        "description": "Returns monitor and unresolved issue counts for non-archived monitors and the latest stored Run for the selected Instance.",
+        "inputSchema": {"type": "object", "additionalProperties": false, "properties": {}},
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "instance_id": {"type": "string", "format": "uuid"},
+            "monitor_count": {"type": "integer"},
+            "open_issue_count": {"type": "integer", "description": "Open or acknowledged issues"},
+            "last_run": {
+              "type": ["object", "null"],
+              "properties": {
+                "id": {"type": "string", "format": "uuid"},
+                "status": {"type": "string"},
+                "monitor_id": {"type": "string", "format": "uuid"},
+                "inserted_at": {"type": "string", "format": "date-time"}
+              }
+            }
+          }
+        }
+      }
+    ]
   }
 }

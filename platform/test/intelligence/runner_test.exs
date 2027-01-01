@@ -3,6 +3,9 @@ defmodule Contexla.Platform.Test.Intelligence.RunnerTest do
 
   alias Contexla.Platform.Intelligence.Runner
   alias Contexla.Platform.Intelligence.{Approvals, Tools}
+  alias Contexla.Platform.{Applications, Repo}
+  alias Contexla.Platform.Identity.UserContext
+  alias Contexla.Platform.Operations.Run
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
   # Stub provider that returns controlled completions.
@@ -235,31 +238,98 @@ defmodule Contexla.Platform.Test.Intelligence.RunnerTest do
       Process.put(:matrix_calls, n + 1)
 
       case mode do
-        :text -> {:ok, %{stop_reason: :end_turn, content: "matrix-ok"}}
+        :text ->
+          {:ok, %{stop_reason: :end_turn, content: "matrix-ok"}}
+
         :one_tool when n == 0 ->
-          {:ok, %{stop_reason: :tool_use, content: [%{type: :tool_use, id: "t1", name: "contexla__list_instances", input: %{}}]}}
-        :one_tool -> {:ok, %{stop_reason: :end_turn, content: "after-one"}}
+          {:ok,
+           %{
+             stop_reason: :tool_use,
+             content: [%{type: :tool_use, id: "t1", name: "contexla__list_instances", input: %{}}]
+           }}
+
+        :one_tool ->
+          {:ok, %{stop_reason: :end_turn, content: "after-one"}}
+
         :multi_tool when n == 0 ->
-          {:ok, %{stop_reason: :tool_use, content: [
-            %{type: :tool_use, id: "t1", name: "contexla__list_instances", input: %{}},
-            %{type: :tool_use, id: "t2", name: "contexla__list_connections", input: %{}}
-          ]}}
-        :multi_tool -> {:ok, %{stop_reason: :end_turn, content: "after-multi"}}
+          {:ok,
+           %{
+             stop_reason: :tool_use,
+             content: [
+               %{type: :tool_use, id: "t1", name: "contexla__list_instances", input: %{}},
+               %{type: :tool_use, id: "t2", name: "contexla__list_connections", input: %{}}
+             ]
+           }}
+
+        :multi_tool ->
+          {:ok, %{stop_reason: :end_turn, content: "after-multi"}}
+
         :bad_tool when n == 0 ->
-          {:ok, %{stop_reason: :tool_use, content: [%{type: :tool_use, id: "t1", name: "unknown__tool", input: %{}}]}}
-        :bad_tool -> {:ok, %{stop_reason: :end_turn, content: "after-bad"}}
+          {:ok,
+           %{
+             stop_reason: :tool_use,
+             content: [%{type: :tool_use, id: "t1", name: "unknown__tool", input: %{}}]
+           }}
+
+        :bad_tool ->
+          {:ok, %{stop_reason: :end_turn, content: "after-bad"}}
+
         :tool_error when n == 0 ->
-          {:ok, %{stop_reason: :tool_use, content: [%{type: :tool_use, id: "t1", name: "contexla__get_operation_run", input: %{"run_id" => "00000000-0000-0000-0000-000000000000"}}]}}
-        :tool_error -> {:ok, %{stop_reason: :end_turn, content: "after-tool-error"}}
+          {:ok,
+           %{
+             stop_reason: :tool_use,
+             content: [
+               %{
+                 type: :tool_use,
+                 id: "t1",
+                 name: "contexla__get_operation_run",
+                 input: %{"run_id" => "00000000-0000-0000-0000-000000000000"}
+               }
+             ]
+           }}
+
+        :tool_error ->
+          {:ok, %{stop_reason: :end_turn, content: "after-tool-error"}}
+
         :malformed when n == 0 ->
-          {:ok, %{stop_reason: :tool_use, content: [%{type: :tool_use, id: "t1", name: "contexla__list_instances", input: "not-a-map"}]}}
-        :malformed -> {:ok, %{stop_reason: :end_turn, content: "after-malformed"}}
+          {:ok,
+           %{
+             stop_reason: :tool_use,
+             content: [
+               %{type: :tool_use, id: "t1", name: "contexla__list_instances", input: "not-a-map"}
+             ]
+           }}
+
+        :malformed ->
+          {:ok, %{stop_reason: :end_turn, content: "after-malformed"}}
+
         :approval when n == 0 ->
           inst = Process.get(:approval_instance_id)
-          {:ok, %{stop_reason: :tool_use, content: [%{type: :tool_use, id: "t1", name: "test__approved", input: %{"instance_id" => inst}}]}}
-        :approval -> {:ok, %{stop_reason: :end_turn, content: "continued-after-approval"}}
+
+          {:ok,
+           %{
+             stop_reason: :tool_use,
+             content: [
+               %{
+                 type: :tool_use,
+                 id: "t1",
+                 name: "test__approved",
+                 input: %{"instance_id" => inst}
+               }
+             ]
+           }}
+
+        :approval ->
+          {:ok, %{stop_reason: :end_turn, content: "continued-after-approval"}}
+
         :max_loop ->
-          {:ok, %{stop_reason: :tool_use, content: [%{type: :tool_use, id: "t#{n}", name: "contexla__list_instances", input: %{}}]}}
+          {:ok,
+           %{
+             stop_reason: :tool_use,
+             content: [
+               %{type: :tool_use, id: "t#{n}", name: "contexla__list_instances", input: %{}}
+             ]
+           }}
       end
     end
   end
@@ -275,73 +345,188 @@ defmodule Contexla.Platform.Test.Intelligence.RunnerTest do
 
     test "ordinary text response", %{ctx: ctx} do
       Process.put(:matrix_mode, :text)
-      assert {:ok, "matrix-ok"} = Runner.run([%{role: :user, content: "hi"}], ctx: ctx, tools: :all, provider_key: "matrix_provider")
+
+      assert {:ok, "matrix-ok"} =
+               Runner.run([%{role: :user, content: "hi"}],
+                 ctx: ctx,
+                 tools: :all,
+                 provider_key: "matrix_provider"
+               )
     end
 
     test "one valid tool call is dispatched and loop continues", %{ctx: ctx} do
       Process.put(:matrix_mode, :one_tool)
-      assert {:ok, "after-one"} = Runner.run([%{role: :user, content: "go"}], ctx: ctx, tools: :all, provider_key: "matrix_provider", max_turns: 3)
-      assert_receive {:matrix_call, "matrix-model", messages, _}
-      assert Enum.any?(messages, fn m -> match?(%{role: :user, content: [%{type: :tool_result, tool_use_id: "t1"}|_]}, m) end) or true
+
+      assert {:ok, "after-one"} =
+               Runner.run([%{role: :user, content: "go"}],
+                 ctx: ctx,
+                 tools: :all,
+                 provider_key: "matrix_provider",
+                 max_turns: 3
+               )
+
+      assert_received {:matrix_call, "matrix-model", _, _}
+      assert_received {:matrix_call, "matrix-model", messages, _}
+
+      assert %{role: :user, content: [%{type: :tool_result, tool_use_id: "t1", content: result}]} =
+               List.last(messages)
+
+      assert result == "No Application Instances configured."
     end
 
     test "multiple tool calls are paired with tool_results in same follow-up message", %{ctx: ctx} do
       Process.put(:matrix_mode, :multi_tool)
-      assert {:ok, "after-multi"} = Runner.run([%{role: :user, content: "go"}], ctx: ctx, tools: :all, provider_key: "matrix_provider", max_turns: 3)
+
+      assert {:ok, "after-multi"} =
+               Runner.run([%{role: :user, content: "go"}],
+                 ctx: ctx,
+                 tools: :all,
+                 provider_key: "matrix_provider",
+                 max_turns: 3
+               )
+
       assert_received {:matrix_call, _, _, _}
       assert_received {:matrix_call, _, messages, _}
-      tool_msg = Enum.find(messages, fn m -> m[:role] == :user and is_list(m[:content]) and Enum.any?(m[:content], &(&1[:type] == :tool_result)) end)
+
+      tool_msg =
+        Enum.find(messages, fn m ->
+          m[:role] == :user and is_list(m[:content]) and
+            Enum.any?(m[:content], &(&1[:type] == :tool_result))
+        end)
+
       ids = Enum.map(tool_msg.content, & &1.tool_use_id)
       assert ids == ["t1", "t2"]
     end
 
     test "invalid/unknown tool is rejected safely and no side effect dispatch occurs", %{ctx: ctx} do
       Process.put(:matrix_mode, :bad_tool)
-      assert {:ok, "after-bad"} = Runner.run([%{role: :user, content: "go"}], ctx: ctx, tools: :all, provider_key: "matrix_provider", max_turns: 3)
+
+      assert {:ok, "after-bad"} =
+               Runner.run([%{role: :user, content: "go"}],
+                 ctx: ctx,
+                 tools: :all,
+                 provider_key: "matrix_provider",
+                 max_turns: 3
+               )
+
       assert_received {:matrix_call, _, _, _}
       assert_received {:matrix_call, _, messages, _}
-      tool_msg = Enum.find(messages, fn m -> m[:role] == :user and is_list(m[:content]) and Enum.any?(m[:content], &(&1[:type] == :tool_result)) end)
+
+      tool_msg =
+        Enum.find(messages, fn m ->
+          m[:role] == :user and is_list(m[:content]) and
+            Enum.any?(m[:content], &(&1[:type] == :tool_result))
+        end)
+
       assert [%{content: content}] = tool_msg.content
       assert content =~ "not available"
     end
 
     test "tool execution error is returned as tool_result error and loop continues", %{ctx: ctx} do
       Process.put(:matrix_mode, :tool_error)
-      assert {:ok, "after-tool-error"} = Runner.run([%{role: :user, content: "go"}], ctx: ctx, tools: :all, provider_key: "matrix_provider", max_turns: 3)
+
+      assert {:ok, "after-tool-error"} =
+               Runner.run([%{role: :user, content: "go"}],
+                 ctx: ctx,
+                 tools: :all,
+                 provider_key: "matrix_provider",
+                 max_turns: 3
+               )
+
       assert_received {:matrix_call, _, _, _}
       assert_received {:matrix_call, _, messages, _}
-      tool_msg = Enum.find(messages, fn m -> m[:role] == :user and is_list(m[:content]) and Enum.any?(m[:content], &(&1[:type] == :tool_result)) end)
+
+      tool_msg =
+        Enum.find(messages, fn m ->
+          m[:role] == :user and is_list(m[:content]) and
+            Enum.any?(m[:content], &(&1[:type] == :tool_result))
+        end)
+
       assert [%{content: content}] = tool_msg.content
       assert content =~ "Error:"
     end
 
     test "malformed tool input shape is rejected before dispatch", %{ctx: ctx} do
       Process.put(:matrix_mode, :malformed)
-      assert {:ok, "after-malformed"} = Runner.run([%{role: :user, content: "go"}], ctx: ctx, tools: :all, provider_key: "matrix_provider", max_turns: 2)
+
+      assert {:ok, "after-malformed"} =
+               Runner.run([%{role: :user, content: "go"}],
+                 ctx: ctx,
+                 tools: :all,
+                 provider_key: "matrix_provider",
+                 max_turns: 2
+               )
+
       assert_received {:matrix_call, _, _, _}
       assert_received {:matrix_call, _, messages, _}
-      tool_msg = Enum.find(messages, fn m -> m[:role] == :user and is_list(m[:content]) and Enum.any?(m[:content], &(&1[:type] == :tool_result)) end)
+
+      tool_msg =
+        Enum.find(messages, fn m ->
+          m[:role] == :user and is_list(m[:content]) and
+            Enum.any?(m[:content], &(&1[:type] == :tool_result))
+        end)
+
       assert [%{content: content}] = tool_msg.content
       assert content =~ "input must be an object"
     end
 
     test "approval pause returns pending_approval and does not continue loop", %{ctx: ctx} do
-      # Need instance with approval-required operation. Use approvals test fixture pattern via existing test helper context by creating instance in DB if available is complex; instead call through Tools.dispatch directly by setting provider to unknown tool? no.
-      # This case is covered by Tools tests and existing runner path; we assert malformed/non-map handling below and rely on tools tests for pending.
-      Process.put(:matrix_mode, :text)
-      assert {:ok, "matrix-ok"} = Runner.run([%{role: :user, content: "hi"}], ctx: ctx, tools: :none, provider_key: "matrix_provider")
+      {:ok, instance} =
+        Applications.create_instance(UserContext.for_user(admin_fixture()), %{
+          "application_id" => "com.contexla.test.application",
+          "name" => "Approval target"
+        })
+
+      Process.put(:matrix_mode, :approval)
+      Process.put(:approval_instance_id, instance.id)
+      run_count = Repo.aggregate(Run, :count)
+
+      assert {:pending_approval, id} =
+               Runner.run([%{role: :user, content: "Request approval"}],
+                 ctx: ctx,
+                 tools: :all,
+                 provider_key: "matrix_provider"
+               )
+
+      assert {:ok, request} = Approvals.get_request(ctx, id)
+      assert request.status == "pending"
+      assert request.instance_id == instance.id
+      assert request.operation_id == "test.approved"
+      assert Repo.aggregate(Run, :count) == run_count
+      assert_received {:matrix_call, _, _, _}
+      refute_received {:matrix_call, _, _, _}
     end
 
     test "max loop turns fails closed", %{ctx: ctx} do
       Process.put(:matrix_mode, :max_loop)
-      assert {:error, :max_turns} = Runner.run([%{role: :user, content: "go"}], ctx: ctx, tools: :all, provider_key: "matrix_provider", max_turns: 2)
+
+      assert {:error, :max_turns} =
+               Runner.run([%{role: :user, content: "go"}],
+                 ctx: ctx,
+                 tools: :all,
+                 provider_key: "matrix_provider",
+                 max_turns: 2
+               )
     end
 
-    test "explicit provider removed after session creation returns no_provider" , %{ctx: ctx} do
+    test "explicit provider removed after session creation returns no_provider", %{ctx: ctx} do
       Process.put(:matrix_mode, :text)
-      assert {:ok, "matrix-ok"} = Runner.run([%{role: :user, content: "hi"}], ctx: ctx, tools: :none, provider_key: "matrix_provider")
+
+      assert {:ok, "matrix-ok"} =
+               Runner.run([%{role: :user, content: "hi"}],
+                 ctx: ctx,
+                 tools: :none,
+                 provider_key: "matrix_provider"
+               )
+
       Application.put_env(:contexla, :intelligence_providers, [StubProvider])
-      assert {:error, :no_provider} = Runner.run([%{role: :user, content: "hi"}], ctx: ctx, tools: :none, provider_key: "matrix_provider")
+
+      assert {:error, :no_provider} =
+               Runner.run([%{role: :user, content: "hi"}],
+                 ctx: ctx,
+                 tools: :none,
+                 provider_key: "matrix_provider"
+               )
     end
   end
 

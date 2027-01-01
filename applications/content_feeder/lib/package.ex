@@ -151,6 +151,32 @@ defmodule Contexla.Applications.ContentFeeder.Package do
     end
   end
 
+  def execute_operation("feeder.get_status", %Instance{id: instance_id}, _input) do
+    counts = Feeds.feed_counts_by_status(instance_id)
+
+    recent_runs =
+      instance_id
+      |> Feeds.recent_runs(limit: 5)
+      |> Enum.map(fn run ->
+        %{
+          "id" => run.id,
+          "feed_id" => run.feed_id,
+          "status" => to_string(run.status),
+          "entries_new" => run.entries_new,
+          "completed_at" => run.completed_at
+        }
+      end)
+
+    {:ok,
+     %{
+       "instance_id" => instance_id,
+       "feed_count" => counts |> Map.values() |> Enum.sum(),
+       "active_feed_count" => Map.get(counts, :active, 0),
+       "paused_feed_count" => Map.get(counts, :paused, 0),
+       "recent_runs" => recent_runs
+     }}
+  end
+
   def execute_operation(_operation, %Instance{}, _input),
     do: {:error, :unsupported_operation}
 

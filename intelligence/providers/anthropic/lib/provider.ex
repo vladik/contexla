@@ -230,7 +230,7 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
       %{"type" => "text", "text" => text} ->
         %{type: :text, text: text}
 
-      %{"type" => "tool_use", "id" => id, "name" => name, "input" => input} ->
+      %{"type" => "tool_use", "id" => id, "name" => name, "input" => input} when is_map(input) ->
         %{type: :tool_use, id: id, name: name, input: input}
     end)
   end

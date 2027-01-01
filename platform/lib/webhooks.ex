@@ -8,8 +8,8 @@ defmodule Contexla.Platform.Webhooks do
 
   ## Supported events
 
-  - `operation.completed` — fired when an operation run succeeds
-  - `operation.failed` — fired when an operation run fails (all retries exhausted)
+  - `operation.completed` — fired when a command or job Operation succeeds
+  - `operation.failed` — fired when a command or job Operation fails
 
   ## Payload signing
 

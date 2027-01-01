@@ -72,5 +72,9 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Package do
     )
   end
 
+  def execute_operation("integrity.get_status", %Instance{} = instance, _input) do
+    {:ok, Contexla.Applications.ContentIntegrityMonitor.Monitors.status_summary(instance)}
+  end
+
   def execute_operation(_operation, _instance, _input), do: {:error, :unsupported_operation}
 end
