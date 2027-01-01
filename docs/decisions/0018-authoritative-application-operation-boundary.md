@@ -32,6 +32,10 @@ stores package and Operation identity, actor and approver, bounded schema-driven
 input, status, safe error code, optional Run identity, and small result metadata.
 It never stores complete reports or arbitrary callback results.
 
+Completion of a query records its Invocation and broadcasts its Activity update.
+The automatic `operation.completed` and `operation.failed` outbound webhooks
+apply to commands and jobs.
+
 In this first version approval is supplied synchronously by the authenticated
 human action and attributed to that user. A future Agent approval inbox may add
 a pending approval workflow without bypassing this service.
