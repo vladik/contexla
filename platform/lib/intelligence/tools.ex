@@ -489,6 +489,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
     existing_required = Map.get(schema, "required", [])
 
     Map.merge(schema, %{
+      "type" => "object",
       "properties" => Map.merge(id_prop, existing_props),
       "required" => ["instance_id" | Enum.reject(existing_required, &(&1 == "instance_id"))]
     })
