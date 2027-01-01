@@ -102,8 +102,10 @@ route-free components and semantic styling without coupling them to platform web
 code. Instance surfaces share a standard Application frame with documented
 composition patterns.
 
-The shell includes a context-aware Agent workspace (UI only — no AI provider,
-session persistence, or tool execution is implemented yet).
+The Agent workspace stores user-owned conversations and routes declared
+operations through the same authorization and approval boundary used by MCP.
+Provider access is optional. Users can review pending approvals without an AI
+provider. External MCP clients authenticate with a personal token.
 
 Administrators have a read-only Operations Console showing readiness, registered
 package state, recent Invocations, Oban job metadata, and lifecycle audit

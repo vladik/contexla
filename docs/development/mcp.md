@@ -96,3 +96,9 @@ execution and rejection through MCP, checks both Instance records and counts
 Invocations and Sessions. For a separately running disposable server, the
 Python client also supports `request`, `verify` and `reads` subcommands. Pass the
 personal token through `CONTEXLA_ACCEPTANCE_TOKEN`.
+
+Set `CONTEXLA_PROOF_PHASE6=1` for the additional concurrent approval and
+responsive browser checks. Use a fresh disposable partition for each run.
+The standalone Feeder and Integrity Monitor status tests use a PostgreSQL
+URL in `CONTEXLA_PACKAGE_TEST_DATABASE_URL`. Give them a disposable database
+and run `mix test` in each package.

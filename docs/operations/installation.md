@@ -14,6 +14,16 @@ contains no concrete Application or Integration dependency. A customer
 distribution places approved package contents in a separate, versioned package
 directory and supplies their `ebin` registrations at runtime.
 
+On Windows, `scripts/build-release.ps1 -Distribution` compiles Website Health
+independently and puts its `ebin` and `priv` under
+`packages/contexla_website_health` in the distribution ZIP. Set
+`CONTEXLA_APPLICATION_PACKAGES` using the sample registration and an absolute
+path to that directory. Omit the variable for an installation with no
+Applications. For an existing distribution, update the registration to the
+new package location before running its migration or starting the service.
+The release defaults to on-demand BEAM code loading so the registry can load
+the trusted packages at startup.
+
 ## Required runtime configuration
 
 Supply secrets through the process environment or an external secret manager,
@@ -99,7 +109,12 @@ Manual upgrade order when bypassing the wizard:
 6. Run `diagnostics/0`, then start the serving process.
 7. Verify health, authentication, Application definitions, and one bounded smoke action before restoring traffic.
 
-Application Instances are pinned to an exact Application version. A new package version does not silently repin existing Instances; an explicit compatibility and upgrade mechanism is required before such an upgrade can be offered.
+Agent and MCP Operations check the stored Instance version against the
+installed Application. Approval Requests also retain the version that was
+reviewed. After an Application upgrade, a request for a different version
+requires a new approval. Historical requests with no recorded version remain
+visible and cannot execute. Legacy Instance management lookups retain their
+existing version reconciliation behavior.
 
 Database migrations may make binary rollback unsafe. Restore the coordinated pre-upgrade backup when the release notes do not explicitly support database downgrade.
 

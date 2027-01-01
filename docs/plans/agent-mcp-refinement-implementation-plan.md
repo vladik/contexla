@@ -2,7 +2,7 @@
 
 **Date:** December 31, 2026  
 **Revision:** 1.2 — explicit Phase 0 decision gates  
-**Status:** Phase 5 closed after corrective verification. Phase 6 in progress.
+**Status:** Phases 5 and 6 complete for independent review. Local release acceptance recorded.
 
 **Scope:** Roadmap priorities 1 and 3 (unified Agent experience and AI/MCP reliability)  
 **Historical review snapshot:** `2d93a12517b2dd41a92d9ed76efc2db0f13b3226` (not the implementation baseline)  
@@ -297,11 +297,11 @@ Dedicated rate limiting remains deferred to Operational Readiness.
 
 ### Phase 6 — Integrated acceptance and release
 
-- [ ] Run the complete platform gate (`mix precommit` from platform, confirm current commands), Intelligence/Identity/MCP/Operations/LiveView targeted suites; Kit/Layout tests where touched; provider package tests; compile all four applications: content_feeder, content_integrity_monitor, contexla_uptime and contexla_website_health. Record exact counts, exclusions and warnings against Phase 0 baseline, no new failures.
-- [ ] Verify upgrade from actual prior schema and a clean migration in a disposable DB, including legacy conversations and pending approvals. Never drop or alter the working dev/production DB for acceptance. Validate app assets and actual release build/startup/health and required environment configuration using the existing release procedure. Existing login and service startup unaffected.
-- [ ] Complete the cross-surface matrix below, record exact commits and evidence. Use real responsive viewport/device emulation (CSS width actually changes); a JavaScript innerWidth override is not a valid mobile test. If tooling is limited, record narrow/mobile acceptance honestly and get manual evidence.
-- [ ] Update existing documentation/architecture where affected, including single Agent navigation, API token migration, supported protocol, approvals and failure semantics, test setup. Remove stale duplicate UI/config references only after tests exercise replacement. Do not touch notification policy, solutions or tags.
-- [ ] Commit and freeze this plan only once the integrated critical tests and security acceptance pass; classify any non-blocking deferral explicitly, with rationale and owner. A denied/failed real-client interoperability test blocks MCP acceptance, not an optional polish item.
+- [x] Run the complete platform gate and focused Intelligence, Identity, MCP, Operations and LiveView tests. Verify both providers and all four Applications. Record the test relocation and exact counts in the closeout.
+- [x] Verify an empty installation and an upgrade from the prior schema in disposable databases, including legacy conversations and pending approvals. Build and start a release, then check health, authentication and real assets.
+- [x] Exercise the integrated acceptance matrix. Record Chrome checks at real desktop and narrow viewport widths, and reproduce external approval and concurrency against the running endpoint.
+- [x] Update Agent navigation, MCP protocol/authentication and troubleshooting, approval behavior, installation and upgrade documentation.
+- [x] Commit the integrated implementation and record evidence and justified deferrals for independent review.
 
 ## 5. Integrated acceptance matrix
 
@@ -586,3 +586,42 @@ asyncio.run(verify())
 | Platform `mix test` and snapshot `mix precommit` | 835 passed each, seven S3 exclusions, zero failures |
 | `mix compile` and `mix test` in the four Application packages | All compiled. Feeder 63, Integrity Monitor eight, Website Health 128, Uptime Monitor no tests. PostgreSQL tests enabled with a disposable `CONTEXLA_PACKAGE_TEST_DATABASE_URL`. |
 | `mix compile --warnings-as-errors` and `mix test` in provider SDK, Anthropic and Ollama | All compiled. No standalone tests. Adapter fixtures ran in the platform suite. |
+
+### Phase 6 closeout
+
+Phase 5 closure `3858f9e` was the starting point for Phase 6. Implementation
+commit `ceee7e8` fixes response lifecycle and separates release dependencies.
+Commit `25905dc` enables on-demand code loading for separately registered
+packages in serving releases. The working development database was only read during the
+historical failure investigation. All fixtures, migration writes and release
+checks used disposable PostgreSQL databases and a separate local S3 bucket.
+
+| Acceptance | Evidence |
+|---|---|
+| Agent and Session lifecycle | The supervised response owns its original assistant turn and its deadline, independent of the originating browser. Session switching preserves both active responses. The focused LiveView suite covered disconnect, reconnect, two owners, a provider timeout, and recovery of a stale pending turn without replay. Existing pending uniqueness and terminal update tests covered concurrent response creation and late completion. A real inline approval created one successful Invocation and persisted its outcome even though the provider continuation timed out. |
+| Approvals and Activity | The Chrome Approvals tab exercised pending, approved, rejected and resolved history with providers disabled. It also verified the legacy redirect and the approved Operation in Activity. Shared boundary tests covered Activity publication, authorized visibility, token revocation, changed actor, archived targets, version drift and historical approvals. Both competing approve/approve and approve/reject were exercised with the normal PostgreSQL pool, with exactly one decision and at most one Invocation. |
+| MCP and Application reads | Re-ran the official Python SDK `2.4.1` against the actual HTTP endpoint with `2025-11-25`. Create, approve, reject and poll verified one successful Invocation, no Invocation for rejection and no Agent Session. Reused the Phase 5 real status reads from all four Applications and the focused package PostgreSQL regressions. |
+| Browser and responsive layout | `CONTEXLA_PROOF_PHASE6=1 mix run --no-start ../scripts/run-local-agent-mcp-proof.exs` with disposable partition `_agent_mcp_proof_phase6d`. Chrome `159.0.8154.109` at 1280 px and 390 px with the CSS viewport width measured at 390 px. Verified sessions opened and selected by keyboard, expanded/collapsed shell, light/dark selection, Favorites, Applications, Views, Activity and System navigation, the legacy redirect, reload, ownership from a separate browser context, and archive. |
+| Migration | Used `mix ecto.migrate --to 20261231000010` in `contexla_test_phase6_upgrade` to apply the actual prior migration set. Inserted a user conversation, assistant message and a pending versionless approval before applying the released `Contexla.Platform.Release.migrate_all/0`. Verified both messages and the pending approval survived. A subsequent decision recorded `approval_version_unrecorded` and zero Invocations. The released configuration wizard also migrated an empty `contexla_test_phase6_clean` database, paired its disposable S3 bucket and bootstrapped the administrator. |
+| Package-neutral release | Removed the platform’s direct Website Health dependency. Moved 25 existing database-backed view tests to the owning package and kept them in the CI PostgreSQL gate. `scripts/build-release.ps1 -SkipDependencyFetch -Distribution` built a Windows BEAM release, deployed and digested its assets, independently compiled Website Health and validated the distribution ZIP. With no package registration the release booted with an empty Application registry and the Website Health module unavailable. With the separate package registered, its migrations applied and the release started Website Health at runtime. |
+| Release startup and assets | `start.bat` served the clean release and the final build with separately registered Website Health. Both returned HTTP 200 from `/health/live` and `/health/ready`. Database, Oban, package registry and artifact storage reported `ok`. The signed-in Chrome smoke reached the authenticated password-change screen for the disposable bootstrap account. The released login page served digested CSS and JavaScript, and all four Application bundles built with manifest and content validation. The final archive check read 2858 entries. |
+
+| Final local verification | Result |
+|---|---|
+| Platform `mix compile --warnings-as-errors` | Passed |
+| `mix test test/intelligence test/identity_test.exs test/identity test/operations_test.exs test/web/controllers/mcp_controller_test.exs test/web/controllers/application_operation_controller_test.exs test/web/live/agent_live_test.exs test/web/live/approvals_live_test.exs --seed 0` | 227 passed |
+| Platform `mix test` and isolated `mix precommit` | 814 passed each, seven S3 exclusions, zero failures. The 25 relocated Website Health tests passed in the package suite. |
+| `mix compile`, `mix test` and `mix contexla.application.package` for the four existing Applications | All compiled and built. Feeder 63 tests, Integrity Monitor eight, Website Health 153, Uptime Monitor no tests. |
+| Provider SDK, Anthropic and Ollama `mix compile --warnings-as-errors` and `mix test` | All compiled. No standalone tests. Provider contract fixtures ran in the platform suite. |
+| CLI `mix compile --warnings-as-errors` and `mix test` | Compiled, 59 tests passed. |
+
+**Justified deferrals:** Optional live Anthropic and Ollama tool calls remain
+unverified. Dedicated MCP rate limiting remains with Operational Readiness.
+The verified client profile is intentionally `2025-11-25`. Existing
+management lookups that reconcile Instance pins are outside this change.
+The full platform run excluded the seven S3-tagged tests, while actual release
+readiness checked the disposable S3 bucket. Local verification observed
+pre-existing warnings about unused test aliases, variables and optional
+arguments, plus asynchronous sandbox teardown messages.
+Production rollout and remote CI execution were outside this local acceptance.
+No open blocker was found in the required local Phase 6 checks.
