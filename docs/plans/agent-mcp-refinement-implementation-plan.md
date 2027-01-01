@@ -2,7 +2,7 @@
 
 **Date:** December 31, 2026  
 **Revision:** 1.2 — explicit Phase 0 decision gates  
-**Status:** Phase 5 implementation and local verification complete. Independent review pending.
+**Status:** Phase 5 closed after corrective verification. Phase 6 in progress.
 
 **Scope:** Roadmap priorities 1 and 3 (unified Agent experience and AI/MCP reliability)  
 **Historical review snapshot:** `2d93a12517b2dd41a92d9ed76efc2db0f13b3226` (not the implementation baseline)  
@@ -264,6 +264,11 @@ Complete and freeze each checkpoint before the next. Run shared execution harden
 
 ### Phase 4B — MCP protocol and real-client operation
 
+**Approved compatibility deviation:** use the `2025-11-25` Streamable HTTP
+JSON profile with the official Python MCP SDK `2.4.1`. Retain its initialize
+handshake and document supported versions in [MCP setup](../development/mcp.md).
+Dedicated rate limiting remains deferred to Operational Readiness.
+
 - [ ] Implement the confirmed **2026-07-28 stateless Streamable HTTP JSON-response profile** inside the current controller/router and thin parsing helpers if needed. Preserve `/api/mcp` endpoint. Implement server/discover, required per-request metadata/header validation, response semantics and only the capabilities advertised. Consult the selected revision; do not implement initialize, ping, SSE, server-side protocol sessions or the older protocol unless Phase 0 records and obtains agreement on a concrete compatibility requirement.
 - [ ] Return valid UTF-8 JSON-RPC envelopes with correct request IDs/status, method/parameter validation, protocol vs. tool execution errors, notifications without erroneous JSON-RPC replies, and appropriate authentication/Origin/content-type/version errors. Validate Origin to prevent DNS rebinding, use existing configurable trusted-origin/deployment policy (no wildcard), existing body/time limits and minimal applicable invocation rate limits; add narrowly scoped protection if missing. Do not introduce a generic HTTP or JSON-RPC framework.
 - [ ] tools/list advertises the shared authorized specs and correct JSON schema; tools/call dispatches through the same allowlist and instance checks. Use actual results and selected revision's supported structured content where applicable, not fabricated success. Approval pending returns an explicit request handle/state (not execution success); existing status tools return real decisions and linked run outcomes. Unknown names and malformed arguments never execute. Use the same Section 3.5 exposed names and authorized lookup on list and call, without a raw canonical-name fallback; document the compatibility impact.
@@ -274,10 +279,10 @@ Complete and freeze each checkpoint before the next. Run shared execution harden
 
 ### Phase 5A — Provider verification
 
-- [ ] Confirm actual Anthropic and Ollama package implementations, SDK behavior and current Secrets usage. Keep supported credential precedence: no use of disabled/expired secret through environment fallback; check actual current fallback policy. No secret or upstream raw error displayed/logged in conversation.
-- [ ] Deterministic provider contract tests for ordinary text, one valid tool call, multiple tool calls and response pairing, invalid or unknown returned tool, tool error, approval pause and bounded continuation, max loop turns, timeout, no provider, missing credential, unavailable model, malformed completion and explicit provider removed after session creation.
-- [ ] Use mocked provider tests for logic and provider-specific request/response fixtures. If approved test credentials and local Ollama are available, execute a minimal real text and authorized read query on each supported tool-capable model. Record model/config and actual outcome; do not claim every model supports tools or execute production writes. Keep existing provider packages; no integration dependency expansion.
-- [ ] Re-run the blocking no-tool Activity explanation regression from Phase 1A against provider-specific fixtures (not the first enforcement point). Show clear unavailable/failure state and retain its distinct useful purpose.
+- [x] Verify Anthropic and Ollama adapters, SDK behavior and Secrets precedence. Disabled and expired assigned credentials block the call even when fallback is configured.
+- [x] Verify ordinary text, tool-call result pairing, invalid tools, approval pause and continuation, loop limits, timeout, missing provider or credential, unavailable model and malformed responses in deterministic fixtures.
+- [x] Classify live-provider cases separately. Prior Ollama text smoke remains recorded. Live Anthropic and Ollama tool calls are unverified.
+- [x] Run the Activity no-tool regression against both provider-specific fixtures.
 
 **Acceptance:** Provider tests, all four application packages compile, clear credential/model/provider states, model cannot bypass the allowlist. Live provider cases explicitly classified as passed or not verified (no silent claim).
 
@@ -533,3 +538,51 @@ asyncio.run(verify())
 
 - **Limitations for review:** The prior Ollama text smoke remains recorded. The local server launched for this checkpoint returned HTTP 500 and reported denied access to the installed model files. Live Ollama text and tool behavior were unverified in this run. Anthropic live verification remains unverified. Ambiguity was exercised with a controlled provider, leaving free-form model behavior and production deployment unverified. The Phase 4 protocol deviation, approval smoke limitation and rate-limit deferral remain open review items. The platform already directly depends on Website Health and currently updates drifting Instance version pins on lookup. Phase 5 introduced no new package dependency and used matching versions for the read checks. Existing Playwright availability and sandbox teardown warnings were present during the platform checks.
 - **Workspace:** Independent provider builds generated the untracked Ollama and provider SDK lockfiles. CI runs `mix deps.get` for each standalone provider and the platform resolves its provider dependencies from its tracked lockfile. The two generated provider locks remain local. Prior build directories and other unrelated untracked files were excluded from the commits.
+
+### Phase 5 corrective closure
+
+- **Baseline and implementation:** Reviewed `464ec32` with 828 passing
+  platform tests. Corrective implementation `c9e0039` adds migration
+  `20270101140943`. New requests store the version validated at the Operation
+  boundary. Execution requires the recorded version, stored Instance pin and
+  installed definition to match. Older unresolved requests remain visible
+  and cannot execute without a recorded version. Agent/MCP reads reject
+  drift without changing the Instance. Atomic claims, token checks and
+  requester/approver identities remain covered.
+- **Historical failure:** A read-only inspection found no Invocation linked
+  to the old approved demo request and no matching Invocation in its execution
+  window. The stored Instance was a draft Integrity Monitor at version
+  `0.1.0` with a purpose. The retained data establishes pre-execution
+  failure but lacks the specific failed guard. Separately, the actual demo
+  insert omitted the schema-required `entity_key`. The package now supplies
+  it and its PostgreSQL regression test verifies initial setup and repeat.
+- **Actual approval proof:** `MIX_ENV=test`, disposable partition
+  `_agent_mcp_proof_review2`, all four package registrations, platform and
+  package migrations, then `mix run --no-start ../scripts/run-local-agent-mcp-proof.exs`.
+  Official Python MCP SDK `2.4.1` negotiated `2025-11-25` over loopback HTTP
+  and received two structured pending handles. An actual Chrome browser
+  signed in as a different administrator and resolved both in
+  `/agent?tab=approvals`. MCP returned an approved request with a linked
+  successful `integrity.demo_setup` Invocation and a rejection with no
+  Invocation. PostgreSQL confirmed one successful Invocation and Monitor,
+  separate requester and approver, and no Agent Sessions created. The legacy
+  `/approvals` route redirects to the Agent tab.
+- **Origin and providers:** Origin checks reject URI components outside the
+  scheme, host and port and reject two independently valid headers. Requests
+  without Origin remain supported. Both adapters reject invalid text,
+  malformed or duplicate tool identities and invalid arguments. Model
+  unavailability, timeout and invalid response have sanitized failure states.
+  Dedicated rate limiting and unverified optional live tool calls remain
+  deferred under the review decision.
+- **Stored data:** The two new package PostgreSQL tests verify Instance
+  isolation, empty results, counts, excluded archived and resolved records,
+  and the Feeder five-Run cap. Platform tests verify Invocation persistence,
+  an Activity event, suppressed query webhook jobs, and the command webhook.
+
+| Corrective verification | Result |
+|---|---|
+| Platform `mix compile --warnings-as-errors` | Passed |
+| `mix test test/operations_test.exs test/intelligence test/web/controllers/mcp_controller_test.exs test/web/controllers/application_operation_controller_test.exs test/web/live/agent_live_test.exs test/web/live/approvals_live_test.exs --seed 0` | 204 passed |
+| Platform `mix test` and snapshot `mix precommit` | 835 passed each, seven S3 exclusions, zero failures |
+| `mix compile` and `mix test` in the four Application packages | All compiled. Feeder 63, Integrity Monitor eight, Website Health 128, Uptime Monitor no tests. PostgreSQL tests enabled with a disposable `CONTEXLA_PACKAGE_TEST_DATABASE_URL`. |
+| `mix compile --warnings-as-errors` and `mix test` in provider SDK, Anthropic and Ollama | All compiled. No standalone tests. Adapter fixtures ran in the platform suite. |

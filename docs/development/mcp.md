@@ -9,6 +9,10 @@ Contexla exposes Application Operations and Tool package operations over a **sta
 - **Protocol version:** negotiated/returned as `2025-11-25` (`MCP-Protocol-Version` response header). Accepted request versions: `2024-11-05`, `2025-03-26`, `2025-06-18`, `2025-11-25`.
 - **Profile:** stateless JSON responses only. No SSE streaming, no OAuth, no server-side MCP sessions.
 
+The independently reviewed compatibility profile retains the tested
+`2025-11-25` handshake with the official Python SDK. The original
+`2026-07-28` proposal is outside this profile.
+
 ## Authentication (personal API tokens)
 
 MCP requires a **personal user API token** (`ctx_...`) created in **Account Settings > API Tokens**.
@@ -42,16 +46,24 @@ Tool names use the double-underscore alias form for dots/slashes (e.g. `website_
 
 ## Approval-required operations
 
-When an operation requires approval, `tools/call` returns a structured pending result (not execution success) containing `approval_request_id` and status. The human resolves it in **Agent > Approvals**. External clients poll:
+When an Operation requires approval, `tools/call` returns
+`structuredContent: {"status": "pending_approval", "request_id": "..."}`.
+The human resolves it in **Agent > Approvals**. External clients poll:
 
 - `contexla__get_approval` with `request_id`
 - `contexla__get_operation_run` with `run_id` (after approval/execution)
 
 No local Agent chat session is created for external MCP approval requests.
+The request pins the Application version observed during validation. If the
+installed version or Instance pin changes, or an older request has no version
+recorded, execution is blocked. Submit a new request after checking the target
+Instance and version.
 
 ## Origin / security checks
 
-For browser-originated requests, `Origin` is validated against the configured platform origin. Mismatched/invalid origins are rejected (`403`). Non-browser clients typically omit `Origin`.
+For browser-originated requests, a single `Origin` must match the configured
+scheme, host and port. Paths, query strings, fragments, user information and
+multiple values return `403`. Non-browser clients may omit `Origin`.
 
 ## Limitations / troubleshooting
 
@@ -62,12 +74,25 @@ For browser-originated requests, `Origin` is validated against the configured pl
 - `401`: token missing/invalid/revoked/not user-scoped.
 - `403`: Origin mismatch.
 
-## Local acceptance script (Python MCP SDK)
+## Local acceptance with Chrome and the Python MCP SDK
+
+Compile the four Applications and use the `CONTEXLA_APPLICATION_PACKAGES`
+registrations from `scripts/dev.ps1`. Use the official Python package
+`mcp==2.4.1` and the existing Playwright installation for `tools/web_browser`.
+The proof starts a loopback endpoint and provisions disposable accounts.
 
 ```powershell
-python -m pip show mcp
-# Example (adapt token/host/IDs):
-python scripts/mcp_acceptance.py --url http://127.0.0.1:4105/api/mcp --token ctx_...
+# From platform with CONTEXLA_APPLICATION_PACKAGES configured
+$env:MIX_ENV = "test"
+$env:MIX_TEST_PARTITION = "_agent_mcp_proof_local"
+mix ecto.create
+mix ecto.migrate
+mix contexla.platform.bundle_registry.migrate
+mix run --no-start ../scripts/run-local-agent-mcp-proof.exs
 ```
 
-Record the exact SDK version, command/script, protocol version, and actual results (including approval resolve and denied/rejection cases).
+The proof uses separate requester and approver identities, verifies successful
+execution and rejection through MCP, checks both Instance records and counts
+Invocations and Sessions. For a separately running disposable server, the
+Python client also supports `request`, `verify` and `reads` subcommands. Pass the
+personal token through `CONTEXLA_ACCEPTANCE_TOKEN`.
