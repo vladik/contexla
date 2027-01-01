@@ -28,7 +28,7 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
     test "returns protocol version and capabilities", %{conn: conn, token: token} do
       response = conn |> post_mcp(token, rpc("initialize")) |> json_response(200)
 
-      assert response["result"]["protocolVersion"] == "2024-11-05"
+      assert response["result"]["protocolVersion"] == "2025-11-25"
       assert is_map(response["result"]["capabilities"]["tools"])
       assert is_map(response["result"]["serverInfo"])
     end

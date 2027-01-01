@@ -102,7 +102,7 @@ defmodule Contexla.Platform.Web.McpController do
   defp dispatch(_ctx, "initialize", _params) do
     {:ok,
      %{
-       protocolVersion: "2024-11-05",
+       protocolVersion: "2025-11-25",
        capabilities: %{tools: %{}},
        serverInfo: %{name: "Contexla Platform", version: "1.0"}
      }}
