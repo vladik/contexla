@@ -70,7 +70,7 @@ defmodule Contexla.Platform.Test.OperationsTest do
   end
 
   test "requires explicit approval and records the authenticated approver", context do
-    assert {:error, {:approval_required, "test.approved"}} =
+    assert {:error, {:approval_required, "test.approved", "1.0.0"}} =
              Operations.invoke(
                context.scope,
                context.instance.id,
@@ -95,6 +95,8 @@ defmodule Contexla.Platform.Test.OperationsTest do
   end
 
   test "allows GET-style transport only for declared read Operations", context do
+    Phoenix.PubSub.subscribe(Contexla.PubSub, "activity:instance:#{context.instance.id}")
+
     assert {:error, :operation_requires_post} =
              Operations.invoke(
                context.scope,
@@ -114,11 +116,28 @@ defmodule Contexla.Platform.Test.OperationsTest do
              )
 
     assert run.output["type"] == "download"
+    assert Repo.get!(Run, run.id).status == :succeeded
+    assert_received {:invocation_completed, %{id: id}} when id == run.id
 
     Oban.Testing.refute_enqueued(
       [repo: Repo, worker: Contexla.Platform.Webhooks.DispatchWorker, args: %{run_id: run.id}],
       100
     )
+  end
+
+  test "Agent/MCP read dispatch rejects a drifting pin without updating the Instance", context do
+    drifting =
+      context.instance
+      |> Ecto.Changeset.change(application_version: "0.9.0")
+      |> Repo.update!()
+
+    assert {:error, "Operation error: Application Instance version differs"} =
+             Contexla.Platform.Intelligence.Tools.dispatch(context.scope, "test__download", %{
+               "instance_id" => drifting.id
+             })
+
+    assert Repo.reload!(drifting) == drifting
+    refute Repo.exists?(Run)
   end
 
   test "records a normalized failure without persisting arbitrary error details", context do

@@ -18,6 +18,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
     belongs_to :instance, Instance
     belongs_to :operation_run, Run, foreign_key: :run_id
     field :operation_id, :string
+    field :application_version, :string
     field :input, :map, default: %{}
     field :status, :string, default: "pending"
     field :resolved_at, :utc_datetime
@@ -34,6 +35,7 @@ defmodule Contexla.Platform.Intelligence.ApprovalRequest do
       :turn_id,
       :instance_id,
       :operation_id,
+      :application_version,
       :input,
       :status,
       :resolved_by_user_id,

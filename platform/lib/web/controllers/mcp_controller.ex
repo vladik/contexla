@@ -150,9 +150,19 @@ defmodule Contexla.Platform.Web.McpController do
   end
 
   defp allowed_origin?(origin) do
-    case URI.parse(origin) do
-      %URI{scheme: s, host: h} = uri when is_binary(s) and is_binary(h) ->
-        build_origin(s, h, uri.port) == configured_origin()
+    case URI.new(origin) do
+      {:ok,
+       %URI{
+         scheme: scheme,
+         host: host,
+         port: port,
+         userinfo: nil,
+         path: nil,
+         query: nil,
+         fragment: nil
+       }}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+        build_origin(scheme, host, port) == configured_origin()
 
       _ ->
         false

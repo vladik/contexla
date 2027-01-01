@@ -6,6 +6,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   alias Contexla.Platform.{Repo}
   alias Contexla.Platform.Intelligence
   alias Contexla.Platform.Intelligence.{Approvals, Runner, Sessions, Tools}
+  alias Contexla.Platform.Web.Intelligence.Components.ApprovalsComponent
 
   @pubsub Contexla.PubSub
   @session_topic_prefix "agent:session:"
@@ -28,6 +29,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
      |> assign(:breadcrumbs, [%{label: "Agent", href: nil}])
      |> assign(:sessions, Sessions.list_sessions(ctx))
      |> assign(:session, nil)
+     |> assign(:tab, :conversations)
      |> assign(:turns, [])
      |> assign(:input, "")
      |> assign(:pending, false)
@@ -43,7 +45,11 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   end
 
   @impl true
-  def handle_params(%{"session_id" => session_id}, _uri, socket) do
+  def handle_params(_params, _uri, %{assigns: %{live_action: :legacy_approvals}} = socket) do
+    {:noreply, push_navigate(socket, to: ~p"/agent?tab=approvals")}
+  end
+
+  def handle_params(%{"session_id" => session_id} = params, _uri, socket) do
     ctx = socket.assigns.current_user_context
 
     case Sessions.get_session(ctx, session_id) do
@@ -64,6 +70,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
         socket =
           socket
+          |> assign(:tab, selected_tab(params))
           |> assign(:session, session)
           |> assign(:turns, turns)
           |> assign(:pending, pending)
@@ -77,15 +84,19 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
     end
   end
 
-  def handle_params(_params, _uri, socket) do
+  def handle_params(params, _uri, socket) do
     {:noreply,
      socket
+     |> assign(:tab, selected_tab(params))
      |> assign(:session, nil)
      |> assign(:turns, [])
      |> assign(:pending, false)
      |> assign(:pending_turn_id, nil)
      |> reload_approvals()}
   end
+
+  defp selected_tab(%{"tab" => "approvals"}), do: :approvals
+  defp selected_tab(_), do: :conversations
 
   @impl true
   def handle_event("select_session", %{"id" => id}, socket) do
@@ -295,7 +306,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
               rescue
                 e ->
                   Logger.error(
-                    "Agent task failed for turn #{assistant_turn_id}: #{Exception.message(e)}\n#{Exception.format_stacktrace(__STACKTRACE__)}"
+                    "Agent task failed for turn #{assistant_turn_id}: #{inspect(e.__struct__)}"
                   )
 
                   case Sessions.interrupt_turn(
@@ -343,6 +354,10 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
   def handle_info(:approvals_changed, socket) do
     {:noreply, reload_approvals(socket)}
+  end
+
+  def handle_info({:approval_flash, kind, message}, socket) do
+    {:noreply, socket |> put_flash(kind, message) |> reload_approvals()}
   end
 
   @impl true
@@ -509,175 +524,205 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
       current_path={@current_path}
       instances={@navigation_instances}
     >
-      <div class="flex h-full overflow-hidden">
-        <%!-- Sessions sidebar — hidden on mobile unless toggled, always shown on lg+ --%>
-        <aside
-          id="sessions-sidebar"
-          class={[
-            "w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex",
-            if(@show_mobile_sessions, do: "flex", else: "hidden")
-          ]}
-          aria-label="Conversation sessions"
+      <div class="flex h-full min-h-0 flex-col overflow-hidden">
+        <.tabs
+          id="agent-tabs"
+          label="Agent sections"
+          class="shrink-0 border-b border-border px-3 py-2"
         >
-          <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-3">
-            <h2 class="text-xs font-semibold text-text">Sessions</h2>
-            <div class="flex items-center gap-1">
-              <button
-                phx-click="new_session"
-                class="grid size-6 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-primary"
-                aria-label="New session"
-              >
-                <.icon name="hero-plus" class="size-3.5" />
-              </button>
+          <:tab
+            label="Conversations"
+            icon="hero-chat-bubble-left-right"
+            patch={if @session, do: ~p"/agent/#{@session.id}", else: ~p"/agent"}
+            selected={@tab == :conversations}
+          />
+          <:tab
+            label="Approvals"
+            icon="hero-check-circle"
+            patch={
+              if @session, do: ~p"/agent/#{@session.id}?tab=approvals", else: ~p"/agent?tab=approvals"
+            }
+            selected={@tab == :approvals}
+            badge={if @pending_approval_count > 0, do: Integer.to_string(@pending_approval_count)}
+          />
+        </.tabs>
+        <.live_component
+          :if={@tab == :approvals}
+          module={ApprovalsComponent}
+          id="agent-approvals"
+          current_user_context={@current_user_context}
+          pending_approval_count={@pending_approval_count}
+        />
+        <div :if={@tab == :conversations} class="flex min-h-0 flex-1 overflow-hidden">
+          <%!-- Sessions sidebar — hidden on mobile unless toggled, always shown on lg+ --%>
+          <aside
+            id="sessions-sidebar"
+            class={[
+              "w-56 shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex",
+              if(@show_mobile_sessions, do: "flex", else: "hidden")
+            ]}
+            aria-label="Conversation sessions"
+          >
+            <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-3">
+              <h2 class="text-xs font-semibold text-text">Sessions</h2>
+              <div class="flex items-center gap-1">
+                <button
+                  phx-click="new_session"
+                  class="grid size-6 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-primary"
+                  aria-label="New session"
+                >
+                  <.icon name="hero-plus" class="size-3.5" />
+                </button>
+                <button
+                  phx-click="toggle_mobile_sessions"
+                  class="grid size-6 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text lg:hidden"
+                  aria-label="Close sessions panel"
+                >
+                  <.icon name="hero-x-mark" class="size-3.5" />
+                </button>
+              </div>
+            </div>
+            <div class="flex-1 overflow-y-auto py-1" role="list" aria-label="Sessions">
+              <p :if={@sessions == []} class="px-3 py-4 text-xs text-text-muted">
+                No sessions yet.
+              </p>
+              <div :for={s <- @sessions} class="group/row relative" role="listitem">
+                <button
+                  phx-click="select_session"
+                  phx-value-id={s.id}
+                  class={[
+                    "flex w-full items-center px-3 py-2 pr-8 text-left text-xs transition-colors hover:bg-surface-raised",
+                    @session && @session.id == s.id && "bg-primary-subtle text-primary font-medium"
+                  ]}
+                >
+                  <span class="min-w-0 flex-1 truncate">
+                    {s.title || "New session"}
+                  </span>
+                  <span
+                    :if={MapSet.member?(@sessions_with_pending, s.id)}
+                    class="ml-1.5 size-1.5 shrink-0 rounded-full bg-amber-500"
+                    aria-label="pending approval"
+                  />
+                </button>
+                <button
+                  phx-click="archive_session"
+                  phx-value-id={s.id}
+                  class="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/row:opacity-100 focus:opacity-100 text-text-muted hover:text-red-500"
+                  aria-label={"Archive #{s.title || "session"}"}
+                >
+                  <.icon name="hero-x-mark" class="size-3" />
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <%!-- Main area --%>
+          <div class="flex flex-1 flex-col overflow-hidden">
+            <%!-- Mobile sessions toggle bar (hidden on lg+) --%>
+            <div class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 lg:hidden">
               <button
                 phx-click="toggle_mobile_sessions"
-                class="grid size-6 place-items-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text lg:hidden"
-                aria-label="Close sessions panel"
+                class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
+                aria-expanded={to_string(@show_mobile_sessions)}
+                aria-controls="sessions-sidebar"
               >
-                <.icon name="hero-x-mark" class="size-3.5" />
+                <.icon name="hero-bars-3" class="size-3.5" /> Sessions
               </button>
             </div>
-          </div>
-          <div class="flex-1 overflow-y-auto py-1" role="list" aria-label="Sessions">
-            <p :if={@sessions == []} class="px-3 py-4 text-xs text-text-muted">
-              No sessions yet.
-            </p>
-            <div :for={s <- @sessions} class="group/row relative" role="listitem">
-              <button
-                phx-click="select_session"
-                phx-value-id={s.id}
-                class={[
-                  "flex w-full items-center px-3 py-2 pr-8 text-left text-xs transition-colors hover:bg-surface-raised",
-                  @session && @session.id == s.id && "bg-primary-subtle text-primary font-medium"
-                ]}
-              >
-                <span class="min-w-0 flex-1 truncate">
-                  {s.title || "New session"}
-                </span>
-                <span
-                  :if={MapSet.member?(@sessions_with_pending, s.id)}
-                  class="ml-1.5 size-1.5 shrink-0 rounded-full bg-amber-500"
-                  aria-label="pending approval"
-                />
-              </button>
-              <button
-                phx-click="archive_session"
-                phx-value-id={s.id}
-                class="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/row:opacity-100 focus:opacity-100 text-text-muted hover:text-red-500"
-                aria-label={"Archive #{s.title || "session"}"}
-              >
-                <.icon name="hero-x-mark" class="size-3" />
-              </button>
-            </div>
-          </div>
-        </aside>
 
-        <%!-- Main area --%>
-        <div class="flex flex-1 flex-col overflow-hidden">
-          <%!-- Mobile sessions toggle bar (hidden on lg+) --%>
-          <div class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 lg:hidden">
-            <button
-              phx-click="toggle_mobile_sessions"
-              class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
-              aria-expanded={to_string(@show_mobile_sessions)}
-              aria-controls="sessions-sidebar"
-            >
-              <.icon name="hero-bars-3" class="size-3.5" /> Sessions
-            </button>
-          </div>
-
-          <%!-- Active session: always show conversation history regardless of provider --%>
-          <div :if={@session} class="flex flex-1 flex-col overflow-hidden">
-            <div
-              id="agent-messages"
-              class="flex-1 overflow-y-auto p-4"
-              phx-hook="ScrollBottom"
-            >
-              <div class="mx-auto max-w-2xl space-y-4">
-                <%= for {turn, idx} <- Enum.with_index(@turns) do %>
-                  <.turn turn={turn} />
-                  <%= if turn.role == "assistant" && idx > 0 do %>
-                    <% prev = Enum.at(@turns, idx - 1) %>
-                    <.approval_card
-                      :for={req <- approvals_for_turn(@session_approvals, prev.id)}
-                      req={req}
-                    />
+            <%!-- Active session: always show conversation history regardless of provider --%>
+            <div :if={@session} class="flex flex-1 flex-col overflow-hidden">
+              <div
+                id="agent-messages"
+                class="flex-1 overflow-y-auto p-4"
+                phx-hook="ScrollBottom"
+              >
+                <div class="mx-auto max-w-2xl space-y-4">
+                  <%= for {turn, idx} <- Enum.with_index(@turns) do %>
+                    <.turn turn={turn} />
+                    <%= if turn.role == "assistant" && idx > 0 do %>
+                      <% prev = Enum.at(@turns, idx - 1) %>
+                      <.approval_card
+                        :for={req <- approvals_for_turn(@session_approvals, prev.id)}
+                        req={req}
+                      />
+                    <% end %>
                   <% end %>
-                <% end %>
-                <div :if={@pending} class="flex items-start gap-3">
-                  <span class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary">
-                    <.icon name="hero-sparkles" class="size-3.5" />
-                  </span>
-                  <div class="mt-1 min-w-0">
-                    <div :if={@tool_steps == []} class="mt-0.5 flex gap-1">
-                      <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:0ms]" />
-                      <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:150ms]" />
-                      <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
-                    </div>
-                    <div :if={@tool_steps != []} class="space-y-0.5">
-                      <div
-                        :for={step <- @tool_steps}
-                        class="flex items-center gap-1.5 text-xs text-text-muted"
-                      >
-                        <.icon name="hero-wrench-screwdriver" class="size-3 shrink-0 text-primary" />
-                        <code class="font-mono">{step}</code>
-                      </div>
-                      <div class="flex gap-1 pt-0.5">
+                  <div :if={@pending} class="flex items-start gap-3">
+                    <span class="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-primary-subtle text-primary">
+                      <.icon name="hero-sparkles" class="size-3.5" />
+                    </span>
+                    <div class="mt-1 min-w-0">
+                      <div :if={@tool_steps == []} class="mt-0.5 flex gap-1">
                         <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:0ms]" />
                         <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:150ms]" />
                         <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
+                      </div>
+                      <div :if={@tool_steps != []} class="space-y-0.5">
+                        <div
+                          :for={step <- @tool_steps}
+                          class="flex items-center gap-1.5 text-xs text-text-muted"
+                        >
+                          <.icon name="hero-wrench-screwdriver" class="size-3 shrink-0 text-primary" />
+                          <code class="font-mono">{step}</code>
+                        </div>
+                        <div class="flex gap-1 pt-0.5">
+                          <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:0ms]" />
+                          <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:150ms]" />
+                          <span class="size-1.5 animate-bounce rounded-full bg-text-muted [animation-delay:300ms]" />
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-            <div class="shrink-0 border-t border-border p-3">
-              <div class="mx-auto max-w-2xl">
-                <.chat_input :if={@provider} pending={@pending} input={@input} />
-                <div
-                  :if={is_nil(@provider)}
-                  class="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-text-muted"
-                >
-                  <.icon name="hero-cpu-chip" class="size-4 shrink-0" />
-                  No AI provider configured — configure one to continue this conversation.
+              <div class="shrink-0 border-t border-border p-3">
+                <div class="mx-auto max-w-2xl">
+                  <.chat_input :if={@provider} pending={@pending} input={@input} />
+                  <div
+                    :if={is_nil(@provider)}
+                    class="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs text-text-muted"
+                  >
+                    <.icon name="hero-cpu-chip" class="size-4 shrink-0" />
+                    No AI provider configured — configure one to continue this conversation.
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <%!-- Welcome screen: provider available, no session selected --%>
-          <div
-            :if={@provider && is_nil(@session)}
-            class="flex flex-1 flex-col items-center justify-center gap-4 p-6"
-          >
-            <span class="grid size-12 place-items-center rounded-2xl bg-primary-subtle text-primary">
-              <.icon name="hero-sparkles" class="size-6" />
-            </span>
-            <div class="text-center">
-              <h3 class="text-sm font-semibold text-text">Contexla Agent</h3>
-              <p class="mt-1.5 text-xs leading-5 text-text-muted">
-                Ask questions, delegate tasks, and operate your platform by conversation.
-              </p>
-            </div>
-            <div class="w-full max-w-xl">
-              <.chat_input pending={@pending} input={@input} />
-            </div>
-          </div>
-
-          <%!-- No provider, no session: explain what's missing --%>
-          <div
-            :if={is_nil(@provider) && is_nil(@session)}
-            class="flex flex-1 items-center justify-center p-6"
-          >
-            <div class="max-w-xs text-center">
-              <span class="mx-auto grid size-12 place-items-center rounded-2xl border border-border bg-surface-raised text-text-muted">
-                <.icon name="hero-cpu-chip" class="size-6" />
+            <%!-- Welcome screen: provider available, no session selected --%>
+            <div
+              :if={@provider && is_nil(@session)}
+              class="flex flex-1 flex-col items-center justify-center gap-4 p-6"
+            >
+              <span class="grid size-12 place-items-center rounded-2xl bg-primary-subtle text-primary">
+                <.icon name="hero-sparkles" class="size-6" />
               </span>
-              <h3 class="mt-4 text-sm font-semibold text-text">No AI provider configured</h3>
-              <p class="mt-2 text-xs leading-5 text-text-muted">
-                Add an intelligence provider to your platform configuration to enable the Agent workspace.
-              </p>
+              <div class="text-center">
+                <h3 class="text-sm font-semibold text-text">Contexla Agent</h3>
+                <p class="mt-1.5 text-xs leading-5 text-text-muted">
+                  Ask questions, delegate tasks, and operate your platform by conversation.
+                </p>
+              </div>
+              <div class="w-full max-w-xl">
+                <.chat_input pending={@pending} input={@input} />
+              </div>
+            </div>
+
+            <%!-- No provider, no session: explain what's missing --%>
+            <div
+              :if={is_nil(@provider) && is_nil(@session)}
+              class="flex flex-1 items-center justify-center p-6"
+            >
+              <div class="max-w-xs text-center">
+                <span class="mx-auto grid size-12 place-items-center rounded-2xl border border-border bg-surface-raised text-text-muted">
+                  <.icon name="hero-cpu-chip" class="size-6" />
+                </span>
+                <h3 class="mt-4 text-sm font-semibold text-text">No AI provider configured</h3>
+                <p class="mt-2 text-xs leading-5 text-text-muted">
+                  Add an intelligence provider to your platform configuration to enable the Agent workspace.
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -828,14 +873,21 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
   defp format_error({:api_error, _status, _msg}), do: "Provider request failed."
   defp format_error({:request_failed, _reason}), do: "Provider request failed."
+  defp format_error(:provider_timeout), do: "The provider did not respond in time."
+
+  defp format_error(:model_unavailable),
+    do: "The selected model is unavailable from this provider."
+
   defp format_error(:api_key_not_configured), do: "API key not configured."
-  defp format_error({:credential_resolution_failed, _reason}), do: "Provider credentials are unavailable."
+
+  defp format_error({:credential_resolution_failed, _reason}),
+    do: "Provider credentials are unavailable."
+
   defp format_error({:ollama_not_running, _}), do: "Ollama is not running."
   defp format_error({:invalid_response, _}), do: "Provider returned an invalid response."
   defp format_error(:no_provider), do: "No AI provider is configured."
   defp format_error(:max_turns), do: "The request took too many steps."
   defp format_error(_other), do: "Unexpected error."
-
 
   defp format_task_error(:killed), do: "The request was interrupted."
   defp format_task_error(:timeout), do: "The request timed out."
@@ -848,6 +900,11 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
   defp human_note("requester_not_found"), do: "requester no longer exists"
   defp human_note("requester_deactivated"), do: "requester has been deactivated"
   defp human_note("execution_failed"), do: "execution failed"
+  defp human_note("application_version_changed"), do: "the Application version changed"
+
+  defp human_note("approval_version_unrecorded"),
+    do: "the request has no recorded Application version"
+
   defp human_note(note) when is_binary(note), do: note
   defp human_note(_), do: "unknown outcome"
 
@@ -987,7 +1044,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
                 rescue
                   e ->
                     Logger.error(
-                      "Agent continuation failed for turn #{assistant_turn_id}: #{Exception.message(e)}\n#{Exception.format_stacktrace(__STACKTRACE__)}"
+                      "Agent continuation failed for turn #{assistant_turn_id}: #{inspect(e.__struct__)}"
                     )
 
                     case Sessions.interrupt_turn(
@@ -1047,6 +1104,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
     socket
     |> assign(:session_approvals, session_approvals)
+    |> assign(:pending_approval_count, length(all_pending))
     |> assign(:sessions_with_pending, sessions_with_pending)
   end
 

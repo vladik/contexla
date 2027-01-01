@@ -410,8 +410,13 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
         |> put_req_header("authorization", "Bearer #{token}")
         |> put_req_header("content-type", "application/json")
 
-      conn = %{conn | req_headers: conn.req_headers ++ [{"origin", "https://evil.example.com"}]}
-      conn = %{conn | req_headers: conn.req_headers ++ [{"origin", "http://localhost:4002"}]}
+      port =
+        :contexla
+        |> Application.fetch_env!(Contexla.Platform.Web.Endpoint)
+        |> get_in([:http, :port])
+
+      header = {"origin", "http://localhost:#{port}"}
+      conn = %{conn | req_headers: [header, header | conn.req_headers]}
 
       conn
       |> post("/api/mcp", rpc("tools/list"))
@@ -435,10 +440,11 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
       assert is_list(response["result"]["tools"])
     end
 
-    test "configured https origin is permitted and wrong scheme/port/malformed origins are rejected", %{
-      conn: conn,
-      token: token
-    } do
+    test "configured https origin is permitted and wrong scheme/port/malformed origins are rejected",
+         %{
+           conn: conn,
+           token: token
+         } do
       prev = Application.get_env(:contexla, Contexla.Platform.Web.Endpoint)
 
       Application.put_env(:contexla, Contexla.Platform.Web.Endpoint,
@@ -447,7 +453,7 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
 
       on_exit(fn -> Application.put_env(:contexla, Contexla.Platform.Web.Endpoint, prev) end)
 
-      for origin <- ["https://app.example.com"] do
+      for origin <- ["https://app.example.com", "https://app.example.com:443"] do
         response =
           conn
           |> put_req_header("authorization", "Bearer #{token}")
@@ -463,6 +469,12 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
             "http://app.example.com",
             "https://app.example.com:8443",
             "https://evil.example.com",
+            "https://app.example.com/",
+            "https://app.example.com/path",
+            "https://app.example.com?query=yes",
+            "https://app.example.com#fragment",
+            "https://user@app.example.com",
+            "https://user:pass@app.example.com",
             "not-a-url",
             "https:///missing-host"
           ] do

@@ -56,13 +56,11 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
             _ -> {:error, {:invalid_response, :invalid_response}}
           end
 
-        {:ok, %{status: status, body: %{"error" => %{"message" => _message}}}} ->
-          Logger.warning("Anthropic API error status=#{status}")
-          {:error, {:api_error, status, "provider_error"}}
-
         {:ok, %{status: status}} ->
-          Logger.warning("Anthropic API unexpected status=#{status}")
-          {:error, {:api_error, status, "unexpected_response"}}
+          api_error(status)
+
+        {:error, %Req.TransportError{reason: :timeout}} ->
+          {:error, :provider_timeout}
 
         {:error, _reason} ->
           Logger.warning("Anthropic request failed")
@@ -92,7 +90,8 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
                    %{
                      "type" => "content_block_delta",
                      "delta" => %{"type" => "text_delta", "text" => text}
-                   }} ->
+                   }}
+                  when is_binary(text) ->
                     Agent.update(full_text, &(&1 <> text))
                     chunk_fn.(text)
 
@@ -112,7 +111,7 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
       Agent.stop(full_text)
 
       case result do
-        {:ok, %{status: 200}} ->
+        {:ok, %{status: 200}} when is_binary(text) and text != "" ->
           {:ok,
            %{
              content: text,
@@ -121,13 +120,26 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
              usage: %{input_tokens: 0, output_tokens: 0}
            }}
 
-        {:ok, %{status: status, body: %{"error" => %{"message" => message}}}} ->
-          {:error, {:api_error, status, message}}
+        {:ok, %{status: 200}} ->
+          {:error, {:invalid_response, :invalid_response}}
 
-        {:error, reason} ->
-          {:error, {:request_failed, reason}}
+        {:ok, %{status: status}} ->
+          api_error(status)
+
+        {:error, %Req.TransportError{reason: :timeout}} ->
+          {:error, :provider_timeout}
+
+        {:error, _reason} ->
+          {:error, {:request_failed, :request_failed}}
       end
     end
+  end
+
+  defp api_error(404), do: {:error, :model_unavailable}
+
+  defp api_error(status) do
+    Logger.warning("Anthropic API error status=#{status}")
+    {:error, {:api_error, status, "provider_error"}}
   end
 
   # Uses the api_key passed by Runner (resolved from Secrets) when present.
@@ -211,11 +223,32 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
          "model" => model,
          "usage" => usage,
          "stop_reason" => stop_reason
-       }) do
+       })
+       when is_binary(model) and byte_size(model) > 0 and is_map(usage) do
+    content = parse_content(content)
+    stop_reason = parse_stop_reason(stop_reason)
+    tool_ids = for %{type: :tool_use, id: id} <- content, do: id
+
+    text? =
+      Enum.any?(content, fn
+        %{type: :text, text: text} -> String.trim(text) != ""
+        _ -> false
+      end)
+
+    unless if stop_reason == :tool_use,
+             do: tool_ids != [] and Enum.uniq(tool_ids) == tool_ids,
+             else: tool_ids == [] and text? do
+      raise ArgumentError, "completion content does not match its stop reason"
+    end
+
     %{
-      content: parse_content(content),
+      content:
+        case content do
+          [%{type: :text, text: text}] -> text
+          blocks -> blocks
+        end,
       model: model,
-      stop_reason: parse_stop_reason(stop_reason),
+      stop_reason: stop_reason,
       usage: %{
         input_tokens: usage["input_tokens"] || 0,
         output_tokens: usage["output_tokens"] || 0
@@ -223,14 +256,18 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
     }
   end
 
-  defp parse_content([%{"type" => "text", "text" => text}]), do: text
-
   defp parse_content(blocks) when is_list(blocks) do
     Enum.map(blocks, fn
-      %{"type" => "text", "text" => text} ->
+      %{"type" => "text", "text" => text} when is_binary(text) ->
         %{type: :text, text: text}
 
-      %{"type" => "tool_use", "id" => id, "name" => name, "input" => input} when is_map(input) ->
+      %{"type" => "tool_use", "id" => id, "name" => name, "input" => input}
+      when is_binary(id) and is_binary(name) and is_map(input) ->
+        unless Regex.match?(~r/\A[a-zA-Z0-9_-]{1,256}\z/, id) and
+                 Regex.match?(~r/\A[a-zA-Z0-9_-]{1,64}\z/, name) do
+          raise ArgumentError, "invalid tool identity"
+        end
+
         %{type: :tool_use, id: id, name: name, input: input}
     end)
   end
@@ -238,5 +275,5 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
   defp parse_stop_reason("end_turn"), do: :end_turn
   defp parse_stop_reason("tool_use"), do: :tool_use
   defp parse_stop_reason("max_tokens"), do: :max_tokens
-  defp parse_stop_reason(_), do: :end_turn
+  defp parse_stop_reason("stop_sequence"), do: :end_turn
 end

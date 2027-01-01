@@ -48,20 +48,14 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
           _ -> {:error, {:invalid_response, :invalid_response}}
         end
 
-      {:ok, %{status: status, body: %{"error" => %{"message" => _message}}}} ->
-        Logger.warning("Ollama API error status=#{status}")
-        {:error, {:api_error, status, "provider_error"}}
-
-      {:ok, %{status: status, body: %{"error" => _error}}} ->
-        Logger.warning("Ollama API error status=#{status}")
-        {:error, {:api_error, status, "provider_error"}}
-
       {:ok, %{status: status}} ->
-        Logger.warning("Ollama API unexpected status=#{status}")
-        {:error, {:api_error, status, "unexpected_response"}}
+        api_error(status)
 
       {:error, %{reason: :econnrefused}} ->
         {:error, {:ollama_not_running, "Ollama is not running"}}
+
+      {:error, %Req.TransportError{reason: :timeout}} ->
+        {:error, :provider_timeout}
 
       {:error, _reason} ->
         Logger.warning("Ollama request failed")
@@ -112,7 +106,7 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
     model = Keyword.get(opts, :model, List.first(models()))
 
     case result do
-      {:ok, %{status: 200}} ->
+      {:ok, %{status: 200}} when is_binary(text) and text != "" ->
         {:ok,
          %{
            content: text,
@@ -121,14 +115,26 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
            usage: %{input_tokens: 0, output_tokens: 0}
          }}
 
+      {:ok, %{status: 200}} ->
+        {:error, {:invalid_response, :invalid_response}}
+
       {:ok, %{status: status}} ->
-        Logger.warning("Ollama stream unexpected status=#{status}")
-        {:error, {:api_error, status, "unexpected_response"}}
+        api_error(status)
+
+      {:error, %Req.TransportError{reason: :timeout}} ->
+        {:error, :provider_timeout}
 
       {:error, _reason} ->
         Logger.warning("Ollama stream request failed")
         {:error, {:request_failed, :request_failed}}
     end
+  end
+
+  defp api_error(404), do: {:error, :model_unavailable}
+
+  defp api_error(status) do
+    Logger.warning("Ollama API error status=#{status}")
+    {:error, {:api_error, status, "provider_error"}}
   end
 
   # --- Request building ---
@@ -239,7 +245,8 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
            "choices" => [%{"message" => message, "finish_reason" => finish_reason} | _],
            "model" => model
          } = body
-       ) do
+       )
+       when is_binary(model) and byte_size(model) > 0 and is_map(message) do
     usage = body["usage"] || %{}
 
     %{
@@ -253,42 +260,52 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
     }
   end
 
-  defp parse_content(message, "tool_calls") do
+  defp parse_content(%{"tool_calls" => [_ | _] = calls} = message, "tool_calls") do
     text_blocks =
       case message["content"] do
         nil -> []
         "" -> []
-        text -> [%{type: :text, text: text}]
+        text when is_binary(text) -> [%{type: :text, text: text}]
       end
 
     tool_blocks =
-      (message["tool_calls"] || [])
-      |> Enum.map(fn tc ->
+      Enum.map(calls, fn %{"id" => id, "function" => %{"name" => name, "arguments" => arguments}}
+                         when is_binary(id) and is_binary(name) and is_binary(arguments) ->
+        unless Regex.match?(~r/\A[a-zA-Z0-9_-]{1,256}\z/, id) and
+                 Regex.match?(~r/\A[a-zA-Z0-9_-]{1,64}\z/, name) do
+          raise ArgumentError, "invalid tool identity"
+        end
+
         input =
-          case Jason.decode(tc["function"]["arguments"]) do
+          case Jason.decode(arguments) do
             {:ok, input} when is_map(input) -> input
             _ -> raise ArgumentError, "expected tool arguments as a JSON object"
           end
 
         %{
           type: :tool_use,
-          id: tc["id"],
-          name: tc["function"]["name"],
+          id: id,
+          name: name,
           input: input
         }
       end)
 
+    ids = Enum.map(tool_blocks, & &1.id)
+
+    if Enum.uniq(ids) != ids, do: raise(ArgumentError, "duplicate tool call identity")
     text_blocks ++ tool_blocks
   end
 
-  defp parse_content(message, _) do
-    message["content"] || ""
+  defp parse_content(%{"content" => text} = message, reason)
+       when is_binary(text) and byte_size(text) > 0 and reason in ["stop", "length"] do
+    if Map.get(message, "tool_calls") in [nil, []] and String.trim(text) != "",
+      do: text,
+      else: raise(ArgumentError, "invalid text completion")
   end
 
   defp parse_stop_reason("tool_calls"), do: :tool_use
   defp parse_stop_reason("stop"), do: :end_turn
   defp parse_stop_reason("length"), do: :max_tokens
-  defp parse_stop_reason(_), do: :end_turn
 
   defp block_type(%{type: type}) when is_atom(type), do: Atom.to_string(type)
   defp block_type(%{"type" => type}) when is_binary(type), do: type

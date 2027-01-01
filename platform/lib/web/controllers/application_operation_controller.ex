@@ -48,8 +48,8 @@ defmodule Contexla.Platform.Web.ApplicationOperationController do
   defp respond({:error, :operation_requires_post}, conn),
     do: error(conn, :method_not_allowed, :operation_requires_post)
 
-  defp respond({:error, {:approval_required, _operation_id} = reason}, conn),
-    do: error(conn, :conflict, reason)
+  defp respond({:error, {:approval_required, operation_id, _version}}, conn),
+    do: error(conn, :conflict, {:approval_required, operation_id})
 
   defp respond({:error, reason}, conn),
     do: error(conn, :unprocessable_entity, reason)

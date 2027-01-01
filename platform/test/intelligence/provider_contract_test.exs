@@ -79,13 +79,13 @@ defmodule Contexla.Platform.Test.Intelligence.ProviderContractTest do
              )
   end
 
-  test "ollama returns safe request failure without leaking reason" do
-    Req.Test.expect(__MODULE__, fn conn ->
-      Req.Test.transport_error(conn, :timeout)
-    end)
+  test "both providers report transport timeouts without leaking request details" do
+    for provider <- [Anthropic, Ollama] do
+      Req.Test.expect(__MODULE__, &Req.Test.transport_error(&1, :timeout))
 
-    assert {:error, {:request_failed, :request_failed}} =
-             Ollama.complete([%{role: :user, content: "hi"}], model: "llama3.3")
+      assert {:error, :provider_timeout} =
+               provider.complete([%{role: :user, content: "hi"}], [])
+    end
   end
 
   test "ollama parses tool_calls response" do
@@ -195,7 +195,7 @@ defmodule Contexla.Platform.Test.Intelligence.ProviderContractTest do
     Req.Test.expect(__MODULE__, &Req.Test.json(&1, %{"choices" => []}))
     message = [%{role: :user, content: "hello"}]
 
-    assert {:error, {:api_error, 404, "provider_error"}} =
+    assert {:error, :model_unavailable} =
              Ollama.complete(message, model: "unavailable-fixture")
 
     assert {:error, {:invalid_response, :invalid_response}} = Ollama.complete(message, [])
@@ -218,6 +218,62 @@ defmodule Contexla.Platform.Test.Intelligence.ProviderContractTest do
 
     assert {:error, {:invalid_response, :invalid_response}} =
              Ollama.complete([%{role: :user, content: "hello"}], [])
+  end
+
+  test "Anthropic rejects non-text, empty and inconsistent completions" do
+    valid = text_completion(Anthropic)
+    key = ["content", Access.at(0), "text"]
+
+    malformed = [
+      put_in(valid, key, 42),
+      put_in(valid, key, " "),
+      %{valid | "content" => []},
+      %{valid | "stop_reason" => "tool_use"}
+    ]
+
+    assert_invalid_responses(Anthropic, malformed)
+  end
+
+  test "Ollama rejects non-text, empty and inconsistent completions" do
+    valid = text_completion(Ollama)
+    key = ["choices", Access.at(0), "message", "content"]
+
+    malformed = [
+      put_in(valid, key, %{}),
+      put_in(valid, key, ""),
+      put_in(valid, key, nil),
+      put_in(valid, ["choices", Access.at(0), "finish_reason"], "tool_calls")
+    ]
+
+    assert_invalid_responses(Ollama, malformed)
+  end
+
+  test "both providers reject invalid and duplicate tool identities" do
+    for {provider, calls_path, name_path} <- [
+          {Anthropic, ["content"], ["name"]},
+          {Ollama, ["choices", Access.at(0), "message", "tool_calls"], ["function", "name"]}
+        ] do
+      valid = unsolicited_tool_call(provider, %{})
+      [call] = get_in(valid, calls_path)
+      first_call = calls_path ++ [Access.at(0)]
+
+      assert_invalid_responses(provider, [
+        put_in(valid, first_call ++ ["id"], nil),
+        put_in(valid, first_call ++ ["id"], " "),
+        put_in(valid, first_call ++ name_path, "malformed/tool"),
+        put_in(valid, first_call ++ name_path, 42),
+        put_in(valid, calls_path, [call, call])
+      ])
+    end
+  end
+
+  defp assert_invalid_responses(provider, responses) do
+    for response <- responses do
+      Req.Test.expect(__MODULE__, &Req.Test.json(&1, response))
+
+      assert {:error, {:invalid_response, :invalid_response}} =
+               provider.complete([%{role: :user, content: "hello"}], [])
+    end
   end
 
   defp unsolicited_tool_call(Anthropic, input) do

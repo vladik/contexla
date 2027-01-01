@@ -397,7 +397,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
           )
 
         case result do
-          {:error, {:approval_required, _}} ->
+          {:error, {:approval_required, _, version}} ->
             attrs =
               %{instance_id: instance_id, operation_id: op_id, input: input}
               |> then(fn a ->
@@ -409,7 +409,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
                 if token_id, do: Map.put(a, :api_token_id, token_id), else: a
               end)
 
-            case Approvals.create_request(ctx, attrs) do
+            case Approvals.create_request(ctx, attrs, version) do
               {:ok, req} ->
                 {:pending_approval, req.id}
 
@@ -556,7 +556,8 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp format_error(:operation_not_declared), do: "operation not declared"
   defp format_error(:operation_not_executable), do: "operation not executable"
   defp format_error(:instance_not_found), do: "instance not found"
-  defp format_error({:approval_required, _}), do: "approval required"
+  defp format_error({:approval_required, _, _}), do: "approval required"
+  defp format_error(:application_version_changed), do: "Application Instance version differs"
   defp format_error({:schema_validation_failed, _}), do: "input schema validation failed"
   defp format_error(reason) when is_atom(reason), do: to_string(reason)
   defp format_error({code, _}) when is_atom(code), do: to_string(code)

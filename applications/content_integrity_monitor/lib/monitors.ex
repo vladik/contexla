@@ -520,6 +520,7 @@ defmodule Contexla.Applications.ContentIntegrityMonitor.Monitors do
              |> Monitor.changeset(%{
                application_instance_id: instance.id,
                name: "Program content delivery",
+               entity_key: "programs",
                entity_type: "programs",
                status: :active
              })

@@ -14,7 +14,7 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
 
   describe "empty state" do
     test "shows no-pending message when no external approvals exist", %{conn: conn} do
-      {:ok, _view, html} = live(conn, ~p"/approvals")
+      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
       assert html =~ "No pending external approvals"
     end
   end
@@ -28,11 +28,11 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
           input: %{}
         })
 
-      {:ok, _view, html} = live(conn, ~p"/approvals")
+      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
       assert html =~ "test.op"
     end
 
-    test "does not show session-linked approvals", %{conn: conn, ctx: ctx} do
+    test "links to the conversation for session-linked approvals", %{conn: conn, ctx: ctx} do
       alias Contexla.Platform.Intelligence.Sessions
 
       {:ok, session} = Sessions.create_session(ctx, %{provider_key: "test", model: "test"})
@@ -45,8 +45,9 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
           agent_session_id: session.id
         })
 
-      {:ok, _view, html} = live(conn, ~p"/approvals")
-      refute html =~ "session.op"
+      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
+      assert html =~ "session.op"
+      assert html =~ ~p"/agent/#{session.id}"
     end
 
     test "approve_external resolves the request and removes it from the list", %{
@@ -60,13 +61,16 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
           input: %{}
         })
 
-      {:ok, view, _html} = live(conn, ~p"/approvals")
+      {:ok, view, _html} = live(conn, ~p"/agent?tab=approvals")
 
       assert render(view) =~ "approve.me"
 
-      render_click(view, "approve_external", %{"id" => req.id})
+      view
+      |> with_target("#agent-approvals")
+      |> render_click("approve_external", %{"id" => req.id})
 
-      refute render(view) =~ "approve.me"
+      refute has_element?(view, ~s(button[phx-value-id="#{req.id}"]))
+      assert has_element?(view, "#approval-decision-#{req.id}")
     end
 
     test "reject_external resolves the request and removes it from the list", %{
@@ -80,13 +84,16 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
           input: %{}
         })
 
-      {:ok, view, _html} = live(conn, ~p"/approvals")
+      {:ok, view, _html} = live(conn, ~p"/agent?tab=approvals")
 
       assert render(view) =~ "reject.me"
 
-      render_click(view, "reject_external", %{"id" => req.id})
+      view
+      |> with_target("#agent-approvals")
+      |> render_click("reject_external", %{"id" => req.id})
 
-      refute render(view) =~ "reject.me"
+      refute has_element?(view, ~s(button[phx-value-id="#{req.id}"]))
+      assert has_element?(view, "#approval-decision-#{req.id}")
 
       {:ok, resolved} = Approvals.get_request(ctx, req.id)
       assert resolved.status == "rejected"
@@ -105,10 +112,13 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
           agent_session_id: session.id
         })
 
-      {:ok, view, _html} = live(conn, ~p"/approvals")
+      {:ok, view, _html} = live(conn, ~p"/agent?tab=approvals")
 
-      html = render_click(view, "approve_external", %{"id" => req.id})
-      assert html =~ "Agent conversation"
+      view
+      |> with_target("#agent-approvals")
+      |> render_click("approve_external", %{"id" => req.id})
+
+      assert {:ok, %{status: "pending"}} = Approvals.get_request(ctx, req.id)
     end
 
     test "sensitive parameters are redacted", %{conn: conn, ctx: ctx} do
@@ -119,7 +129,7 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
           input: %{"password" => "secret123", "name" => "my-resource"}
         })
 
-      {:ok, _view, html} = live(conn, ~p"/approvals")
+      {:ok, _view, html} = live(conn, ~p"/agent?tab=approvals")
 
       assert html =~ "[redacted]"
       refute html =~ "secret123"
@@ -127,10 +137,14 @@ defmodule Contexla.Platform.Test.Web.Intelligence.ApprovalsLiveTest do
     end
   end
 
+  test "legacy approvals path redirects to the Agent tab", %{conn: conn} do
+    assert {:error, {_, %{to: "/agent?tab=approvals"}}} = live(conn, ~p"/approvals")
+  end
+
   describe "unauthenticated" do
     test "redirects to login", %{conn: _conn} do
       assert {:error, {:redirect, %{to: "/users/log-in"}}} =
-               live(build_conn(), ~p"/approvals")
+               live(build_conn(), ~p"/agent?tab=approvals")
     end
   end
 end

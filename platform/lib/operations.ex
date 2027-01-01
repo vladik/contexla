@@ -95,16 +95,17 @@ defmodule Contexla.Platform.Operations do
     approved? = Keyword.get(opts, :approved, false)
     approver_id = Keyword.get(opts, :approver_id)
 
-    with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
+    with {:ok, instance} <- Applications.fetch_stored_instance(ctx, instance_id),
          :ok <- reject_archived(instance),
          {:ok, {entry, definition}} <-
            BundleRegistry.fetch_application_entry(instance.application_id),
+         :ok <- verify_version(instance, definition, Keyword.get(opts, :expected_version)),
          operation when not is_nil(operation) <-
            Enum.find(definition.operations, &(&1.id == operation_id)),
          :ok <- allow_transport(operation, transport),
          true <- function_exported?(entry, :execute_operation, 3),
          :ok <- JsonSchema.validate(input, operation.input_schema),
-         :ok <- require_approval(operation, approved?),
+         :ok <- require_approval(operation, approved?, definition.version),
          {:ok, run} <- start_run(ctx, instance, operation, input, approved?, approver_id) do
       execute(entry, operation, instance, ctx, input, run)
     else
@@ -117,14 +118,21 @@ defmodule Contexla.Platform.Operations do
   defp reject_archived(%{status: :archived}), do: {:error, :instance_archived}
   defp reject_archived(_instance), do: :ok
 
+  defp verify_version(%{application_version: version}, %{version: version}, expected)
+       when is_nil(expected) or expected == version,
+       do: :ok
+
+  defp verify_version(_instance, _definition, _expected),
+    do: {:error, :application_version_changed}
+
   defp allow_transport(%{type: :query}, :read), do: :ok
   defp allow_transport(_operation, :command), do: :ok
   defp allow_transport(_operation, :read), do: {:error, :operation_requires_post}
 
-  defp require_approval(%{requires_approval: true, id: id}, false),
-    do: {:error, {:approval_required, id}}
+  defp require_approval(%{requires_approval: true, id: id}, false, version),
+    do: {:error, {:approval_required, id, version}}
 
-  defp require_approval(_operation, _approved?), do: :ok
+  defp require_approval(_operation, _approved?, _version), do: :ok
 
   defp start_system_run(instance, operation, input, opts) do
     now = DateTime.utc_now(:second)

@@ -54,12 +54,21 @@ defmodule Contexla.Platform.Applications do
   end
 
   @doc "Fetches an Application Instance without raising; returns error if not found."
-  def fetch_instance(%UserContext{user: %User{}}, id) do
-    case Instances.get(id) do
-      nil -> {:error, :instance_not_found}
-      instance -> ensure_compatible(instance)
+  def fetch_instance(%UserContext{user: %User{}} = ctx, id) do
+    with {:ok, instance} <- fetch_stored_instance(ctx, id) do
+      ensure_compatible(instance)
     end
   end
+
+  @doc "Fetches the stored Instance without reconciling its version."
+  def fetch_stored_instance(%UserContext{user: %User{}}, id) when is_binary(id) do
+    case Instances.get(id) do
+      nil -> {:error, :instance_not_found}
+      instance -> {:ok, instance}
+    end
+  end
+
+  def fetch_stored_instance(%UserContext{user: %User{}}, nil), do: {:error, :instance_not_found}
 
   @doc "Lists all Application Instances without access gating — for system/admin use only."
   def list_instances_unscoped, do: Instances.list_all_unscoped()

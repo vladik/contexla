@@ -3,7 +3,7 @@ defmodule Contexla.Platform.Intelligence.Approvals do
 
   import Ecto.Query, warn: false
 
-  alias Contexla.Platform.{Identity, Operations, Repo}
+  alias Contexla.Platform.{Applications, Identity, Operations, Repo}
   alias Contexla.Platform.Identity.{UserContext, User}
   alias Contexla.Platform.Intelligence.ApprovalRequest
 
@@ -12,12 +12,21 @@ defmodule Contexla.Platform.Intelligence.Approvals do
 
   # --- Write ---
 
-  @spec create_request(UserContext.t(), map()) ::
+  @spec create_request(UserContext.t(), map(), String.t() | nil) ::
           {:ok, ApprovalRequest.t()} | {:error, Ecto.Changeset.t()}
-  def create_request(%UserContext{user: user} = _ctx, attrs) do
+  def create_request(%UserContext{user: user} = ctx, attrs, observed_version \\ nil) do
+    version =
+      observed_version ||
+        case Applications.fetch_stored_instance(ctx, Map.get(attrs, :instance_id)) do
+          {:ok, instance} -> instance.application_version
+          {:error, :instance_not_found} -> nil
+        end
+
     result =
       %ApprovalRequest{}
-      |> ApprovalRequest.changeset(Map.put(attrs, :requested_by_user_id, user.id))
+      |> ApprovalRequest.changeset(
+        Map.merge(attrs, %{requested_by_user_id: user.id, application_version: version})
+      )
       |> Repo.insert()
 
     if match?({:ok, _}, result),
@@ -27,7 +36,14 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   end
 
   @spec approve(UserContext.t(), binary()) :: {:ok, ApprovalRequest.t()} | {:error, term()}
-  def approve(%UserContext{user: %User{} = approver} = ctx, request_id) do
+  def approve(%UserContext{} = ctx, request_id) do
+    case Ecto.UUID.cast(request_id) do
+      {:ok, id} -> approve_valid(ctx, id)
+      :error -> {:error, :not_found}
+    end
+  end
+
+  defp approve_valid(%UserContext{user: %User{} = approver} = ctx, request_id) do
     now = DateTime.utc_now(:second)
 
     # Atomic conditional claim: only succeeds if status is still pending and
@@ -82,7 +98,14 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   end
 
   @spec reject(UserContext.t(), binary()) :: {:ok, ApprovalRequest.t()} | {:error, term()}
-  def reject(%UserContext{user: %User{} = user} = ctx, request_id) do
+  def reject(%UserContext{} = ctx, request_id) do
+    case Ecto.UUID.cast(request_id) do
+      {:ok, id} -> reject_valid(ctx, id)
+      :error -> {:error, :not_found}
+    end
+  end
+
+  defp reject_valid(%UserContext{user: %User{} = user} = ctx, request_id) do
     now = DateTime.utc_now(:second)
 
     case Repo.update_all(
@@ -166,12 +189,12 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   @spec get_request(UserContext.t(), binary()) ::
           {:ok, ApprovalRequest.t()} | {:error, :not_found}
   def get_request(%UserContext{} = ctx, request_id) do
-    case Repo.get(ApprovalRequest, request_id) do
-      nil ->
-        {:error, :not_found}
-
-      %ApprovalRequest{} = req ->
-        if authorized_to_access?(ctx, req), do: {:ok, req}, else: {:error, :not_found}
+    with {:ok, id} <- Ecto.UUID.cast(request_id),
+         %ApprovalRequest{} = req <- Repo.get(ApprovalRequest, id),
+         true <- authorized_to_access?(ctx, req) do
+      {:ok, req}
+    else
+      _ -> {:error, :not_found}
     end
   end
 
@@ -201,27 +224,30 @@ defmodule Contexla.Platform.Intelligence.Approvals do
   end
 
   defp execute_approved(ctx, req, opts) do
-    case check_originating_token(req) do
-      :ok ->
-        approver_id = Keyword.get(opts, :approver_id)
-
-        invoke_opts =
-          [transport: :command, approved: true]
-          |> then(fn o ->
-            if approver_id, do: Keyword.put(o, :approver_id, approver_id), else: o
-          end)
-
-        case Operations.invoke(ctx, req.instance_id, req.operation_id, req.input, invoke_opts) do
-          {:ok, _result, run} -> {:ok, run.id}
-          {:download, _contents, _dl_opts, run} -> {:ok, run.id}
-          {:error, _reason, run} when not is_nil(run) -> {:ok, run.id}
-          _ -> {:error, "execution_failed"}
-        end
-
+    with :ok <- check_originating_token(req),
+         :ok <- check_recorded_version(req) do
+      case Operations.invoke(ctx, req.instance_id, req.operation_id, req.input,
+             approved: true,
+             approver_id: opts[:approver_id],
+             expected_version: req.application_version
+           ) do
+        {:ok, _result, run} -> {:ok, run.id}
+        {:download, _contents, _dl_opts, run} -> {:ok, run.id}
+        {:error, _reason, run} when not is_nil(run) -> {:ok, run.id}
+        {:error, :application_version_changed} -> {:error, "application_version_changed"}
+        _ -> {:error, "execution_failed"}
+      end
+    else
       {:error, note} ->
         {:error, note}
     end
   end
+
+  defp check_recorded_version(%{application_version: version})
+       when is_binary(version) and version != "",
+       do: :ok
+
+  defp check_recorded_version(_req), do: {:error, "approval_version_unrecorded"}
 
   # Session approvals never carry a token — allow.
   defp check_originating_token(%{api_token_id: nil, agent_session_id: sid})

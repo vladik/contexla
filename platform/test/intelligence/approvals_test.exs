@@ -244,6 +244,7 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
   describe "approve/2 — execution outcomes" do
     test "unreachable instance records execution_failed note", %{admin_ctx: admin_ctx, req: req} do
       # req.instance_id is a generated UUID with no matching DB row — execute_approved fails.
+      req |> Ecto.Changeset.change(application_version: "1.0.0") |> Repo.update!()
       {:ok, approved} = Approvals.approve(admin_ctx, req.id)
 
       assert approved.status == "approved"
@@ -376,6 +377,47 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       assert approved.status == "approved"
       assert approved.run_id != nil
       assert approved.execution_note == nil
+    end
+
+    test "legacy pending approval with no version requires a new request", %{
+      admin_ctx: admin_ctx,
+      real_req: request
+    } do
+      request |> Ecto.Changeset.change(application_version: nil) |> Repo.update!()
+
+      assert {:ok, %{run_id: nil, execution_note: "approval_version_unrecorded"}} =
+               Approvals.approve(admin_ctx, request.id)
+
+      refute Repo.exists?(Run)
+    end
+
+    test "blocks a different version even after the Instance pin is updated to match it", %{
+      admin_ctx: admin_ctx,
+      instance: instance,
+      real_req: request
+    } do
+      assert request.application_version == instance.application_version
+
+      registry = Contexla.Platform.BundleRegistry.Store
+      original = :sys.get_state(registry)
+      on_exit(fn -> :sys.replace_state(registry, fn _ -> original end) end)
+
+      :sys.replace_state(registry, fn state ->
+        update_in(state.applications[instance.application_id], fn {entry, definition} ->
+          {entry, %{definition | version: "2.0.0"}}
+        end)
+      end)
+
+      stale_pin = Applications.fetch_stored_instance(admin_ctx, instance.id)
+      assert {:ok, %{application_version: "1.0.0"}} = stale_pin
+
+      instance |> Ecto.Changeset.change(application_version: "2.0.0") |> Repo.update!()
+
+      assert {:ok, %{run_id: nil, execution_note: "application_version_changed"}} =
+               Approvals.approve(admin_ctx, request.id)
+
+      assert {:error, {:already_resolved, "approved"}} = Approvals.approve(admin_ctx, request.id)
+      refute Repo.exists?(Run)
     end
 
     test "audit: invoked_by_user_id = requester, approved_by_user_id = approver", %{
