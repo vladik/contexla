@@ -133,6 +133,17 @@ jobs:
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
       - run: mix test
+      - name: Application-owned PostgreSQL tests
+        env:
+          CONTEXLA_PACKAGE_TEST_DATABASE_URL: ecto://contexla:contexla_dev@localhost:5432/contexla_test
+        run: |
+          for package in content_feeder content_integrity_monitor website_health; do
+            (
+              cd "../applications/$package"
+              mix deps.get
+              mix test --only postgres
+            )
+          done
       - name: Pre-download Tailwind binary
         run: |
           mkdir -p _build

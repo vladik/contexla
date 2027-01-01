@@ -4,7 +4,7 @@ import Ecto.Query
 
 alias Contexla.Platform.{Applications, Identity, Repo}
 alias Contexla.Platform.Identity.UserContext
-alias Contexla.Platform.Intelligence.{ApprovalRequest, Session}
+alias Contexla.Platform.Intelligence.{ApprovalRequest, Approvals, Session, Sessions}
 alias Contexla.Platform.Operations.Run
 alias Contexla.Applications.ContentIntegrityMonitor.{Monitor, Package}
 
@@ -136,6 +136,72 @@ try do
   IO.puts(
     "MCP 2025-11-25 verified one successful Invocation, zero rejected Invocations, and zero Agent Sessions."
   )
+
+  if System.get_env("CONTEXLA_PROOF_PHASE6") == "1" do
+    race_approve = create_instance.("Competing approvals")
+    race_decision = create_instance.("Competing decisions")
+
+    %{"approve" => first_race, "reject" => second_race} =
+      mcp.(["request", race_approve.id, race_decision.id])
+
+    race = fn id, actions ->
+      for decide <- actions do
+        Task.async(fn -> decide.(admin_ctx, id) end)
+      end
+      |> Task.await_many()
+    end
+
+    results = race.(first_race, [&Approvals.approve/2, &Approvals.approve/2])
+    1 = Enum.count(results, &match?({:ok, %{status: "approved"}}, &1))
+    1 = Enum.count(results, &match?({:error, {:already_resolved, "approved"}}, &1))
+
+    1 =
+      Repo.aggregate(from(r in Run, where: r.application_instance_id == ^race_approve.id), :count)
+
+    results = race.(second_race, [&Approvals.approve/2, &Approvals.reject/2])
+    [{:ok, %{status: status}}] = Enum.filter(results, &match?({:ok, _}, &1))
+    expected = if status == "approved", do: 1, else: 0
+
+    ^expected =
+      Repo.aggregate(
+        from(r in Run, where: r.application_instance_id == ^race_decision.id),
+        :count
+      )
+
+    IO.puts(
+      "Competing approval and rejection decisions were verified with the real PostgreSQL connection pool."
+    )
+
+    sessions =
+      for label <- ["First", "Second"] do
+        {:ok, session} =
+          Sessions.create_session(admin_ctx, %{
+            provider_key: "unavailable-fixture",
+            model: "fixture"
+          })
+
+        {:ok, _} = Sessions.set_title(session, "#{label} acceptance session")
+        {:ok, _} = Sessions.append_turn(session.id, "assistant", "#{label} stored fixture")
+        session
+      end
+
+    [first, second] = sessions
+
+    case System.cmd(
+           "node",
+           ["../scripts/agent-browser-acceptance.cjs", "--integrated", first.id, second.id],
+           env: [
+             {"CONTEXLA_PROOF_URL", base_url},
+             {"CONTEXLA_PROOF_EMAIL", admin.email},
+             {"CONTEXLA_PROOF_OTHER_EMAIL", operator.email},
+             {"CONTEXLA_PROOF_PASSWORD", password}
+           ],
+           stderr_to_stdout: true
+         ) do
+      {output, 0} -> IO.write(output)
+      {output, status} -> raise "Integrated browser proof failed (#{status}): #{output}"
+    end
+  end
 after
   Identity.revoke_api_token(token_record.id, operator.id)
 end

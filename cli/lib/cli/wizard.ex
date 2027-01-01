@@ -4,7 +4,6 @@ defmodule Contexla.Cli.Wizard do
   alias Contexla.Cli.{Keys, Output, PortCheck, Validate}
 
   @bundled_apps [
-    {:application, Contexla.Applications.WebsiteHealth.Package},
     {:tool, Contexla.Tools.EndpointProbe.Package},
     {:tool, Contexla.Tools.WebBrowser.Package}
   ]
@@ -1070,17 +1069,25 @@ defmodule Contexla.Cli.Wizard do
   end
 
   defp detect_bundled_registrations do
-    Enum.flat_map(@bundled_apps, fn {type, module} ->
-      case :code.which(module) do
-        :non_existing ->
-          []
+    configured_apps =
+      System.get_env("CONTEXLA_APPLICATION_PACKAGES", "")
+      |> String.split(";", trim: true)
+      |> Enum.map(&{:application, &1})
 
-        beam_path ->
-          ebin = beam_path |> List.to_string() |> Path.dirname()
-          entry = module |> Module.split() |> Enum.join(".")
-          [{type, "#{ebin}|#{entry}"}]
-      end
-    end)
+    bundled_tools =
+      Enum.flat_map(@bundled_apps, fn {type, module} ->
+        case :code.which(module) do
+          :non_existing ->
+            []
+
+          beam_path ->
+            ebin = beam_path |> List.to_string() |> Path.dirname()
+            entry = module |> Module.split() |> Enum.join(".")
+            [{type, "#{ebin}|#{entry}"}]
+        end
+      end)
+
+    configured_apps ++ bundled_tools
   end
 
   defp set_bundled_envs([]), do: :ok

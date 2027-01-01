@@ -5,12 +5,30 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
   import Phoenix.LiveViewTest
 
   alias Contexla.Platform.Intelligence.Sessions
+  alias Contexla.Platform.Repo
 
   defmodule StubProvider do
     def provider_key, do: "stub"
     def label, do: "Stub"
     def models, do: ["stub-model"]
     def complete(_messages, _opts), do: {:ok, %{content: "stub reply"}}
+  end
+
+  defmodule ControlledProvider do
+    def provider_key, do: "controlled"
+    def label, do: "Controlled"
+    def models, do: ["controlled-model"]
+
+    def complete(messages, _opts) do
+      owner = Application.fetch_env!(:contexla, :agent_acceptance_test_pid)
+      send(owner, {:provider_started, self(), List.last(messages).content})
+
+      receive do
+        {:finish, result} -> result
+      after
+        5_000 -> {:error, :provider_timeout}
+      end
+    end
   end
 
   setup do
@@ -22,6 +40,143 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
   setup %{conn: conn} do
     admin = admin_fixture()
     %{conn: log_in_user(conn, admin), user: admin, ctx: user_context_fixture(admin)}
+  end
+
+  describe "Session response lifecycle" do
+    setup %{ctx: ctx} do
+      Application.put_env(:contexla, :intelligence_providers, [ControlledProvider])
+      Application.put_env(:contexla, :agent_acceptance_test_pid, self())
+
+      on_exit(fn -> Application.delete_env(:contexla, :agent_acceptance_test_pid) end)
+
+      sessions =
+        for label <- ["First", "Second"] do
+          {:ok, session} =
+            Sessions.create_session(ctx, %{provider_key: "controlled", model: "controlled-model"})
+
+          {:ok, session} = Sessions.set_title(session, label)
+          Phoenix.PubSub.subscribe(Contexla.PubSub, "agent:session:#{session.id}")
+          session
+        end
+
+      [first, second] = sessions
+      %{first: first, second: second}
+    end
+
+    test "switching Sessions preserves both in-flight responses and their own state",
+         %{conn: conn, first: first, second: second} do
+      {:ok, view, _} = live(conn, ~p"/agent/#{first.id}")
+      render_submit(view, "send", %{"content" => "first question"})
+      assert_receive {:provider_started, first_provider, "first question"}
+
+      render_patch(view, ~p"/agent/#{second.id}")
+      render_submit(view, "send", %{"content" => "second question"})
+      assert_receive {:provider_started, second_provider, "second question"}
+
+      send(first_provider, {:finish, {:ok, %{content: "first answer"}}})
+      first_id = first.id
+      assert_receive {:turn_completed, ^first_id, %{content: "first answer"}}
+      refute render(view) =~ "first answer"
+      assert has_element?(view, "#agent-input[disabled]")
+
+      send(second_provider, {:finish, {:error, :provider_timeout}})
+      second_id = second.id
+      assert_receive {:turn_completed, ^second_id, %{content: timeout}}
+      assert timeout =~ "did not respond in time"
+      assert render(view) =~ timeout
+
+      html = render_patch(view, ~p"/agent/#{first.id}")
+      assert html =~ "first answer"
+      refute html =~ "second question"
+    end
+
+    test "disconnect leaves the response running and ownership still applies on reconnect",
+         %{conn: conn, first: first} do
+      {:ok, view, _} = live(conn, ~p"/agent/#{first.id}")
+      render_submit(view, "send", %{"content" => "finish while disconnected"})
+      assert_receive {:provider_started, provider, "finish while disconnected"}
+      GenServer.stop(view.pid)
+      send(provider, {:finish, {:ok, %{content: "persisted answer"}}})
+
+      id = first.id
+      assert_receive {:turn_completed, ^id, %{content: "persisted answer"}}
+      {:ok, _, html} = live(conn, ~p"/agent/#{id}")
+      assert html =~ "persisted answer"
+
+      other = log_in_user(build_conn(), user_fixture())
+      assert {:error, {_, %{to: "/agent"}}} = live(other, ~p"/agent/#{id}")
+    end
+
+    test "opening an expired pending response after interruption marks it without replay",
+         %{conn: conn, first: first} do
+      {:ok, pending} = Sessions.begin_turn(first.id, "assistant")
+
+      pending
+      |> Ecto.Changeset.change(inserted_at: DateTime.add(DateTime.utc_now(:second), -600))
+      |> Repo.update!()
+
+      {:ok, view, _} = live(conn, ~p"/agent/#{first.id}")
+      id = first.id
+      assert_receive {:turn_completed, ^id, %{status: "interrupted"}}
+      assert render(view) =~ "Check Activity before retrying any action."
+      refute has_element?(view, "#agent-input[disabled]")
+      refute_received {:provider_started, _, _}
+    end
+
+    test "a real inline approval records one successful invocation despite a continuation failure",
+         %{conn: conn, ctx: ctx, first: session} do
+      alias Contexla.Platform.Applications
+      alias Contexla.Platform.Intelligence.Approvals
+      alias Contexla.Platform.Operations.Run
+
+      {:ok, instance} =
+        Applications.create_instance(ctx, %{
+          "application_id" => "com.contexla.test.application",
+          "name" => "Inline execution fixture"
+        })
+
+      {:ok, view, _} = live(conn, ~p"/agent/#{session.id}")
+      render_submit(view, "send", %{"content" => "execute the approved fixture"})
+      assert_receive {:provider_started, provider, "execute the approved fixture"}, 1_500
+
+      send(
+        provider,
+        {:finish,
+         {:ok,
+          %{
+            stop_reason: :tool_use,
+            content: [
+              %{
+                type: :tool_use,
+                id: "approval-call",
+                name: "test__approved",
+                input: %{"instance_id" => instance.id}
+              }
+            ]
+          }}}
+      )
+
+      session_id = session.id
+      assert_receive {:turn_completed, ^session_id, _}, 1_500
+      [pending] = Approvals.list_pending_for_session(ctx, session.id)
+      assert pending.turn_id
+      refute Repo.exists?(Run)
+
+      render_click(view, "approve_inline", %{"id" => pending.id})
+      assert_receive {:provider_started, continuation, outcome}, 1_500
+      assert outcome =~ "executed successfully"
+      send(continuation, {:finish, {:error, :provider_timeout}})
+      assert_receive {:turn_completed, ^session_id, %{content: message}}, 1_500
+      assert message =~ "did not respond in time"
+
+      assert {:ok, %{status: "approved", run_id: run_id}} =
+               Approvals.get_request(ctx, pending.id)
+
+      assert [%Run{id: ^run_id, status: :succeeded}] = Repo.all(Run)
+
+      assert Sessions.list_turns(session.id)
+             |> Enum.any?(&String.contains?(&1.content, "executed successfully"))
+    end
   end
 
   describe "input guards" do
@@ -271,10 +426,11 @@ defmodule Contexla.Platform.Test.Web.Intelligence.AgentLiveTest do
 
       continuation =
         turns_after
-        |> Enum.filter(&(&1.role == "assistant" && &1.status == "completed"))
-        |> List.last()
+        |> Enum.find(fn turn ->
+          turn.role == "assistant" && turn.status == "completed" && turn.content =~ "test.op"
+        end)
 
-      assert continuation.content =~ "test.op"
+      assert continuation
     end
 
     test "approve_inline with provider shows pending state for LLM continuation",

@@ -10,6 +10,14 @@ $platform = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..\platform")).
 $previousMixEnv = $env:MIX_ENV
 $env:MIX_ENV = $Environment
 
+function Invoke-MixStep {
+  param([string[]]$MixArgs, [string]$Failure)
+  # Compiler and dependency advisories may be written to stderr on Windows.
+  $ErrorActionPreference = "Continue"
+  mix @MixArgs
+  if ($LASTEXITCODE -ne 0) { throw $Failure }
+}
+
 # Checks whether any DLLs in the release output directory are locked by another process.
 # Returns the list of locked file paths, or an empty array when the directory is clean.
 function Get-LockedReleaseDlls {
@@ -53,19 +61,12 @@ function Assert-ArchiveValid {
 Push-Location $platform
 try {
   if (-not $SkipDependencyFetch) {
-    # Temporarily relax error handling so advisory-only stderr output (exit 0) doesn't terminate
-    $prevEA = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-    mix deps.get --only $Environment
-    $depsExitCode = $LASTEXITCODE
-    $ErrorActionPreference = $prevEA
-    if ($depsExitCode -ne 0) { throw "Dependency fetch failed." }
+    Invoke-MixStep @("deps.get", "--only", $Environment) "Dependency fetch failed."
   }
 
-  mix assets.setup
-  if ($LASTEXITCODE -ne 0) { throw "Asset setup failed." }
+  Invoke-MixStep @("assets.setup") "Asset setup failed."
 
-  mix assets.deploy
-  if ($LASTEXITCODE -ne 0) { throw "Asset build failed." }
+  Invoke-MixStep @("assets.deploy") "Asset build failed."
 
   # Check for a running release that has DLLs locked in the build output directory.
   # Locked DLLs prevent mix release from cleaning the directory. Stop the running
@@ -87,8 +88,7 @@ Locked files:
 "@
   }
 
-  mix release contexla --overwrite
-  if ($LASTEXITCODE -ne 0) { throw "Release build failed." }
+  Invoke-MixStep @("release", "contexla", "--overwrite") "Release build failed."
 
   $releasePath = Join-Path $platform "_build\$Environment\rel\contexla"
   Write-Host "Built Contexla release at $releasePath"
@@ -107,12 +107,24 @@ Locked files:
     }
     Copy-Item (Join-Path $root "cli\examples\seaweedfs.json") $examplesDir -Force
 
-    $wh = Get-ChildItem -Path (Join-Path $releasePath "lib") -Filter "contexla_website_health-*" -Directory | Select-Object -First 1
-    if ($wh) {
-      $websiteHealthEbin = "lib/$($wh.Name)/ebin"
-    } else {
-      $websiteHealthEbin = "lib/contexla_website_health-0.1.0/ebin"
+    $websiteHealth = Join-Path $root "applications\website_health"
+    Push-Location $websiteHealth
+    try {
+      if (-not $SkipDependencyFetch) {
+        Invoke-MixStep @("deps.get", "--only", $Environment) "Website Health dependency fetch failed."
+      }
+      Invoke-MixStep @("compile") "Website Health package compilation failed."
+    } finally {
+      Pop-Location
     }
+    $packageDir = Join-Path $releasePath "packages"
+    New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
+    $compiledPackage = Join-Path $websiteHealth "_build\$Environment\lib\contexla_website_health"
+    $websiteHealthDir = Join-Path $packageDir "contexla_website_health"
+    New-Item -ItemType Directory -Path $websiteHealthDir -Force | Out-Null
+    Copy-Item (Join-Path $compiledPackage "ebin") $websiteHealthDir -Recurse -Force
+    Copy-Item (Join-Path $websiteHealth "priv") $websiteHealthDir -Recurse -Force
+    $websiteHealthEbin = "packages/contexla_website_health/ebin"
 
     $sampleConfigPath = Join-Path $examplesDir ".env.contexla.sample"
     $sampleConfig = @"
@@ -134,7 +146,7 @@ CONTEXLA_ARTIFACTS_REGION=us-east-1
 CONTEXLA_ARTIFACTS_ACCESS_KEY_ID=
 CONTEXLA_ARTIFACTS_SECRET_ACCESS_KEY=
 
-# Website Health application (included in release)
+# Website Health Application (included as an independent distribution package)
 CONTEXLA_APPLICATION_PACKAGES=$websiteHealthEbin|Contexla.Applications.WebsiteHealth.Package
 
 # Node role: all | web | worker (default: all)

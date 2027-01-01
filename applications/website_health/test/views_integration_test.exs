@@ -1,17 +1,38 @@
-defmodule Contexla.Platform.WebsiteHealthViewsIntegrationTest do
-  @moduledoc """
-  Database-backed integration tests for Website Health StatusPage and HealthDashboard views.
+defmodule Contexla.Applications.WebsiteHealth.Test.ViewsIntegrationTest do
+  use ExUnit.Case, async: false
 
-  Placed in the platform test suite (not applications/website_health/test/) because the
-  website_health app has no DataCase infrastructure of its own — Runtime.repo!() must be
-  backed by a sandboxed Ecto repo, which only the platform test suite provides.
+  alias Contexla.Applications.WebsiteHealth.Package
 
-  The website_health migrations are run once via migrate_install/1 in setup_all. Because
-  CREATE SCHEMA / CREATE TABLE are DDL (not DML), the SQL sandbox does not revert them
-  between test cases. Each test case gets a fresh sandbox transaction for its INSERT rows.
-  """
+  defmodule Repo do
+    use Ecto.Repo, otp_app: :contexla_website_health, adapter: Ecto.Adapters.Postgres
+  end
 
-  use Contexla.Platform.Test.Support.DataCase, async: true
+  @moduletag :postgres
+
+  setup_all do
+    start_supervised!(
+      {Repo,
+       url: System.fetch_env!("CONTEXLA_PACKAGE_TEST_DATABASE_URL"),
+       pool: Ecto.Adapters.SQL.Sandbox,
+       log: false}
+    )
+
+    assert :ok = Package.migrate_install(Repo)
+    Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual)
+
+    previous = Application.get_env(:contexla_application_sdk, :services)
+    Application.put_env(:contexla_application_sdk, :services, %{repo: Repo})
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:contexla_application_sdk, :services, previous),
+        else: Application.delete_env(:contexla_application_sdk, :services)
+    end)
+  end
+
+  setup do
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+  end
 
   alias Contexla.Applications.WebsiteHealth.{Monitors, Reports}
   alias Contexla.Applications.WebsiteHealth.Web.Views.{StatusPage, HealthDashboard}
