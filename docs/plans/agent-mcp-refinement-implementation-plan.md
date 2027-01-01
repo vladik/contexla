@@ -484,3 +484,16 @@ asyncio.run(verify())
 - Intelligence test files at HEAD: `platform/test/intelligence/approvals_count_test.exs` (1 file — minimal)
 - Phase 1A must create `platform/test/intelligence/runner_test.exs` and `platform/test/intelligence/tools_test.exs` with the full security suite
 - Platform test count at HEAD `2d93a12`: 644 tests, 0 failures (from tags stabilization commit record)
+
+
+### Phase 4 closure evidence (2026-12-31, HEAD baseline 5d2d4b4)
+
+- **Baseline:** `main...origin/main`, HEAD `5d2d4b4` (`Phase 4 corrective cycle 3: MCP protocol hardening, 809 tests pass`). Working tree had only unrelated untracked `platform/ExAws.request(ex_config)` (0 bytes, untouched). No existing tracked local changes were discarded.
+- **Duplicate Origin regression test:** fixed to place two actual `Origin` headers in `conn.req_headers` (Phoenix `put_req_header` replaces). Added configured HTTPS origin acceptance and rejection for wrong scheme/port/malformed origins. (`platform/test/web/controllers/mcp_controller_test.exs`)
+- **Targeted verification:** `cd platform && mix test test/web/controllers/mcp_controller_test.exs --seed 0` => 39 passed, 0 failures.
+- **Full platform suite (Phase 4 closure checkpoint):** `cd platform && mix test` => 810 passed, 7 excluded, 0 failures.
+- **Real external MCP client acceptance (local, actual HTTP endpoint):** official Python MCP SDK `mcp==2.4.1` (`python -m pip show mcp`) with `mcp.client.streamable_http.streamable_http_client` + `mcp.ClientSession` against running Contexla dev endpoint `http://127.0.0.1:4100/api/mcp` (personal `ctx_` token, user-scoped). Negotiated protocol `2025-11-25` (also accepted `2024-11-05/2025-03-26/2025-06-18/2025-11-25` by controller).
+  - Evidence (scripted): initialize/list_tools succeeded (`TOOL_COUNT=54` incl. `website_health__get_status`); authorized read query `website_health__get_status` on existing Website Health instance returned real result (`is_error=False`); wrong-instance and missing-arg calls returned tool errors (no execution); approval-required `integrity.demo_setup` returned pending handle with `request_id`; `contexla__get_approval` returned pending then resolved statuses; rejection path resolved to `rejected` with no run; approval path was resolved via Agent approval domain (same admin user context) and MCP status reflected `approved` + `execution_note=execution_failed` (operation execution failed on that dev instance state; no silent success claimed). No local Agent chat session was created.
+- **MCP docs/migration:** added `docs/development/mcp.md` (endpoint, headers, personal token setup/migration from removed shared key, supported protocol/capabilities, approval polling, limitations).
+- **Rate limiting:** no dedicated MCP-specific rate limiter found; documented as limitation (deferred to operational readiness plan). Existing auth/Origin/protocol/JSON-RPC/body parsing controls remain.
+- **Remaining Phase 4 gaps:** real external-client evidence was local (not a third-party hosted client product matrix); live approval execution success not demonstrated because selected dev approval operation failed on instance state (captured as truthful status). Broader rate-limiting infra intentionally deferred.

@@ -273,7 +273,7 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
 
     test "stores api_token_id on the approval request", %{
       conn: conn,
-      token: raw_token,
+      token: _raw_token,
       instance: instance
     } do
       alias Contexla.Platform.Intelligence.Approvals
@@ -405,12 +405,15 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
     end
 
     test "multiple Origin headers return 403", %{conn: conn, token: token} do
-      # Phoenix merges repeated headers into a list — simulate via put_req_header twice
+      conn =
+        conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+
+      conn = %{conn | req_headers: conn.req_headers ++ [{"origin", "https://evil.example.com"}]}
+      conn = %{conn | req_headers: conn.req_headers ++ [{"origin", "http://localhost:4002"}]}
+
       conn
-      |> put_req_header("authorization", "Bearer #{token}")
-      |> put_req_header("content-type", "application/json")
-      |> Plug.Conn.put_req_header("origin", "http://localhost:4002")
-      |> Plug.Conn.put_req_header("origin", "http://localhost:4002")
       |> post("/api/mcp", rpc("tools/list"))
       |> response(403)
     end
@@ -430,6 +433,46 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
         |> json_response(200)
 
       assert is_list(response["result"]["tools"])
+    end
+
+    test "configured https origin is permitted and wrong scheme/port/malformed origins are rejected", %{
+      conn: conn,
+      token: token
+    } do
+      prev = Application.get_env(:contexla, Contexla.Platform.Web.Endpoint)
+
+      Application.put_env(:contexla, Contexla.Platform.Web.Endpoint,
+        url: [scheme: "https", host: "app.example.com", port: 443]
+      )
+
+      on_exit(fn -> Application.put_env(:contexla, Contexla.Platform.Web.Endpoint, prev) end)
+
+      for origin <- ["https://app.example.com"] do
+        response =
+          conn
+          |> put_req_header("authorization", "Bearer #{token}")
+          |> put_req_header("content-type", "application/json")
+          |> put_req_header("origin", origin)
+          |> post("/api/mcp", rpc("tools/list"))
+          |> json_response(200)
+
+        assert is_list(response["result"]["tools"])
+      end
+
+      for bad_origin <- [
+            "http://app.example.com",
+            "https://app.example.com:8443",
+            "https://evil.example.com",
+            "not-a-url",
+            "https:///missing-host"
+          ] do
+        conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("origin", bad_origin)
+        |> post("/api/mcp", rpc("tools/list"))
+        |> response(403)
+      end
     end
   end
 
