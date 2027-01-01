@@ -147,9 +147,6 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
       {:error, {:already_resolved, status}} ->
         {:noreply,
          socket |> put_flash(:error, "Request was already #{status}.") |> reload_approvals()}
-
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not approve.")}
     end
   end
 
@@ -185,9 +182,6 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
       {:error, {:already_resolved, status}} ->
         {:noreply,
          socket |> put_flash(:error, "Request was already #{status}.") |> reload_approvals()}
-
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not reject.")}
     end
   end
 
@@ -935,7 +929,7 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
       history = build_message_history(turns)
       turn_id = continuation_turn.id
 
-      excluded_alias = String.replace(excluded_op_id, ~r/[.\/]/, "__")
+      excluded_alias = Tools.to_alias(excluded_op_id)
 
       restricted_tools =
         ctx

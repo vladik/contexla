@@ -40,6 +40,13 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
         _ -> :error
       end
 
+    external_approvals =
+      try do
+        {:ok, Approvals.count_pending_external(ctx)}
+      rescue
+        _ -> :error
+      end
+
     failed_jobs =
       if admin? do
         try do
@@ -90,6 +97,7 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
 
     socket
     |> assign(:pending_approvals, pending_approvals)
+    |> assign(:external_approvals, external_approvals)
     |> assign(:failed_jobs, failed_jobs)
     |> assign(:activity_summary, activity_summary)
     |> assign(:recent_runs, recent_runs)
@@ -99,16 +107,18 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
 
   defp schedule_refresh, do: Process.send_after(self(), :refresh, @refresh_interval)
 
-  defp attention_all_ok?(pending_approvals, failed_jobs) do
+  defp attention_all_ok?(pending_approvals, failed_jobs, external_approvals) do
     pa_ok = match?({:ok, _}, pending_approvals)
     fj_ok = failed_jobs == :not_applicable or match?({:ok, _}, failed_jobs)
-    pa_ok and fj_ok
+    ea_ok = match?({:ok, _}, external_approvals)
+    pa_ok and fj_ok and ea_ok
   end
 
-  defp attention_any_nonzero?(pending_approvals, failed_jobs) do
+  defp attention_any_nonzero?(pending_approvals, failed_jobs, external_approvals) do
     pa_nonzero = match?({:ok, n} when n > 0, pending_approvals)
     fj_nonzero = match?({:ok, n} when n > 0, failed_jobs)
-    pa_nonzero or fj_nonzero
+    ea_nonzero = match?({:ok, n} when n > 0, external_approvals)
+    pa_nonzero or fj_nonzero or ea_nonzero
   end
 
   @impl true
@@ -136,8 +146,8 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
           <.panel title="Needs attention" icon="hero-exclamation-triangle">
             <p
               :if={
-                attention_all_ok?(@pending_approvals, @failed_jobs) and
-                  not attention_any_nonzero?(@pending_approvals, @failed_jobs)
+                attention_all_ok?(@pending_approvals, @failed_jobs, @external_approvals) and
+                  not attention_any_nonzero?(@pending_approvals, @failed_jobs, @external_approvals)
               }
               class="text-xs text-text-muted"
             >
@@ -146,8 +156,8 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
 
             <p
               :if={
-                not attention_all_ok?(@pending_approvals, @failed_jobs) and
-                  not attention_any_nonzero?(@pending_approvals, @failed_jobs)
+                not attention_all_ok?(@pending_approvals, @failed_jobs, @external_approvals) and
+                  not attention_any_nonzero?(@pending_approvals, @failed_jobs, @external_approvals)
               }
               class="text-xs text-warning"
             >
@@ -178,6 +188,23 @@ defmodule Contexla.Platform.Web.Platform.HomeLive do
               >
                 <.icon name="hero-exclamation-circle" class="size-4 shrink-0 text-danger" />
                 <span>Unable to load pending approvals.</span>
+              </div>
+
+              <div
+                :if={match?({:ok, n} when n > 0, @external_approvals)}
+                class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0"
+              >
+                <div class="flex items-center gap-2 text-sm">
+                  <.icon name="hero-clock" class="size-4 shrink-0 text-warning" />
+                  <span>{format_count(
+                    elem(@external_approvals, 1),
+                    "pending external approval",
+                    "pending external approvals"
+                  )}</span>
+                </div>
+                <a href="/approvals" class="text-xs font-medium text-primary hover:underline">
+                  Review &rsaquo;
+                </a>
               </div>
 
               <div

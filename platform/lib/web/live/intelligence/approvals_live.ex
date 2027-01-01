@@ -1,8 +1,179 @@
 defmodule Contexla.Platform.Web.Intelligence.ApprovalsLive do
   use Contexla.Platform.Web, :live_view
 
+  alias Contexla.Platform.{Repo}
+  alias Contexla.Platform.Intelligence.Approvals
+
+  @pubsub Contexla.PubSub
+  @approvals_topic "approvals:pending_changed"
+
+  @safe_param_names ~w[count format id interval kind limit method mode name operation queue role scope size table type]
+
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, push_navigate(socket, to: ~p"/agent")}
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(@pubsub, @approvals_topic)
+    end
+
+    {:ok,
+     socket
+     |> assign(:page_title, "External Approvals")
+     |> assign(:breadcrumbs, [])
+     |> load_approvals()}
   end
+
+  @impl true
+  def handle_info(:approvals_changed, socket) do
+    {:noreply, load_approvals(socket)}
+  end
+
+  @impl true
+  def handle_event("approve_external", %{"id" => id}, socket) do
+    ctx = socket.assigns.current_user_context
+
+    case Approvals.approve(ctx, id) do
+      {:ok, _req} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Approved and executed.")
+         |> load_approvals()}
+
+      {:error, {:already_resolved, status}} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "Request was already #{status}.")
+         |> load_approvals()}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not approve.")}
+    end
+  end
+
+  @impl true
+  def handle_event("reject_external", %{"id" => id}, socket) do
+    ctx = socket.assigns.current_user_context
+
+    case Approvals.reject(ctx, id) do
+      {:ok, _req} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Request rejected.")
+         |> load_approvals()}
+
+      {:error, {:already_resolved, status}} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "Request was already #{status}.")
+         |> load_approvals()}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not reject.")}
+    end
+  end
+
+  defp load_approvals(socket) do
+    ctx = socket.assigns.current_user_context
+
+    approvals =
+      ctx
+      |> Approvals.list_pending_external()
+      |> Repo.preload(:instance)
+
+    assign(socket, :approvals, approvals)
+  end
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app
+      flash={@flash}
+      current_user_context={@current_user_context}
+      current_path={@current_path}
+      instances={@navigation_instances}
+    >
+      <.surface>
+        <:header>
+          <.header id="approvals-header" icon="hero-check-circle">
+            External Approvals
+          </.header>
+        </:header>
+
+        <div :if={@approvals == []} class="text-sm text-text-muted">
+          No pending external approvals.
+        </div>
+
+        <div :if={@approvals != []} class="space-y-3">
+          <p class="text-sm text-text-muted">
+            These operations were requested by an external AI agent and require your approval before they can execute.
+          </p>
+
+          <div
+            :for={req <- @approvals}
+            class="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/40 dark:bg-amber-900/10"
+          >
+            <div class="flex items-start justify-between gap-4">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center gap-1.5">
+                  <.icon
+                    name="hero-clock"
+                    class="size-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                  />
+                  <span class="text-sm font-medium text-text">
+                    <span :if={req.instance}>{req.instance.name} · </span>
+                    <code class="font-mono">{req.operation_id}</code>
+                  </span>
+                </div>
+
+                <div :if={map_size(req.input) > 0} class="pl-5 space-y-0.5">
+                  <p :for={{key, value} <- Enum.sort(req.input)} class="text-[11px] text-text-muted">
+                    <span class="font-medium">{key}:</span>
+                    {param_display_value(key, value)}
+                  </p>
+                </div>
+
+                <p class="pl-5 text-[11px] text-text-muted">
+                  Requested {Calendar.strftime(req.inserted_at, "%Y-%m-%d %H:%M UTC")}
+                </p>
+              </div>
+
+              <div class="flex shrink-0 items-center gap-1.5">
+                <UIButton.button
+                  phx-click="reject_external"
+                  phx-value-id={req.id}
+                  size="sm"
+                  variant="ghost"
+                >
+                  Reject
+                </UIButton.button>
+                <UIButton.button
+                  phx-click="approve_external"
+                  phx-value-id={req.id}
+                  size="sm"
+                  variant="primary"
+                >
+                  Approve
+                </UIButton.button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </.surface>
+    </Layouts.app>
+    """
+  end
+
+  defp param_display_value(key, _value) when key not in @safe_param_names, do: "[redacted]"
+
+  defp param_display_value(_key, v) when is_binary(v) and byte_size(v) > 120,
+    do: "#{String.slice(v, 0, 60)}…"
+
+  defp param_display_value(_key, v) when is_binary(v), do: v
+  defp param_display_value(_key, v) when is_integer(v), do: Integer.to_string(v)
+  defp param_display_value(_key, v) when is_float(v), do: Float.to_string(v)
+  defp param_display_value(_key, true), do: "true"
+  defp param_display_value(_key, false), do: "false"
+  defp param_display_value(_key, nil), do: "null"
+  defp param_display_value(_key, v) when is_list(v), do: "[#{length(v)} item(s)]"
+  defp param_display_value(_key, v) when is_map(v), do: "[#{map_size(v)} field(s)]"
+  defp param_display_value(_key, _), do: "…"
 end

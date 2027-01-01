@@ -447,7 +447,7 @@ defmodule Contexla.Platform.Intelligence.Tools do
 
   # --- Helpers ---
 
-  defp to_alias(name), do: String.replace(name, ~r/[.\/]/, "__")
+  def to_alias(name), do: String.replace(name, ~r/[.\/]/, "__")
 
   defp valid_uuid?(id) when is_binary(id),
     do: String.match?(id, ~r/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)

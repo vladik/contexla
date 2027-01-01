@@ -96,6 +96,54 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsCountTest do
     end
   end
 
+  describe "count_pending_external/1" do
+    test "returns zero when there are no requests", %{ctx: ctx} do
+      assert Approvals.count_pending_external(ctx) == 0
+    end
+
+    test "counts only pending requests without a session", %{ctx: ctx, instance_id: iid} do
+      {:ok, _} =
+        Approvals.create_request(ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
+
+      assert Approvals.count_pending_external(ctx) == 1
+    end
+
+    test "excludes session-linked requests", %{ctx: ctx, instance_id: iid} do
+      {:ok, session} = Sessions.create_session(ctx, %{provider_key: "test", model: "test"})
+
+      {:ok, _} =
+        Approvals.create_request(ctx, %{
+          instance_id: iid,
+          operation_id: "test.op",
+          input: %{},
+          agent_session_id: session.id
+        })
+
+      assert Approvals.count_pending_external(ctx) == 0
+    end
+
+    test "counts non-session requests independently from session requests", %{
+      ctx: ctx,
+      instance_id: iid
+    } do
+      {:ok, session} = Sessions.create_session(ctx, %{provider_key: "test", model: "test"})
+
+      {:ok, _} =
+        Approvals.create_request(ctx, %{
+          instance_id: iid,
+          operation_id: "test.op",
+          input: %{},
+          agent_session_id: session.id
+        })
+
+      {:ok, _} =
+        Approvals.create_request(ctx, %{instance_id: iid, operation_id: "test.op", input: %{}})
+
+      assert Approvals.count_pending_external(ctx) == 1
+      assert Approvals.count_pending_sessions(ctx) == 1
+    end
+  end
+
   test "admin context counts all users' pending requests", %{user: user, instance_id: iid} do
     admin_ctx = user_context_fixture(admin_fixture())
     other_ctx = user_context_fixture(user_fixture())

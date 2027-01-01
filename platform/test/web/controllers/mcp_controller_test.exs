@@ -1,0 +1,218 @@
+defmodule Contexla.Platform.Test.Web.McpControllerTest do
+  use Contexla.Platform.Test.Support.ConnCase, async: false
+
+  import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
+
+  alias Contexla.Platform.Identity
+
+  setup do
+    user = user_fixture()
+    {:ok, raw_token, _} = Identity.create_api_token(user, "mcp-test")
+    %{user: user, token: raw_token}
+  end
+
+  defp post_mcp(conn, token, body) do
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", "application/json")
+    |> post("/api/mcp", body)
+  end
+
+  defp rpc(method, params \\ %{}, id \\ 1) do
+    %{jsonrpc: "2.0", id: id, method: method, params: params}
+  end
+
+  # --- Protocol lifecycle ---
+
+  describe "initialize" do
+    test "returns protocol version and capabilities", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("initialize")) |> json_response(200)
+
+      assert response["result"]["protocolVersion"] == "2024-11-05"
+      assert is_map(response["result"]["capabilities"]["tools"])
+      assert is_map(response["result"]["serverInfo"])
+    end
+  end
+
+  describe "notifications" do
+    test "notification (no id) returns 200 with empty body", %{conn: conn, token: token} do
+      notification = %{jsonrpc: "2.0", method: "notifications/initialized", params: %{}}
+
+      response =
+        conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+        |> post("/api/mcp", notification)
+
+      assert response.status == 200
+      assert response.resp_body == ""
+    end
+  end
+
+  # --- tools/list ---
+
+  describe "tools/list" do
+    test "returns tool array with required fields", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("tools/list")) |> json_response(200)
+
+      assert is_list(response["result"]["tools"])
+      assert length(response["result"]["tools"]) > 0
+
+      tool = hd(response["result"]["tools"])
+      assert is_binary(tool["name"])
+      assert is_binary(tool["description"])
+      assert is_map(tool["inputSchema"])
+    end
+
+    test "includes platform built-in contexla__list_instances", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("tools/list")) |> json_response(200)
+      names = Enum.map(response["result"]["tools"], & &1["name"])
+      assert "contexla__list_instances" in names
+    end
+
+    test "tool names use double-underscore alias convention", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("tools/list")) |> json_response(200)
+
+      for tool <- response["result"]["tools"] do
+        refute tool["name"] =~ ".", "expected no dots in tool name: #{tool["name"]}"
+        refute tool["name"] =~ "/", "expected no slashes in tool name: #{tool["name"]}"
+      end
+    end
+  end
+
+  # --- tools/call ---
+
+  describe "tools/call" do
+    test "list_instances returns ok content", %{conn: conn, token: token} do
+      response =
+        conn
+        |> post_mcp(token, rpc("tools/call", %{name: "contexla__list_instances", arguments: %{}}))
+        |> json_response(200)
+
+      assert response["result"]["isError"] == false
+      assert [%{"type" => "text"}] = response["result"]["content"]
+    end
+
+    test "unknown tool returns isError true", %{conn: conn, token: token} do
+      response =
+        conn
+        |> post_mcp(
+          token,
+          rpc("tools/call", %{name: "nonexistent__tool", arguments: %{}})
+        )
+        |> json_response(200)
+
+      assert response["result"]["isError"] == true
+    end
+
+    test "missing name/arguments returns -32602", %{conn: conn, token: token} do
+      response =
+        conn
+        |> post_mcp(token, rpc("tools/call", %{name: "contexla__list_instances"}))
+        |> json_response(200)
+
+      assert response["error"]["code"] == -32_602
+    end
+  end
+
+  # --- tools/call with approval ---
+
+  describe "tools/call — approval required" do
+    setup do
+      {:ok, instance} =
+        Contexla.Platform.Applications.create_instance(
+          Contexla.Platform.Identity.UserContext.for_user(admin_fixture()),
+          %{
+            "application_id" => "com.contexla.test.application",
+            "name" => "MCP Test Instance",
+            "config" => %{}
+          }
+        )
+
+      %{instance: instance}
+    end
+
+    test "returns pending_approval content with request_id", %{
+      conn: conn,
+      token: token,
+      instance: instance
+    } do
+      response =
+        conn
+        |> post_mcp(
+          token,
+          rpc("tools/call", %{
+            name: "test__approved",
+            arguments: %{instance_id: instance.id}
+          })
+        )
+        |> json_response(200)
+
+      assert response["result"]["isError"] == false
+      content_text = hd(response["result"]["content"])["text"]
+      assert content_text =~ "request_id="
+    end
+  end
+
+  # --- Authentication ---
+
+  describe "authentication" do
+    test "ctx_ token is accepted", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("tools/list")) |> json_response(200)
+      assert response["result"]["tools"]
+    end
+
+    test "configured API key is accepted", %{conn: conn} do
+      admin = admin_fixture()
+
+      # Ensure there is a first admin for the API-key path
+      assert admin
+
+      Application.put_env(:contexla, :mcp_api_key, "test-static-key-#{System.unique_integer()}")
+      key = Application.get_env(:contexla, :mcp_api_key)
+      on_exit(fn -> Application.delete_env(:contexla, :mcp_api_key) end)
+
+      response = conn |> post_mcp(key, rpc("tools/list")) |> json_response(200)
+      assert response["result"]["tools"]
+    end
+
+    test "missing Authorization header returns 401", %{conn: conn} do
+      response =
+        conn
+        |> put_req_header("content-type", "application/json")
+        |> post("/api/mcp", rpc("tools/list"))
+        |> json_response(401)
+
+      assert response["error"]["code"] == -32_001
+    end
+
+    test "invalid token returns 401", %{conn: conn} do
+      response =
+        conn |> post_mcp("ctx_invalid_token_value", rpc("tools/list")) |> json_response(401)
+
+      assert response["error"]["code"] == -32_001
+    end
+  end
+
+  # --- Unknown method ---
+
+  describe "unknown method" do
+    test "returns -32601 Method not found", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("bogus/method")) |> json_response(200)
+      assert response["error"]["code"] == -32_601
+    end
+  end
+
+  # --- Invalid request ---
+
+  describe "invalid JSON-RPC" do
+    test "missing jsonrpc version returns -32600", %{conn: conn, token: token} do
+      response =
+        conn
+        |> post_mcp(token, %{id: 1, method: "tools/list"})
+        |> json_response(200)
+
+      assert response["error"]["code"] == -32_600
+    end
+  end
+end

@@ -22,6 +22,15 @@ defmodule Contexla.Platform.Web.McpController do
   alias Contexla.Platform.Identity.UserContext
 
   def handle(conn, params) do
+    # JSON-RPC notifications have no "id" — spec requires no response.
+    if is_nil(params["id"]) do
+      send_resp(conn, 200, "")
+    else
+      handle_request(conn, params)
+    end
+  end
+
+  defp handle_request(conn, params) do
     request_id = params["id"]
 
     with {:ok, ctx} <- authenticate(conn),
@@ -89,6 +98,15 @@ defmodule Contexla.Platform.Web.McpController do
     do: {:ok, method}
 
   defp validate_jsonrpc(_), do: {:error, :invalid_request}
+
+  defp dispatch(_ctx, "initialize", _params) do
+    {:ok,
+     %{
+       protocolVersion: "2024-11-05",
+       capabilities: %{tools: %{}},
+       serverInfo: %{name: "Contexla Platform", version: "1.0"}
+     }}
+  end
 
   defp dispatch(ctx, "tools/list", _params) do
     tools =
