@@ -40,7 +40,7 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
   end
 
   describe "notifications" do
-    test "authenticated notification (no id key) returns 200 empty body", %{
+    test "authenticated notification (no id key) returns 202 empty body", %{
       conn: conn,
       token: token
     } do
@@ -52,7 +52,7 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
         |> put_req_header("content-type", "application/json")
         |> post("/api/mcp", notification)
 
-      assert response.status == 200
+      assert response.status == 202
       assert response.resp_body == ""
     end
 
@@ -67,7 +67,7 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
       assert response.status == 401
     end
 
-    test "request with explicit id:null goes through auth and validation", %{
+    test "request with explicit id:null is rejected as invalid (null IDs not accepted)", %{
       conn: conn,
       token: token
     } do
@@ -76,7 +76,36 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
         |> post_mcp(token, %{jsonrpc: "2.0", id: nil, method: "tools/list"})
         |> json_response(200)
 
-      assert is_list(response["result"]["tools"])
+      assert response["error"]["code"] == -32_600
+      assert is_nil(response["id"])
+    end
+
+    test "request with fractional id is rejected as invalid", %{conn: conn, token: token} do
+      response =
+        conn
+        |> post_mcp(token, %{jsonrpc: "2.0", id: 1.5, method: "tools/list"})
+        |> json_response(200)
+
+      assert response["error"]["code"] == -32_600
+    end
+  end
+
+  # --- ping ---
+
+  describe "ping" do
+    test "returns empty result object", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("ping")) |> json_response(200)
+      assert response["result"] == %{}
+    end
+  end
+
+  # --- GET method ---
+
+  describe "GET /api/mcp" do
+    test "returns 405 Method Not Allowed" do
+      build_conn()
+      |> get("/api/mcp")
+      |> response(405)
     end
   end
 
@@ -319,6 +348,35 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
 
       response = conn |> post_mcp(raw_token, rpc("tools/list")) |> json_response(401)
       assert response["error"]["code"] == -32_001
+    end
+
+    test "platform-scoped token is rejected", %{conn: conn} do
+      alias Contexla.Platform.Identity.ApiTokens
+      {:ok, raw, _stored} = ApiTokens.create("platform-mcp-test", scope: "platform")
+
+      response = conn |> post_mcp(raw, rpc("tools/list")) |> json_response(401)
+      assert response["error"]["code"] == -32_001
+    end
+
+    test "forbidden Origin header returns 403", %{conn: conn, token: token} do
+      conn
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("origin", "https://evil.example.com")
+      |> post("/api/mcp", rpc("tools/list"))
+      |> response(403)
+    end
+
+    test "localhost Origin is permitted", %{conn: conn, token: token} do
+      response =
+        conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("origin", "http://localhost:4000")
+        |> post("/api/mcp", rpc("tools/list"))
+        |> json_response(200)
+
+      assert is_list(response["result"]["tools"])
     end
   end
 

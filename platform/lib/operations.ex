@@ -96,6 +96,7 @@ defmodule Contexla.Platform.Operations do
     approver_id = Keyword.get(opts, :approver_id)
 
     with {:ok, instance} <- Applications.fetch_instance(ctx, instance_id),
+         :ok <- reject_archived(instance),
          {:ok, {entry, definition}} <-
            BundleRegistry.fetch_application_entry(instance.application_id),
          operation when not is_nil(operation) <-
@@ -112,6 +113,9 @@ defmodule Contexla.Platform.Operations do
       {:error, _reason} = error -> error
     end
   end
+
+  defp reject_archived(%{status: :archived}), do: {:error, :instance_archived}
+  defp reject_archived(_instance), do: :ok
 
   defp allow_transport(%{type: :query}, :read), do: :ok
   defp allow_transport(_operation, :command), do: :ok

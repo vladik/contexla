@@ -32,10 +32,6 @@ topology =
 
 config :contexla, topology: topology
 
-if key = System.get_env("CONTEXLA_MCP_API_KEY") do
-  config :contexla, mcp_api_key: key
-end
-
 if endpoint = System.get_env("CONTEXLA_ARTIFACTS_ENDPOINT") do
   config :contexla, :artifacts_storage,
     endpoint: endpoint,

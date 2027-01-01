@@ -266,85 +266,97 @@ defmodule Contexla.Platform.Intelligence.Tools do
   defp get_invocation(_ctx, nil), do: {:error, "Missing required argument: invocation_id"}
 
   defp get_invocation(%UserContext{user: user}, inv_id) do
-    case Tools.fetch_by_id(inv_id) do
-      {:ok, inv} ->
-        if inv.actor_user_id == user.id do
-          parts = [
-            "id=#{inv.id}",
-            "tool_id=#{inv.tool_id}",
-            "status=#{inv.status}",
-            "started_at=#{inv.started_at}",
-            "completed_at=#{inv.completed_at}"
-          ]
+    unless valid_uuid?(inv_id) do
+      {:error, "Invalid invocation_id: expected a UUID"}
+    else
+      case Tools.fetch_by_id(inv_id) do
+        {:ok, inv} ->
+          if inv.actor_user_id == user.id do
+            parts = [
+              "id=#{inv.id}",
+              "tool_id=#{inv.tool_id}",
+              "status=#{inv.status}",
+              "started_at=#{inv.started_at}",
+              "completed_at=#{inv.completed_at}"
+            ]
 
-          parts =
-            if inv.output,
-              do: parts ++ ["output=#{Jason.encode!(inv.output, pretty: true)}"],
-              else: parts
+            parts =
+              if inv.output,
+                do: parts ++ ["output=#{Jason.encode!(inv.output, pretty: true)}"],
+                else: parts
 
-          parts =
-            if inv.error,
-              do: parts ++ ["error_code=#{extract_invocation_error_code(inv.error)}"],
-              else: parts
+            parts =
+              if inv.error,
+                do: parts ++ ["error_code=#{extract_invocation_error_code(inv.error)}"],
+                else: parts
 
-          {:ok, Enum.join(parts, "\n")}
-        else
+            {:ok, Enum.join(parts, "\n")}
+          else
+            {:error, "Invocation not found: #{inv_id}"}
+          end
+
+        {:error, :not_found} ->
           {:error, "Invocation not found: #{inv_id}"}
-        end
-
-      {:error, :not_found} ->
-        {:error, "Invocation not found: #{inv_id}"}
+      end
     end
   end
 
   defp get_approval(_ctx, nil), do: {:error, "Missing required argument: request_id"}
 
   defp get_approval(%UserContext{} = ctx, request_id) do
-    case Approvals.get_request(ctx, request_id) do
-      {:ok, req} ->
-        parts = ["id=#{req.id}", "status=#{req.status}", "operation_id=#{req.operation_id}"]
-        parts = if req.run_id, do: parts ++ ["run_id=#{req.run_id}"], else: parts
-        parts = if req.resolved_at, do: parts ++ ["resolved_at=#{req.resolved_at}"], else: parts
+    unless valid_uuid?(request_id) do
+      {:error, "Invalid request_id: expected a UUID"}
+    else
+      case Approvals.get_request(ctx, request_id) do
+        {:ok, req} ->
+          parts = ["id=#{req.id}", "status=#{req.status}", "operation_id=#{req.operation_id}"]
+          parts = if req.run_id, do: parts ++ ["run_id=#{req.run_id}"], else: parts
+          parts = if req.resolved_at, do: parts ++ ["resolved_at=#{req.resolved_at}"], else: parts
 
-        parts =
-          if req.execution_note,
-            do: parts ++ ["execution_note=#{req.execution_note}"],
-            else: parts
+          parts =
+            if req.execution_note,
+              do: parts ++ ["execution_note=#{req.execution_note}"],
+              else: parts
 
-        {:ok, Enum.join(parts, "\n")}
+          {:ok, Enum.join(parts, "\n")}
 
-      {:error, :not_found} ->
-        {:error, "Approval request not found: #{request_id}"}
+        {:error, :not_found} ->
+          {:error, "Approval request not found: #{request_id}"}
+      end
     end
   end
 
   defp get_operation_run(_ctx, nil), do: {:error, "Missing required argument: run_id"}
 
   defp get_operation_run(ctx, run_id) do
-    case Operations.fetch_run(ctx, run_id) do
-      {:ok, run} ->
-        parts = [
-          "id=#{run.id}",
-          "operation_id=#{run.operation_id}",
-          "status=#{run.status}",
-          "started_at=#{run.started_at}",
-          "completed_at=#{run.completed_at}"
-        ]
+    unless valid_uuid?(run_id) do
+      {:error, "Invalid run_id: expected a UUID"}
+    else
+      case Operations.fetch_run(ctx, run_id) do
+        {:ok, run} ->
+          parts = [
+            "id=#{run.id}",
+            "operation_id=#{run.operation_id}",
+            "status=#{run.status}",
+            "started_at=#{run.started_at}",
+            "completed_at=#{run.completed_at}"
+          ]
 
-        parts =
-          if run.output,
-            do: parts ++ ["output=#{Jason.encode!(run.output, pretty: true)}"],
-            else: parts
+          parts =
+            if run.output,
+              do: parts ++ ["output=#{Jason.encode!(run.output, pretty: true)}"],
+              else: parts
 
-        parts =
-          if run.error,
-            do: parts ++ ["error_code=#{extract_invocation_error_code(run.error)}"],
-            else: parts
+          parts =
+            if run.error,
+              do: parts ++ ["error_code=#{extract_invocation_error_code(run.error)}"],
+              else: parts
 
-        {:ok, Enum.join(parts, "\n")}
+          {:ok, Enum.join(parts, "\n")}
 
-      {:error, :not_found} ->
-        {:error, "Run not found: #{run_id}"}
+        {:error, :not_found} ->
+          {:error, "Run not found: #{run_id}"}
+      end
     end
   end
 

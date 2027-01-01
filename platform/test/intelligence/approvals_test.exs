@@ -566,4 +566,117 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
       _ = other_req
     end
   end
+
+  # --- Token/session guard regression ---
+
+  describe "approve/2 — execution gate regression" do
+    setup %{ctx: ctx, admin_ctx: admin_ctx} do
+      {:ok, instance} =
+        Applications.create_instance(admin_ctx, %{
+          "application_id" => "com.contexla.test.application",
+          "name" => "Gate Regression Instance",
+          "config" => %{}
+        })
+
+      %{instance: instance}
+    end
+
+    test "legacy external approval without token cannot execute", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx,
+      instance: instance
+    } do
+      # Simulate a pre-migration external approval: no agent_session_id, no api_token_id.
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: instance.id,
+          operation_id: "test.approved",
+          input: %{}
+        })
+
+      {:ok, approved} = Approvals.approve(admin_ctx, req.id)
+
+      assert approved.status == "approved"
+      assert is_nil(approved.run_id)
+      assert approved.execution_note == "no_token_association"
+    end
+
+    test "conversation approval without token can execute normally", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx,
+      instance: instance
+    } do
+      {:ok, session} =
+        Sessions.create_session(ctx, %{provider_key: "anthropic", model: "claude-3-5-haiku"})
+
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: instance.id,
+          operation_id: "test.approved",
+          input: %{},
+          agent_session_id: session.id
+        })
+
+      {:ok, approved} = Approvals.approve(admin_ctx, req.id)
+
+      assert approved.status == "approved"
+      assert not is_nil(approved.run_id)
+      assert is_nil(approved.execution_note)
+    end
+
+    test "approval targeting an archived instance cannot execute", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx,
+      instance: instance
+    } do
+      {:ok, _raw, tok} = Identity.create_api_token(ctx.user, "archive-gate-test")
+
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: instance.id,
+          operation_id: "test.approved",
+          input: %{},
+          api_token_id: tok.id
+        })
+
+      # Archive the instance after the request is created.
+      {:ok, _archived} = Applications.update_instance_status(admin_ctx, instance.id, :archived)
+
+      {:ok, approved} = Approvals.approve(admin_ctx, req.id)
+
+      assert approved.status == "approved"
+      assert is_nil(approved.run_id)
+      assert approved.execution_note == "execution_failed"
+    end
+
+    test "blocked approval produces no Operation Run", %{
+      ctx: ctx,
+      admin_ctx: admin_ctx,
+      instance: instance
+    } do
+      # Legacy external approval (no token, no session) — should be blocked.
+      {:ok, req} =
+        Approvals.create_request(ctx, %{
+          instance_id: instance.id,
+          operation_id: "test.approved",
+          input: %{}
+        })
+
+      {:ok, approved} = Approvals.approve(admin_ctx, req.id)
+
+      assert approved.status == "approved"
+      assert is_nil(approved.run_id)
+
+      runs =
+        Repo.all(
+          from(r in Run,
+            where:
+              r.operation_id == "test.approved" and
+                r.application_instance_id == ^instance.id
+          )
+        )
+
+      assert runs == []
+    end
+  end
 end

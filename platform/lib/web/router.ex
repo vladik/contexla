@@ -99,6 +99,7 @@ defmodule Contexla.Platform.Web.Router do
     pipe_through :api
 
     post "/", McpController, :handle
+    get "/", McpController, :get
   end
 
   scope "/api", Contexla.Platform.Web.Api do
