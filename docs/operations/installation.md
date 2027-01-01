@@ -14,10 +14,16 @@ contains no concrete Application or Integration dependency. A customer
 distribution places approved package contents in a separate, versioned package
 directory and supplies their `ebin` registrations at runtime.
 
-On Windows, `scripts/build-release.ps1 -Distribution` compiles Website Health
-independently and puts its `ebin` and `priv` under
-`packages/contexla_website_health` in the distribution ZIP. Set
-`CONTEXLA_APPLICATION_PACKAGES` using the sample registration and an absolute
+On Windows, `scripts/build-release.ps1 -Distribution` writes
+`dist/contexla-windows.zip`. It compiles Website Health independently and puts
+its `ebin` and `priv` under `packages/contexla_website_health` in the ZIP.
+Download published binaries from
+[GitHub Releases](https://github.com/vladik/contexla/releases). Release
+maintainers attach the generated ZIP to the corresponding tagged release.
+The `dist/` directory is local build output, so a source checkout contains
+the build script and installation instructions.
+
+Set `CONTEXLA_APPLICATION_PACKAGES` using the sample registration and an absolute
 path to that directory. Omit the variable for an installation with no
 Applications. For an existing distribution, update the registration to the
 new package location before running its migration or starting the service.

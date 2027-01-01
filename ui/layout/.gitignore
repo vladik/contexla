@@ -1,5 +1,2 @@
-/_build/
-/deps/
+# ExDoc output for this package.
 /doc/
-/cover/
-/erl_crash.dump

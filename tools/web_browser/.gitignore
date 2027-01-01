@@ -1,7 +1,2 @@
-/_build/
-/deps/
-/cover/
+# ExDoc output for this package.
 /doc/
-/erl_crash.dump
-/node_modules/
-/package-lock.json

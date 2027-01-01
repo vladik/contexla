@@ -1,11 +1,49 @@
-.tmp/
-*.log
-**/_build/
-**/deps/
+# Mix build, dependency and test output
+_build/
+_build_*/
+deps/
+cover/
+erl_crash.dump
+*.ez
+
+# JavaScript tooling and browser test output
+node_modules/
+.cache/
+.npm/
+.parcel-cache/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+
+# Package bundles and release output
 *.contexla-app
 *.contexla-tool
 *.contexla-adapter
 *.contexla-connector
-erl_crash.dump
-platform/screenshot.png
-.env.contexla
+/dist/
+
+# Local configuration and scratch files
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.*.sample
+!.env.template
+!.env.*.template
+/.claude/settings.local.json
+.tmp/
+*.log
+*.tmp
+/platform/screenshot.png
+/platform/esbuild-win32-x64
+
+# Editor and operating system files
+.idea/
+*.suo
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
