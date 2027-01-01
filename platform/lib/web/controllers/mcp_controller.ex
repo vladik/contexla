@@ -25,10 +25,15 @@ defmodule Contexla.Platform.Web.McpController do
   alias Contexla.Platform.Identity
 
   def handle(conn, params) do
-    # JSON-RPC notifications have no "id" — spec requires no response.
-    if is_nil(params["id"]) do
-      send_resp(conn, 200, "")
+    if not Map.has_key?(params, "id") do
+      # True JSON-RPC notification (id key absent) — spec requires no response,
+      # but we still authenticate to prevent unauthenticated message injection.
+      case authenticate(conn) do
+        {:ok, _ctx, _token_id} -> send_resp(conn, 200, "")
+        {:error, :unauthenticated} -> send_resp(conn, 401, "")
+      end
     else
+      # id present (including null) — treat as a request.
       handle_request(conn, params)
     end
   end
@@ -46,6 +51,8 @@ defmodule Contexla.Platform.Web.McpController do
     else
       with {:ok, ctx, token_id} <- authenticate(conn),
            {:ok, method} <- validate_jsonrpc(params) do
+        conn = put_resp_header(conn, "mcp-protocol-version", "2025-11-25")
+
         case dispatch(ctx, method, params["params"] || %{}, token_id: token_id) do
           {:ok, result} ->
             json(conn, %{jsonrpc: "2.0", id: request_id, result: result})

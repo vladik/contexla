@@ -32,10 +32,18 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
       assert is_map(response["result"]["capabilities"]["tools"])
       assert is_map(response["result"]["serverInfo"])
     end
+
+    test "response carries MCP-Protocol-Version header", %{conn: conn, token: token} do
+      response = conn |> post_mcp(token, rpc("initialize"))
+      assert get_resp_header(response, "mcp-protocol-version") == ["2025-11-25"]
+    end
   end
 
   describe "notifications" do
-    test "notification (no id) returns 200 with empty body", %{conn: conn, token: token} do
+    test "authenticated notification (no id key) returns 200 empty body", %{
+      conn: conn,
+      token: token
+    } do
       notification = %{jsonrpc: "2.0", method: "notifications/initialized", params: %{}}
 
       response =
@@ -46,6 +54,29 @@ defmodule Contexla.Platform.Test.Web.McpControllerTest do
 
       assert response.status == 200
       assert response.resp_body == ""
+    end
+
+    test "unauthenticated notification returns 401", %{conn: conn} do
+      notification = %{jsonrpc: "2.0", method: "notifications/initialized", params: %{}}
+
+      response =
+        conn
+        |> put_req_header("content-type", "application/json")
+        |> post("/api/mcp", notification)
+
+      assert response.status == 401
+    end
+
+    test "request with explicit id:null goes through auth and validation", %{
+      conn: conn,
+      token: token
+    } do
+      response =
+        conn
+        |> post_mcp(token, %{jsonrpc: "2.0", id: nil, method: "tools/list"})
+        |> json_response(200)
+
+      assert is_list(response["result"]["tools"])
     end
   end
 

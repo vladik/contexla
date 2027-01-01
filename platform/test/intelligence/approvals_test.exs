@@ -2,7 +2,7 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
   use Contexla.Platform.Test.Support.DataCase, async: false
 
   alias Contexla.Platform.Intelligence.{Approvals, Sessions}
-  alias Contexla.Platform.{Applications, Repo}
+  alias Contexla.Platform.{Applications, Identity, Repo}
   alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.Operations.Run
   alias Contexla.Platform.Identity.User
@@ -16,12 +16,14 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
     admin = admin_fixture()
     admin_ctx = user_context_fixture(admin)
     iid = Ecto.UUID.generate()
+    {:ok, _raw, token} = Identity.create_api_token(user, "approvals-test")
 
     {:ok, req} =
       Approvals.create_request(ctx, %{
         instance_id: iid,
         operation_id: "test.op",
-        input: %{}
+        input: %{},
+        api_token_id: token.id
       })
 
     %{
@@ -274,11 +276,14 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
           "config" => %{}
         })
 
+      {:ok, _raw, tok} = Identity.create_api_token(ctx.user, "del-inst-test")
+
       {:ok, req} =
         Approvals.create_request(ctx, %{
           instance_id: instance.id,
           operation_id: "test.approved",
-          input: %{}
+          input: %{},
+          api_token_id: tok.id
         })
 
       # Physically remove the instance from the DB after the request is created.
@@ -305,11 +310,14 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
           "config" => %{}
         })
 
+      {:ok, _raw, tok} = Identity.create_api_token(ctx.user, "undeclared-op-test")
+
       {:ok, req} =
         Approvals.create_request(ctx, %{
           instance_id: instance.id,
           operation_id: "test.does_not_exist",
-          input: %{}
+          input: %{},
+          api_token_id: tok.id
         })
 
       {:ok, approved} = Approvals.approve(admin_ctx, req.id)
@@ -346,11 +354,14 @@ defmodule Contexla.Platform.Test.Intelligence.ApprovalsTest do
           "config" => %{}
         })
 
+      {:ok, _raw, tok} = Identity.create_api_token(ctx.user, "real-exec-test")
+
       {:ok, real_req} =
         Approvals.create_request(ctx, %{
           instance_id: instance.id,
           operation_id: "test.approved",
-          input: %{}
+          input: %{},
+          api_token_id: tok.id
         })
 
       %{instance: instance, real_req: real_req}

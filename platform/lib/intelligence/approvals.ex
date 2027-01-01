@@ -223,7 +223,15 @@ defmodule Contexla.Platform.Intelligence.Approvals do
     end
   end
 
-  defp check_originating_token(%{api_token_id: nil}), do: :ok
+  # Session approvals never carry a token — allow.
+  defp check_originating_token(%{api_token_id: nil, agent_session_id: sid})
+       when not is_nil(sid),
+       do: :ok
+
+  # External approval with no token: created before migration 010 or via a
+  # non-MCP path. Reject so token association cannot be silently bypassed.
+  defp check_originating_token(%{api_token_id: nil}),
+    do: {:error, "no_token_association"}
 
   defp check_originating_token(%{api_token_id: token_id}) do
     if Identity.api_token_exists?(token_id),

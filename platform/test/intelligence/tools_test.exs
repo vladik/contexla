@@ -185,4 +185,51 @@ defmodule Contexla.Platform.Test.Intelligence.ToolsTest do
       assert {:ok, _text} = Tools.dispatch(ctx, "contexla__list_connections", %{})
     end
   end
+
+  # --- Alias deduplication ---
+
+  describe "dedup_aliases — collision exclusion" do
+    test "all tools with the same alias are excluded, none kept as winner" do
+      # Build two specs that produce the same alias via different canonical names.
+      # "a.b" and "a/b" both alias to "a__b" via to_alias/1.
+      make_spec = fn name ->
+        %{
+          name: name,
+          description: "test",
+          input_schema: %{"type" => "object", "properties" => %{}}
+        }
+      end
+
+      unique = make_spec.("unique.tool")
+      collision_1 = make_spec.("x.collide")
+      collision_2 = make_spec.("x/collide")
+
+      # Verify they actually collide
+      assert Tools.to_alias("x.collide") == Tools.to_alias("x/collide")
+
+      result = Tools.dedup_aliases([unique, collision_1, collision_2])
+      result_names = Enum.map(result, & &1.name)
+
+      # The unique tool is kept
+      assert "unique.tool" in result_names
+
+      # Both colliding tools are excluded — neither is the "winner"
+      refute "x.collide" in result_names
+      refute "x/collide" in result_names
+    end
+
+    test "non-colliding tools are all preserved" do
+      make_spec = fn name ->
+        %{
+          name: name,
+          description: "test",
+          input_schema: %{"type" => "object", "properties" => %{}}
+        }
+      end
+
+      specs = [make_spec.("a.b"), make_spec.("c.d"), make_spec.("e.f")]
+      result = Tools.dedup_aliases(specs)
+      assert length(result) == 3
+    end
+  end
 end

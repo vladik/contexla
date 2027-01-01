@@ -53,20 +53,21 @@ defmodule Contexla.Platform.Intelligence.Tools do
     platform_specs() ++ application_specs(ctx) ++ tool_package_specs()
   end
 
-  defp dedup_aliases(specs) do
-    Enum.reduce(specs, {[], MapSet.new()}, fn spec, {acc, seen} ->
-      alias = to_alias(spec.name)
+  def dedup_aliases(specs) do
+    counts = Enum.frequencies_by(specs, &to_alias(&1.name))
 
-      if MapSet.member?(seen, alias) do
-        require Logger
-        Logger.warning("Tool alias collision on #{alias} (#{spec.name} skipped)")
-        {acc, seen}
-      else
-        {[spec | acc], MapSet.put(seen, alias)}
+    collisions = Map.filter(counts, fn {_, n} -> n > 1 end)
+
+    unless map_size(collisions) == 0 do
+      require Logger
+
+      for {al, _} <- collisions do
+        names = specs |> Enum.filter(&(to_alias(&1.name) == al)) |> Enum.map(& &1.name)
+        Logger.warning("Tool alias #{al} excluded: collision among #{Enum.join(names, ", ")}")
       end
-    end)
-    |> elem(0)
-    |> Enum.reverse()
+    end
+
+    Enum.filter(specs, fn spec -> Map.get(counts, to_alias(spec.name)) == 1 end)
   end
 
   defp platform_specs do
