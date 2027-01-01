@@ -50,18 +50,23 @@ defmodule Contexla.Intelligence.Providers.Anthropic.Provider do
              receive_timeout: 120_000
            ) do
         {:ok, %{status: 200, body: body}} ->
-          {:ok, parse_completion(body)}
+          try do
+            {:ok, parse_completion(body)}
+          rescue
+            _ -> {:error, {:invalid_response, :invalid_response}}
+          end
 
-        {:ok, %{status: status, body: %{"error" => %{"message" => message}}}} ->
-          Logger.warning("Anthropic API error #{status}: #{message}")
-          {:error, {:api_error, status, message}}
+        {:ok, %{status: status, body: %{"error" => %{"message" => _message}}}} ->
+          Logger.warning("Anthropic API error status=#{status}")
+          {:error, {:api_error, status, "provider_error"}}
 
         {:ok, %{status: status}} ->
-          {:error, {:api_error, status, "unexpected response"}}
+          Logger.warning("Anthropic API unexpected status=#{status}")
+          {:error, {:api_error, status, "unexpected_response"}}
 
-        {:error, reason} ->
-          Logger.warning("Anthropic request failed: #{inspect(reason)}")
-          {:error, {:request_failed, reason}}
+        {:error, _reason} ->
+          Logger.warning("Anthropic request failed")
+          {:error, {:request_failed, :request_failed}}
       end
     end
   end

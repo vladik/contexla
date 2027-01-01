@@ -826,14 +826,20 @@ defmodule Contexla.Platform.Web.Intelligence.AgentLive do
 
   defp format_result({:error, reason}), do: "I encountered an error: #{format_error(reason)}"
 
-  defp format_error({:api_error, status, msg}), do: "API error #{status}: #{msg}"
-  defp format_error({:request_failed, reason}), do: "Request failed: #{inspect(reason)}"
+  defp format_error({:api_error, _status, _msg}), do: "Provider request failed."
+  defp format_error({:request_failed, _reason}), do: "Provider request failed."
   defp format_error(:api_key_not_configured), do: "API key not configured."
-  defp format_error(other), do: inspect(other)
+  defp format_error({:credential_resolution_failed, _reason}), do: "Provider credentials are unavailable."
+  defp format_error({:ollama_not_running, _}), do: "Ollama is not running."
+  defp format_error({:invalid_response, _}), do: "Provider returned an invalid response."
+  defp format_error(:no_provider), do: "No AI provider is configured."
+  defp format_error(:max_turns), do: "The request took too many steps."
+  defp format_error(_other), do: "Unexpected error."
+
 
   defp format_task_error(:killed), do: "The request was interrupted."
   defp format_task_error(:timeout), do: "The request timed out."
-  defp format_task_error(reason), do: inspect(reason)
+  defp format_task_error(_reason), do: "Unexpected error."
 
   defp approval_status_icon("approved"), do: "hero-check"
   defp approval_status_icon("rejected"), do: "hero-x-mark"

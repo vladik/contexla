@@ -42,25 +42,30 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
 
     case Req.post(url, json: body, receive_timeout: 300_000) do
       {:ok, %{status: 200, body: body}} ->
-        {:ok, parse_completion(body)}
+        try do
+          {:ok, parse_completion(body)}
+        rescue
+          _ -> {:error, {:invalid_response, :invalid_response}}
+        end
 
-      {:ok, %{status: status, body: %{"error" => %{"message" => message}}}} ->
-        Logger.warning("Ollama API error #{status}: #{message}")
-        {:error, {:api_error, status, message}}
+      {:ok, %{status: status, body: %{"error" => %{"message" => _message}}}} ->
+        Logger.warning("Ollama API error status=#{status}")
+        {:error, {:api_error, status, "provider_error"}}
 
-      {:ok, %{status: status, body: %{"error" => error}}} when is_binary(error) ->
-        Logger.warning("Ollama API error #{status}: #{error}")
-        {:error, {:api_error, status, error}}
+      {:ok, %{status: status, body: %{"error" => _error}}} ->
+        Logger.warning("Ollama API error status=#{status}")
+        {:error, {:api_error, status, "provider_error"}}
 
       {:ok, %{status: status}} ->
-        {:error, {:api_error, status, "unexpected response"}}
+        Logger.warning("Ollama API unexpected status=#{status}")
+        {:error, {:api_error, status, "unexpected_response"}}
 
       {:error, %{reason: :econnrefused}} ->
-        {:error, {:ollama_not_running, "Ollama is not running at #{base_url}"}}
+        {:error, {:ollama_not_running, "Ollama is not running"}}
 
-      {:error, reason} ->
-        Logger.warning("Ollama request failed: #{inspect(reason)}")
-        {:error, {:request_failed, reason}}
+      {:error, _reason} ->
+        Logger.warning("Ollama request failed")
+        {:error, {:request_failed, :request_failed}}
     end
   end
 
@@ -117,10 +122,12 @@ defmodule Contexla.Intelligence.Providers.Ollama.Provider do
          }}
 
       {:ok, %{status: status}} ->
-        {:error, {:api_error, status, "stream error"}}
+        Logger.warning("Ollama stream unexpected status=#{status}")
+        {:error, {:api_error, status, "unexpected_response"}}
 
-      {:error, reason} ->
-        {:error, {:request_failed, reason}}
+      {:error, _reason} ->
+        Logger.warning("Ollama stream request failed")
+        {:error, {:request_failed, :request_failed}}
     end
   end
 

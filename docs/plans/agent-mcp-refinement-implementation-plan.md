@@ -479,6 +479,15 @@ asyncio.run(verify())
 
 **Manual step required before Phase 4B:** Run `pip install mcp && python -c "import mcp; print(mcp.__version__)"` in dev environment. Record exact version. Verify SDK changelog confirms 2026-07-28 Streamable HTTP support.
 
+
+
+### Phase 5A evidence (2026-12-31, on top of c388921)
+
+- **Provider verification (code):** confirmed Anthropic/Ollama implementations and SDK usage (`Contexla.Intelligence.Providers.*.Provider` implement SDK behaviour). Credential precedence unchanged and verified by code/tests: Runner resolves managed secret via `Secrets.resolve_for_use("intelligence_provider", provider.key, "api_key")`; assigned-but-missing-key/disabled/expired resolve errors return `{:error, {:credential_resolution_failed, ...}}` (no env fallback). Env key is used only when no managed secret is assigned (`:not_found` => `{:ok, []}`), matching existing provider behavior. Explicit provider selected after session creation but removed from registry returns `:no_provider`.
+- **Leakage hardening:** provider HTTP/request failures no longer include upstream body/message/reason in returned errors/log strings; Agent error mapping returns stable user-safe messages (no raw provider payload/secret). Malformed provider JSON/tool payloads return safe `invalid_response` errors.
+- **Deterministic contract tests (mocked HTTP via Req.Test):** added `platform/test/intelligence/provider_contract_test.exs` covering Anthropic/Ollama success parsing (tool_use/tool_calls), safe error mapping (no leaked secret/body), and request failure mapping. Extended `platform/test/intelligence/runner_test.exs` with provider matrix: ordinary text, one valid tool call, multiple tool calls + paired tool_results, invalid/unknown tool, tool execution error, malformed tool input, max loop turns, explicit provider removal after session creation. Existing Phase 1A no-tool Activity explanation regression remained passing.
+- **Targeted verification:** `cd platform && mix test test/intelligence/provider_contract_test.exs test/intelligence/runner_test.exs --seed 0` => 22 passed. `mix test test/intelligence --seed 0` => 114 passed. `mix test test/web/live/agent_live_test.exs --seed 0` => 20 passed. Provider package compile checks: `intelligence/providers/anthropic mix compile`, `.../ollama mix compile`, `.../sdk mix deps.get && mix compile` succeeded; provider package test suites contain no tests (`There are no tests to run`).
+- **Live smoke (approved local dev config only):** Ollama local smoke passed (ordinary text) with `llama3.1:latest` via `Provider.complete` (`OLLAMA_OK=OK`); no secrets used. Anthropic live smoke **not verified** (no approved dev API credentials configured in environment/managed secret for this workspace). No additional models installed/downloaded.
 ### Baseline test coverage
 
 - Intelligence test files at HEAD: `platform/test/intelligence/approvals_count_test.exs` (1 file — minimal)
