@@ -69,6 +69,23 @@ content with a focused business use case and keep domain behavior inside the
 Application. See `docs/development/application-ui.md` in the repository for the
 UI contract.
 
+## Notification configuration
+
+A package can declare an owning resource through the optional
+`notification_source/3` callback. Verify the resource belongs to the supplied
+Instance and authorize the requested use before returning its capabilities.
+`Runtime.notification_assignment/2`, `put_notification_assignment/3` and
+`deactivate_notification_resource/2` use that boundary. Passing an overrides
+map replaces the sparse overrides, so omitting a key from the map resets it.
+
+`Runtime.publish_notification_event/3` and `report_notification_condition/3`
+validate producer-owned identity, content and ordering. A Condition can be
+invalidated with a reason when it ceases to be authoritative. The Phase 1 host
+returns `{:error, :notifications_not_active}` after validating supported
+reports. Older adapters may return `{:error, :notifications_unsupported}`.
+Existing packages should keep using `Runtime.notify/4` until their producer
+cutover.
+
 ## Installation
 
 If [available in Hex](https://hex.pm/docs/publish), the package can be installed

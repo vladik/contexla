@@ -1,8 +1,8 @@
 # Contexla — Notifications Policies and Delivery Reliability Implementation Plan
 
 **Date:** January 1, 2027\
-**Revision:** 1.1\
-**Status:** Phase 0 complete for independent review. Phase 1 and feature implementation have not started.\
+**Revision:** 1.2\
+**Status:** Phase 0 approved. Phase 1 complete for independent review. Phase 2 has not started.\
 **Roadmap:** Priority 2 — Notifications\
 **Reviewed baseline:** `8397422` (repository cleanup), following the closed Agent and MCP plan at `726abdf`\
 **Repository destination:** `docs/plans/notifications-policies-and-delivery-reliability-implementation-plan.md`
@@ -267,8 +267,8 @@ Do not adopt their full routing trees, alert/automation engines, template langua
 
 | Phase | Baseline / commit | Status | Evidence / unresolved items |
 |---|---|---|---|
-| 0 — Baseline and contract | `8397422` source baseline | Complete; pending independent review | Section 8 records the verified baseline, Phase 0 contracts and acceptance cases. |
-| 1 — Configuration and schema | | Not started | |
+| 0 — Baseline and contract | `8397422` source baseline, `3cc6a7e` contracts, `306aae9` amendment | Approved | Section 8 records the verified baseline, owner decisions and independent review amendments. |
+| 1 — Configuration and schema | `13c45a3` | Complete; pending independent review | Section 9 records migration, compatibility and verification evidence. |
 | 2 — Engine and delivery | | Not started | |
 | 3A — Website Health | | Not started | |
 | 3B — Platform sources | | Not started | |
@@ -437,3 +437,36 @@ Phase 0 at `3cc6a7e` was approved. The following contracts supersede any less sp
 - Collect a result, then commit a Group reassignment, an addition to the same Group, or a destination revision before processing it. None qualifies the new destination until a fresh post-change capture. Also hold a config transaction open during observation capture, commit it before processing, and verify the old committed snapshot cannot qualify the new destination. Check the retained destination receives no duplicate opening.
 - Run two Content Integrity Monitor Runs with the older acquisition completing last, including the same wall-clock second. Test older unhealthy after newer healthy and the reverse, through both single-entity and collection reconciliation. Preserve older Run evidence and the newer Issue and Condition state.
 - Enable explicit Uptime check-completed selection. Distinct persisted results yield distinct Events, retries reuse the occurrence ID, and routine delivery coexists with independent availability transitions. With Default, the same results produce only the eligible opening and recovery.
+
++## 9. Phase 1 implementation and verification record
+
+Starting checkpoint `3cc6a7e`. The five review amendments were committed separately at `306aae9` before Phase 1 source changes. The implementation and regression fixtures are in `13c45a3`.
+
+| Acceptance | Implemented and verified |
+|---|---|
+| Additive schema | Migrations `20270102000001`–`20270102000003` seed one protected Default, add resources and Group membership revisions, create condition state, event, delivery and attempt records, and stage trigger assignments. PostgreSQL tests exercised platform identity uniqueness with a NULL Instance, one opening per episode/destination revision, and one attempt index per delivery cycle. The engine does not create these records during Phase 1. |
+| Configuration and authorization | The configuration service validates Policy settings, sparse overrides and effective source capabilities, applies disable/mute independently, protects the Default and in-use Policies, refreshes actors, and records audited mutations. Group and recipient mutations require a current administrator. The legacy Notification screen handles rejected mutations and does not expose recipient addresses to operators. Webhook URLs are validated before Secrets assignment. Scoped Application resource resolution verifies the package's declaration and stored Instance pin without reconciling it. |
+| SDK contract and compatibility | Optional `notification_source/3` and host callbacks expose scoped assignment, resource deactivation and bounded Event/Condition inputs, including invalidation without recovery. Old adapters continue to support `Runtime.notify/4`. New reports fail explicitly as inactive after validation. There is no second intake or dispatch path. |
+| Backfill and cutover | Schedule and subscription rows stage stable `legacy` resources with Group or explicit off, archive/disable state and a diagnostic for missing references. The live legacy fields remain authoritative and centralized writes for those sources are rejected. Before the later writer switch, restage from live legacy assignments to pick up any Phase 1 edits. The disposable upgrade preserved the Group ID, recipient, address/signing Secrets, four representative assignments and one queued legacy job, with zero new intents or deliveries. Baseline legacy Groups are protected by foreign keys, so the ordinary fixture did not contain an impossible dangling Group ID. |
+| Package independence | Compiled the platform without configured Application packages and verified the four concrete package modules were unavailable on the code path. No Application producer, package version, runtime queue, Operation or Agent/MCP implementation changed. |
+
+| Verification from the checkout | Exact local result |
+|---|---|
+| `cd platform`, `mix compile --warnings-as-errors` | Passed with an isolated writable `MIX_BUILD_PATH` and `CONTEXLA_APPLICATION_PACKAGES` unset. Checked `application_packages == []` and all four concrete package modules were unavailable using `mix run --no-start --no-compile`. The default local dev build cache denied a Phoenix artifact write on the first attempt. |
+| `cd platform`, `mix test test/notifications test/applications/services_security_test.exs test/identity_test.exs test/operations_test.exs` | 31 passed, zero failures or exclusions. |
+| `cd platform`, `mix test` | 828 passed, 7 S3-tagged exclusions, zero failures on disposable partition `_notifications_phase1_clean2`. The test alias exercised a clean migration. |
+| `cd platform`, `mix precommit` | Passed in an isolated source snapshot, 828 passed, 7 S3-tagged exclusions, zero failures. |
+| `cd applications/sdk`, `mix compile --warnings-as-errors` and `mix test` | Compiled, 23 tests passed, zero failures. |
+| `cd platform`, `MIX_ENV=test`, `MIX_TEST_PARTITION=_notifications_phase1_upgrade2` | Ran `mix ecto.create --quiet`, `mix ecto.migrate --to 20270101140943`, `mix run --no-start ../scripts/verify-notifications-phase1-upgrade.exs seed`, `mix ecto.migrate`, then the same script with `verify`. The proof confirmed the queued job's original arguments/state and both Secrets slots. |
+
+Known baseline test warnings remained, including SDK fake host callback drift,
+unused platform test declarations, and asynchronous SQL sandbox teardown
+messages. A cold dependency build also emitted pre-existing dependency
+advisories. The final project compilation gate passed. No production or
+working development data was migrated.
+
+**Stop for independent review.** Phase 1 acceptance covers configuration,
+schema, upgrade preparation and legacy compatibility. Runtime intake, routing
+stamp capture and enforcement, claims/delivery, cancellation/recovery, producer
+migration, and the optional Uptime check Event remain for their approved
+phases. No Phase 2 feature work began.
