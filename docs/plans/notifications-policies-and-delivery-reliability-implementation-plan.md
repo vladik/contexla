@@ -528,7 +528,9 @@ database was migrated.
 **Limits and next checkpoint.** Transport acceptance is observable. Human
 receipt and exactly-once external effects across ambiguous failures are outside
 the guarantee. Local Swoosh and loopback webhook were verified. External SMTP
-and external receiver delivery were not exercised. Concrete producer handoffs,
+and external receiver delivery were not exercised. Routing is bounded to
+1,000 destinations per Group. Oversized legacy Groups produce no partial
+fan-out and require configuration review. Concrete producer handoffs,
 including the scheduling/Operation completion gap and real Uptime checks,
 remain Phase 3 work, with the UI and release matrix in later phases. Those
 requirements remain unverified. Stop for independent review before Phase 3.
