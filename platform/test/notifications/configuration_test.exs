@@ -241,6 +241,108 @@ defmodule Contexla.Platform.Test.Notifications.ConfigurationTest do
     assert {:error, :unauthenticated} = Runtime.notification_assignment(supplied, source)
   end
 
+  test "reactivation is explicit and preserves settings while retirement is final", %{
+    ctx: ctx,
+    group: group
+  } do
+    instance = create_instance(ctx)
+    producer = sdk_instance(instance, ctx.user.id)
+    source = %{type: "test.resource", id: instance.id}
+
+    assert {:ok, configured} =
+             Runtime.put_notification_assignment(producer, source, %{
+               "group_id" => group.id,
+               "overrides" => %{"max_delivery_attempts" => 4}
+             })
+
+    assert {:ok, :inactive} = Runtime.deactivate_notification_resource(producer, source)
+
+    assert {:error, :unauthenticated} =
+             Runtime.reactivate_notification_resource(%{producer | actor_id: nil}, source)
+
+    assert {:error, :resource_inactive} =
+             Runtime.put_notification_assignment(producer, source, %{})
+
+    assert {:ok, %{status: :inactive}} = Runtime.notification_assignment(producer, source)
+    assert {:ok, :active} = Runtime.reactivate_notification_resource(producer, source)
+    assert {:ok, active} = Runtime.notification_assignment(producer, source)
+    assert active.id == configured.id
+    assert active.group_id == group.id
+    assert active.policy_id == configured.policy_id
+    assert active.overrides == configured.overrides
+    assert active.routing_revision == configured.routing_revision + 2
+    assert DateTime.after?(active.activated_at, configured.activated_at)
+    assert {:ok, :retired} = Runtime.retire_notification_resource(producer, source)
+
+    assert {:error, :resource_retired} =
+             Runtime.reactivate_notification_resource(producer, source)
+  end
+
+  test "Group deletion advances routing with audit and permits explicit reassignment", %{
+    ctx: ctx,
+    group: group
+  } do
+    assert {:ok, first} =
+             Notifications.put_platform_assignment(ctx, @platform_source, %{
+               "group_id" => group.id
+             })
+
+    {:ok, replacement} = Notifications.create_group(ctx, %{"name" => "Replacement"})
+    instance = create_instance(ctx)
+    source = %{type: "test.resource", id: instance.id}
+    producer = sdk_instance(instance, ctx.user.id)
+
+    assert {:ok, other} =
+             Runtime.put_notification_assignment(producer, source, %{"group_id" => replacement.id})
+
+    assert {:ok, _} = Notifications.delete_group(ctx, group)
+    assert {:ok, detached} = Notifications.platform_assignment(ctx, @platform_source)
+    assert detached.group_id == nil
+    assert detached.revision == first.revision + 1
+    assert detached.routing_revision == first.routing_revision + 1
+    assert DateTime.after?(detached.routing_changed_at, first.routing_changed_at)
+    assert {:ok, ^other} = Runtime.notification_assignment(producer, source)
+
+    assert Enum.any?(
+             AuditLog.list_recent(ctx, 20),
+             &(&1.action == "notification_resource.group_removed")
+           )
+
+    assert {:ok, restored} =
+             Notifications.put_platform_assignment(ctx, @platform_source, %{
+               "group_id" => replacement.id
+             })
+
+    assert restored.routing_revision == detached.routing_revision + 1
+    refute Repo.exists?(Event)
+  end
+
+  test "reports match declared classifications and unsafe IDs never reach persistence", %{
+    ctx: ctx
+  } do
+    instance = create_instance(ctx)
+    producer = sdk_instance(instance, ctx.user.id)
+    source = %{type: "test.resource", id: instance.id}
+
+    event = %{
+      id: "check-1",
+      type: "test.check",
+      outcome: :success,
+      classification: :ordinary,
+      occurred_at: DateTime.utc_now(),
+      content: %{subject: "Completed", body: "First line\nSecond line"}
+    }
+
+    assert {:error, :event_classification_mismatch} =
+             Runtime.publish_notification_event(producer, source, event)
+
+    assert {:error, :invalid_notification_event} =
+             Runtime.publish_notification_event(producer, source, %{event | id: <<0>>})
+
+    assert {:error, :source_not_found} =
+             Runtime.notification_assignment(producer, %{source | id: <<0>>})
+  end
+
   defp create_instance(context) do
     {:ok, instance} =
       Applications.create_instance(context, %{

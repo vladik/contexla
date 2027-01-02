@@ -50,7 +50,7 @@ defmodule Contexla.Platform.Notifications.Policy do
   def effective(%__MODULE__{settings: settings}, overrides, capabilities, now) do
     settings = Map.merge(@defaults, settings)
     effective = Map.merge(settings, overrides)
-    types = Map.get(capabilities, "event_types", [])
+    types = Map.keys(Map.get(capabilities, "event_types", %{}))
 
     cond do
       effective["event_types"] -- types != [] ->

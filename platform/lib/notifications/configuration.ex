@@ -74,7 +74,8 @@ defmodule Contexla.Platform.Notifications.Configuration do
   def put_assignment(%UserContext{} = actor, source, attrs) when is_map(attrs) do
     with :ok <- validate_assignment_keys(attrs) do
       Repo.transact(fn ->
-        with {:ok, resource} <- lock_resource(source),
+        with {:ok, _} <- group_id(Map.get(attrs, "group_id")),
+             {:ok, resource} <- lock_resource(source),
              {:ok, policy} <-
                policy_for_assignment(Map.get(attrs, "policy_id", resource.policy_id)),
              {:ok, changeset} <- assignment_changes(resource, source, policy, attrs),
@@ -86,36 +87,74 @@ defmodule Contexla.Platform.Notifications.Configuration do
     end
   end
 
-  def deactivate(actor, source) do
+  def lifecycle(actor, source, status) when status in [:active, :inactive, :retired] do
     Repo.transact(fn ->
       case Repo.one(from r in resource_query(source), lock: "FOR UPDATE") do
+        nil when status == :active ->
+          {:error, :source_not_found}
+
         nil ->
           {:ok, :unconfigured}
 
         %Resource{authority: :legacy} ->
           {:error, :legacy_assignment}
 
-        %Resource{status: :inactive} ->
-          {:ok, :inactive}
+        %Resource{status: ^status} ->
+          {:ok, status}
+
+        %Resource{status: :retired} ->
+          {:error, :resource_retired}
 
         resource ->
+          now = database_now()
+
           with {:ok, saved} <-
                  Repo.update(
                    change(resource,
-                     status: :inactive,
-                     activated_at: nil,
+                     status: status,
+                     activated_at: if(status == :active, do: now),
+                     routing_revision: resource.routing_revision + 1,
+                     routing_changed_at: now,
                      revision: resource.revision + 1
                    )
                  ),
-               {:ok, _} <- audit(actor, "notification_resource.deactivated", saved) do
-            {:ok, :inactive}
+               {:ok, _} <- audit(actor, "notification_resource.#{status}", saved) do
+            {:ok, status}
           end
       end
     end)
   end
 
+  # The caller holds the Group lock and deletes the Group in this transaction.
+  def detach_group(actor, group_id) do
+    now = database_now()
+
+    query =
+      from r in Resource,
+        where: r.group_id == ^group_id and r.authority == :central,
+        select: r
+
+    {_count, changed} =
+      Repo.update_all(query,
+        set: [group_id: nil, routing_changed_at: now, updated_at: now],
+        inc: [revision: 1, routing_revision: 1]
+      )
+
+    Enum.reduce_while(changed, :ok, fn resource, :ok ->
+      case audit(actor, "notification_resource.group_removed", resource) do
+        {:ok, _} -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  def database_now do
+    %{rows: [[now]]} = Repo.query!("SELECT clock_timestamp()")
+    now
+  end
+
   defp lock_resource(source) do
-    now = DateTime.utc_now()
+    now = database_now()
 
     with {:ok, policy} <- current_policy(nil),
          resource =
@@ -140,9 +179,9 @@ defmodule Contexla.Platform.Notifications.Configuration do
   defp assignment_changes(resource, source, policy, attrs) do
     group_id = Map.get(attrs, "group_id", resource.group_id)
     overrides = Map.get(attrs, "overrides", resource.overrides)
-    now = DateTime.utc_now()
+    now = database_now()
 
-    with {:ok, group_id} <- group_id(group_id),
+    with {:ok, group_id} <- cast_group_id(group_id),
          :ok <- Policy.validate(overrides, :resource),
          {:ok, _} <- Policy.effective(policy, overrides, source.capabilities, now) do
       changeset =
@@ -180,6 +219,8 @@ defmodule Contexla.Platform.Notifications.Configuration do
          policy_id: policy.id,
          overrides: resource.overrides,
          authority: resource.authority,
+         status: resource.status,
+         activated_at: resource.activated_at,
          revision: resource.revision,
          routing_revision: resource.routing_revision,
          routing_changed_at: resource.routing_changed_at,
@@ -273,6 +314,9 @@ defmodule Contexla.Platform.Notifications.Configuration do
       do: :ok,
       else: {:error, :invalid_assignment}
   end
+
+  defp cast_group_id(nil), do: {:ok, nil}
+  defp cast_group_id(id), do: cast_id(id)
 
   defp group_id(nil), do: {:ok, nil}
 

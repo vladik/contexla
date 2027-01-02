@@ -1,4 +1,5 @@
 defmodule Contexla.Platform.Notifications do
+  import Ecto.Query
   alias Contexla.Applications.Sdk.Notification
   alias Contexla.Platform.{AuditLog, Identity, Repo, Secrets}
   alias Contexla.Platform.Execution.Queue
@@ -39,25 +40,49 @@ defmodule Contexla.Platform.Notifications do
 
   def deactivate_notification_resource(instance, source) do
     with {:ok, actor, identity} <- Source.application(instance, source, :deactivate),
-         do: Configuration.deactivate(actor, identity)
+         do: Configuration.lifecycle(actor, identity, :inactive)
+  end
+
+  def reactivate_notification_resource(instance, source) do
+    with {:ok, actor, identity} <- Source.application(instance, source, :reactivate),
+         do: Configuration.lifecycle(actor, identity, :active)
+  end
+
+  def retire_notification_resource(instance, source) do
+    with {:ok, actor, identity} <- Source.application(instance, source, :retire),
+         do: Configuration.lifecycle(actor, identity, :retired)
   end
 
   @doc "Validates a producer request. Durable intake is enabled at the Phase 2 cutover."
   def publish_notification_event(instance, source, event) do
     with :ok <- Notification.validate_event(event),
          {:ok, _, identity} <- Source.application(instance, source, :report) do
-      if event.type in Map.get(identity.capabilities, "event_types", []),
-        do: {:error, :notifications_not_active},
-        else: {:error, :unsupported_event_type}
+      case get_in(identity.capabilities, ["event_types", event.type]) do
+        nil ->
+          {:error, :unsupported_event_type}
+
+        class ->
+          if class == Atom.to_string(event.classification),
+            do: {:error, :notifications_not_active},
+            else: {:error, :event_classification_mismatch}
+      end
     end
   end
 
   def report_notification_condition(instance, source, report) do
     with :ok <- Notification.validate_condition(report),
          {:ok, _, identity} <- Source.application(instance, source, :report) do
-      if identity.capabilities["conditions"] == true,
-        do: {:error, :notifications_not_active},
-        else: {:error, :unsupported_condition}
+      cond do
+        not identity.capabilities["conditions"] ->
+          {:error, :unsupported_condition}
+
+        identity.capabilities["freshness"] == "periodic" and identity.capabilities["reminders"] and
+          report.status == :active and is_nil(report[:valid_until]) ->
+          {:error, :condition_freshness_required}
+
+        true ->
+          {:error, :notifications_not_active}
+      end
     end
   end
 
@@ -82,13 +107,23 @@ defmodule Contexla.Platform.Notifications do
   def delete_group(%UserContext{} = ctx, %Group{} = group),
     do:
       manage(ctx, "notification_group.deleted", "notification_group", fn ->
-        delete_group_with_secrets(group)
+        delete_group_with_secrets(ctx, group)
       end)
 
-  defp delete_group_with_secrets(group) do
-    recipients = Recipients.list_for_group(group.id)
-
+  defp delete_group_with_secrets(ctx, group) do
     Repo.transaction(fn ->
+      case Repo.one(from g in Group, where: g.id == ^group.id, lock: "FOR UPDATE") do
+        nil -> Repo.rollback(:not_found)
+        _ -> :ok
+      end
+
+      case Configuration.detach_group(ctx, group.id) do
+        :ok -> :ok
+        {:error, reason} -> Repo.rollback(reason)
+      end
+
+      recipients = Recipients.list_for_group(group.id)
+
       Enum.each(recipients, fn recipient ->
         case Secrets.unassign_resource("notification_recipient", recipient.id) do
           :ok -> :ok

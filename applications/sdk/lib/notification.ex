@@ -5,7 +5,44 @@ defmodule Contexla.Applications.Sdk.Notification do
   """
 
   @type source :: %{type: String.t(), id: String.t()}
-  @type action :: :read | :configure | :deactivate | :report
+  @type action :: :read | :configure | :deactivate | :reactivate | :retire | :report
+  @type capabilities :: %{
+          optional(String.t()) => map() | boolean() | String.t()
+        }
+
+  def valid_text?(value, limit) do
+    is_binary(value) and byte_size(value) in 1..limit and String.valid?(value) and
+      not String.contains?(value, <<0>>)
+  end
+
+  def validate_capabilities(%{} = capabilities) do
+    events = Map.get(capabilities, "event_types", %{})
+    conditions = Map.get(capabilities, "conditions", false)
+    reminders = Map.get(capabilities, "reminders", false)
+    freshness = Map.get(capabilities, "freshness")
+
+    if Map.keys(capabilities) -- ~w(event_types conditions reminders freshness) == [] and
+         is_map(events) and map_size(events) <= 32 and
+         Enum.all?(events, fn {type, class} ->
+           identifier?(type) and class in ~w(ordinary routine start)
+         end) and
+         is_boolean(conditions) and is_boolean(reminders) and
+         ((not conditions and is_nil(freshness) and not reminders) or
+            (conditions and freshness in ~w(lifecycle periodic))) do
+      {:ok,
+       %{
+         "event_types" => events,
+         "conditions" => conditions,
+         "reminders" => reminders,
+         "freshness" => freshness
+       }}
+    else
+      {:error, :invalid_notification_capabilities}
+    end
+  end
+
+  def validate_capabilities(_), do: {:error, :invalid_notification_capabilities}
+
   @type content :: %{
           required(:subject) => String.t(),
           required(:body) => String.t(),
@@ -96,7 +133,9 @@ defmodule Contexla.Applications.Sdk.Notification do
   defp bounded_metadata?(metadata) when is_map(metadata) and map_size(metadata) <= 32 do
     Enum.all?(metadata, fn {key, value} ->
       identifier?(key) and
-        (is_boolean(value) or is_nil(value) or is_integer(value) or bounded?(value, 256))
+        (is_boolean(value) or is_nil(value) or
+           (is_integer(value) and value in -9_223_372_036_854_775_808..9_223_372_036_854_775_807) or
+           bounded?(value, 256))
     end) and
       encoded_within?(metadata, 8_192)
   end
@@ -139,5 +178,5 @@ defmodule Contexla.Applications.Sdk.Notification do
     do: bounded?(value, 100) and Regex.match?(~r/^[a-z][a-z0-9_.-]*$/, value)
 
   defp bounded?(value, limit \\ 128),
-    do: is_binary(value) and byte_size(value) in 1..limit and String.valid?(value)
+    do: valid_text?(value, limit)
 end

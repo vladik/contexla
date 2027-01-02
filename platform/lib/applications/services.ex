@@ -230,6 +230,8 @@ defmodule Contexla.Platform.Applications.Services do
   defdelegate notification_assignment(instance, source), to: Notifications
   defdelegate put_notification_assignment(instance, source, attrs), to: Notifications
   defdelegate deactivate_notification_resource(instance, source), to: Notifications
+  defdelegate reactivate_notification_resource(instance, source), to: Notifications
+  defdelegate retire_notification_resource(instance, source), to: Notifications
   defdelegate publish_notification_event(instance, source, event), to: Notifications
   defdelegate report_notification_condition(instance, source, report), to: Notifications
 

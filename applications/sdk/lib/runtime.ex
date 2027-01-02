@@ -410,6 +410,14 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def deactivate_notification_resource(instance, source),
     do: notification_service(:deactivate_notification_resource, [instance, source])
 
+  @doc "Explicitly reactivates an available resource under the current actor."
+  def reactivate_notification_resource(instance, source),
+    do: notification_service(:reactivate_notification_resource, [instance, source])
+
+  @doc "Retires a resource permanently at the owning deletion boundary."
+  def retire_notification_resource(instance, source),
+    do: notification_service(:retire_notification_resource, [instance, source])
+
   @doc "Submits an independent occurrence using producer-owned identity and content."
   def publish_notification_event(instance, source, event) do
     with :ok <- Contexla.Applications.Sdk.Notification.validate_event(event),

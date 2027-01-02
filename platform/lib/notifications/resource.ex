@@ -18,7 +18,7 @@ defmodule Contexla.Platform.Notifications.Resource do
     field :overrides, :map, default: %{}
     field :capabilities, :map, default: %{}
     field :authority, Ecto.Enum, values: [:central, :legacy], default: :central
-    field :status, Ecto.Enum, values: [:active, :inactive], default: :active
+    field :status, Ecto.Enum, values: [:active, :inactive, :retired], default: :active
     field :revision, :integer, default: 1
     field :routing_revision, :integer, default: 1
     field :routing_changed_at, :utc_datetime_usec

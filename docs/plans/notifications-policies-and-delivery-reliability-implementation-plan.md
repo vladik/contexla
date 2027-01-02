@@ -470,3 +470,18 @@ schema, upgrade preparation and legacy compatibility. Runtime intake, routing
 stamp capture and enforcement, claims/delivery, cancellation/recovery, producer
 migration, and the optional Uptime check Event remain for their approved
 phases. No Phase 2 feature work began.
+
+### 9.1 Conditional review corrections
+
+The corrective checkpoint starts at `b3d0da0`.
+
+| Finding | Resolution and acceptance |
+|---|---|
+| Reactivation | Add explicit SDK reactivation for an available owning resource and a current authorized actor. Inactive resources retain assignment and evidence. Reactivation advances the activation timestamp and routing revision. Retired resources remain terminal. Phase 2 must fence queued work and require a post-activation report. The lifecycle test verifies explicit restoration, preserved settings, anonymous rejection and terminal retirement. |
+| Group deletion | Lock the Group, clear centralized bindings with a revision, routing timestamp and audit update, and delete the Group inside the same transaction. Legacy FK behavior remains in place. Reassignment is explicit. Tests verify the modified binding, an unchanged unrelated binding, audit evidence and zero message intent. |
+| Source declaration | Validate a fixed event-type-to-class map and Condition/reminder freshness capabilities. A routine or start event cannot masquerade as ordinary. Periodic active reports for reminder-capable sources require validity. Legacy SDK calls require no new declaration. |
+| Safe persistence | Bound text and validate UTF-8 before persistence, reject NUL bytes and oversized numeric metadata, preserve Unicode and multiline bodies, and return stable safe errors. SDK and platform tests exercise rejected input and declaration mismatches. |
+
+Corrective verification on `_notifications_review_corrections`: platform
+`mix test test/notifications` passed 16 tests. SDK `mix test` passed 24 tests.
+No notification intake was activated in this corrective checkpoint.

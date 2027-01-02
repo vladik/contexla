@@ -75,8 +75,16 @@ A package can declare an owning resource through the optional
 `notification_source/3` callback. Verify the resource belongs to the supplied
 Instance and authorize the requested use before returning its capabilities.
 `Runtime.notification_assignment/2`, `put_notification_assignment/3` and
-`deactivate_notification_resource/2` use that boundary. Passing an overrides
+`deactivate_notification_resource/2` use that boundary. Explicit
+`reactivate_notification_resource/2` checks the current actor and source.
+`retire_notification_resource/2` is for permanent deletion. Passing an overrides
 map replaces the sparse overrides, so omitting a key from the map resets it.
+
+Declare `"event_types"` as a map from event type to `"ordinary"`, `"routine"`
+or `"start"`. Condition sources declare `"conditions" => true`, plus
+`"freshness" => "lifecycle"` or `"periodic"`. Set `"reminders" => true`
+only for a Condition source; a periodic active report supporting reminders
+requires a valid-until timestamp.
 
 `Runtime.publish_notification_event/3` and `report_notification_condition/3`
 validate producer-owned identity, content and ordering. A Condition can be

@@ -2,6 +2,7 @@ defmodule Contexla.Platform.Notifications.Source do
   @moduledoc false
 
   alias Contexla.Applications.Sdk.Instance, as: SdkInstance
+  alias Contexla.Applications.Sdk.Notification
   alias Contexla.Platform.{BundleRegistry, Identity, Repo}
   alias Contexla.Platform.Applications.Instance
   alias Contexla.Platform.Connections.Subscription
@@ -11,7 +12,7 @@ defmodule Contexla.Platform.Notifications.Source do
   def application(%SdkInstance{} = supplied, %{type: type, id: id}, action)
       when is_binary(type) and byte_size(type) in 1..100 and is_binary(id) and
              byte_size(id) in 1..128 do
-    with true <- Regex.match?(~r/^[a-z][a-z0-9_.-]+$/, type),
+    with true <- Notification.valid_text?(id, 128) and Regex.match?(~r/^[a-z][a-z0-9_.-]+$/, type),
          {:ok, instance_id} <- Ecto.UUID.cast(supplied.id),
          %Instance{} = stored <- Repo.get(Instance, instance_id),
          {:ok, actor} <- actor(supplied.actor_id, action),
@@ -20,8 +21,9 @@ defmodule Contexla.Platform.Notifications.Source do
            BundleRegistry.fetch_application_entry(stored.application_id),
          true <- version == stored.application_version,
          true <- function_exported?(entry, :notification_source, 3),
-         {:ok, %{} = capabilities} <-
-           entry.notification_source(sdk_instance(stored, actor), %{type: type, id: id}, action) do
+         {:ok, declaration} <-
+           entry.notification_source(sdk_instance(stored, actor), %{type: type, id: id}, action),
+         {:ok, capabilities} <- Notification.validate_capabilities(declaration) do
       {:ok, actor,
        %{
          scope: :application,
@@ -33,7 +35,13 @@ defmodule Contexla.Platform.Notifications.Source do
          capabilities: capabilities
        }}
     else
-      {:error, reason} when reason in [:unauthorized, :unauthenticated, :instance_archived] ->
+      {:error, reason}
+      when reason in [
+             :unauthorized,
+             :unauthenticated,
+             :instance_archived,
+             :invalid_notification_capabilities
+           ] ->
         {:error, reason}
 
       _ ->
@@ -68,7 +76,7 @@ defmodule Contexla.Platform.Notifications.Source do
 
       source =
         platform_identity(type, uuid, instance_id, %{
-          "event_types" => ["operation.started", "operation.outcome"],
+          "event_types" => %{"operation.started" => "start", "operation.outcome" => "ordinary"},
           "reminders" => false
         })
 
@@ -93,7 +101,7 @@ defmodule Contexla.Platform.Notifications.Source do
     }
   end
 
-  defp actor(nil, action) when action in [:report, :deactivate], do: {:ok, nil}
+  defp actor(nil, action) when action in [:report, :deactivate, :retire], do: {:ok, nil}
 
   defp actor(id, _action) do
     with {:ok, uuid} <- Ecto.UUID.cast(id),
@@ -110,7 +118,7 @@ defmodule Contexla.Platform.Notifications.Source do
           stored.application_version != supplied.application_version ->
         {:error, :source_not_found}
 
-      stored.status == :archived and action in [:configure, :report] ->
+      stored.status == :archived and action in [:configure, :report, :reactivate] ->
         {:error, :instance_archived}
 
       true ->
