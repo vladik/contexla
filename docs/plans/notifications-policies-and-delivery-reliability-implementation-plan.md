@@ -174,6 +174,16 @@ Each phase has a separate logical commit/checkpoint where possible. Record exact
 
 **Acceptance:** Sections 3.4–3.6 satisfied in platform integration tests; no notification retries can rerun original Operation; independent recipient delivery and persisted explanations; bounded retry/reminder behavior and restart reconciliation; legacy notify path remains operational with defined limitations.
 
+### Phase 2B — Shared Delivery and outbound Webhooks
+
+Contexla's business domains use shared infrastructure through validated `resource_type` and `resource_id` associations, following the Secrets pattern. A delivery also has an independently validated destination type, ID and revision. Delivery has no Application or Application Instance fields, needs no universal resource table, and uses explicit owner wiring at the platform boundary. Notifications retains its Groups, policies, event and condition state, suppression, episode decisions and scoped history. Webhooks retains endpoint configuration, event selection and payload semantics. Delivery owns durable delivery and attempt records, claims, bounded retry, transport, redelivery and retention safeguards.
+
+- Generalize the Phase 2 tables in place, preserving delivery and attempt identifiers, evidence, states and retry budgets. Use a scoped unique delivery key with an owner-provided correlation key for Notification openings. Preserve owner integrity and current authorization by resolving the typed owner explicitly. Keep Notification message snapshots in the owning event. Encrypt private shared envelopes where required. No Application ownership field enters Delivery.
+- Move the Phase 2 claim, I/O, retry, interrupted-worker recovery and manual retry mechanics into one engine. Owner integrations validate references, current eligibility and transport input, and can reconcile accepted outcomes. Maintain one set of attempt and lease invariants and one execution mechanism. Keep Phase 2's Notification-specific evidence requirements, including late opening acceptance and recovery.
+- Make outbound Webhooks the second consumer. Preserve the Operation event contract, event header, HMAC, payload fields, stable delivery identifier, endpoint and Secrets configuration, and history. Atomically persist fan-out deliveries and queue jobs. Deduplicate repeated fan-out. Intake/execution failure affects delivery alone. Inbound subscriptions stay unchanged.
+- In a stopped upgrade window retain compatibility for queued Notification IDs, legacy recipient jobs, and Webhooks fan-out and delivery jobs. Preserve historical rows and safely translate old status and retry counts. Existing records without sufficient evidence of a prior attempt must not be represented as confirmed delivery. Record ambiguity and prevent automatic redispatch where delivery cannot be safely established. Document payload and attempt fields unavailable in old history. Retire the former execution path after migration and queue checks.
+- Repeat the Phase 2 matrix and prove both owners use the same claims, retry, attempts and redelivery using PostgreSQL and Oban. Verify scoped authorization, stale destinations, concurrency, retention, safe diagnostic projections, and signed loopback and local Swoosh delivery. Verify clean install, stopped upgrade from pre-Notifications and Phase 2, pending/retrying/attempted jobs, full verification gates, and zero-package compilation. No concrete Application producer migration begins before independent review.
+
 ### Phase 3 — Migrate existing producers and prove reuse
 
 Do this in small checkpoints. New code in owning Application packages and platform SDK/services, not platform-to-concrete-app dependencies.
@@ -217,6 +227,12 @@ Do this in small checkpoints. New code in owning Application packages and platfo
 4. Report any remaining findings for independent review before claiming closure. Preserve closed Agent/MCP plan and regression gates; do not expand Notifications into Agent integration.
 
 **Acceptance:** no unreviewed blockers, all required local proof passed or explicit owner-approved limitation, clean commit scope and no unrelated generated artifacts; stop for independent review.
+
+### Phase 6 — Resource-agnostic Artifacts and final closure
+
+Inventory all Artifacts callers, routes, authorization and lifecycle paths. Replace the shared `application_instance_id` field and contract with trusted, validated `resource_type` and `resource_id`. The owning resource domain resolves current access and lifecycle. Preserve administrative and currently authorized access and deny forged, unknown, unrelated, deleted or unavailable resource references through the existing policy. An unrestricted polymorphic association is insufficient.
+
+Coordinate platform and SDK/package contract upgrades, and migrate existing ownership without changing artifact IDs, object keys, checksums, files or links. Exercise current account authorization, Instance isolation, owner deletion or absence, and existing Website Health and other consumer paths. Verify clean installation and upgrade, coordinated package compatibility, and unchanged physical objects. Repeat the applicable integrated, package, zero-package, release startup and health gates before closing the overall plan. Phase 6 follows Phase 5 and is excluded from Phase 2B implementation.
 
 ## 5. Integrated acceptance matrix
 
@@ -487,6 +503,8 @@ Corrective verification on `_notifications_review_corrections`: platform
 No notification intake was activated in this corrective checkpoint.
 
 ## 10. Phase 2 implementation and verification record
+
+At conditional review, checkpoint `faf4ac0` resolved four findings. Dispatch applies current observation expiry and severity to openings and reminders, including retries. Fresh eligible state can resume the same suppressed delivery within its existing budget. Recovery stays recipient-aware. Webhook address assignment writes carry an independent revision so replacing, removing, or assigning a former address cannot restore eligibility of old intent. Signing changes do not advance the address revision. Delivery detail now includes bounded keyset pages for deliveries and attempts under the original source authorization. `mix test test/notifications test/secrets test/secrets_test.exs` passed 65 tests on a disposable test partition. Regressions cover stale claims and retries, severity changes and due evaluation, address lifecycle changes, and paging through 111 destinations.
 
 Reviewed starting checkpoint `b3d0da0`. Phase 1 review corrections were committed
 separately at `9623b14`. Phase 2 engine and the executable upgrade proof are in
