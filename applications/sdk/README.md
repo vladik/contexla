@@ -87,12 +87,14 @@ only for a Condition source; a periodic active report supporting reminders
 requires a valid-until timestamp.
 
 `Runtime.publish_notification_event/3` and `report_notification_condition/3`
-validate producer-owned identity, content and ordering. A Condition can be
-invalidated with a reason when it ceases to be authoritative. The Phase 1 host
-returns `{:error, :notifications_not_active}` after validating supported
-reports. Older adapters may return `{:error, :notifications_unsupported}`.
-Existing packages should keep using `Runtime.notify/4` until their producer
-cutover.
+validate producer-owned identity, content and ordering. Accepted intent becomes
+durable when the enclosing transaction commits. It does not indicate transport
+acceptance. A Condition can be invalidated with a reason when it ceases to be
+authoritative. For a Condition, capture `Runtime.capture_notification_routing/2`
+before acquisition and retain its stamp with the observation. An observation
+collected under an earlier stamp cannot open delivery to newly eligible
+destinations. Older adapters may return `{:error, :notifications_unsupported}`.
+Existing packages can keep using `Runtime.notify/4` until their producer cutover.
 
 ## Installation
 

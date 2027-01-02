@@ -1,8 +1,8 @@
 # Contexla — Notifications Policies and Delivery Reliability Implementation Plan
 
 **Date:** January 1, 2027\
-**Revision:** 1.2\
-**Status:** Phase 0 approved. Phase 1 complete for independent review. Phase 2 has not started.\
+**Revision:** 1.3\
+**Status:** Phase 1 review corrections verified. Phase 2 implementation and local verification recorded for independent review. Phase 3 has not started.\
 **Roadmap:** Priority 2 — Notifications\
 **Reviewed baseline:** `8397422` (repository cleanup), following the closed Agent and MCP plan at `726abdf`\
 **Repository destination:** `docs/plans/notifications-policies-and-delivery-reliability-implementation-plan.md`
@@ -268,8 +268,8 @@ Do not adopt their full routing trees, alert/automation engines, template langua
 | Phase | Baseline / commit | Status | Evidence / unresolved items |
 |---|---|---|---|
 | 0 — Baseline and contract | `8397422` source baseline, `3cc6a7e` contracts, `306aae9` amendment | Approved | Section 8 records the verified baseline, owner decisions and independent review amendments. |
-| 1 — Configuration and schema | `13c45a3` | Complete; pending independent review | Section 9 records migration, compatibility and verification evidence. |
-| 2 — Engine and delivery | | Not started | |
+| 1 — Configuration and schema | `13c45a3`, reviewed at `b3d0da0`, corrections `9623b14` | Conditional findings resolved and verified | Section 9 records migration, compatibility and corrective coverage. |
+| 2 — Engine and delivery | `777f8ed` | Implemented and locally verified; pending independent review | Section 10 records engine, upgrade and acceptance evidence. |
 | 3A — Website Health | | Not started | |
 | 3B — Platform sources | | Not started | |
 | 3C — Remaining Applications | | Not started | |
@@ -485,3 +485,50 @@ The corrective checkpoint starts at `b3d0da0`.
 Corrective verification on `_notifications_review_corrections`: platform
 `mix test test/notifications` passed 16 tests. SDK `mix test` passed 24 tests.
 No notification intake was activated in this corrective checkpoint.
+
+## 10. Phase 2 implementation and verification record
+
+Reviewed starting checkpoint `b3d0da0`. Phase 1 review corrections were committed
+separately at `9623b14`. Phase 2 engine and the executable upgrade proof are in
+`777f8ed`. Phase 3 remains unstarted.
+
+| Phase 2 acceptance | Local evidence |
+|---|---|
+| Durable Event and Condition intake | Declared, bounded inputs become transaction-capable intent rows under the owning resource. Idempotent Event replay, conflicting identity, retained Condition high-water marks, stale reports, future limits and aged replay were exercised. Independent PostgreSQL connections competed to submit the same report and process the same intent. |
+| Atomic decisions and jobs | The sweep processes committed intent, captures policy evidence and inserts deliveries plus ID-only Oban jobs in one transaction. An actual PostgreSQL constraint prevented the job insert and left the accepted intake pending with zero delivery rows. The next sweep processed it. |
+| Policy, Conditions and suppression | Tests covered Default routine filtering, independent enable/mute, first open, silent initial clear, invalidation of one key without disturbing another, one logical opening while pending/processing/retrying and after terminal failure, elapsed mute, bounded reminders without catch-up, and reactivation rejection of a pre-boundary observation. Policy edits reschedule future reminders without publishing a report. |
+| Routing and recovery | Captured resource, Group membership and opaque destination revisions come from committed PostgreSQL data before acquisition. A separate connection held a membership write open while another captured the old view. After commit, that report could not open a delivery. A fresh report could. Verified delayed reports after Group reassignment, late acceptance after clear, a single eligible recovery, and no recovery after invalidation. At dispatch, rotated signing credentials reached the same destination and replaced addresses suppressed old intent. |
+| Attempts, transport and restart | PostgreSQL claim and per-cycle attempt records preserve retry budgets. A loopback receiver exercised signed 204, 429, 403, 503 and a response timeout. Local Swoosh captured distinct email deliveries. Tests covered expiry of a claim, recovery after the receiver accepted but PostgreSQL rejected the outcome write, and bounded manual redelivery with actor audit. The disposable upgrade used real Oban draining across separate Mix processes to resume a queued retry with the original delivery ID. |
+| History and retention | Recent-event queries are bounded and support scoped resource/Group, decision/delivery status and time/ID pagination. Tests exercised current source access, attempts and non-admin refusal for global lookup. Recovery evidence and unresolved work are protected during pruning. Expired content retains the dedupe key only through the replay window. Legacy rendered bodies are encrypted at rest, loaded only for delivery, and omitted from history. Transport diagnostics use safe codes and HTTP statuses. |
+| Compatibility and clean upgrade | New `notify/4` calls use durable Group routing. The existing worker name ingests queued legacy jobs using the original job ID. The proof verified unchanged encrypted recipient slots and staged assignments before cutover, imported a never-attempted job once, and recorded a previously attempted job as uncertain without sending it. An unverifiable destination is suppressed. No schedule, subscription or concrete Application producer switched to typed ingestion in this phase. |
+
+The Phase 2 migrations are `20270102000005` (manual-cycle actor and claim
+lookup) and `20270102000006` (private encrypted legacy payload). The obsolete
+legacy worker shape remains a compatibility intake path. Delivery itself uses
+one worker. The new SDK surface is `capture_notification_routing/2`, with the
+captured stamp passed on producer inputs. No new dependency, queue service,
+credential feature or Application dependency was introduced. The existing
+Oban Cron plugin runs the bounded sweep.
+
+| Command | Final result |
+|---|---|
+| `cd platform`, `mix test test/notifications` | 31 passed. |
+| `cd platform`, `mix test test/notifications test/applications/services_security_test.exs test/identity_test.exs test/identity test/secrets test/secrets_test.exs test/scheduling test/audit_log_test.exs test/operations_test.exs` | 135 passed. Includes current actor, Secrets and AuditLog regressions and the enqueue transaction boundary. |
+| `cd applications/sdk`, `mix compile --warnings-as-errors` and `mix test` | Compiled, 24 passed. |
+| `cd platform`, `mix test` | 846 passed, 7 S3-tagged exclusions, zero failures. The initial run on disposable partition `_notifications_engine_gate2` exercised a clean installation. |
+| `cd platform`, `mix precommit` | Passed in an isolated source snapshot, 846 passed, 7 S3-tagged exclusions, zero failures. |
+| `cd platform`, `mix compile --warnings-as-errors` | Passed with an isolated writable build path. A `mix run --no-start --no-compile` probe confirmed `application_packages == []` and all four concrete package modules absent. |
+| Disposable prior-schema upgrade | Set `MIX_ENV=test` and `MIX_TEST_PARTITION=_notifications_phase1_upgrade_engine2` in `platform`. Run `mix ecto.create --quiet`, then `mix ecto.migrate --to 20270101140943`. Run `mix run --no-start ../scripts/verify-notifications-phase1-upgrade.exs seed` and `mix ecto.migrate`. Run the same proof with `verify`, `cutover`, `restart` and `concurrent` in that order, each in a separate Mix process. All checks passed. |
+
+Local tests retain the existing unused test declaration, SDK fake-host and
+asynchronous SQL sandbox warnings. The local mail adapter also reports the
+fixture's missing from-address setting. No working development or production
+database was migrated.
+
+**Limits and next checkpoint.** Transport acceptance is observable. Human
+receipt and exactly-once external effects across ambiguous failures are outside
+the guarantee. Local Swoosh and loopback webhook were verified. External SMTP
+and external receiver delivery were not exercised. Concrete producer handoffs,
+including the scheduling/Operation completion gap and real Uptime checks,
+remain Phase 3 work, with the UI and release matrix in later phases. Those
+requirements remain unverified. Stop for independent review before Phase 3.
