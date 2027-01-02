@@ -438,7 +438,7 @@ Phase 0 at `3cc6a7e` was approved. The following contracts supersede any less sp
 - Run two Content Integrity Monitor Runs with the older acquisition completing last, including the same wall-clock second. Test older unhealthy after newer healthy and the reverse, through both single-entity and collection reconciliation. Preserve older Run evidence and the newer Issue and Condition state.
 - Enable explicit Uptime check-completed selection. Distinct persisted results yield distinct Events, retries reuse the occurrence ID, and routine delivery coexists with independent availability transitions. With Default, the same results produce only the eligible opening and recovery.
 
-+## 9. Phase 1 implementation and verification record
+## 9. Phase 1 implementation and verification record
 
 Starting checkpoint `3cc6a7e`. The five review amendments were committed separately at `306aae9` before Phase 1 source changes. The implementation and regression fixtures are in `13c45a3`.
 
