@@ -62,6 +62,8 @@ defmodule Contexla.Platform.Notifications do
 
   defdelegate list_history(context, filters), to: History, as: :list
   defdelegate get_history(context, id), to: History, as: :get
+  defdelegate list_deliveries(context, event_id, opts \\ []), to: History
+  defdelegate list_attempts(context, delivery_id, opts \\ []), to: History
 
   def redeliver(%UserContext{} = context, id) do
     with {:ok, actor} <- admin(context),

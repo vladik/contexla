@@ -85,7 +85,8 @@ defmodule Contexla.Platform.Notifications.Routing do
           left_join: s in Secret,
           on: s.id == u.secret_id,
           where: g.id == ^group_id,
-          select: {g.membership_revision, r.id, r.channel, s.id, s.version},
+          select:
+            {g.membership_revision, r.id, r.channel, s.id, s.version, u.assignment_revision},
           limit: 1001
       )
 
@@ -96,21 +97,25 @@ defmodule Contexla.Platform.Notifications.Routing do
       rows when length(rows) > 1_000 ->
         {:recipient_limit, []}
 
-      [{revision, _, _, _, _} | _] ->
+      [{revision, _, _, _, _, _} | _] ->
         destinations =
-          for {_, id, channel, secret_id, version} <- Enum.take(rows, 1000),
+          for {_, id, channel, secret_id, version, assignment_revision} <- Enum.take(rows, 1000),
               id != nil,
-              do: {id, destination_revision(channel, secret_id, version), channel}
+              do:
+                {id, destination_revision(channel, secret_id, version, assignment_revision),
+                 channel}
 
         {revision, destinations}
     end
   end
 
-  def destination_revision("email", _id, _version), do: "email"
-  def destination_revision("webhook_url", nil, nil), do: "unconfigured"
+  def destination_revision("email", _id, _version, _revision), do: "email"
+  def destination_revision("webhook_url", nil, nil, _revision), do: "unconfigured"
 
-  def destination_revision("webhook_url", id, version),
-    do: Base.encode16(:crypto.hash(:sha256, "#{id}:#{version}"), case: :lower)
+  def destination_revision("webhook_url", id, version, revision) do
+    identity = if revision, do: "#{id}:#{version}:#{revision}", else: "#{id}:#{version}"
+    Base.encode16(:crypto.hash(:sha256, identity), case: :lower)
+  end
 
   def fresh?(stamp, resource, membership, {id, revision, _label}) do
     with %{
@@ -132,9 +137,11 @@ defmodule Contexla.Platform.Notifications.Routing do
   def endpoint(%{channel: "email", address: address}, "email"), do: {:ok, address, nil}
 
   def endpoint(%{channel: "webhook_url", id: id}, revision) do
-    with {:ok, %{"url" => url}, version, secret_id} <-
-           Secrets.resolve_slot_with_identity("notification_recipient", id, "address"),
-         true <- destination_revision("webhook_url", secret_id, version) == revision,
+    with {:ok, %{"url" => url}, secret_id, version, assignment_revision} <-
+           Secrets.resolve_slot_revision("notification_recipient", id, "address"),
+         true <-
+           destination_revision("webhook_url", secret_id, version, assignment_revision) ==
+             revision,
          {:ok, %{"secret" => signing}, _} <-
            Secrets.resolve_for_use("notification_recipient", id, "signing_secret"),
          true <- is_binary(signing) do

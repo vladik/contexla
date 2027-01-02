@@ -597,6 +597,140 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     assert %Delivery{status: :accepted, attempt_count: 2} = Repo.get!(Delivery, delivery.id)
   end
 
+  test "expired queued openings and retries remain the same delivery until a fresh observation",
+       fixture do
+    email(fixture, "freshness@example.com")
+    report = report(fixture, 1, :active)
+    expiry = DateTime.add(report.observed_at, 60, :second)
+    process_report(fixture, Map.put(report, :valid_until, expiry))
+    opening = Repo.one!(Delivery)
+    assert {:ok, :skip} = Dispatch.claim(opening.id, 1, expiry)
+
+    assert %Delivery{status: :suppressed, attempt_count: 0, last_reason: "stale_observation"} =
+             Repo.get!(Delivery, opening.id)
+
+    renewed = report(fixture, 2, :active)
+    expiry = DateTime.add(renewed.observed_at, 60, :second)
+    process_report(fixture, Map.put(renewed, :valid_until, expiry))
+    assert {:ok, {claim, attempt}} = Dispatch.claim(opening.id, 1, now())
+
+    assert {:error, :notification_transient_failure} =
+             Dispatch.finish(claim, attempt, {:transient_failure, :fixture, 503}, now(), 1)
+
+    assert {:ok, :skip} = Dispatch.claim(opening.id, 1, DateTime.add(expiry, 30, :second))
+
+    assert %Delivery{attempt_count: 1, last_reason: "stale_observation"} =
+             Repo.get!(Delivery, opening.id)
+
+    process_report(fixture, report(fixture, 3, :active))
+    assert [%Delivery{id: id, attempt_count: 1, status: :pending}] = Repo.all(Delivery)
+    assert id == opening.id
+    assert %ConditionState{status: :active} = Repo.one!(ConditionState)
+  end
+
+  test "current severity gates openings, scheduled processing and retries", fixture do
+    email(fixture, "severity@example.com")
+
+    assert {:ok, _} =
+             Runtime.put_notification_assignment(fixture.producer, fixture.source, %{
+               "overrides" => %{"severities" => ["critical"], "reminders_enabled" => true}
+             })
+
+    process_report(fixture, Map.put(report(fixture, 1, :active), :severity, "notice"))
+    refute Repo.exists?(Delivery)
+    state = Repo.one!(ConditionState)
+    assert state.severity == "notice"
+    assert {:ok, _} = Decisions.due(state.id, DateTime.add(state.due_at, 10, :second))
+    refute Repo.exists?(Delivery)
+    process_report(fixture, Map.put(report(fixture, 2, :active), :severity, "critical"))
+    opening = Repo.one!(Delivery)
+    process_report(fixture, Map.put(report(fixture, 3, :active), :severity, "notice"))
+    assert {:ok, :skip} = Dispatch.claim(opening.id, 1, now())
+    assert %Delivery{last_reason: "severity_filtered"} = Repo.get!(Delivery, opening.id)
+  end
+
+  test "address reassignment cannot revive old revisions", fixture do
+    {:ok, _, recipient} =
+      Notifications.add_recipient(fixture.ctx, fixture.group.id, %{
+        "channel" => "webhook_url",
+        "address" => "http://127.0.0.1:9001/original"
+      })
+
+    {:ok, before} = Runtime.capture_notification_routing(fixture.producer, fixture.source)
+
+    {:ok, original} =
+      Secrets.get_usage_for_slot("notification_recipient", recipient.id, "address")
+
+    {:ok, alternate} =
+      Secrets.create(fixture.ctx, %{name: "Address change"}, %{
+        "url" => "http://127.0.0.1:9001/alternate"
+      })
+
+    {:ok, _} =
+      Secrets.assign(fixture.ctx, alternate.id, "notification_recipient", recipient.id, "address")
+
+    {:ok, _} =
+      Secrets.assign(
+        fixture.ctx,
+        original.secret_id,
+        "notification_recipient",
+        recipient.id,
+        "address"
+      )
+
+    {:ok, recycled} = Runtime.capture_notification_routing(fixture.producer, fixture.source)
+    refute recycled["destinations"] == before["destinations"]
+
+    assert :ok = Secrets.unassign(fixture.ctx, "notification_recipient", recipient.id, "address")
+
+    {:ok, _} =
+      Secrets.assign(
+        fixture.ctx,
+        original.secret_id,
+        "notification_recipient",
+        recipient.id,
+        "address"
+      )
+
+    {:ok, recreated} = Runtime.capture_notification_routing(fixture.producer, fixture.source)
+    refute recreated["destinations"] == recycled["destinations"]
+  end
+
+  test "delivery and attempt pages preserve distinct cursor order and authorization", fixture do
+    for index <- 1..111, do: email(fixture, "page-#{index}@example.com")
+    {:ok, %{intent_id: id}} = publish(fixture, occurrence("history-page"))
+    {:ok, _} = Decisions.process(id, now())
+    assert {:ok, first} = Notifications.list_deliveries(fixture.ctx, id, limit: 100)
+
+    assert {:ok, second} =
+             Notifications.list_deliveries(fixture.ctx, id, after: first.next_cursor)
+
+    assert length(first.entries) == 100 and length(second.entries) == 11
+    assert second.next_cursor == nil
+    assert length(Enum.uniq_by(first.entries ++ second.entries, & &1.id)) == 111
+    [delivery | _] = first.entries
+
+    for cycle <- 1..4 do
+      Repo.insert!(%DeliveryAttempt{
+        delivery_id: delivery.id,
+        cycle: cycle,
+        number: 1,
+        origin: :automatic,
+        claimed_at: now()
+      })
+    end
+
+    assert {:ok, first_attempts} = Notifications.list_attempts(fixture.ctx, delivery.id, limit: 2)
+
+    assert {:ok, second_attempts} =
+             Notifications.list_attempts(fixture.ctx, delivery.id,
+               after: first_attempts.next_cursor
+             )
+
+    assert Enum.map(first_attempts.entries ++ second_attempts.entries, & &1.cycle) == [4, 3, 2, 1]
+    assert {:error, :not_found} = Notifications.list_attempts(fixture.ctx, Ecto.UUID.generate())
+  end
+
   defp email(fixture, address) do
     {:ok, nil, recipient} =
       Notifications.add_recipient(fixture.ctx, fixture.group.id, %{

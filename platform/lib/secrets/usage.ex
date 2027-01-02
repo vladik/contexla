@@ -7,6 +7,8 @@ defmodule Contexla.Platform.Secrets.Usage do
 
   schema "secret_usages" do
     field :secret_id, :binary_id
+    field :assignment_revision, :binary_id
+    field :assigned_at, :utc_datetime_usec
     field :resource_type, :string
     field :resource_id, :string
     field :slot, :string
@@ -17,7 +19,15 @@ defmodule Contexla.Platform.Secrets.Usage do
 
   def changeset(usage, attrs) do
     usage
-    |> cast(attrs, [:secret_id, :resource_type, :resource_id, :slot, :created_by_user_id])
+    |> cast(attrs, [
+      :secret_id,
+      :assignment_revision,
+      :assigned_at,
+      :resource_type,
+      :resource_id,
+      :slot,
+      :created_by_user_id
+    ])
     |> validate_required([:secret_id, :resource_type, :resource_id, :slot])
     |> validate_length(:resource_type, min: 1, max: 100)
     |> validate_length(:resource_id, min: 1, max: 200)

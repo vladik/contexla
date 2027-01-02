@@ -81,6 +81,7 @@ defmodule Contexla.Platform.Secrets do
   defdelegate list_usages(ctx, secret_id), to: Usages, as: :list_for_secret
   defdelegate resolve_for_use(resource_type, resource_id, slot), to: Usages
   defdelegate resolve_slot_with_identity(resource_type, resource_id, slot), to: Usages
+  defdelegate resolve_slot_revision(resource_type, resource_id, slot), to: Usages
   defdelegate get_usage_for_slot(resource_type, resource_id, slot), to: Usages, as: :get_for_slot
 
   defdelegate system_replace_for_use(resource_type, resource_id, slot, payload, expected_version),

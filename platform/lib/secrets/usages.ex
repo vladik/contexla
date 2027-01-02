@@ -10,7 +10,10 @@ defmodule Contexla.Platform.Secrets.Usages do
   @doc "Assigns a secret to a resource slot. Replaces any existing assignment for that slot."
   def assign(%UserContext{role: :admin} = ctx, secret_id, resource_type, resource_id, slot) do
     attrs = %{
+      resource_type: resource_type,
       secret_id: secret_id,
+      assignment_revision: Ecto.UUID.generate(),
+      assigned_at: DateTime.utc_now(),
       resource_type: resource_type,
       resource_id: resource_id,
       slot: slot,
@@ -22,7 +25,8 @@ defmodule Contexla.Platform.Secrets.Usages do
         case %Usage{}
              |> Usage.changeset(attrs)
              |> Repo.insert(
-               on_conflict: {:replace, [:secret_id, :created_by_user_id]},
+               on_conflict:
+                 {:replace, [:secret_id, :assignment_revision, :assigned_at, :created_by_user_id]},
                conflict_target: [:resource_type, :resource_id, :slot],
                returning: true
              ) do
@@ -219,6 +223,29 @@ defmodule Contexla.Platform.Secrets.Usages do
     |> case do
       {:ok, {payload, version, secret_id}} -> {:ok, payload, version, secret_id}
       {:error, _} = err -> err
+    end
+  end
+
+  @doc "Resolves a slot's value and assignment identity from the same database snapshot."
+  def resolve_slot_revision(resource_type, resource_id, slot) do
+    result =
+      Repo.one(
+        from usage in Usage,
+          join: secret in Secret,
+          on: secret.id == usage.secret_id,
+          where:
+            usage.resource_type == ^resource_type and usage.resource_id == ^resource_id and
+              usage.slot == ^slot,
+          select: {secret, usage.assignment_revision}
+      )
+
+    case result do
+      {%Secret{} = secret, revision} ->
+        with :ok <- check_active(secret),
+             do: {:ok, secret.encrypted_value, secret.id, secret.version, revision}
+
+      nil ->
+        {:error, :not_found}
     end
   end
 

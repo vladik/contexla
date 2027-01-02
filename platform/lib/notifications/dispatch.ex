@@ -364,7 +364,7 @@ defmodule Contexla.Platform.Notifications.Dispatch do
          {:ok, resource, group, policy, _} <- Routing.current(event, now),
          true <- Decisions.current_activation?(resource, event.occurred_at),
          :ok <- policy_allows(event, policy),
-         :ok <- episode_allows(delivery, event),
+         :ok <- episode_allows(delivery, event, policy, now),
          %Recipient{group_id: ^group} = recipient <- Repo.get(Recipient, delivery.recipient_key),
          {_revision, destinations} <- Routing.destinations(group),
          true <- Enum.any?(destinations, &Decisions.matches?(&1, delivery)) do
@@ -406,9 +406,9 @@ defmodule Contexla.Platform.Notifications.Dispatch do
 
   defp policy_allows(_event, _policy), do: :ok
 
-  defp episode_allows(%{episode_id: nil}, _event), do: :ok
+  defp episode_allows(%{episode_id: nil}, _event, _policy, _now), do: :ok
 
-  defp episode_allows(delivery, event) do
+  defp episode_allows(delivery, event, policy, now) do
     state =
       Repo.get_by(ConditionState,
         resource_id: event.resource_id,
@@ -417,9 +417,16 @@ defmodule Contexla.Platform.Notifications.Dispatch do
 
     expected = if delivery.kind == :recovery, do: :cleared, else: :active
 
-    if state && state.episode_id == delivery.episode_id && state.status == expected,
-      do: :ok,
-      else: {:error, :episode_obsolete}
+    cond do
+      is_nil(state) or state.episode_id != delivery.episode_id or state.status != expected ->
+        {:error, :episode_obsolete}
+
+      delivery.kind == :recovery ->
+        :ok
+
+      true ->
+        ConditionState.contact_allowed(state, policy, now)
+    end
   end
 
   defp persist_skip(delivery, status, reason) do

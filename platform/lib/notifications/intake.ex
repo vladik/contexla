@@ -74,10 +74,17 @@ defmodule Contexla.Platform.Notifications.Intake do
          %DateTime{} = queued_at
        ) do
     with {:ok, usage} <- Secrets.get_usage_for_slot("notification_recipient", id, "address"),
-         false <- DateTime.after?(usage.inserted_at, queued_at),
+         false <- DateTime.after?(usage.assigned_at || usage.inserted_at, queued_at),
          {_membership, destinations} <- Routing.destinations(group),
          {^id, revision, _} <- Enum.find(destinations, &(elem(&1, 0) == id)),
-         true <- revision == Routing.destination_revision("webhook_url", usage.secret_id, 1) do
+         true <-
+           revision ==
+             Routing.destination_revision(
+               "webhook_url",
+               usage.secret_id,
+               1,
+               usage.assignment_revision
+             ) do
       {%{"recipient_key" => id, "destination_revision" => revision}, group}
     else
       _ -> {nil, group}

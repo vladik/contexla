@@ -280,17 +280,14 @@ defmodule Contexla.Platform.Notifications.Decisions do
         not policy["opening"] ->
           "opening_disabled"
 
-        policy["severities"] != [] and event.content["severity"] not in policy["severities"] ->
-          "severity_filtered"
-
-        state.valid_until && not DateTime.after?(state.valid_until, now) ->
-          "stale_observation"
-
         destinations == [] ->
           "no_fresh_destination"
 
         true ->
-          nil
+          case ConditionState.contact_allowed(state, policy, now) do
+            :ok -> nil
+            {:error, reason} -> Atom.to_string(reason)
+          end
       end
 
     if reason do
@@ -392,6 +389,7 @@ defmodule Contexla.Platform.Notifications.Decisions do
         report_fingerprint: event.fingerprint,
         observed_at: event.occurred_at,
         valid_until: valid_until,
+        severity: payload["severity"],
         content: %{"message" => payload["content"], "routing_stamp" => event.routing_stamp}
       })
     )
@@ -422,7 +420,7 @@ defmodule Contexla.Platform.Notifications.Decisions do
     with %Event{} <- opening,
          {:ok, resource, group, policy, definition} <- Routing.current(opening, now),
          true <- current_activation?(resource, state.observed_at),
-         true <- is_nil(state.valid_until) or DateTime.after?(state.valid_until, now) do
+         :ok <- ConditionState.contact_allowed(state, policy, now) do
       plan_due(state, opening, resource, group, policy, definition, now)
     else
       _ -> update_due(state, nil)
@@ -578,9 +576,10 @@ defmodule Contexla.Platform.Notifications.Decisions do
           status: :suppressed,
           attempt_count: used,
           max_attempts: limit,
-          last_reason: "muted"
+          last_reason: reason
         }
-        when event.kind == :opening and used < limit ->
+        when event.kind == :opening and used < limit and
+               reason in ["muted", "stale_observation", "severity_filtered"] ->
           with {:ok, resumed} <-
                  Repo.update(Ecto.Changeset.change(existing, status: :pending, last_reason: nil)),
                {:ok, _} <-

@@ -66,7 +66,8 @@ defmodule Contexla.Applications.Sdk.Notification do
           required(:order) => pos_integer(),
           required(:status) => :active | :cleared | :invalidated,
           required(:observed_at) => DateTime.t(),
-          optional(:valid_until) => DateTime.t(),
+    optional(:valid_until) => DateTime.t(),
+          optional(:severity) => String.t(),
           optional(:reason) => String.t(),
           optional(:content) => content()
         }
@@ -121,6 +122,7 @@ defmodule Contexla.Applications.Sdk.Notification do
         order in 1..9_223_372_036_854_775_807 and
         status in [:active, :cleared, :invalidated] and utc?(at) and
         valid_until?(report[:valid_until], at) and valid_content? and
+        optional_identifier?(report[:severity]) and
         Map.keys(report) --
           [
             :id,
@@ -129,6 +131,7 @@ defmodule Contexla.Applications.Sdk.Notification do
             :status,
             :observed_at,
             :valid_until,
+            :severity,
             :reason,
             :content,
             :routing_stamp
