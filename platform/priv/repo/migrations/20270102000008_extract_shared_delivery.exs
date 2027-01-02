@@ -62,8 +62,8 @@ defmodule Contexla.Platform.Repo.Migrations.ExtractSharedDelivery do
                :destination_id,
                :destination_revision
              ],
-             where: "correlation_id IS NOT NULL AND purpose = 'opening'",
-             name: :deliveries_correlated_opening
+             where: "resource_type = 'notification_event' AND purpose = 'opening'",
+             name: :notification_deliveries_correlated_opening
            )
 
     create constraint(:deliveries, :notification_delivery_scope,

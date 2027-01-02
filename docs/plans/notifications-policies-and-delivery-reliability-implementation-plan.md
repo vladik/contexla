@@ -1,8 +1,8 @@
 # Contexla — Notifications Policies and Delivery Reliability Implementation Plan
 
 **Date:** January 1, 2027\
-**Revision:** 1.3\
-**Status:** Phase 1 review corrections verified. Phase 2 implementation and local verification recorded for independent review. Phase 3 has not started.\
+**Revision:** 1.4\
+**Status:** Phase 2 review corrections resolved. Phase 2B implemented and locally verified, pending independent review. Phase 3 has not started.\
 **Roadmap:** Priority 2 — Notifications\
 **Reviewed baseline:** `8397422` (repository cleanup), following the closed Agent and MCP plan at `726abdf`\
 **Repository destination:** `docs/plans/notifications-policies-and-delivery-reliability-implementation-plan.md`
@@ -219,11 +219,11 @@ Do this in small checkpoints. New code in owning Application packages and platfo
 
 **Acceptance:** an administrator can configure a group/test destination, choose default in an Application resource, change/override/mute a shared policy without muting other resources, see outcomes and retry a failed delivery. Application operator sees permitted controls; unauthorized mutations blocked server-side. No additional sidebar or app-specific notification configuration storage.
 
-### Phase 5 — Integrated acceptance and closure
+### Phase 5 — Integrated acceptance and release verification
 
 1. Run deterministic end-to-end acceptance matrix (Section 5) with local test SMTP/Swoosh and local controlled webhook receiver (verify signature and stable delivery ID; simulate failures). If real SMTP/email inbox or external receiver is configured/approved, perform minimal dev smoke tests, state delivered/accepted versus actual receipt; otherwise explicitly not verified. No production credentials or live customer data.
 2. Run target tests after each change; final gates: full platform `mix test`, `mix precommit`, `mix compile --warnings-as-errors` in supported setup, SDK/package tests and all four Applications compile/test/bundle as applicable. CLI/release smoke only as needed for changed migration/SDK/build path (zero-app host and curated separately registered packages). Validate clean install and upgrade on disposable DB from baseline, including pending legacy jobs and retained config/history; test restart with queued retries and reminder due. Reuse prior accepted release evidence only for truly unchanged components; document limits and exact commands. Do not run destructive production DB actions.
-3. Update authoritative docs (`docs/architecture/concepts.md`, glossary/package contracts, SDK generator docs, installation/operation docs where relevant); add ADR for centralized resource/policy and event/condition boundary. Document how to configure, inspect, test and retry; retention, policy defaults, migration compatibility, safe webhooks and self-hosted outage limitation. Close this plan with implementation/acceptance SHAs, evidence and outstanding deferred items, no next plan start.
+3. Update authoritative docs (`docs/architecture/concepts.md`, glossary/package contracts, SDK generator docs, installation/operation docs where relevant); add ADR for centralized resource/policy and event/condition boundary. Document how to configure, inspect, test and retry; retention, policy defaults, migration compatibility, safe webhooks and self-hosted outage limitation. Record this checkpoint's implementation and acceptance SHAs, evidence and deferred items. Close the plan after Phase 6 and its final acceptance gates.
 4. Report any remaining findings for independent review before claiming closure. Preserve closed Agent/MCP plan and regression gates; do not expand Notifications into Agent integration.
 
 **Acceptance:** no unreviewed blockers, all required local proof passed or explicit owner-approved limitation, clean commit scope and no unrelated generated artifacts; stop for independent review.
@@ -285,12 +285,14 @@ Do not adopt their full routing trees, alert/automation engines, template langua
 |---|---|---|---|
 | 0 — Baseline and contract | `8397422` source baseline, `3cc6a7e` contracts, `306aae9` amendment | Approved | Section 8 records the verified baseline, owner decisions and independent review amendments. |
 | 1 — Configuration and schema | `13c45a3`, reviewed at `b3d0da0`, corrections `9623b14` | Conditional findings resolved and verified | Section 9 records migration, compatibility and corrective coverage. |
-| 2 — Engine and delivery | `777f8ed` | Implemented and locally verified; pending independent review | Section 10 records engine, upgrade and acceptance evidence. |
+| 2 — Engine and delivery | `777f8ed`, reviewed at `0b838bb`, corrections `faf4ac0` | Conditional findings resolved and verified | Sections 10 and 11 record the engine evidence and regression reruns. |
+| 2B — Shared Delivery and Webhooks | `ae9bd64`, `6a44475`, `154bb35` | Implemented and locally verified; pending independent review | Section 11 records dual-owner transport, upgrade and regression evidence. |
 | 3A — Website Health | | Not started | |
 | 3B — Platform sources | | Not started | |
 | 3C — Remaining Applications | | Not started | |
 | 4 — UI | | Not started | |
-| 5 — Acceptance and closure | | Not started | |
+| 5 — Integrated acceptance and release verification | | Not started | |
+| 6 — Resource-agnostic Artifacts and final closure | | Not started | |
 
 **Final instruction to implementation agent:** follow the approved plan and root repository conventions. Start with Phase 0, publish actual baseline and decision gates, then implement in logical checkpoints. Do not expand scope, delete local unrelated data, or start the next roadmap plan. Report findings against acceptance criteria and stop for independent review. Never claim a test, live provider delivery, or production deployment was verified without evidence.
 
@@ -552,3 +554,34 @@ fan-out and require configuration review. Concrete producer handoffs,
 including the scheduling/Operation completion gap and real Uptime checks,
 remain Phase 3 work, with the UI and release matrix in later phases. Those
 requirements remain unverified. Stop for independent review before Phase 3.
+
+## 11. Phase 2B implementation and verification record
+
+Starting point `0b838bb`. The four Phase 2 corrections are in `faf4ac0`, the accepted plan amendment is `ae9bd64`, the extraction is `6a44475`, and the Webhooks cutover is `154bb35`. This verification checkpoint records the owner-specific opening constraint and the executable upgrade concurrency checks. [ADR 0029](../decisions/0029-shared-outbound-delivery.md) records the platform boundary.
+
+| Acceptance requirement | Evidence |
+|---|---|
+| One Application-agnostic Delivery engine | `Delivery.Engine` persists intent and ID-only Oban jobs in one transaction for both owners. It supplies claims, leases, bounded retry with jitter, interruption repair, attempt history, transport and audited redelivery. Explicit owner wiring registers Notifications and outbound Webhooks. The shared records have no Application or Instance ownership fields. |
+| Notification behavior and corrections preserved | The complete Notifications suite reran against shared tables and workers. It exercises the same Event/Condition ordering, policy gates, expiry and severity, reminder limits, suppression, active episode uniqueness, late acceptance, recovery and pruning. Local Swoosh and signed loopback receiving exercise actual transport boundaries. The standalone Notification upgrade proof reruns routing changes and A-to-B-to-A reassignment on independent PostgreSQL connections. |
+| Outbound Webhooks use Delivery end to end | Tests run actual Operations, fan-out, shared Oban workers and a loopback endpoint. They verify the event header, HMAC over the request bytes, stable delivery ID and unchanged payload fields. The timestamp is the originating completion time for new deliveries and the best recorded time for legacy rows. Known HTTP outcomes, safe diagnostics, unchanged body on retry, current signing credentials, obsolete-address suppression, and failed queue insertion with the Operation still succeeded are covered. |
+| Scoped history and redelivery | Notifications owns source-scope authorization and uses bounded keyset pages for the complete Group and per-delivery attempts. Webhooks scopes recent history and attempts to the requested Instance and endpoint, refreshes the account and preserves access for authorized operators. Redelivery starts a new audited cycle with the same ID and only an eligible failed, exhausted or uncertain delivery can start a cycle. Tests reject cross-Instance lookup, deactivated actors, a second concurrent manual cycle and reattempt of accepted work. |
+| Database integrity and retention | The in-place rename retains Notification delivery/attempt IDs, budget, claim fields and policy evidence. A generated Notification Event foreign key retains owner integrity, and a Notification-only unique index protects openings per episode and destination revision. Webhook intake validates the committed Run and endpoint and the database admits one delivery per Run, event type and endpoint. Owner eligibility rejects removed live destinations while retaining historic IDs. Unfinished deliveries and Notification recovery evidence survive retention. |
+| Legacy rollout | Run migrations `20270102000007` through `20270102000009` with every application node and queue processor stopped. New address assignments use a database-clock revision boundary. Existing Notification send workers have a forwarding path and original recipient-only jobs retain the guarded import. Migrated outbound Webhook jobs carry the original delivery ID and first cycle. Old fan-out jobs retain their original shape and are deduplicated against migrated records. Previously successful records stay accepted. Verified pending or known retryable attempts can continue. Unverifiable attempts are marked uncertain with no automatic replay. Unverifiable pending destinations are suppressed. |
+
+`webhook_deliveries_legacy` is a sanitized, temporary copy retained for upgrade review. The application has no runtime reader or writer for that table. The old delivery model supplies an aggregate count and the last recorded outcome. If the old queue shows a subsequent interrupted attempt, the migration records the known response and the later uncertainty separately. Earlier attempt details and historical per-attempt request bytes were never stored. A stopped pre-cutover backup is required for downgrade. The migrated ID and outcome remain visible in shared history even when the archive is later removed. Keep the forwarding workers during the compatibility window.
+
+### Reproduction and results
+
+| Command or scenario | Result |
+|---|---|
+| From `platform`, `mix test test/notifications test/webhooks_test.exs test/applications/services_security_test.exs test/identity_test.exs test/identity test/secrets test/secrets_test.exs test/scheduling test/audit_log_test.exs test/operations_test.exs test/operations` | 154 passed. Shared worker, authorization, SDK host, Secrets, AuditLog, Scheduling and Operation regressions included. |
+| From `applications/sdk`, `mix test` | 24 passed. The existing fake-host callback warnings remain. |
+| From `platform`, `mix compile --warnings-as-errors` | Passed with an isolated writable build path. A `mix run --no-start --no-compile` probe confirmed an empty configured Application package list and absence of the four concrete package modules. |
+| From `platform`, `mix test` | 855 passed, 7 S3-tagged exclusions and zero failures on a fresh disposable partition. Includes clean installation. |
+| From `platform`, `mix precommit` | Passed in an isolated source snapshot, 855 passed, 7 S3-tagged exclusions and zero failures. |
+| Webhooks upgrade from pre-Notifications and Phase 2 | With `MIX_ENV=test`, use separate fresh `MIX_TEST_PARTITION` values prefixed `_shared_delivery_upgrade`. From `platform`, run `mix ecto.create --quiet`, then `mix ecto.migrate --quiet --to 20270101140943` or `--to 20270102000006` respectively. Run `mix run --no-start ../scripts/verify-shared-delivery-upgrade.exs seed`, `mix ecto.migrate --quiet`, then `mix run --no-start ../scripts/verify-shared-delivery-upgrade.exs verify`. The script exercises actual PostgreSQL claims and real Oban drains against a signed loopback receiver. In each upgrade, five legacy webhook records and four originating Runs were preserved. Two automatic sends were accepted despite duplicate jobs and simultaneous drains. Uncertain work stayed silent until one of two concurrent manual requests started a single successful new cycle. The Phase 2 upgrade retained the original Notification delivery and attempt IDs. |
+| Notifications upgrade and process restart | With `MIX_ENV=test` and a fresh `MIX_TEST_PARTITION` prefixed `_notifications_phase1_upgrade`, run `mix ecto.create --quiet`, `mix ecto.migrate --quiet --to 20270101140943`, `mix run --no-start ../scripts/verify-notifications-phase1-upgrade.exs seed`, and `mix ecto.migrate --quiet`. Run the same proof with `verify`, `cutover`, `restart` and `concurrent` in order in separate Mix processes. Passed. The original retry was accepted after restart under the same ID, legacy credentials and assignments were preserved, and competing writers proved the destination revision boundary. |
+
+The platform suite emits existing test-only unused declaration and asynchronous SQL sandbox messages. Local Swoosh emits the fixture's missing from-address warning. The deliberate queue failure regression emits a sanitized enqueue warning. The production-mode compilation gate passed with warnings treated as errors. All database runs used disposable PostgreSQL partitions.
+
+**Limitations and deferrals.** External SMTP and receivers were outside local verification. Transport acceptance is the observed result. In-flight ambiguity can still cause an external duplicate. The originating Operation records its result before Webhook fan-out is enqueued. Queue failure leaves that Run truthful and returns/logs a safe failure. The crash window between those commits remains a producer handoff limitation for the Phase 3B reliability review. Phase 3 production integrations, Phase 4 UI acceptance, Phase 5 release verification, and Phase 6 Artifacts changes have not started. Stop for independent review of Phase 2B.

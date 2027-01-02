@@ -117,7 +117,7 @@ case System.argv() do
     for {type, legacy_status, count, http, job_state, job_attempt} <- [
           {:pending, "pending", 0, nil, "available", 0},
           {:retrying, "failed", 1, 503, "retryable", 1},
-          {:uncertain, "pending", 0, nil, "executing", 1},
+          {:uncertain, "failed", 1, 503, "executing", 2},
           {:accepted, "delivered", 1, 204, "completed", 1},
           {:duplicate, "pending", 0, nil, "available", 0}
         ] do
@@ -240,7 +240,7 @@ case System.argv() do
     for {kind, status, count} <- [
           {:pending, :pending, 0},
           {:retrying, :retrying, 1},
-          {:uncertain, :uncertain, 1},
+          {:uncertain, :uncertain, 2},
           {:accepted, :accepted, 1},
           {:duplicate, :suppressed, 0}
         ] do
@@ -266,7 +266,13 @@ case System.argv() do
     repaired = Engine.repair(Engine.now())
     true = Enum.all?(repaired, &match?({:ok, _}, &1))
 
-    %{failure: 0} = Oban.drain_queue(queue: :default, with_scheduled: true)
+    # Two jobs for the same delivery can survive a worker restart. Exercise
+    # independent Oban drains against the same durable delivery and cycle.
+    {:ok, _} = Engine.enqueue(ref.pending, 1)
+
+    1..2
+    |> Task.async_stream(fn _ -> Oban.drain_queue(queue: :default, with_scheduled: true) end)
+    |> Enum.each(fn {:ok, %{failure: 0}} -> :ok end)
 
     received =
       for _ <- 1..2 do
@@ -304,13 +310,46 @@ case System.argv() do
 
     %Attempt{outcome: :accepted, number: 2} = new
     %Attempt{outcome: :transient_failure, number: 1} = prior
+
+    {:ok, %{entries: [unknown, recorded]}} =
+      Webhooks.list_delivery_attempts(
+        ctx,
+        endpoint.application_instance_id,
+        endpoint.id,
+        ref.uncertain
+      )
+
+    %Attempt{outcome: :uncertain, number: 2, transport_status: nil} = unknown
+    %Attempt{outcome: :transient_failure, number: 1, transport_status: 503} = recorded
     4 = Repo.aggregate(Run, :count)
 
     sent = Oban.Worker.to_string(SendWorker)
     true = Repo.exists?(from j in Oban.Job, where: j.worker == ^sent and j.state == "completed")
 
+    decisions =
+      1..2
+      |> Task.async_stream(fn _ ->
+        Webhooks.redeliver(ctx, endpoint.application_instance_id, endpoint.id, ref.uncertain)
+      end)
+      |> Enum.map(fn {:ok, result} -> result end)
+
+    [{:ok, %Record{cycle: 2}}] = Enum.filter(decisions, &match?({:ok, _}, &1))
+    [{:error, :redelivery_unavailable}] = Enum.filter(decisions, &match?({:error, _}, &1))
+
+    %{failure: 0, success: 1} = Oban.drain_queue(queue: :default, with_scheduled: true)
+    uncertain_id = ref.uncertain
+
+    receive do
+      {:accepted, ^uncertain_id} -> :ok
+    after
+      2_000 -> raise "Missing explicitly authorized redelivery"
+    end
+
+    %Record{status: :accepted, attempt_count: 1, cycle: 2} = Repo.get!(Record, uncertain_id)
+    4 = Repo.aggregate(Run, :count)
+
     IO.puts(
-      "Preserved historical IDs. Two signed deliveries accepted through Oban. Duplicate and uncertain work stayed silent. Four Runs were preserved."
+      "Preserved historical IDs and four Runs. Oban accepted two signed automatic deliveries despite duplicate jobs. Uncertain work stayed silent until one of two concurrent manual requests was authorized and delivered."
     )
 
   _ ->

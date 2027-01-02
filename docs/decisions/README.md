@@ -45,6 +45,7 @@ Date: YYYY-MM-DD
 - [0025: Repository-shaped module namespaces](0025-repository-shaped-module-namespaces.md)
 - [0026: Standalone and Distributed deployment topologies](0026-standalone-distributed-topology.md)
 - [0027: Encrypted secret storage and credential consolidation](0027-encrypted-secret-storage.md)
+- [0029: Shared outbound Delivery](0029-shared-outbound-delivery.md)
 
 ## Superseded decisions
 

@@ -82,7 +82,10 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateOutboundWebhooksToDelivery do
       CASE WHEN eligible_destination THEN revision ELSE 'legacy_unverified' END,
       'webhook', operation_run_id, event_type, coalesce(attempted_at, inserted_at),
       new_status, 1, least(5, greatest(attempt_count, coalesce(job_attempt, 0))),
-      greatest(attempt_count, coalesce(job_attempt, 0)), response_status, 5,
+      greatest(attempt_count, coalesce(job_attempt, 0)),
+      CASE WHEN coalesce(job_attempt, 0) <= attempt_count OR new_status = 'accepted'
+        THEN response_status END,
+      5,
       '{"initial_seconds":30,"cap_seconds":900}'::jsonb,
       CASE WHEN new_status = 'retrying' THEN next_at END,
       CASE WHEN new_status = 'accepted' THEN coalesce(attempted_at, inserted_at) END,
@@ -101,18 +104,44 @@ defmodule Contexla.Platform.Repo.Migrations.MigrateOutboundWebhooksToDelivery do
     INSERT INTO delivery_attempts (
       id, delivery_id, cycle, number, origin, claimed_at, finished_at, outcome, transport_status, reason
     )
-    SELECT gen_random_uuid(), id, 1, attempt_count, 'automatic',
-      message_at, message_at,
+    SELECT gen_random_uuid(), d.id, 1, least(5, old.attempt_count), 'automatic',
+      d.message_at, d.message_at,
       CASE
-        WHEN status = 'accepted' THEN 'accepted'
-        WHEN status = 'uncertain' THEN 'uncertain'
-        WHEN last_transport_status IN (408, 429) OR last_transport_status BETWEEN 500 AND 599
+        WHEN old.status = 'delivered' THEN 'accepted'
+        WHEN old.response_status IS NULL THEN 'uncertain'
+        WHEN old.response_status IN (408, 429) OR old.response_status BETWEEN 500 AND 599
           THEN 'transient_failure'
         ELSE 'permanent_failure'
       END,
-      last_transport_status, last_reason
-    FROM deliveries
-    WHERE resource_type = 'webhook_event' AND attempt_count > 0
+      old.response_status,
+      CASE
+        WHEN old.status = 'delivered' THEN NULL
+        WHEN old.response_status IS NULL THEN 'legacy_transport_unknown'
+        WHEN old.response_status IN (408, 429) OR old.response_status BETWEEN 500 AND 599
+          THEN 'webhook_temporary_failure'
+        ELSE 'legacy_webhook_failed'
+      END
+    FROM webhook_deliveries old JOIN deliveries d ON old.id = d.id
+    WHERE d.resource_type = 'webhook_event' AND old.attempt_count > 0
+    """
+
+    execute """
+    WITH job_evidence AS (
+      SELECT args->>'delivery_id' AS id, max(attempted_at) AS attempted_at
+      FROM oban_jobs
+      WHERE worker = 'Contexla.Platform.Webhooks.DeliveryWorker'
+      GROUP BY args->>'delivery_id'
+    )
+    INSERT INTO delivery_attempts (
+      id, delivery_id, cycle, number, origin, claimed_at, finished_at, outcome, reason
+    )
+    SELECT gen_random_uuid(), d.id, 1, d.attempt_count, 'automatic',
+      coalesce(j.attempted_at, d.message_at), coalesce(j.attempted_at, d.message_at),
+      'uncertain', 'legacy_transport_unknown'
+    FROM webhook_deliveries old JOIN deliveries d ON old.id = d.id
+    LEFT JOIN job_evidence j ON j.id = d.id::text
+    WHERE d.resource_type = 'webhook_event' AND d.status = 'uncertain'
+      AND d.attempt_count > old.attempt_count
     """
 
     execute """
