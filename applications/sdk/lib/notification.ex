@@ -57,6 +57,7 @@ defmodule Contexla.Applications.Sdk.Notification do
           required(:classification) => :ordinary | :routine | :start,
           required(:occurred_at) => DateTime.t(),
           required(:content) => content(),
+          optional(:routing_stamp) => map(),
           optional(:severity) => String.t()
         }
   @type condition :: %{
@@ -89,7 +90,17 @@ defmodule Contexla.Applications.Sdk.Notification do
         classification in [:ordinary, :routine, :start] and utc?(occurred_at) and
         content?(content) and optional_identifier?(event[:severity]) and
         Map.keys(event) --
-          [:id, :type, :outcome, :classification, :occurred_at, :content, :severity] == []
+          [
+            :id,
+            :type,
+            :outcome,
+            :classification,
+            :occurred_at,
+            :content,
+            :severity,
+            :routing_stamp
+          ] == [] and
+        valid_stamp?(event[:routing_stamp])
 
     if valid?, do: :ok, else: {:error, :invalid_notification_event}
   end
@@ -111,7 +122,18 @@ defmodule Contexla.Applications.Sdk.Notification do
         status in [:active, :cleared, :invalidated] and utc?(at) and
         valid_until?(report[:valid_until], at) and valid_content? and
         Map.keys(report) --
-          [:id, :key, :order, :status, :observed_at, :valid_until, :reason, :content] == []
+          [
+            :id,
+            :key,
+            :order,
+            :status,
+            :observed_at,
+            :valid_until,
+            :reason,
+            :content,
+            :routing_stamp
+          ] == [] and
+        valid_stamp?(report[:routing_stamp])
 
     if valid?, do: :ok, else: {:error, :invalid_notification_condition}
   end
@@ -154,6 +176,26 @@ defmodule Contexla.Applications.Sdk.Notification do
   end
 
   defp bounded_links?(_links), do: false
+
+  defp valid_stamp?(nil), do: true
+
+  defp valid_stamp?(
+         %{
+           "resource" => id,
+           "routing" => revision,
+           "membership" => membership,
+           "captured_at" => captured_at,
+           "destinations" => destinations
+         } = stamp
+       )
+       when map_size(stamp) == 5 and is_map(destinations) and map_size(destinations) <= 1_000 do
+    bounded?(id) and is_integer(revision) and revision > 0 and
+      (is_nil(membership) or (is_integer(membership) and membership > 0)) and
+      bounded?(captured_at, 40) and
+      Enum.all?(destinations, fn {key, value} -> bounded?(key) and bounded?(value) end)
+  end
+
+  defp valid_stamp?(_stamp), do: false
 
   defp encoded_within?(value, limit) do
     case Jason.encode(value) do

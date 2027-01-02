@@ -22,10 +22,15 @@ defmodule Contexla.Platform.Notifications.Event do
     field :accepted_at, :utc_datetime_usec
     field :fingerprint, :binary
     field :content, :map
+
+    field :legacy_payload, Contexla.Platform.Secrets.EncryptedMap,
+      load_in_query: false,
+      redact: true
+
     field :routing_stamp, :map
 
     field :status, Ecto.Enum,
-      values: [:pending, :targeted, :suppressed, :coalesced, :rejected],
+      values: [:pending, :targeted, :suppressed, :coalesced, :rejected, :uncertain],
       default: :pending
 
     field :reason, :string

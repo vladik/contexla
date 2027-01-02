@@ -2,16 +2,18 @@ defmodule Contexla.Platform.Notifications do
   import Ecto.Query
   alias Contexla.Applications.Sdk.Notification
   alias Contexla.Platform.{AuditLog, Identity, Repo, Secrets}
-  alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Identity.UserContext
 
   alias Contexla.Platform.Notifications.{
     Configuration,
-    DeliveryWorker,
+    Dispatch,
     Group,
     Groups,
     Recipients,
-    Source
+    Source,
+    History,
+    Intake,
+    Routing
   }
 
   defdelegate list_policies(context), to: Configuration
@@ -53,7 +55,45 @@ defmodule Contexla.Platform.Notifications do
          do: Configuration.lifecycle(actor, identity, :retired)
   end
 
-  @doc "Validates a producer request. Durable intake is enabled at the Phase 2 cutover."
+  def capture_notification_routing(instance, source) do
+    with {:ok, _, identity} <- Source.application(instance, source, :report),
+         do: Routing.capture(identity)
+  end
+
+  defdelegate list_history(context, filters), to: History, as: :list
+  defdelegate get_history(context, id), to: History, as: :get
+
+  def redeliver(%UserContext{} = context, id) do
+    with {:ok, actor} <- admin(context),
+         {:ok, uuid} <- Ecto.UUID.cast(id),
+         do: Dispatch.redeliver(actor, uuid, Configuration.database_now())
+  end
+
+  def test_group(%UserContext{} = context, group_id, request_id) do
+    with {:ok, actor} <- admin(context),
+         {:ok, uuid} <- Ecto.UUID.cast(request_id) do
+      Repo.transact(fn ->
+        with {:ok, result} <-
+               Intake.routed(
+                 :test,
+                 group_id,
+                 %{
+                   subject: "Contexla notification test",
+                   body: "This is a test of the configured Notification Group.",
+                   metadata: %{}
+                 },
+                 uuid,
+                 %{actor_id: actor.user.id}
+               ),
+             {:ok, _} <-
+               record_mutation(actor, "notification_group.test", "notification_group", group_id) do
+          {:ok, result}
+        end
+      end)
+    end
+  end
+
+  @doc "Accepts a declared producer Event into durable processing."
   def publish_notification_event(instance, source, event) do
     with :ok <- Notification.validate_event(event),
          {:ok, _, identity} <- Source.application(instance, source, :report) do
@@ -63,7 +103,7 @@ defmodule Contexla.Platform.Notifications do
 
         class ->
           if class == Atom.to_string(event.classification),
-            do: {:error, :notifications_not_active},
+            do: Intake.submit(identity, :event, event),
             else: {:error, :event_classification_mismatch}
       end
     end
@@ -81,7 +121,7 @@ defmodule Contexla.Platform.Notifications do
           {:error, :condition_freshness_required}
 
         true ->
-          {:error, :notifications_not_active}
+          Intake.submit(identity, :report, report)
       end
     end
   end
@@ -334,22 +374,14 @@ defmodule Contexla.Platform.Notifications do
   def notify(nil, _subject, _body, _metadata), do: :ok
 
   def notify(group_id, subject, body, metadata) when is_binary(group_id) do
-    recipients = Recipients.list_for_group(group_id)
-
-    Enum.each(recipients, fn recipient ->
-      enqueue(recipient, subject, body, metadata)
-    end)
-
-    :ok
-  end
-
-  defp enqueue(recipient, subject, body, metadata) do
-    DeliveryWorker.new(%{
-      recipient_id: recipient.id,
-      subject: subject,
-      body: body,
-      metadata: metadata || %{}
-    })
-    |> Queue.enqueue()
+    case Intake.routed(
+           :legacy,
+           group_id,
+           %{subject: subject, body: body, metadata: metadata || %{}},
+           Ecto.UUID.generate()
+         ) do
+      {:ok, _} -> :ok
+      {:error, _} = error -> error
+    end
   end
 end

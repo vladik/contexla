@@ -234,6 +234,7 @@ defmodule Contexla.Platform.Applications.Services do
   defdelegate retire_notification_resource(instance, source), to: Notifications
   defdelegate publish_notification_event(instance, source, event), to: Notifications
   defdelegate report_notification_condition(instance, source, report), to: Notifications
+  defdelegate capture_notification_routing(instance, source), to: Notifications
 
   def list_connection_events(connection_id, opts) do
     ConnectionEvents.list_for_connection(connection_id, opts)

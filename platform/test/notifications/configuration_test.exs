@@ -192,7 +192,7 @@ defmodule Contexla.Platform.Test.Notifications.ConfigurationTest do
              Notifications.platform_assignment(ctx, source)
   end
 
-  test "checks owning package and current actor, with no intake before cutover",
+  test "checks owning package and current actor when accepting intent",
        %{ctx: ctx, group: group} do
     operator = user_fixture()
     first = create_instance(ctx)
@@ -209,7 +209,7 @@ defmodule Contexla.Platform.Test.Notifications.ConfigurationTest do
     assert {:error, :source_not_found} =
              Runtime.notification_assignment(%{supplied | application_version: "0.0.0"}, source)
 
-    assert {:error, :notifications_not_active} =
+    assert {:ok, %{state: :accepted}} =
              Runtime.publish_notification_event(supplied, source, %{
                id: "run-1",
                type: "test.completed",
@@ -219,7 +219,7 @@ defmodule Contexla.Platform.Test.Notifications.ConfigurationTest do
                content: %{subject: "Completed", body: "Result persisted."}
              })
 
-    assert {:error, :notifications_not_active} =
+    assert {:ok, %{state: :accepted}} =
              Runtime.report_notification_condition(%{supplied | actor_id: nil}, source, %{
                id: "report-1",
                key: "availability",
@@ -229,7 +229,7 @@ defmodule Contexla.Platform.Test.Notifications.ConfigurationTest do
                reason: "source_removed"
              })
 
-    refute Repo.exists?(Event)
+    assert Repo.aggregate(Event, :count) == 2
 
     assert {:ok, :inactive} =
              Runtime.deactivate_notification_resource(%{supplied | actor_id: nil}, source)

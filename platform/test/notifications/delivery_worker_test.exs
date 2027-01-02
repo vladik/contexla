@@ -18,7 +18,10 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
   end
 
   describe "resolve_signing_secret" do
-    test "legacy dispatch still enqueues its original job shape", %{ctx: ctx, group: group} do
+    test "new legacy calls stage durable intent and a queued old job imports once", %{
+      ctx: ctx,
+      group: group
+    } do
       {:ok, nil, recipient} =
         Notifications.add_recipient(ctx, group.id, %{
           "channel" => "email",
@@ -28,22 +31,38 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
       assert :ok =
                Notifications.notify(group.id, "Legacy subject", "Legacy body", %{fixture: true})
 
-      recipient_id = recipient.id
+      alias Contexla.Platform.Notifications.Event
+      assert [%Event{kind: :legacy, status: :pending, content: nil} = accepted] = Repo.all(Event)
 
-      assert %Oban.Job{
-               args: %{
-                 "recipient_id" => ^recipient_id,
-                 "subject" => "Legacy subject",
-                 "body" => "Legacy body",
-                 "metadata" => %{"fixture" => true}
-               }
-             } =
-               Repo.one(
-                 from j in Oban.Job,
-                   where:
-                     j.worker == "Contexla.Platform.Notifications.DeliveryWorker" and
-                       fragment("?->>'recipient_id'", j.args) == ^recipient_id
+      assert {:ok, %{event: %{content: nil, legacy_payload: nil}}} =
+               Notifications.get_history(ctx, accepted.id)
+
+      assert %{rows: [[ciphertext]]} =
+               Repo.query!(
+                 "SELECT legacy_payload FROM notification_events WHERE id = $1",
+                 [Ecto.UUID.dump!(accepted.id)]
                )
+
+      refute String.contains?(ciphertext, "Legacy body")
+      refute Repo.exists?(Oban.Job)
+
+      old_job =
+        DeliveryWorker.new(%{
+          "recipient_id" => recipient.id,
+          "subject" => "Old subject",
+          "body" => "Old body",
+          "metadata" => %{}
+        })
+        |> Contexla.Platform.Execution.Queue.enqueue()
+
+      assert {:ok, job} = old_job
+      assert :ok = DeliveryWorker.perform(%{job | attempt: 1})
+      assert :ok = DeliveryWorker.perform(%{job | attempt: 2})
+
+      assert %Event{status: :pending, source_snapshot: %{"destination_revision" => "email"}} =
+               Repo.get_by!(Event, occurrence_key: "legacy-delivery/#{job.id}")
+
+      assert Repo.aggregate(Event, :count) == 2
     end
 
     test "delivers without signing when no secret assigned", %{ctx: ctx, group: group} do
@@ -100,17 +119,23 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
 
       :ok = Secrets.disable(ctx, usage.secret_id)
 
-      # DeliveryWorker should return a credential resolution error (fail-closed)
-      args = %{
-        "recipient_id" => recipient.id,
-        "subject" => "Test",
-        "body" => "Body",
-        "metadata" => %{}
+      alias Contexla.Platform.Notifications.{
+        Configuration,
+        Decisions,
+        Delivery,
+        Event,
+        SendWorker
       }
 
-      job = %Oban.Job{args: args}
-      result = DeliveryWorker.perform(job)
-      assert {:error, {:credential_resolution_failed, :disabled}} = result
+      assert :ok = Notifications.notify(group.id, "Test", "Body", %{})
+      assert {:ok, _} = Decisions.process(Repo.one!(Event).id, Configuration.database_now())
+      delivery = Repo.one!(Delivery)
+
+      assert :ok =
+               SendWorker.perform(%Oban.Job{args: %{"delivery_id" => delivery.id, "cycle" => 1}})
+
+      assert %Delivery{status: :failed, last_reason: "invalid_credentials"} =
+               Repo.get!(Delivery, delivery.id)
     end
 
     test "remove_recipient cleans up Secrets usage", %{ctx: ctx, group: group} do

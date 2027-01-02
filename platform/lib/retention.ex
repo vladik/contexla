@@ -8,6 +8,7 @@ defmodule Contexla.Platform.Retention do
   alias Contexla.Platform.Connections.Event
   alias Contexla.Platform.Operations.Run
   alias Contexla.Platform.Webhooks.Delivery
+  alias Contexla.Platform.Notifications.History
 
   @impl true
   def perform(%Job{}) do
@@ -19,6 +20,7 @@ defmodule Contexla.Platform.Retention do
     prune(Delivery, :inserted_at, deliveries_days)
     prune(Event, :inserted_at, events_days)
 
+    {:ok, :pruned} = History.prune(deliveries_days, DateTime.utc_now())
     :ok
   end
 

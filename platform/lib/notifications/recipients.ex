@@ -13,7 +13,10 @@ defmodule Contexla.Platform.Notifications.Recipients do
 
   def insert(attrs) do
     Repo.transact(fn ->
-      with {:ok, recipient} <- %Recipient{} |> Recipient.changeset(attrs) |> Repo.insert() do
+      changeset = Recipient.changeset(%Recipient{}, attrs)
+
+      with :ok <- allow_addition(changeset),
+           {:ok, recipient} <- Repo.insert(changeset) do
         bump_membership(recipient.group_id)
         {:ok, recipient}
       end
@@ -33,11 +36,28 @@ defmodule Contexla.Platform.Notifications.Recipients do
 
   def delete(%Recipient{} = recipient) do
     Repo.transact(fn ->
+      lock_group(recipient.group_id)
+
       with {:ok, deleted} <- Repo.delete(recipient) do
         bump_membership(deleted.group_id)
         {:ok, deleted}
       end
     end)
+  end
+
+  defp allow_addition(%Ecto.Changeset{valid?: false}), do: :ok
+
+  defp allow_addition(changeset) do
+    group = Ecto.Changeset.get_field(changeset, :group_id)
+
+    if lock_group(group) &&
+         Repo.aggregate(from(r in Recipient, where: r.group_id == ^group), :count) >= 1_000,
+       do: {:error, :recipient_limit},
+       else: :ok
+  end
+
+  defp lock_group(group_id) do
+    Repo.one(from g in Group, where: g.id == ^group_id, lock: "FOR NO KEY UPDATE")
   end
 
   defp bump_membership(group_id) do

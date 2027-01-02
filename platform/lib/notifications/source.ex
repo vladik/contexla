@@ -30,6 +30,7 @@ defmodule Contexla.Platform.Notifications.Source do
          owner_key: stored.application_id,
          source_type: type,
          source_id: id,
+         application_version: stored.application_version,
          instance_id: stored.id,
          target_instance_id: nil,
          capabilities: capabilities

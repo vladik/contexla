@@ -6,7 +6,7 @@ defmodule Contexla.Platform.Notifications.Configuration do
 
   alias Contexla.Platform.{AuditLog, Identity, Repo}
   alias Contexla.Platform.Identity.UserContext
-  alias Contexla.Platform.Notifications.{Group, Policy, Resource}
+  alias Contexla.Platform.Notifications.{ConditionState, Delivery, Event, Group, Policy, Resource}
 
   def list_policies(%UserContext{} = context) do
     with {:ok, _actor} <- Identity.refresh_user_context(context) do
@@ -24,6 +24,7 @@ defmodule Contexla.Platform.Notifications.Configuration do
              :ok <- validate_dependents(policy, settings),
              {:ok, saved} <- persist_policy(policy, changeset),
              {:ok, _} <- audit(actor, "notification_policy.saved", saved) do
+          reschedule_reminders(:policy_id, saved.id)
           {:ok, saved}
         end
       end)
@@ -81,10 +82,51 @@ defmodule Contexla.Platform.Notifications.Configuration do
              {:ok, changeset} <- assignment_changes(resource, source, policy, attrs),
              {:ok, saved} <- Repo.update(changeset),
              {:ok, _} <- audit(actor, "notification_resource.saved", saved) do
+          if get_change(changeset, :overrides) || get_change(changeset, :policy_id) do
+            reschedule_reminders(:id, saved.id)
+          end
+
           present(saved, policy, source.capabilities)
         end
       end)
     end
+  end
+
+  # Recompute future due times. An assignment edit never processes a report.
+  defp reschedule_reminders(field, id) do
+    query =
+      from s in ConditionState,
+        join: r in Resource,
+        on: s.resource_id == r.id,
+        join: p in Policy,
+        on: p.id == r.policy_id,
+        where: field(r, ^field) == ^id and s.status == :active and r.status == :active,
+        update: [
+          set: [
+            due_at:
+              fragment(
+                """
+                CASE
+                  WHEN (?->>'muted_until')::timestamptz > clock_timestamp()
+                    THEN (?->>'muted_until')::timestamptz AT TIME ZONE 'UTC'
+                  WHEN COALESCE((?->>'reminders_enabled')::boolean, (?->>'reminders_enabled')::boolean, false)
+                    THEN (clock_timestamp() AT TIME ZONE 'UTC') +
+                      COALESCE((?->>'reminder_interval_seconds')::integer,
+                               (?->>'reminder_interval_seconds')::integer, 14400) * interval '1 second'
+                  ELSE NULL
+                END
+                """,
+                r.overrides,
+                r.overrides,
+                r.overrides,
+                p.settings,
+                r.overrides,
+                p.settings
+              )
+          ]
+        ]
+
+    Repo.update_all(query, [])
   end
 
   def lifecycle(actor, source, status) when status in [:active, :inactive, :retired] do
@@ -119,10 +161,25 @@ defmodule Contexla.Platform.Notifications.Configuration do
                    )
                  ),
                {:ok, _} <- audit(actor, "notification_resource.#{status}", saved) do
+            if status != :active, do: cancel_resource_work(resource.id)
             {:ok, status}
           end
       end
     end)
+  end
+
+  defp cancel_resource_work(id) do
+    from(s in ConditionState, where: s.resource_id == ^id and s.status == :active)
+    |> Repo.update_all(set: [status: :invalidated, due_at: nil])
+
+    events = from e in Event, where: e.resource_id == ^id, select: e.id
+
+    from(d in Delivery,
+      where: d.event_id in subquery(events) and d.status in [:pending, :retrying]
+    )
+    |> Repo.update_all(
+      set: [status: :suppressed, last_reason: "source_unavailable", next_attempt_at: nil]
+    )
   end
 
   # The caller holds the Group lock and deletes the Group in this transaction.

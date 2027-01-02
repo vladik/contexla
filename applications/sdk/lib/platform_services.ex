@@ -113,6 +113,7 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
                       retire_notification_resource: 2,
                       publish_notification_event: 3,
                       report_notification_condition: 3,
+                      capture_notification_routing: 2,
                       list_connection_events: 2,
                       connection_summary: 1,
                       connector_schema: 1,
@@ -158,10 +159,12 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
               subject :: String.t(),
               body :: String.t(),
               metadata :: map()
-            ) :: :ok
+            ) :: :ok | {:error, term()}
 
   @callback notification_assignment(Instance.t(), Notification.source()) ::
               {:ok, map()} | {:error, term()}
+  @callback capture_notification_routing(Instance.t(), Notification.source()) ::
+              {:ok, map() | :unconfigured} | {:error, term()}
   @callback put_notification_assignment(Instance.t(), Notification.source(), map()) ::
               {:ok, map()} | {:error, term()}
   @callback deactivate_notification_resource(Instance.t(), Notification.source()) ::

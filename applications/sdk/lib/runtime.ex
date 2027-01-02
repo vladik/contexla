@@ -391,7 +391,7 @@ defmodule Contexla.Applications.Sdk.Runtime do
 
   Call from a `Task.start` if you do not need the return value on the critical path.
   """
-  @spec notify(binary() | nil, String.t(), String.t(), map()) :: :ok
+  @spec notify(binary() | nil, String.t(), String.t(), map()) :: :ok | {:error, term()}
   def notify(group_id, subject, body, metadata \\ %{})
   def notify(nil, _subject, _body, _metadata), do: :ok
 
@@ -401,6 +401,10 @@ defmodule Contexla.Applications.Sdk.Runtime do
   @doc "Returns the safe settings for an authorized resource of this Application Instance."
   def notification_assignment(instance, source),
     do: notification_service(:notification_assignment, [instance, source])
+
+  @doc "Captures the committed routing stamp before an authoritative observation begins."
+  def capture_notification_routing(instance, source),
+    do: notification_service(:capture_notification_routing, [instance, source])
 
   @doc "Updates the resource assignment. When supplied, overrides replace the prior sparse map."
   def put_notification_assignment(instance, source, attrs),

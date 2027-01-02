@@ -6,6 +6,7 @@ defmodule Contexla.Platform.Notifications.Delivery do
 
   schema "notification_deliveries" do
     belongs_to :event, Contexla.Platform.Notifications.Event
+    has_many :attempts, Contexla.Platform.Notifications.DeliveryAttempt
     belongs_to :recipient, Contexla.Platform.Notifications.Recipient
     field :recipient_key, :binary_id
     field :destination_revision, :string
@@ -27,6 +28,7 @@ defmodule Contexla.Platform.Notifications.Delivery do
       default: :pending
 
     field :cycle, :integer, default: 1
+    belongs_to :manual_actor, Contexla.Platform.Identity.User
     field :attempt_count, :integer, default: 0
     field :max_attempts, :integer
     field :retry_snapshot, :map
