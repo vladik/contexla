@@ -1,18 +1,23 @@
-defmodule Contexla.Platform.Notifications.Delivery do
+defmodule Contexla.Platform.Delivery.Record do
   use Ecto.Schema
+  import Ecto.Query
+
+  @type t :: %__MODULE__{}
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "notification_deliveries" do
-    belongs_to :event, Contexla.Platform.Notifications.Event
-    has_many :attempts, Contexla.Platform.Notifications.DeliveryAttempt
-    belongs_to :recipient, Contexla.Platform.Notifications.Recipient
-    field :recipient_key, :binary_id
+  schema "deliveries" do
+    field :resource_type, :string
+    field :resource_id, :binary_id
+    field :destination_type, :string
+    field :destination_id, :binary_id
     field :destination_revision, :string
     field :destination_label, :string
-    field :episode_id, :binary_id
-    field :kind, Ecto.Enum, values: [:event, :opening, :recovery, :reminder, :legacy, :test]
+    field :correlation_id, :binary_id
+    field :purpose, :string
+
+    has_many :attempts, Contexla.Platform.Delivery.Attempt, foreign_key: :delivery_id
 
     field :status, Ecto.Enum,
       values: [
@@ -39,4 +44,6 @@ defmodule Contexla.Platform.Notifications.Delivery do
     field :last_reason, :string
     timestamps(type: :utc_datetime_usec)
   end
+
+  def for_resource(type), do: from(d in __MODULE__, where: d.resource_type == ^type)
 end

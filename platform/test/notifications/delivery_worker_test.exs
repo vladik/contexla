@@ -3,6 +3,8 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
+  alias Contexla.Platform.Delivery.Record, as: Delivery
+  alias Contexla.Platform.Delivery.SendWorker
   alias Contexla.Platform.{Secrets}
   alias Contexla.Platform.Notifications
   alias Contexla.Platform.Notifications.{DeliveryWorker, Recipients}
@@ -122,9 +124,7 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
       alias Contexla.Platform.Notifications.{
         Configuration,
         Decisions,
-        Delivery,
-        Event,
-        SendWorker
+        Event
       }
 
       assert :ok = Notifications.notify(group.id, "Test", "Body", %{})

@@ -1,4 +1,4 @@
-defmodule Contexla.Platform.Notifications.Notifier do
+defmodule Contexla.Platform.Delivery.Transport do
   require Logger
 
   import Swoosh.Email
@@ -6,10 +6,10 @@ defmodule Contexla.Platform.Notifications.Notifier do
   alias Contexla.Platform.Mailer
   alias Contexla.Platform.System
 
-  def deliver_durable(channel, address, content, secret, id) do
-    case channel do
-      "email" -> send_email(address, content, id)
-      "webhook_url" -> send_webhook(address, content, secret, id)
+  def execute(request, id) do
+    case request do
+      {:email, address, content} -> send_email(address, content, id)
+      {:signed_http, url, body, secret, headers} -> send_webhook(url, body, secret, id, headers)
     end
   rescue
     _ -> {:uncertain, :transport_exception, nil}
@@ -58,17 +58,15 @@ defmodule Contexla.Platform.Notifications.Notifier do
     end)
   end
 
-  defp send_webhook(url, content, secret, id) do
+  defp send_webhook(url, content, secret, id, extra_headers) do
     with {:ok, %URI{scheme: scheme, host: host, userinfo: nil, fragment: nil}}
          when scheme in ["http", "https"] and is_binary(host) <- URI.new(url),
          true <- is_binary(secret),
-         payload =
-           Jason.encode!(
-             Map.take(content, ["subject", "body"])
-             |> Map.put("metadata", content["metadata"] || %{})
-           ),
+         payload = Jason.encode!(content),
          {:ok, signature} <- build_signature_headers(payload, secret) do
-      headers = [{"content-type", "application/json"}, {"x-contexla-delivery-id", id} | signature]
+      headers =
+        [{"content-type", "application/json"}, {"x-contexla-delivery-id", id}] ++
+          extra_headers ++ signature
 
       Finch.build(:post, url, headers, payload)
       |> Finch.stream_while(

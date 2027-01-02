@@ -4,6 +4,7 @@
 import Ecto.Query
 
 alias Contexla.Platform.{Identity, Repo, Secrets}
+alias Contexla.Platform.Delivery.{Attempt, Record, SendWorker}
 alias Contexla.Platform.Applications.Instance
 alias Contexla.Platform.Connections.{Connection, Subscription}
 alias Contexla.Platform.Identity.UserContext
@@ -13,12 +14,9 @@ alias Contexla.Platform.Scheduling.Operation
 alias Contexla.Platform.Notifications.{
   Configuration,
   Decisions,
-  Delivery,
-  DeliveryAttempt,
   Event,
   Intake,
-  Routing,
-  SendWorker
+  Routing
 }
 
 defmodule NotificationUpgradeReceiver do
@@ -182,7 +180,7 @@ case System.argv() do
     ] = Repo.all(Oban.Job)
 
     0 = Repo.aggregate(Contexla.Platform.Notifications.Event, :count)
-    0 = Repo.aggregate(Contexla.Platform.Notifications.Delivery, :count)
+    0 = Repo.aggregate(Record, :count)
 
     IO.puts(
       "Verified four staged assignments, untouched legacy writers, Secrets and pending job. Zero new intents or deliveries."
@@ -214,15 +212,15 @@ case System.argv() do
 
     true = Enum.any?(results, &match?({:ok, :already_processed}, &1))
     true = Enum.any?(results, &match?({:ok, %Event{status: :targeted}}, &1))
-    [%Delivery{} = delivery] = Repo.all(Delivery)
+    [%Record{} = delivery] = Repo.all(Record)
     %{failure: 1} = Oban.drain_queue(queue: :default)
-    %Delivery{status: :retrying, attempt_count: 1} = Repo.get!(Delivery, delivery.id)
+    %Record{status: :retrying, attempt_count: 1} = Repo.get!(Record, delivery.id)
 
     true =
       Repo.exists?(
         from j in Oban.Job,
           where:
-            j.worker == "Contexla.Platform.Notifications.SendWorker" and j.state == "retryable"
+            j.worker == "Contexla.Platform.Delivery.SendWorker" and j.state == "retryable"
       )
 
     IO.puts(
@@ -231,7 +229,7 @@ case System.argv() do
 
   ["restart"] ->
     start_workers.(204)
-    [%Delivery{status: :retrying, attempt_count: 1} = delivery] = Repo.all(Delivery)
+    [%Record{status: :retrying, attempt_count: 1} = delivery] = Repo.all(Record)
     old_id = delivery.id
     before = DateTime.add(Configuration.database_now(), -1, :second)
     Repo.update!(Ecto.Changeset.change(delivery, next_attempt_at: before))
@@ -242,10 +240,10 @@ case System.argv() do
     )
 
     %{success: 1} = Oban.drain_queue(queue: :default, with_scheduled: true)
-    [%Delivery{id: ^old_id, status: :accepted, attempt_count: 2}] = Repo.all(Delivery)
+    [%Record{id: ^old_id, status: :accepted, attempt_count: 2}] = Repo.all(Record)
 
     [:accepted, :transient_failure] =
-      Repo.all(from a in DeliveryAttempt, select: a.outcome) |> Enum.sort()
+      Repo.all(from a in Attempt, select: a.outcome) |> Enum.sort()
 
     IO.puts(
       "After process restart, Oban delivered the queued retry under the original key and retained both attempts."
@@ -310,7 +308,7 @@ case System.argv() do
     {:ok, :added} = Task.await(edit)
     {:ok, %{intent_id: id}} = Intake.submit(identity, :report, report)
     {:ok, _} = Decisions.process(id, Configuration.database_now())
-    0 = Repo.aggregate(from(d in Delivery, where: d.kind == :opening), :count)
+    0 = Repo.aggregate(from(d in Record, where: d.purpose == "opening"), :count)
 
     {:ok, stamp} = Routing.capture(identity)
 
@@ -329,7 +327,7 @@ case System.argv() do
 
     [{:ok, %{intent_id: accepted}}] = Enum.reject(outcomes, &(&1 == {:ok, :duplicate}))
     {:ok, _} = Decisions.process(accepted, Configuration.database_now())
-    2 = Repo.aggregate(from(d in Delivery, where: d.kind == :opening), :count)
+    2 = Repo.aggregate(from(d in Record, where: d.purpose == "opening"), :count)
 
     IO.puts(
       "Independent PostgreSQL connections proved duplicate intake and post-commit routing freshness."

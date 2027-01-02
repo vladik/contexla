@@ -14,7 +14,6 @@ defmodule Contexla.Platform.Secrets.Usages do
       secret_id: secret_id,
       assignment_revision: Ecto.UUID.generate(),
       assigned_at: DateTime.utc_now(),
-      resource_type: resource_type,
       resource_id: resource_id,
       slot: slot,
       created_by_user_id: ctx.user.id

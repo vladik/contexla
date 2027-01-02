@@ -3,6 +3,10 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
 
   import Contexla.Platform.Test.Support.Fixtures.AccountsFixtures
 
+  alias Contexla.Platform.Delivery.Engine
+  alias Contexla.Platform.Delivery.Record, as: Delivery
+  alias Contexla.Platform.Delivery.Attempt, as: DeliveryAttempt
+  alias Contexla.Platform.Delivery.SendWorker
   alias Contexla.Applications.Sdk.{Instance, Runtime}
   alias Contexla.Platform.{Applications, Notifications, Secrets}
 
@@ -10,12 +14,9 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     ConditionState,
     Configuration,
     Decisions,
-    Delivery,
-    DeliveryAttempt,
     Dispatch,
     Event,
-    History,
-    SendWorker
+    History
   }
 
   defmodule Receiver do
@@ -77,7 +78,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     assert [delivery] = Repo.all(Delivery)
     assert [%Oban.Job{args: %{"delivery_id" => id}}] = Repo.all(Oban.Job)
     assert delivery.id == id
-    assert {:ok, :already_processed} = Decisions.process(delivery.event_id, now())
+    assert {:ok, :already_processed} = Decisions.process(delivery.resource_id, now())
 
     assert {:ok, %{intent_id: routine}} =
              publish(fixture, %{
@@ -90,10 +91,10 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
 
     Repo.update!(change(delivery, status: :accepted))
     assert {:ok, :pruned} = History.prune(1, DateTime.add(now(), 2, :day))
-    assert %Event{content: nil} = Repo.get!(Event, delivery.event_id)
+    assert %Event{content: nil} = Repo.get!(Event, delivery.resource_id)
     assert {:ok, :duplicate} = publish(fixture, payload)
     assert {:ok, :pruned} = History.prune(1, DateTime.add(now(), 9, :day))
-    refute Repo.get(Event, delivery.event_id)
+    refute Repo.get(Event, delivery.resource_id)
 
     assert {:error, :expired_notification} =
              publish(fixture, %{payload | occurred_at: DateTime.add(now(), -8, :day)})
@@ -107,7 +108,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     first = email(fixture, "first@example.com")
     opening = report(fixture, 1, :active)
     process_report(fixture, opening)
-    assert [%Delivery{recipient_key: id, status: :pending}] = Repo.all(Delivery)
+    assert [%Delivery{destination_id: id, status: :pending}] = Repo.all(Delivery)
     assert id == first.id
 
     delayed = report(fixture, 2, :active)
@@ -116,7 +117,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     assert Repo.aggregate(Delivery, :count) == 1
     process_report(fixture, report(fixture, 3, :active))
     assert Repo.aggregate(Delivery, :count) == 2
-    assert Repo.exists?(from d in Delivery, where: d.recipient_key == ^second.id)
+    assert Repo.exists?(from d in Delivery, where: d.destination_id == ^second.id)
     process_report(fixture, report(fixture, 4, :active))
     assert Repo.aggregate(Delivery, :count) == 2
 
@@ -134,20 +135,20 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     email(fixture, "first@example.com")
     process_report(fixture, report(fixture, 1, :active))
     [opening] = Repo.all(Delivery)
-    assert {:ok, {claim, attempt}} = Dispatch.claim(opening.id, opening.cycle, now())
+    assert {:ok, {claim, attempt}} = Engine.claim(Dispatch, opening.id, opening.cycle, now())
 
     process_report(fixture, report(fixture, 2, :cleared))
     assert Repo.aggregate(Delivery, :count) == 1
-    assert :ok = Dispatch.finish(claim, attempt, {:accepted, nil, 204}, now(), 10)
-    assert :ok = Dispatch.finish(claim, attempt, {:accepted, nil, 204}, now(), 10)
-    assert Repo.aggregate(from(d in Delivery, where: d.kind == :recovery), :count) == 1
+    assert :ok = Engine.finish(Dispatch, claim, attempt, {:accepted, nil, 204}, now(), 10)
+    assert :ok = Engine.finish(Dispatch, claim, attempt, {:accepted, nil, 204}, now(), 10)
+    assert Repo.aggregate(from(d in Delivery, where: d.purpose == "recovery"), :count) == 1
 
     process_report(fixture, report(fixture, 3, :active))
-    second = Repo.one!(from d in Delivery, where: d.kind == :opening and d.id != ^opening.id)
-    assert {:ok, {claim, attempt}} = Dispatch.claim(second.id, second.cycle, now())
+    second = Repo.one!(from d in Delivery, where: d.purpose == "opening" and d.id != ^opening.id)
+    assert {:ok, {claim, attempt}} = Engine.claim(Dispatch, second.id, second.cycle, now())
     process_report(fixture, report(fixture, 4, :invalidated))
-    assert :ok = Dispatch.finish(claim, attempt, {:accepted, nil, 204}, now(), 10)
-    assert Repo.aggregate(from(d in Delivery, where: d.kind == :recovery), :count) == 1
+    assert :ok = Engine.finish(Dispatch, claim, attempt, {:accepted, nil, 204}, now(), 10)
+    assert Repo.aggregate(from(d in Delivery, where: d.purpose == "recovery"), :count) == 1
     assert %ConditionState{status: :invalidated} = Repo.one(ConditionState)
   end
 
@@ -163,17 +164,31 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     process_report(fixture, report(fixture, 1, :active))
     delivery = Repo.one!(Delivery)
 
-    assert {:ok, {claim, first_attempt}} = Dispatch.claim(delivery.id, 1, now())
-    assert {:ok, :skip} = Dispatch.claim(delivery.id, 1, now())
+    assert {:ok, {claim, first_attempt}} = Engine.claim(Dispatch, delivery.id, 1, now())
+    assert {:ok, :skip} = Engine.claim(Dispatch, delivery.id, 1, now())
 
-    assert {:error, :notification_transient_failure} =
-             Dispatch.finish(claim, first_attempt, {:transient_failure, :fixture, 429}, now(), 1)
+    assert {:error, :delivery_transient_failure} =
+             Engine.finish(
+               Dispatch,
+               claim,
+               first_attempt,
+               {:transient_failure, :fixture, 429},
+               now(),
+               1
+             )
 
     due = Repo.get!(Delivery, delivery.id).next_attempt_at
-    assert {:ok, {claim, second_attempt}} = Dispatch.claim(delivery.id, 1, due)
+    assert {:ok, {claim, second_attempt}} = Engine.claim(Dispatch, delivery.id, 1, due)
 
     assert :ok =
-             Dispatch.finish(claim, second_attempt, {:transient_failure, :fixture, 503}, due, 1)
+             Engine.finish(
+               Dispatch,
+               claim,
+               second_attempt,
+               {:transient_failure, :fixture, 503},
+               due,
+               1
+             )
 
     process_report(fixture, report(fixture, 2, :active))
     assert %Delivery{status: :exhausted, attempt_count: 2, cycle: 1} = Repo.one(Delivery)
@@ -199,10 +214,14 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
 
     process_report(fixture, report(fixture, 1, :active))
     delivery = Repo.one!(Delivery)
-    assert {:ok, {claim, attempt}} = Dispatch.claim(delivery.id, 1, now())
+    assert {:ok, {claim, attempt}} = Engine.claim(Dispatch, delivery.id, 1, now())
 
     assert {:ok, :done} =
-             Dispatch.recover(delivery.id, DateTime.add(claim.claim_expires_at, 1, :second))
+             Engine.recover(
+               Dispatch,
+               delivery.id,
+               DateTime.add(claim.claim_expires_at, 1, :second)
+             )
 
     assert %DeliveryAttempt{outcome: :uncertain, reason: "expired_claim"} =
              Repo.get!(DeliveryAttempt, attempt.id)
@@ -215,18 +234,21 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     email(fixture, "stable@example.com")
     process_report(fixture, report(fixture, 1, :active))
     original = Repo.one!(Delivery)
-    assert {:ok, {claim, first}} = Dispatch.claim(original.id, 1, now())
+    assert {:ok, {claim, first}} = Engine.claim(Dispatch, original.id, 1, now())
     process_report(fixture, report(fixture, 2, :active))
     assert [%Delivery{id: id, status: :processing, attempt_count: 1}] = Repo.all(Delivery)
     assert id == original.id
 
-    assert {:error, :notification_transient_failure} =
-             Dispatch.finish(claim, first, {:transient_failure, :fixture, 503}, now(), 0)
+    assert {:error, :delivery_transient_failure} =
+             Engine.finish(Dispatch, claim, first, {:transient_failure, :fixture, 503}, now(), 0)
 
     process_report(fixture, report(fixture, 3, :active))
     assert [%Delivery{id: ^id, status: :retrying, next_attempt_at: due}] = Repo.all(Delivery)
-    assert {:ok, {claim, second}} = Dispatch.claim(id, 1, due)
-    assert :ok = Dispatch.finish(claim, second, {:permanent_failure, :fixture, 403}, due, 0)
+    assert {:ok, {claim, second}} = Engine.claim(Dispatch, id, 1, due)
+
+    assert :ok =
+             Engine.finish(Dispatch, claim, second, {:permanent_failure, :fixture, 403}, due, 0)
+
     process_report(fixture, report(fixture, 4, :active))
     assert [%Delivery{id: ^id, status: :failed, attempt_count: 2}] = Repo.all(Delivery)
     assert {:ok, :pruned} = History.prune(1, DateTime.add(now(), 45, :day))
@@ -259,7 +281,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     assert {:ok, _} = Decisions.process(event_id, now())
     delivery = Repo.one!(Delivery)
     job = %Oban.Job{args: %{"delivery_id" => delivery.id, "cycle" => 1}}
-    assert {:error, :notification_transient_failure} = SendWorker.perform(job)
+    assert {:error, :delivery_transient_failure} = SendWorker.perform(job)
     assert_receive {:webhook, headers, _}, 2_000
 
     assert {"x-contexla-delivery-id", delivery_id} =
@@ -301,7 +323,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
 
     assert {:ok, %{intent_id: next}} = publish(fixture, occurrence("next"))
     assert {:ok, _} = Decisions.process(next, now())
-    target = Repo.get_by!(Delivery, event_id: next)
+    target = Repo.get_by!(Delivery, resource_id: next)
 
     assert {:ok, _} =
              Secrets.replace_for_slot(
@@ -339,10 +361,11 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     assert [opening] = Repo.all(Delivery)
 
     assert {:ok, {claim, attempt}} =
-             Dispatch.claim(opening.id, 1, DateTime.add(deadline, 1, :second))
+             Engine.claim(Dispatch, opening.id, 1, DateTime.add(deadline, 1, :second))
 
     assert :ok =
-             Dispatch.finish(
+             Engine.finish(
+               Dispatch,
                claim,
                attempt,
                {:accepted, nil, nil},
@@ -352,7 +375,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
 
     assert {:ok, _} = Decisions.due(state.id, DateTime.add(deadline, 3, :hour))
     assert {:ok, :not_due} = Decisions.due(state.id, DateTime.add(deadline, 4, :hour))
-    assert Repo.aggregate(from(d in Delivery, where: d.kind == :reminder), :count) == 1
+    assert Repo.aggregate(from(d in Delivery, where: d.purpose == "reminder"), :count) == 1
   end
 
   test "initial clear is silent and an invalidated key does not change another episode",
@@ -383,7 +406,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     first = email(fixture, "original@example.com")
     process_report(fixture, report(fixture, 1, :active))
     opening = Repo.one!(Delivery)
-    assert opening.recipient_key == first.id
+    assert opening.destination_id == first.id
 
     delayed = report(fixture, 2, :active)
     {:ok, replacement} = Notifications.create_group(fixture.ctx, %{"name" => "Replacement group"})
@@ -396,9 +419,9 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
 
     process_report(fixture, delayed)
     assert Repo.aggregate(Delivery, :count) == 1
-    assert {:ok, :skip} = Dispatch.claim(opening.id, 1, now())
+    assert {:ok, :skip} = Engine.claim(Dispatch, opening.id, 1, now())
     process_report(fixture, report(fixture, 3, :active))
-    assert %Delivery{status: :pending} = Repo.get_by!(Delivery, recipient_key: second.id)
+    assert %Delivery{status: :pending} = Repo.get_by!(Delivery, destination_id: second.id)
   end
 
   test "Swoosh receives separate persisted deliveries and history remains scoped", fixture do
@@ -417,7 +440,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     assert {:ok, _} = Decisions.process(id, now())
 
     for key <- [first.id, second.id] do
-      delivery = Repo.get_by!(Delivery, recipient_key: key)
+      delivery = Repo.get_by!(Delivery, destination_id: key)
 
       assert :ok =
                SendWorker.perform(%Oban.Job{args: %{"delivery_id" => delivery.id, "cycle" => 1}})
@@ -462,10 +485,10 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     assert {:ok, :stale} =
              Runtime.report_notification_condition(fixture.producer, fixture.source, pre_boundary)
 
-    assert {:ok, :skip} = Dispatch.claim(old.id, 1, now())
+    assert {:ok, :skip} = Engine.claim(Dispatch, old.id, 1, now())
     process_report(fixture, report(fixture, 3, :active))
     assert Repo.aggregate(Delivery, :count) == 2
-    refute Repo.one!(ConditionState).episode_id == old.episode_id
+    refute Repo.one!(ConditionState).episode_id == old.correlation_id
   end
 
   test "database rejection of the Oban insert leaves the accepted intent recoverable", fixture do
@@ -473,7 +496,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     assert {:ok, %{intent_id: id}} = publish(fixture, occurrence("failure-and-restart"))
 
     Repo.query!(
-      "ALTER TABLE oban_jobs ADD CONSTRAINT notifications_test_queue_failure CHECK (worker <> 'Contexla.Platform.Notifications.SendWorker')"
+      "ALTER TABLE oban_jobs ADD CONSTRAINT notifications_test_queue_failure CHECK (worker <> 'Contexla.Platform.Delivery.SendWorker')"
     )
 
     assert {:error, :notification_processing_failed} = Decisions.process(id, now())
@@ -525,11 +548,11 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     assert {:ok, _} = Decisions.process(id, now())
 
     for {recipient_id, expected} <- registrations do
-      delivery = Repo.get_by!(Delivery, recipient_key: recipient_id)
+      delivery = Repo.get_by!(Delivery, destination_id: recipient_id)
       result = SendWorker.perform(%Oban.Job{args: %{"delivery_id" => delivery.id, "cycle" => 1}})
 
       assert result ==
-               if(expected == :retrying, do: {:error, :notification_transient_failure}, else: :ok)
+               if(expected == :retrying, do: {:error, :delivery_transient_failure}, else: :ok)
 
       assert %Delivery{status: ^expected, attempt_count: 1} = Repo.get!(Delivery, delivery.id)
     end
@@ -567,10 +590,10 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     job = %Oban.Job{args: %{"delivery_id" => delivery.id, "cycle" => 1}}
 
     Repo.query!(
-      "ALTER TABLE notification_delivery_attempts ADD CONSTRAINT notifications_test_outcome CHECK (outcome IS DISTINCT FROM 'accepted')"
+      "ALTER TABLE delivery_attempts ADD CONSTRAINT notifications_test_outcome CHECK (outcome IS DISTINCT FROM 'accepted')"
     )
 
-    assert {:error, :notification_outcome_not_recorded} = SendWorker.perform(job)
+    assert {:error, :delivery_outcome_not_recorded} = SendWorker.perform(job)
     assert_receive {:webhook, headers, _}, 1_000
 
     assert {"x-contexla-delivery-id", stable_id} =
@@ -578,12 +601,14 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
 
     assert %Delivery{status: :processing} = processing = Repo.get!(Delivery, delivery.id)
 
-    Repo.query!(
-      "ALTER TABLE notification_delivery_attempts DROP CONSTRAINT notifications_test_outcome"
-    )
+    Repo.query!("ALTER TABLE delivery_attempts DROP CONSTRAINT notifications_test_outcome")
 
     assert {:ok, _} =
-             Dispatch.recover(delivery.id, DateTime.add(processing.claim_expires_at, 1, :second))
+             Engine.recover(
+               Dispatch,
+               delivery.id,
+               DateTime.add(processing.claim_expires_at, 1, :second)
+             )
 
     assert [%DeliveryAttempt{outcome: :uncertain}] = Repo.all(DeliveryAttempt)
     retry = Repo.get!(Delivery, delivery.id)
@@ -604,7 +629,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     expiry = DateTime.add(report.observed_at, 60, :second)
     process_report(fixture, Map.put(report, :valid_until, expiry))
     opening = Repo.one!(Delivery)
-    assert {:ok, :skip} = Dispatch.claim(opening.id, 1, expiry)
+    assert {:ok, :skip} = Engine.claim(Dispatch, opening.id, 1, expiry)
 
     assert %Delivery{status: :suppressed, attempt_count: 0, last_reason: "stale_observation"} =
              Repo.get!(Delivery, opening.id)
@@ -612,12 +637,19 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     renewed = report(fixture, 2, :active)
     expiry = DateTime.add(renewed.observed_at, 60, :second)
     process_report(fixture, Map.put(renewed, :valid_until, expiry))
-    assert {:ok, {claim, attempt}} = Dispatch.claim(opening.id, 1, now())
+    assert {:ok, {claim, attempt}} = Engine.claim(Dispatch, opening.id, 1, now())
 
-    assert {:error, :notification_transient_failure} =
-             Dispatch.finish(claim, attempt, {:transient_failure, :fixture, 503}, now(), 1)
+    assert {:error, :delivery_transient_failure} =
+             Engine.finish(
+               Dispatch,
+               claim,
+               attempt,
+               {:transient_failure, :fixture, 503},
+               now(),
+               1
+             )
 
-    assert {:ok, :skip} = Dispatch.claim(opening.id, 1, DateTime.add(expiry, 30, :second))
+    assert {:ok, :skip} = Engine.claim(Dispatch, opening.id, 1, DateTime.add(expiry, 30, :second))
 
     assert %Delivery{attempt_count: 1, last_reason: "stale_observation"} =
              Repo.get!(Delivery, opening.id)
@@ -645,7 +677,7 @@ defmodule Contexla.Platform.Test.Notifications.EngineTest do
     process_report(fixture, Map.put(report(fixture, 2, :active), :severity, "critical"))
     opening = Repo.one!(Delivery)
     process_report(fixture, Map.put(report(fixture, 3, :active), :severity, "notice"))
-    assert {:ok, :skip} = Dispatch.claim(opening.id, 1, now())
+    assert {:ok, :skip} = Engine.claim(Dispatch, opening.id, 1, now())
     assert %Delivery{last_reason: "severity_filtered"} = Repo.get!(Delivery, opening.id)
   end
 

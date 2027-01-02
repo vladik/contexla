@@ -1,11 +1,13 @@
-defmodule Contexla.Platform.Notifications.DeliveryAttempt do
+defmodule Contexla.Platform.Delivery.Attempt do
   use Ecto.Schema
+
+  @type t :: %__MODULE__{}
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
 
-  schema "notification_delivery_attempts" do
-    belongs_to :delivery, Contexla.Platform.Notifications.Delivery
+  schema "delivery_attempts" do
+    belongs_to :delivery, Contexla.Platform.Delivery.Record
     belongs_to :actor_user, Contexla.Platform.Identity.User
     field :cycle, :integer
     field :number, :integer

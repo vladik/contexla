@@ -3,13 +3,14 @@ defmodule Contexla.Platform.Notifications.History do
 
   import Ecto.Query
 
+  alias Contexla.Platform.Delivery.{Record, Attempt}
+  alias Contexla.Platform.Delivery.History, as: SharedHistory
+
   alias Contexla.Platform.{Identity, Repo}
 
   alias Contexla.Platform.Notifications.{
     ConditionState,
     Decisions,
-    Delivery,
-    DeliveryAttempt,
     Event,
     Resource,
     Routing
@@ -42,22 +43,17 @@ defmodule Contexla.Platform.Notifications.History do
   end
 
   def list_deliveries(context, event_id, opts \\ []) do
-    with {:ok, _event} <- authorized_event(context, event_id),
-         {:ok, limit, cursor} <- pagination(opts),
-         {:ok, after_id} <- optional_uuid(cursor) do
-      query = from d in Delivery, where: d.event_id == ^event_id, order_by: d.id
-      query = if after_id, do: from(d in query, where: d.id > ^after_id), else: query
-      page(query, limit, & &1.id)
+    with {:ok, event} <- authorized_event(context, event_id) do
+      query = from d in deliveries_query(), where: d.resource_id == ^event.id
+      SharedHistory.deliveries(query, opts)
     end
   end
 
   def list_attempts(context, delivery_id, opts \\ []) do
     with {:ok, id} <- Ecto.UUID.cast(delivery_id),
-         %Delivery{} = delivery <- Repo.get(Delivery, id),
-         {:ok, _event} <- authorized_event(context, delivery.event_id),
-         {:ok, limit, cursor} <- pagination(opts),
-         {:ok, query} <- attempt_cursor(delivery.id, cursor) do
-      page(query, limit, &{&1.cycle, &1.number})
+         %Record{} = delivery <- Repo.get(deliveries_query(), id),
+         {:ok, _event} <- authorized_event(context, delivery.resource_id) do
+      SharedHistory.attempts(delivery.id, opts)
     else
       {:error, _} = error -> error
       _ -> {:error, :not_found}
@@ -75,57 +71,15 @@ defmodule Contexla.Platform.Notifications.History do
     end
   end
 
-  defp pagination(opts) do
-    limit = Keyword.get(opts, :limit, 50)
-
-    if is_integer(limit) and limit in 1..100,
-      do: {:ok, limit, Keyword.get(opts, :after)},
-      else: {:error, :invalid_history_filter}
-  end
-
-  defp optional_uuid(nil), do: {:ok, nil}
-
-  defp optional_uuid(value) do
-    case Ecto.UUID.cast(value) do
-      {:ok, uuid} -> {:ok, uuid}
-      :error -> {:error, :invalid_history_filter}
-    end
-  end
-
-  defp attempt_cursor(id, cursor) do
-    query =
-      from a in DeliveryAttempt,
-        where: a.delivery_id == ^id,
-        order_by: [desc: a.cycle, desc: a.number]
-
-    case cursor do
-      nil ->
-        {:ok, query}
-
-      {cycle, number}
-      when is_integer(cycle) and cycle > 0 and is_integer(number) and number > 0 ->
-        {:ok,
-         from(a in query, where: a.cycle < ^cycle or (a.cycle == ^cycle and a.number < ^number))}
-
-      _ ->
-        {:error, :invalid_history_filter}
-    end
-  end
-
-  defp page(query, limit, cursor) do
-    {entries, rest} = query |> limit(^(limit + 1)) |> Repo.all() |> Enum.split(limit)
-    {:ok, %{entries: entries, next_cursor: if(rest != [], do: cursor.(List.last(entries)))}}
-  end
-
   defp deliveries(event_id) do
     query =
-      from d in Delivery,
-        where: d.event_id == ^event_id,
+      from d in deliveries_query(),
+        where: d.resource_id == ^event_id,
         order_by: d.id,
         limit: 100,
         preload: [
           attempts:
-            ^from(a in Contexla.Platform.Notifications.DeliveryAttempt,
+            ^from(a in Attempt,
               order_by: [desc: a.cycle, desc: a.number],
               limit: 1_000
             )
@@ -144,11 +98,11 @@ defmodule Contexla.Platform.Notifications.History do
         where: e.status != :pending and e.accepted_at < ^cutoff,
         where:
           not exists(
-            from d in Delivery,
+            from d in deliveries_query(),
               where:
-                (d.event_id == parent_as(:event).id or
+                (d.resource_id == parent_as(:event).id or
                    (not is_nil(parent_as(:event).episode_id) and
-                      d.episode_id == parent_as(:event).episode_id)) and
+                      d.correlation_id == parent_as(:event).episode_id)) and
                   d.status in [:pending, :processing, :retrying],
               select: 1
           ),
@@ -160,14 +114,14 @@ defmodule Contexla.Platform.Notifications.History do
           ),
         where:
           not exists(
-            from a in DeliveryAttempt,
-              join: d in Delivery,
-              on: d.id == a.delivery_id,
+            from a in Attempt,
+              join: d in Record,
+              on: d.id == a.delivery_id and d.resource_type == "notification_event",
               where:
                 a.reason == "pending_opening_reconciliation" and
-                  (d.event_id == parent_as(:event).id or
+                  (d.resource_id == parent_as(:event).id or
                      (not is_nil(parent_as(:event).episode_id) and
-                        d.episode_id == parent_as(:event).episode_id))
+                        d.correlation_id == parent_as(:event).episode_id))
           )
 
     prune_ids =
@@ -277,7 +231,7 @@ defmodule Contexla.Platform.Notifications.History do
               :suppressed,
               :uncertain
             ] do
-    ids = from d in Delivery, where: d.status == ^status, select: d.event_id
+    ids = from d in deliveries_query(), where: d.status == ^status, select: d.resource_id
     {:ok, from(e in query, where: e.id in subquery(ids))}
   end
 
@@ -312,4 +266,6 @@ defmodule Contexla.Platform.Notifications.History do
   end
 
   defp cursor(_query, _before, _id), do: :error
+
+  defp deliveries_query, do: Record.for_resource("notification_event")
 end

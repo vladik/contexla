@@ -4,9 +4,11 @@ defmodule Contexla.Platform.Notifications.Configuration do
   import Ecto.Changeset
   import Ecto.Query
 
+  alias Contexla.Platform.Delivery.{Record}
+
   alias Contexla.Platform.{AuditLog, Identity, Repo}
   alias Contexla.Platform.Identity.UserContext
-  alias Contexla.Platform.Notifications.{ConditionState, Delivery, Event, Group, Policy, Resource}
+  alias Contexla.Platform.Notifications.{ConditionState, Event, Group, Policy, Resource}
 
   def list_policies(%UserContext{} = context) do
     with {:ok, _actor} <- Identity.refresh_user_context(context) do
@@ -174,8 +176,8 @@ defmodule Contexla.Platform.Notifications.Configuration do
 
     events = from e in Event, where: e.resource_id == ^id, select: e.id
 
-    from(d in Delivery,
-      where: d.event_id in subquery(events) and d.status in [:pending, :retrying]
+    from(d in deliveries_query(),
+      where: d.resource_id in subquery(events) and d.status in [:pending, :retrying]
     )
     |> Repo.update_all(
       set: [status: :suppressed, last_reason: "source_unavailable", next_attempt_at: nil]
@@ -206,8 +208,7 @@ defmodule Contexla.Platform.Notifications.Configuration do
   end
 
   def database_now do
-    %{rows: [[now]]} = Repo.query!("SELECT clock_timestamp()")
-    now
+    Contexla.Platform.Delivery.Engine.now()
   end
 
   defp lock_resource(source) do
@@ -425,4 +426,6 @@ defmodule Contexla.Platform.Notifications.Configuration do
 
     if actor, do: AuditLog.record(actor, attrs), else: AuditLog.record_system(attrs)
   end
+
+  defp deliveries_query, do: Record.for_resource("notification_event")
 end

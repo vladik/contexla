@@ -30,6 +30,10 @@ config :contexla,
   packages_cache_path: Path.expand("../.tmp/packages/cache", __DIR__),
   req_options: [finch: [name: Contexla.Platform.Finch]]
 
+config :contexla,
+  delivery_owners: %{"notification_event" => Contexla.Platform.Notifications.Dispatch},
+  legacy_delivery_worker_names: ["Contexla.Platform.Notifications.SendWorker"]
+
 config :contexla, Oban,
   engine: Oban.Engines.Basic,
   repo: Contexla.Platform.Repo,
@@ -39,6 +43,7 @@ config :contexla, Oban,
        {"* * * * *", Contexla.Platform.Scheduling.DispatcherWorker},
        {"* * * * *", Contexla.Platform.Tools.QueueTimeoutSweeper},
        {"* * * * *", Contexla.Platform.Notifications.SweepWorker},
+       {"* * * * *", Contexla.Platform.Delivery.RepairWorker},
        {"0 2 * * *", Contexla.Platform.Retention},
        {"*/5 * * * *", Contexla.Platform.Connections.CheckWorker}
      ]}

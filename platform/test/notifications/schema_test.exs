@@ -1,7 +1,9 @@
 defmodule Contexla.Platform.Test.Notifications.SchemaTest do
   use Contexla.Platform.Test.Support.DataCase, async: true
 
-  alias Contexla.Platform.Notifications.{Delivery, DeliveryAttempt, Event, Policy, Resource}
+  alias Contexla.Platform.Delivery.Record, as: Delivery
+  alias Contexla.Platform.Delivery.Attempt, as: DeliveryAttempt
+  alias Contexla.Platform.Notifications.{Event, Policy, Resource}
 
   test "single default is seeded and platform identities are unique despite NULL Instance IDs" do
     assert %Policy{key: "default"} = policy = Repo.get_by!(Policy, key: "default")
@@ -73,13 +75,15 @@ defmodule Contexla.Platform.Test.Notifications.SchemaTest do
 
     attrs = %{
       id: Ecto.UUID.generate(),
-      event_id: event.id,
-      recipient_key: Ecto.UUID.generate(),
+      resource_type: "notification_event",
+      resource_id: event.id,
+      destination_type: "notification_recipient",
+      destination_id: Ecto.UUID.generate(),
       destination_revision: "address-1",
       destination_label: "webhook",
       retry_snapshot: %{},
-      episode_id: episode,
-      kind: :opening,
+      correlation_id: episode,
+      purpose: "opening",
       max_attempts: 3,
       inserted_at: now,
       updated_at: now
@@ -88,7 +92,9 @@ defmodule Contexla.Platform.Test.Notifications.SchemaTest do
     assert {1, _} = Repo.insert_all(Delivery, [attrs])
 
     assert {0, _} =
-             Repo.insert_all(Delivery, [%{attrs | id: Ecto.UUID.generate(), event_id: other.id}],
+             Repo.insert_all(
+               Delivery,
+               [%{attrs | id: Ecto.UUID.generate(), resource_id: other.id}],
                on_conflict: :nothing
              )
 

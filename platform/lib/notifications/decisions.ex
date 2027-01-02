@@ -3,17 +3,15 @@ defmodule Contexla.Platform.Notifications.Decisions do
 
   import Ecto.Query
 
+  alias Contexla.Platform.Delivery.{Record, Attempt, Engine}
+
   alias Contexla.Platform.Repo
-  alias Contexla.Platform.Execution.Queue
 
   alias Contexla.Platform.Notifications.{
     ConditionState,
-    Delivery,
-    DeliveryAttempt,
     Event,
     Resource,
-    Routing,
-    SendWorker
+    Routing
   }
 
   def process(id, now) do
@@ -55,7 +53,7 @@ defmodule Contexla.Platform.Notifications.Decisions do
     end)
   end
 
-  def late_opening(%Delivery{kind: :opening} = delivery, event, now) do
+  def late_opening(%Record{purpose: "opening"} = delivery, event, now) do
     lock_resource(event.resource_id)
 
     case Repo.get_by(ConditionState,
@@ -63,19 +61,22 @@ defmodule Contexla.Platform.Notifications.Decisions do
            condition_key: event.condition_key
          ) do
       %ConditionState{episode_id: episode, status: :cleared} = state
-      when episode == delivery.episode_id ->
+      when episode == delivery.correlation_id ->
         case {Routing.current(event, now), transition(state.episode_id, :recovery)} do
           {{:ok, resource, group, policy, _}, %Event{} = recovery} ->
             {_membership, destinations} = Routing.destinations(group)
             destination = Enum.find(destinations, &matches?(&1, delivery))
 
             initially_suppressed =
-              get_in(recovery.policy_snapshot, ["suppressed_destinations", delivery.recipient_key]) ==
+              get_in(recovery.policy_snapshot, [
+                "suppressed_destinations",
+                delivery.destination_id
+              ]) ==
                 delivery.destination_revision
 
             suppressed_late =
               Repo.exists?(
-                from a in DeliveryAttempt,
+                from a in Attempt,
                   where: a.delivery_id == ^delivery.id and a.reason == "late_opening_suppressed"
               )
 
@@ -102,7 +103,7 @@ defmodule Contexla.Platform.Notifications.Decisions do
         end
 
       %ConditionState{episode_id: episode, status: :active} = state
-      when episode == delivery.episode_id ->
+      when episode == delivery.correlation_id ->
         case Routing.current(event, now) do
           {:ok, _, _, policy, _} when is_nil(state.due_at) ->
             if state.reminder_count < policy["max_reminders"] do
@@ -126,7 +127,7 @@ defmodule Contexla.Platform.Notifications.Decisions do
   def lock_resource(id), do: Repo.one(from r in Resource, where: r.id == ^id, lock: "FOR UPDATE")
 
   def matches?({id, rev, _}, delivery),
-    do: id == delivery.recipient_key and rev == delivery.destination_revision
+    do: id == delivery.destination_id and rev == delivery.destination_revision
 
   def current_activation?(nil, _at), do: true
 
@@ -494,13 +495,13 @@ defmodule Contexla.Platform.Notifications.Decisions do
 
     accepted =
       Repo.all(
-        from d in Delivery,
+        from d in deliveries_query(),
           as: :delivery,
-          where: d.episode_id == ^episode and d.kind == :opening,
+          where: d.correlation_id == ^episode and d.purpose == "opening",
           where:
             d.status == :accepted or
               exists(
-                from a in DeliveryAttempt,
+                from a in Attempt,
                   where: a.delivery_id == parent_as(:delivery).id and a.outcome == :accepted
               )
       )
@@ -511,9 +512,9 @@ defmodule Contexla.Platform.Notifications.Decisions do
   end
 
   defp cancel_obsolete(episode) do
-    from(d in Delivery,
+    from(d in deliveries_query(),
       where:
-        d.episode_id == ^episode and d.kind in [:opening, :reminder] and
+        d.correlation_id == ^episode and d.purpose in ["opening", "reminder"] and
           d.status in [:pending, :retrying]
     )
     |> Repo.update_all(
@@ -539,17 +540,18 @@ defmodule Contexla.Platform.Notifications.Decisions do
 
     {count, _} =
       Repo.insert_all(
-        Delivery,
+        Record,
         [
           %{
             id: delivery_id,
-            event_id: event.id,
-            recipient_key: id,
-            recipient_id: id,
+            resource_type: "notification_event",
+            resource_id: event.id,
+            destination_type: "notification_recipient",
+            destination_id: id,
             destination_revision: revision,
             destination_label: label,
-            kind: event.kind,
-            episode_id: event.episode_id,
+            purpose: Atom.to_string(event.kind),
+            correlation_id: event.episode_id,
             max_attempts: max_attempts,
             retry_snapshot: %{"initial_seconds" => 30, "cap_seconds" => 900},
             inserted_at: now,
@@ -561,18 +563,18 @@ defmodule Contexla.Platform.Notifications.Decisions do
 
     if count == 1 do
       with {:ok, _job} <-
-             SendWorker.new(%{"delivery_id" => delivery_id, "cycle" => 1}) |> Queue.enqueue(),
+             Engine.enqueue(delivery_id, 1),
            do: {:ok, 1}
     else
       existing =
-        Repo.get_by(Delivery,
-          event_id: event.id,
-          recipient_key: id,
+        Repo.get_by(deliveries_query(),
+          resource_id: event.id,
+          destination_id: id,
           destination_revision: revision
         )
 
       case existing do
-        %Delivery{
+        %Record{
           status: :suppressed,
           attempt_count: used,
           max_attempts: limit,
@@ -583,8 +585,7 @@ defmodule Contexla.Platform.Notifications.Decisions do
           with {:ok, resumed} <-
                  Repo.update(Ecto.Changeset.change(existing, status: :pending, last_reason: nil)),
                {:ok, _} <-
-                 SendWorker.new(%{"delivery_id" => resumed.id, "cycle" => resumed.cycle})
-                 |> Queue.enqueue() do
+                 Engine.enqueue(resumed.id, resumed.cycle) do
             {:ok, 1}
           end
 
@@ -631,4 +632,6 @@ defmodule Contexla.Platform.Notifications.Decisions do
   end
 
   defp parse_time(_value), do: nil
+
+  defp deliveries_query, do: Record.for_resource("notification_event")
 end

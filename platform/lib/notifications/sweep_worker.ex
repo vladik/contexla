@@ -3,14 +3,14 @@ defmodule Contexla.Platform.Notifications.SweepWorker do
 
   import Ecto.Query
 
+  alias Contexla.Platform.Delivery.Attempt
+
   alias Contexla.Platform.Repo
 
   alias Contexla.Platform.Notifications.{
     ConditionState,
     Configuration,
     Decisions,
-    Delivery,
-    DeliveryAttempt,
     Dispatch,
     Event
   }
@@ -37,38 +37,9 @@ defmodule Contexla.Platform.Notifications.SweepWorker do
           select: s.id
       )
 
-    running_since = DateTime.add(now, -60, :second)
-
-    repair =
-      Repo.all(
-        from d in Delivery,
-          as: :delivery,
-          where:
-            (d.status == :processing and d.claim_expires_at <= ^now) or
-              (d.status in [:pending, :retrying] and
-                 (is_nil(d.next_attempt_at) or d.next_attempt_at <= ^now) and
-                 not exists(
-                   from j in Oban.Job,
-                     where:
-                       j.worker == "Contexla.Platform.Notifications.SendWorker" and
-                         (j.state in ["available", "scheduled", "retryable"] or
-                            (j.state == "executing" and j.attempted_at > ^running_since)) and
-                         fragment(
-                           "?->>'delivery_id' = ?::text AND ?->>'cycle' = ?::text",
-                           j.args,
-                           parent_as(:delivery).id,
-                           j.args,
-                           parent_as(:delivery).cycle
-                         )
-                 )),
-          order_by: [asc_nulls_first: d.next_attempt_at, asc: d.id],
-          limit: 100,
-          select: d.id
-      )
-
     late =
       Repo.all(
-        from a in DeliveryAttempt,
+        from a in Attempt,
           where: a.reason == "pending_opening_reconciliation",
           order_by: [a.finished_at, a.id],
           limit: 100,
@@ -78,7 +49,6 @@ defmodule Contexla.Platform.Notifications.SweepWorker do
     results =
       Enum.map(pending, &Decisions.process(&1, now)) ++
         Enum.map(due, &Decisions.due(&1, now)) ++
-        Enum.map(repair, &Dispatch.recover(&1, now)) ++
         Enum.map(late, &Dispatch.reconcile_opening(&1, now))
 
     if Enum.any?(results, &match?({:error, _}, &1)),
