@@ -32,9 +32,11 @@ defmodule Contexla.Platform.Notifications.Groups do
   def delete(%Group{} = group), do: Repo.delete(group)
 
   def get(id) do
-    case Repo.get(Group, id) do
-      nil -> {:error, :not_found}
-      group -> {:ok, group}
+    with {:ok, uuid} <- Ecto.UUID.cast(id),
+         %Group{} = group <- Repo.get(Group, uuid) do
+      {:ok, group}
+    else
+      _ -> {:error, :not_found}
     end
   end
 end

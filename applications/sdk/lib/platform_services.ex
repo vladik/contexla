@@ -6,7 +6,7 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   compile only against this SDK contract.
   """
 
-  alias Contexla.Applications.Sdk.Instance
+  alias Contexla.Applications.Sdk.{Instance, Notification}
 
   @callback create_instance(binary(), map()) :: {:ok, Instance.t()} | {:error, term()}
   @callback get_instance(binary(), binary()) :: {:ok, Instance.t()} | {:error, term()}
@@ -106,6 +106,11 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
   # predate these (e.g. test doubles) are not required to define them.
   @optional_callbacks record_audit_event: 3,
                       notify: 4,
+                      notification_assignment: 2,
+                      put_notification_assignment: 3,
+                      deactivate_notification_resource: 2,
+                      publish_notification_event: 3,
+                      report_notification_condition: 3,
                       list_connection_events: 2,
                       connection_summary: 1,
                       connector_schema: 1,
@@ -152,6 +157,21 @@ defmodule Contexla.Applications.Sdk.PlatformServices do
               body :: String.t(),
               metadata :: map()
             ) :: :ok
+
+  @callback notification_assignment(Instance.t(), Notification.source()) ::
+              {:ok, map()} | {:error, term()}
+  @callback put_notification_assignment(Instance.t(), Notification.source(), map()) ::
+              {:ok, map()} | {:error, term()}
+  @callback deactivate_notification_resource(Instance.t(), Notification.source()) ::
+              {:ok, :inactive | :unconfigured} | {:error, term()}
+  @callback publish_notification_event(Instance.t(), Notification.source(), Notification.event()) ::
+              Notification.report_result()
+  @callback report_notification_condition(
+              Instance.t(),
+              Notification.source(),
+              Notification.condition()
+            ) ::
+              Notification.report_result()
 
   @callback list_connection_events(connection_id :: binary(), opts :: keyword()) :: [struct()]
 

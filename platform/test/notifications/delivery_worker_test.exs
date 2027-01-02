@@ -12,12 +12,40 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
     ctx = user_context_fixture(admin)
 
     {:ok, group} =
-      Notifications.create_group(%{"name" => "test-group-#{System.unique_integer()}"})
+      Notifications.create_group(ctx, %{"name" => "test-group-#{System.unique_integer()}"})
 
     %{ctx: ctx, group: group}
   end
 
   describe "resolve_signing_secret" do
+    test "legacy dispatch still enqueues its original job shape", %{ctx: ctx, group: group} do
+      {:ok, nil, recipient} =
+        Notifications.add_recipient(ctx, group.id, %{
+          "channel" => "email",
+          "address" => "legacy@example.com"
+        })
+
+      assert :ok =
+               Notifications.notify(group.id, "Legacy subject", "Legacy body", %{fixture: true})
+
+      recipient_id = recipient.id
+
+      assert %Oban.Job{
+               args: %{
+                 "recipient_id" => ^recipient_id,
+                 "subject" => "Legacy subject",
+                 "body" => "Legacy body",
+                 "metadata" => %{"fixture" => true}
+               }
+             } =
+               Repo.one(
+                 from j in Oban.Job,
+                   where:
+                     j.worker == "Contexla.Platform.Notifications.DeliveryWorker" and
+                       fragment("?->>'recipient_id'", j.args) == ^recipient_id
+               )
+    end
+
     test "delivers without signing when no secret assigned", %{ctx: ctx, group: group} do
       {:ok, nil, recipient} =
         Notifications.add_recipient(ctx, group.id, %{
@@ -97,7 +125,7 @@ defmodule Contexla.Platform.Notifications.DeliveryWorkerTest do
 
       assert usage.resource_id == recipient.id
 
-      Notifications.remove_recipient(recipient.id, group.id)
+      Notifications.remove_recipient(ctx, recipient.id, group.id)
 
       assert {:error, :not_found} =
                Secrets.get_usage_for_slot(

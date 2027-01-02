@@ -26,6 +26,13 @@ defmodule Contexla.Platform.Test.Support.PackageFixtures.TestApplication do
   ]
 
   @impl true
+  def notification_source(%{id: id}, %{type: "test.resource", id: id}, _action) do
+    {:ok, %{"event_types" => ["test.completed"], "conditions" => true, "reminders" => true}}
+  end
+
+  def notification_source(_instance, _source, _action), do: {:error, :source_not_found}
+
+  @impl true
   def definition do
     %Definition{
       id: "com.contexla.test.application",

@@ -8,6 +8,7 @@ defmodule Contexla.Platform.Notifications.Group do
   schema "notification_groups" do
     field :name, :string
     field :description, :string
+    field :membership_revision, :integer, default: 1
 
     has_many :recipients, Contexla.Platform.Notifications.Recipient, foreign_key: :group_id
 

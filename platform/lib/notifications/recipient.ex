@@ -28,6 +28,7 @@ defmodule Contexla.Platform.Notifications.Recipient do
     |> validate_required([:group_id, :channel, :address])
     |> validate_inclusion(:channel, @valid_channels)
     |> validate_address()
+    |> foreign_key_constraint(:group_id)
     |> unique_constraint([:group_id, :channel, :address],
       message: "already exists in this group"
     )

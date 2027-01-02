@@ -398,6 +398,39 @@ defmodule Contexla.Applications.Sdk.Runtime do
   def notify(group_id, subject, body, metadata),
     do: platform().notify(group_id, subject, body, metadata)
 
+  @doc "Returns the safe settings for an authorized resource of this Application Instance."
+  def notification_assignment(instance, source),
+    do: notification_service(:notification_assignment, [instance, source])
+
+  @doc "Updates the resource assignment. When supplied, overrides replace the prior sparse map."
+  def put_notification_assignment(instance, source, attrs),
+    do: notification_service(:put_notification_assignment, [instance, source, attrs])
+
+  @doc "Deactivates an owning resource without deleting its notification history."
+  def deactivate_notification_resource(instance, source),
+    do: notification_service(:deactivate_notification_resource, [instance, source])
+
+  @doc "Submits an independent occurrence using producer-owned identity and content."
+  def publish_notification_event(instance, source, event) do
+    with :ok <- Contexla.Applications.Sdk.Notification.validate_event(event),
+         do: notification_service(:publish_notification_event, [instance, source, event])
+  end
+
+  @doc "Submits ordered condition state, including invalidation without recovery."
+  def report_notification_condition(instance, source, report) do
+    with :ok <- Contexla.Applications.Sdk.Notification.validate_condition(report),
+         do: notification_service(:report_notification_condition, [instance, source, report])
+  end
+
+  defp notification_service(callback, args) do
+    service = Application.get_env(@otp_app, :services, %{})[:platform]
+
+    if service && Code.ensure_loaded?(service) &&
+         function_exported?(service, callback, length(args)),
+       do: apply(service, callback, args),
+       else: {:error, :notifications_unsupported}
+  end
+
   @doc """
   Lists recent events recorded for a connection (reads, writes, webhook receipts).
 

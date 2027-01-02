@@ -46,7 +46,10 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
                 %{label: group.name, href: nil}
               ])
               |> assign(:selected_group, group)
-              |> assign(:recipients, Notifications.list_recipients(group.id))
+              |> assign(
+                :recipients,
+                Notifications.list_recipients(socket.assigns.current_user_context, group.id)
+              )
               |> assign(:recipient_channel, "email")
               |> assign(:recipient_address, "")
               |> assign(:new_webhook_secret, nil)
@@ -318,7 +321,10 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
 
   @impl true
   def handle_event("create_group", %{"name" => name} = attrs, socket) do
-    case Notifications.create_group(%{"name" => name, "description" => attrs["description"]}) do
+    case Notifications.create_group(socket.assigns.current_user_context, %{
+           "name" => name,
+           "description" => attrs["description"]
+         }) do
       {:ok, group} ->
         {:noreply, push_navigate(socket, to: ~p"/notifications/#{group.id}")}
 
@@ -330,7 +336,7 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
   def handle_event("update_group", attrs, socket) do
     group = socket.assigns.selected_group
 
-    case Notifications.update_group(group, attrs) do
+    case Notifications.update_group(socket.assigns.current_user_context, group, attrs) do
       {:ok, updated} ->
         {:noreply,
          socket
@@ -349,7 +355,7 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
 
   def handle_event("delete_group", %{"id" => id}, socket) do
     with {:ok, group} <- Notifications.fetch_group(id),
-         {:ok, _} <- Notifications.delete_group(group) do
+         {:ok, _} <- Notifications.delete_group(socket.assigns.current_user_context, group) do
       {:noreply, push_navigate(socket, to: ~p"/notifications")}
     else
       {:error, _} ->
@@ -367,27 +373,44 @@ defmodule Contexla.Platform.Web.Notifications.NotificationsLive do
       {:ok, raw_secret, _recipient} ->
         {:noreply,
          socket
-         |> assign(:recipients, Notifications.list_recipients(group.id))
+         |> assign(
+           :recipients,
+           Notifications.list_recipients(socket.assigns.current_user_context, group.id)
+         )
          |> assign(:recipient_address, "")
          |> assign(:new_webhook_secret, raw_secret)
          |> put_flash(:success, "Recipient added.")}
 
-      {:error, changeset} ->
+      {:error, %Ecto.Changeset{} = changeset} ->
         error =
           Enum.map_join(changeset.errors, ", ", fn {field, {msg, _}} -> "#{field}: #{msg}" end)
 
         {:noreply, put_flash(socket, :error, "Could not add recipient: #{error}")}
+
+      {:error, :invalid_webhook_url} ->
+        {:noreply, put_flash(socket, :error, "Enter a valid HTTP or HTTPS webhook URL.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not add recipient.")}
     end
   end
 
   def handle_event("remove_recipient", %{"id" => id}, socket) do
     group = socket.assigns.selected_group
-    Notifications.remove_recipient(id, group.id)
 
-    {:noreply,
-     socket
-     |> assign(:recipients, Notifications.list_recipients(group.id))
-     |> put_flash(:success, "Recipient removed.")}
+    case Notifications.remove_recipient(socket.assigns.current_user_context, id, group.id) do
+      {:ok, _} ->
+        {:noreply,
+         socket
+         |> assign(
+           :recipients,
+           Notifications.list_recipients(socket.assigns.current_user_context, group.id)
+         )
+         |> put_flash(:success, "Recipient removed.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not remove recipient.")}
+    end
   end
 
   def handle_event("update_recipient_channel", %{"channel" => channel}, socket) do

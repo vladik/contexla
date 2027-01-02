@@ -40,7 +40,7 @@ defmodule Contexla.Applications.Sdk.Application do
   `application.json` so the platform can scope queries correctly.
   """
 
-  alias Contexla.Applications.Sdk.{Definition, Instance, Operation}
+  alias Contexla.Applications.Sdk.{Definition, Instance, Notification, Operation}
 
   @callback definition() :: Definition.t()
   @callback validate_instance_config(map()) :: {:ok, map()} | {:error, term()}
@@ -61,5 +61,9 @@ defmodule Contexla.Applications.Sdk.Application do
               | {:error, term()}
               | {:download, binary(), keyword()}
 
-  @optional_callbacks migrate_install: 1, execute_operation: 3
+  @doc "Resolves a declared notification resource in this Instance and authorizes the requested use."
+  @callback notification_source(Instance.t(), Notification.source(), Notification.action()) ::
+              {:ok, map()} | {:error, term()}
+
+  @optional_callbacks migrate_install: 1, execute_operation: 3, notification_source: 3
 end

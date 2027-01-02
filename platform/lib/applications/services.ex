@@ -227,6 +227,12 @@ defmodule Contexla.Platform.Applications.Services do
     Notifications.notify(group_id, subject, body, metadata)
   end
 
+  defdelegate notification_assignment(instance, source), to: Notifications
+  defdelegate put_notification_assignment(instance, source, attrs), to: Notifications
+  defdelegate deactivate_notification_resource(instance, source), to: Notifications
+  defdelegate publish_notification_event(instance, source, event), to: Notifications
+  defdelegate report_notification_condition(instance, source, report), to: Notifications
+
   def list_connection_events(connection_id, opts) do
     ConnectionEvents.list_for_connection(connection_id, opts)
   end
