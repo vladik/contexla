@@ -14,6 +14,28 @@ defmodule Contexla.Platform.Delivery.History do
     end
   end
 
+  def deliveries(query, opts, :recent) do
+    with {:ok, limit, cursor} <- pagination(opts),
+         {:ok, query} <- recent_cursor(query, cursor) do
+      page(
+        from(d in query, order_by: [desc: d.inserted_at, desc: d.id]),
+        limit,
+        &{&1.inserted_at, &1.id}
+      )
+    end
+  end
+
+  def prune_terminal(query, cutoff) do
+    terminal =
+      from d in query,
+        where:
+          d.status in [:accepted, :failed, :exhausted, :suppressed, :uncertain] and
+            d.updated_at < ^cutoff
+
+    ids = from d in terminal, order_by: [d.updated_at, d.id], limit: 100, select: d.id
+    Repo.delete_all(from d in terminal, where: d.id in subquery(ids))
+  end
+
   def attempts(delivery_id, opts) do
     with {:ok, limit, cursor} <- pagination(opts),
          {:ok, query} <- attempt_cursor(delivery_id, cursor) do
@@ -39,6 +61,23 @@ defmodule Contexla.Platform.Delivery.History do
       :error -> {:error, :invalid_history_filter}
     end
   end
+
+  defp recent_cursor(query, nil), do: {:ok, query}
+
+  defp recent_cursor(query, {%DateTime{} = inserted_at, id}) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} ->
+        {:ok,
+         from(d in query,
+           where: d.inserted_at < ^inserted_at or (d.inserted_at == ^inserted_at and d.id < ^id)
+         )}
+
+      :error ->
+        {:error, :invalid_history_filter}
+    end
+  end
+
+  defp recent_cursor(_query, _cursor), do: {:error, :invalid_history_filter}
 
   defp attempt_cursor(id, cursor) do
     query =

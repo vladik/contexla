@@ -7,7 +7,7 @@ defmodule Contexla.Platform.Retention do
   alias Contexla.Platform.System
   alias Contexla.Platform.Connections.Event
   alias Contexla.Platform.Operations.Run
-  alias Contexla.Platform.Webhooks.Delivery
+  alias Contexla.Platform.Webhooks.Deliveries, as: WebhookDeliveries
   alias Contexla.Platform.Notifications.History
 
   @impl true
@@ -17,7 +17,7 @@ defmodule Contexla.Platform.Retention do
     events_days = parse_days(System.get_setting("retention_events_days"), 30)
 
     prune(Run, :started_at, runs_days)
-    prune(Delivery, :inserted_at, deliveries_days)
+    WebhookDeliveries.prune(deliveries_days, DateTime.utc_now())
     prune(Event, :inserted_at, events_days)
 
     {:ok, :pruned} = History.prune(deliveries_days, DateTime.utc_now())

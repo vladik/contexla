@@ -137,7 +137,7 @@ defmodule Contexla.Platform.Notifications.Routing do
   def endpoint(%{channel: "email", address: address}, "email"), do: {:ok, address, nil}
 
   def endpoint(%{channel: "webhook_url", id: id}, revision) do
-    with {:ok, %{"url" => url}, secret_id, version, assignment_revision} <-
+    with {:ok, %{"url" => url}, secret_id, version, assignment_revision, _effective_at} <-
            Secrets.resolve_slot_revision("notification_recipient", id, "address"),
          true <-
            destination_revision("webhook_url", secret_id, version, assignment_revision) ==

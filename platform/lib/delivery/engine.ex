@@ -15,6 +15,28 @@ defmodule Contexla.Platform.Delivery.Engine do
     SendWorker.new(%{"delivery_id" => id, "cycle" => cycle}, opts) |> Queue.enqueue()
   end
 
+  def submit(owner, attrs) do
+    type = owner.resource_type()
+    ^owner = owner(type)
+
+    Repo.transact(fn ->
+      id = Ecto.UUID.generate()
+      now = now()
+      attrs = Map.merge(attrs, %{id: id, resource_type: type, inserted_at: now, updated_at: now})
+
+      case Repo.insert_all(Record, [attrs], on_conflict: :nothing) do
+        {1, _} when attrs.status == :pending ->
+          with {:ok, _job} <- enqueue(id, 1), do: {:ok, :created}
+
+        {1, _} ->
+          {:ok, :created}
+
+        {0, _} ->
+          {:ok, :duplicate}
+      end
+    end)
+  end
+
   def send(owner, id, cycle, now) do
     case claim(owner, id, cycle, now) do
       {:ok, {%Record{} = delivery, attempt}} ->
@@ -180,7 +202,7 @@ defmodule Contexla.Platform.Delivery.Engine do
                (outcome == :accepted and is_nil(current.claim_id) and
                   current.cycle == attempt.cycle and
                   current.status in [:pending, :retrying, :uncertain]) do
-            finish_claim(current, event, outcome, reason, now)
+            finish_claim(current, event, outcome, reason, status, now)
           else
             {:ok, :done}
           end
@@ -204,11 +226,12 @@ defmodule Contexla.Platform.Delivery.Engine do
       {:error, :delivery_outcome_not_recorded}
   end
 
-  defp finish_claim(delivery, _event, :accepted, _reason, now) do
+  defp finish_claim(delivery, _event, :accepted, _reason, transport_status, now) do
     with {:ok, _accepted} <-
            save_delivery(delivery,
              status: :accepted,
              accepted_at: now,
+             last_transport_status: transport_status,
              claim_id: nil,
              claim_expires_at: nil,
              last_reason: nil
@@ -217,7 +240,7 @@ defmodule Contexla.Platform.Delivery.Engine do
     end
   end
 
-  defp finish_claim(delivery, _event, result, reason, now) do
+  defp finish_claim(delivery, _event, result, reason, transport_status, now) do
     retry =
       result in [:transient_failure, :uncertain] and
         delivery.attempt_count < delivery.max_attempts
@@ -244,6 +267,7 @@ defmodule Contexla.Platform.Delivery.Engine do
            save_delivery(delivery,
              status: status,
              last_reason: code(reason),
+             last_transport_status: transport_status,
              claim_id: nil,
              claim_expires_at: nil,
              next_attempt_at: next
@@ -269,7 +293,8 @@ defmodule Contexla.Platform.Delivery.Engine do
               )
             )
 
-            with {:ok, result} <- finish_claim(delivery, event, :uncertain, :expired_claim, now) do
+            with {:ok, result} <-
+                   finish_claim(delivery, event, :uncertain, :expired_claim, nil, now) do
               if result == :retry,
                 do: repair_job(Repo.get!(Record, id), now),
                 else: {:ok, result}
@@ -325,6 +350,7 @@ defmodule Contexla.Platform.Delivery.Engine do
                    max_attempts: max_attempts,
                    attempt_count: 0,
                    last_reason: nil,
+                   last_transport_status: nil,
                    manual_actor_id: actor.user.id,
                    next_attempt_at: nil
                  ),

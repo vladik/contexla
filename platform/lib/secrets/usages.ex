@@ -13,7 +13,6 @@ defmodule Contexla.Platform.Secrets.Usages do
       resource_type: resource_type,
       secret_id: secret_id,
       assignment_revision: Ecto.UUID.generate(),
-      assigned_at: DateTime.utc_now(),
       resource_id: resource_id,
       slot: slot,
       created_by_user_id: ctx.user.id
@@ -21,11 +20,24 @@ defmodule Contexla.Platform.Secrets.Usages do
 
     result =
       Repo.transaction(fn ->
+        %{rows: [[assigned_at]]} = Repo.query!("SELECT clock_timestamp()")
+        attrs = Map.put(attrs, :assigned_at, assigned_at)
+
+        replace_slot =
+          from u in Usage,
+            update: [
+              set: [
+                secret_id: fragment("EXCLUDED.secret_id"),
+                assignment_revision: fragment("EXCLUDED.assignment_revision"),
+                assigned_at: fragment("clock_timestamp()"),
+                created_by_user_id: fragment("EXCLUDED.created_by_user_id")
+              ]
+            ]
+
         case %Usage{}
              |> Usage.changeset(attrs)
              |> Repo.insert(
-               on_conflict:
-                 {:replace, [:secret_id, :assignment_revision, :assigned_at, :created_by_user_id]},
+               on_conflict: replace_slot,
                conflict_target: [:resource_type, :resource_id, :slot],
                returning: true
              ) do
@@ -235,13 +247,20 @@ defmodule Contexla.Platform.Secrets.Usages do
           where:
             usage.resource_type == ^resource_type and usage.resource_id == ^resource_id and
               usage.slot == ^slot,
-          select: {secret, usage.assignment_revision}
+          select: {secret, usage.assignment_revision, usage.assigned_at, usage.inserted_at}
       )
 
     case result do
-      {%Secret{} = secret, revision} ->
+      {%Secret{} = secret, revision, assigned_at, inserted_at} ->
+        effective_at = assigned_at || inserted_at
+
+        effective_at =
+          if secret.version > 1 and DateTime.after?(secret.updated_at, effective_at),
+            do: secret.updated_at,
+            else: effective_at
+
         with :ok <- check_active(secret),
-             do: {:ok, secret.encrypted_value, secret.id, secret.version, revision}
+             do: {:ok, secret.encrypted_value, secret.id, secret.version, revision, effective_at}
 
       nil ->
         {:error, :not_found}

@@ -4,7 +4,7 @@
 import Ecto.Query
 
 alias Contexla.Platform.{Identity, Repo, Secrets}
-alias Contexla.Platform.Delivery.{Attempt, Record, SendWorker}
+alias Contexla.Platform.Delivery.{Attempt, Engine, Record, SendWorker}
 alias Contexla.Platform.Applications.Instance
 alias Contexla.Platform.Connections.{Connection, Subscription}
 alias Contexla.Platform.Identity.UserContext
@@ -14,6 +14,7 @@ alias Contexla.Platform.Scheduling.Operation
 alias Contexla.Platform.Notifications.{
   Configuration,
   Decisions,
+  Dispatch,
   Event,
   Intake,
   Routing
@@ -97,7 +98,14 @@ case System.argv() do
            %{"secret" => Base.encode16(:crypto.strong_rand_bytes(32), case: :lower)}}
         ] do
       {:ok, secret} = Secrets.create(ctx, %{name: "Migration fixture #{slot}"}, payload)
-      {:ok, _} = Secrets.assign(ctx, secret.id, "notification_recipient", recipient_id, slot)
+
+      Repo.query!(
+        """
+        INSERT INTO secret_usages (id, secret_id, resource_type, resource_id, slot, inserted_at)
+        VALUES (gen_random_uuid(), $1::text::uuid, 'notification_recipient', $2, $3, now())
+        """,
+        [secret.id, recipient_id, slot]
+      )
     end
 
     application = %Instance{
@@ -219,8 +227,7 @@ case System.argv() do
     true =
       Repo.exists?(
         from j in Oban.Job,
-          where:
-            j.worker == "Contexla.Platform.Delivery.SendWorker" and j.state == "retryable"
+          where: j.worker == "Contexla.Platform.Delivery.SendWorker" and j.state == "retryable"
       )
 
     IO.puts(
@@ -329,8 +336,80 @@ case System.argv() do
     {:ok, _} = Decisions.process(accepted, Configuration.database_now())
     2 = Repo.aggregate(from(d in Record, where: d.purpose == "opening"), :count)
 
+    {:ok, original} =
+      Secrets.get_usage_for_slot("notification_recipient", recipient_id, "address")
+
+    {:ok, replacement} =
+      Secrets.create(ctx, %{name: "Concurrent destination fixture"}, %{
+        "url" => "http://127.0.0.1:4119/alternative-fixture"
+      })
+
+    edit =
+      Task.async(fn ->
+        Repo.transact(fn ->
+          {:ok, _} =
+            Secrets.assign(ctx, replacement.id, "notification_recipient", recipient_id, "address")
+
+          send(owner, :destination_written)
+
+          receive do
+            :commit_destination -> {:ok, :assigned}
+          after
+            5_000 -> {:error, :fixture_timeout}
+          end
+        end)
+      end)
+
+    receive do
+      :destination_written -> :ok
+    after
+      5_000 -> raise "Destination edit did not start"
+    end
+
+    {:ok, prior_stamp} = Routing.capture(identity)
+
+    restore =
+      Task.async(fn ->
+        send(owner, :restore_started)
+        Secrets.assign(ctx, original.secret_id, "notification_recipient", recipient_id, "address")
+      end)
+
+    receive do
+      :restore_started -> :ok
+    after
+      5_000 -> raise "Destination restore did not start"
+    end
+
+    send(edit.pid, :commit_destination)
+    {:ok, :assigned} = Task.await(edit)
+    {:ok, restored} = Task.await(restore)
+    true = original.assignment_revision != restored.assignment_revision
+
+    old = Repo.get_by!(Record, purpose: "opening", destination_id: recipient_id)
+    {:ok, :skip} = Engine.claim(Dispatch, old.id, old.cycle, Engine.now())
+    %Record{status: :suppressed} = Repo.get!(Record, old.id)
+
+    stale = %{fresh | id: "pre-destination", order: 3, routing_stamp: prior_stamp}
+    {:ok, %{intent_id: stale_id}} = Intake.submit(identity, :report, stale)
+    {:ok, _} = Decisions.process(stale_id, Configuration.database_now())
+    2 = Repo.aggregate(from(d in Record, where: d.purpose == "opening"), :count)
+
+    {:ok, current_stamp} = Routing.capture(identity)
+
+    current = %{
+      stale
+      | id: "post-destination",
+        order: 4,
+        observed_at: Configuration.database_now(),
+        routing_stamp: current_stamp
+    }
+
+    {:ok, %{intent_id: current_id}} = Intake.submit(identity, :report, current)
+    {:ok, _} = Decisions.process(current_id, Configuration.database_now())
+    3 = Repo.aggregate(from(d in Record, where: d.purpose == "opening"), :count)
+
     IO.puts(
-      "Independent PostgreSQL connections proved duplicate intake and post-commit routing freshness."
+      "Independent PostgreSQL connections proved duplicate intake, post-commit routing freshness and A-to-B-to-A destination fencing."
     )
 
   _ ->

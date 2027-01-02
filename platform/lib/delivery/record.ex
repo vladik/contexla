@@ -16,6 +16,7 @@ defmodule Contexla.Platform.Delivery.Record do
     field :destination_label, :string
     field :correlation_id, :binary_id
     field :purpose, :string
+    field :message_at, :utc_datetime
 
     has_many :attempts, Contexla.Platform.Delivery.Attempt, foreign_key: :delivery_id
 
@@ -35,6 +36,7 @@ defmodule Contexla.Platform.Delivery.Record do
     field :cycle, :integer, default: 1
     belongs_to :manual_actor, Contexla.Platform.Identity.User
     field :attempt_count, :integer, default: 0
+    field :legacy_attempt_count, :integer
     field :max_attempts, :integer
     field :retry_snapshot, :map
     field :claim_id, :binary_id
@@ -42,6 +44,7 @@ defmodule Contexla.Platform.Delivery.Record do
     field :next_attempt_at, :utc_datetime_usec
     field :accepted_at, :utc_datetime_usec
     field :last_reason, :string
+    field :last_transport_status, :integer
     timestamps(type: :utc_datetime_usec)
   end
 

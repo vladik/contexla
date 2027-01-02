@@ -19,8 +19,6 @@ defmodule Contexla.Platform.Webhooks.Endpoint do
     field :enabled, :boolean, default: true
     field :application_instance_id, :binary_id
 
-    has_many :deliveries, Contexla.Platform.Webhooks.Delivery, foreign_key: :endpoint_id
-
     timestamps(type: :utc_datetime)
   end
 

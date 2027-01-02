@@ -9,6 +9,7 @@ defmodule Contexla.Platform.Notifications.Decisions do
 
   alias Contexla.Platform.Notifications.{
     ConditionState,
+    Dispatch,
     Event,
     Resource,
     Routing
@@ -532,66 +533,53 @@ defmodule Contexla.Platform.Notifications.Decisions do
   end
 
   defp target(event, {id, revision, label}, policy) do
-    now = DateTime.utc_now()
-    delivery_id = Ecto.UUID.generate()
-
     max_attempts =
       min(policy["max_delivery_attempts"], event.source_snapshot["max_attempts"] || 10)
 
-    {count, _} =
-      Repo.insert_all(
-        Record,
-        [
-          %{
-            id: delivery_id,
-            resource_type: "notification_event",
-            resource_id: event.id,
-            destination_type: "notification_recipient",
-            destination_id: id,
-            destination_revision: revision,
-            destination_label: label,
-            purpose: Atom.to_string(event.kind),
-            correlation_id: event.episode_id,
-            max_attempts: max_attempts,
-            retry_snapshot: %{"initial_seconds" => 30, "cap_seconds" => 900},
-            inserted_at: now,
-            updated_at: now
-          }
-        ],
-        on_conflict: :nothing
+    case Engine.submit(Dispatch, %{
+           resource_id: event.id,
+           destination_type: "notification_recipient",
+           destination_id: id,
+           destination_revision: revision,
+           destination_label: label,
+           purpose: Atom.to_string(event.kind),
+           correlation_id: event.episode_id,
+           status: :pending,
+           max_attempts: max_attempts,
+           retry_snapshot: %{"initial_seconds" => 30, "cap_seconds" => 900}
+         }) do
+      {:ok, :created} -> {:ok, 1}
+      {:ok, :duplicate} -> resume_opening(event, id, revision)
+      {:error, _} = error -> error
+    end
+  end
+
+  defp resume_opening(event, id, revision) do
+    existing =
+      Repo.get_by(deliveries_query(),
+        resource_id: event.id,
+        destination_id: id,
+        destination_revision: revision
       )
 
-    if count == 1 do
-      with {:ok, _job} <-
-             Engine.enqueue(delivery_id, 1),
-           do: {:ok, 1}
-    else
-      existing =
-        Repo.get_by(deliveries_query(),
-          resource_id: event.id,
-          destination_id: id,
-          destination_revision: revision
-        )
+    case existing do
+      %Record{
+        status: :suppressed,
+        attempt_count: used,
+        max_attempts: limit,
+        last_reason: reason
+      }
+      when event.kind == :opening and used < limit and
+             reason in ["muted", "stale_observation", "severity_filtered"] ->
+        with {:ok, resumed} <-
+               Repo.update(Ecto.Changeset.change(existing, status: :pending, last_reason: nil)),
+             {:ok, _} <-
+               Engine.enqueue(resumed.id, resumed.cycle) do
+          {:ok, 1}
+        end
 
-      case existing do
-        %Record{
-          status: :suppressed,
-          attempt_count: used,
-          max_attempts: limit,
-          last_reason: reason
-        }
-        when event.kind == :opening and used < limit and
-               reason in ["muted", "stale_observation", "severity_filtered"] ->
-          with {:ok, resumed} <-
-                 Repo.update(Ecto.Changeset.change(existing, status: :pending, last_reason: nil)),
-               {:ok, _} <-
-                 Engine.enqueue(resumed.id, resumed.cycle) do
-            {:ok, 1}
-          end
-
-        _ ->
-          {:ok, 0}
-      end
+      _ ->
+        {:ok, 0}
     end
   end
 

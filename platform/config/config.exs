@@ -31,7 +31,10 @@ config :contexla,
   req_options: [finch: [name: Contexla.Platform.Finch]]
 
 config :contexla,
-  delivery_owners: %{"notification_event" => Contexla.Platform.Notifications.Dispatch},
+  delivery_owners: %{
+    "notification_event" => Contexla.Platform.Notifications.Dispatch,
+    "webhook_event" => Contexla.Platform.Webhooks.Deliveries
+  },
   legacy_delivery_worker_names: ["Contexla.Platform.Notifications.SendWorker"]
 
 config :contexla, Oban,

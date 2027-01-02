@@ -18,21 +18,24 @@ defmodule Contexla.Platform.Webhooks do
   HMAC-SHA256 over the raw request body with the shared secret.
   """
 
-  alias Contexla.Platform.{Repo, Secrets}
+  alias Contexla.Platform.{Applications, Identity, Repo, Secrets}
+  require Logger
   alias Contexla.Platform.Execution.Queue
   alias Contexla.Platform.Identity.UserContext
 
   alias Contexla.Platform.Webhooks.{
     Deliveries,
-    DeliveryWorker,
     DispatchWorker,
-    Endpoint,
     Endpoints
   }
 
   @supported_events ~w(operation.completed operation.failed)
 
   def supported_events, do: @supported_events
+
+  def event_type(:succeeded), do: "operation.completed"
+  def event_type(:failed), do: "operation.failed"
+  def event_type(_), do: nil
 
   def list_endpoints(instance_id), do: Endpoints.list_for_instance(instance_id)
 
@@ -44,6 +47,31 @@ defmodule Contexla.Platform.Webhooks do
   `raw_secret` is a hex string shown to the user exactly once.
   """
   def create_endpoint(%UserContext{} = ctx, instance_id, attrs) do
+    with {:ok, %{role: :admin} = actor} <- Identity.refresh_user_context(ctx),
+         {:ok, id} <- Ecto.UUID.cast(instance_id),
+         {:ok, _} <- Applications.fetch_stored_instance(actor, id),
+         :ok <- validate_url(attrs["url"]) do
+      insert_endpoint(actor, id, attrs)
+    else
+      {:error, reason} -> {:error, reason}
+      _ -> {:error, :unauthorized}
+    end
+  end
+
+  defp validate_url(url) when is_binary(url) and byte_size(url) <= 2_048 do
+    case URI.new(url) do
+      {:ok, %URI{scheme: scheme, host: host, userinfo: nil, fragment: nil, port: port}}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" and port in 1..65_535 ->
+        :ok
+
+      _ ->
+        {:error, :invalid_webhook_url}
+    end
+  end
+
+  defp validate_url(_), do: {:error, :invalid_webhook_url}
+
+  defp insert_endpoint(ctx, instance_id, attrs) do
     raw_bytes = :crypto.strong_rand_bytes(32)
     raw_secret = Base.encode16(raw_bytes, case: :lower)
     prefix = String.slice(raw_secret, 0, 8)
@@ -112,85 +140,60 @@ defmodule Contexla.Platform.Webhooks do
     end
   end
 
-  def update_endpoint(%Endpoint{} = endpoint, attrs), do: Endpoints.update(endpoint, attrs)
-
-  def delete_endpoint(id, instance_id) do
-    case Endpoints.get_by(id, instance_id) do
-      nil ->
-        {:error, :not_found}
-
-      endpoint ->
-        Repo.transaction(fn ->
-          deleted =
-            case Endpoints.delete(endpoint) do
-              {:ok, d} -> d
-              {:error, cs} -> Repo.rollback(cs)
-            end
-
-          case Secrets.unassign_resource("webhook_endpoint", id) do
-            :ok -> deleted
-            {:error, reason} -> Repo.rollback({:secrets_cleanup_failed, reason})
-          end
-        end)
-        |> case do
-          {:ok, deleted} -> {:ok, deleted}
-          {:error, {:secrets_cleanup_failed, reason}} -> {:error, reason}
-          {:error, _} = err -> err
+  def delete_endpoint(context, id, instance_id) do
+    with {:ok, _actor, endpoint} <- Deliveries.authorize_endpoint(context, instance_id, id) do
+      Repo.transact(fn ->
+        with {:ok, deleted} <- Endpoints.delete(endpoint),
+             :ok <- Secrets.unassign_resource("webhook_endpoint", id) do
+          {:ok, deleted}
         end
+      end)
     end
   end
 
-  def toggle_endpoint(id, instance_id, enabled) when is_boolean(enabled) do
-    case Endpoints.get_by(id, instance_id) do
-      nil -> {:error, :not_found}
-      endpoint -> Endpoints.update(endpoint, %{"enabled" => enabled})
-    end
+  def toggle_endpoint(context, id, instance_id, enabled) when is_boolean(enabled) do
+    with {:ok, _actor, endpoint} <- Deliveries.authorize_endpoint(context, instance_id, id),
+         do: Endpoints.update(endpoint, %{"enabled" => enabled})
   end
 
-  def list_deliveries(endpoint_id, limit \\ 50),
-    do: Deliveries.list_for_endpoint(endpoint_id, limit)
+  defdelegate list_deliveries(context, instance_id, endpoint_id, opts \\ []),
+    to: Deliveries,
+    as: :list
 
-  @doc """
-  Dispatches an event to all enabled endpoints on an instance that subscribe to it.
+  defdelegate list_delivery_attempts(context, instance_id, endpoint_id, id, opts \\ []),
+    to: Deliveries,
+    as: :attempts
 
-  Enqueues a single `DispatchWorker` job that fans out to per-endpoint
-  `DeliveryWorker` jobs. This keeps the caller path to one DB insert
-  regardless of how many endpoints are configured.
-  """
-  def dispatch_event(instance_id, event_type, payload) when event_type in @supported_events do
-    DispatchWorker.new(%{
-      instance_id: instance_id,
-      event_type: event_type,
-      run_id: Map.get(payload, :run_id)
-    })
-    |> Queue.enqueue()
+  defdelegate redeliver(context, instance_id, endpoint_id, id), to: Deliveries
 
-    :ok
+  @doc "Queues fan-out after the originating Operation has committed its outcome."
+  def dispatch_event(instance_id, event_type, %{run_id: run_id})
+      when event_type in @supported_events do
+    result =
+      Repo.transact(fn ->
+        accepted_at = Contexla.Platform.Delivery.Engine.now() |> DateTime.to_iso8601()
+
+        DispatchWorker.new(%{
+          instance_id: instance_id,
+          event_type: event_type,
+          run_id: run_id,
+          accepted_at: accepted_at
+        })
+        |> Queue.enqueue()
+      end)
+
+    case result do
+      {:ok, _job} -> :ok
+      {:error, _} -> queue_failed()
+    end
+  rescue
+    _ in [Ecto.ConstraintError, Postgrex.Error, DBConnection.ConnectionError] -> queue_failed()
   end
 
-  def dispatch_event(_instance_id, _event_type, _payload), do: :ok
+  def dispatch_event(_instance_id, _event_type, _payload), do: {:error, :invalid_webhook_event}
 
-  @doc "Re-enqueues a delivery for immediate re-attempt."
-  def redeliver(delivery_id) do
-    case Deliveries.get_by_id(delivery_id) do
-      nil ->
-        {:error, :not_found}
-
-      delivery ->
-        new_attrs = %{
-          endpoint_id: delivery.endpoint_id,
-          event_type: delivery.event_type,
-          operation_run_id: delivery.operation_run_id
-        }
-
-        case Deliveries.insert(new_attrs) do
-          {:ok, new_del} ->
-            DeliveryWorker.new(%{delivery_id: new_del.id}) |> Queue.enqueue()
-            {:ok, new_del}
-
-          err ->
-            err
-        end
-    end
+  defp queue_failed do
+    Logger.warning("outbound webhook event could not be queued")
+    {:error, :webhook_event_not_queued}
   end
 end

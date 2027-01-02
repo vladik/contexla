@@ -152,18 +152,24 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
          |> assign(:outbound_endpoints, Webhooks.list_endpoints(instance.id))
          |> assign(:new_endpoint_secret, raw_secret)}
 
-      {:error, changeset} ->
+      {:error, %Ecto.Changeset{} = changeset} ->
         error =
           Enum.map_join(changeset.errors, ", ", fn {field, {msg, _}} -> "#{field}: #{msg}" end)
 
         {:noreply, put_flash(socket, :error, "Could not add endpoint: #{error}")}
+
+      {:error, :invalid_webhook_url} ->
+        {:noreply, put_flash(socket, :error, "Enter a valid HTTP or HTTPS endpoint URL.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not add endpoint.")}
     end
   end
 
   @impl true
   def handle_event("delete_endpoint", %{"id" => id}, socket) do
     instance = socket.assigns.instance
-    Webhooks.delete_endpoint(id, instance.id)
+    Webhooks.delete_endpoint(socket.assigns.current_user_context, id, instance.id)
 
     selected =
       if socket.assigns.selected_endpoint_id == id,
@@ -184,25 +190,51 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   @impl true
   def handle_event("toggle_endpoint", %{"id" => id, "enabled" => enabled}, socket) do
     instance = socket.assigns.instance
-    Webhooks.toggle_endpoint(id, instance.id, enabled == "true")
+
+    Webhooks.toggle_endpoint(
+      socket.assigns.current_user_context,
+      id,
+      instance.id,
+      enabled == "true"
+    )
+
     {:noreply, assign(socket, :outbound_endpoints, Webhooks.list_endpoints(instance.id))}
   end
 
   @impl true
   def handle_event("select_endpoint", %{"id" => id}, socket) do
-    deliveries = Webhooks.list_deliveries(id)
+    case endpoint_history(socket, id) do
+      {:ok, %{entries: deliveries}} ->
+        {:noreply,
+         socket |> assign(:selected_endpoint_id, id) |> assign(:endpoint_deliveries, deliveries)}
 
-    {:noreply,
-     socket
-     |> assign(:selected_endpoint_id, id)
-     |> assign(:endpoint_deliveries, deliveries)}
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Endpoint history is unavailable.")}
+    end
   end
 
   @impl true
   def handle_event("redeliver_delivery", %{"id" => id}, socket) do
-    Webhooks.redeliver(id)
-    deliveries = Webhooks.list_deliveries(socket.assigns.selected_endpoint_id)
-    {:noreply, assign(socket, :endpoint_deliveries, deliveries)}
+    endpoint_id = socket.assigns.selected_endpoint_id
+
+    result =
+      Webhooks.redeliver(
+        socket.assigns.current_user_context,
+        socket.assigns.instance.id,
+        endpoint_id,
+        id
+      )
+
+    case {result, endpoint_history(socket, endpoint_id)} do
+      {{:ok, _}, {:ok, %{entries: deliveries}}} ->
+        {:noreply,
+         socket
+         |> assign(:endpoint_deliveries, deliveries)
+         |> put_flash(:info, "Redelivery queued.")}
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Redelivery is unavailable.")}
+    end
   end
 
   @impl true
@@ -527,6 +559,14 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
   defp nullify(""), do: nil
   defp nullify(v), do: v
 
+  defp endpoint_history(socket, endpoint_id) do
+    Webhooks.list_deliveries(
+      socket.assigns.current_user_context,
+      socket.assigns.instance.id,
+      endpoint_id
+    )
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -757,7 +797,8 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
                 phx-value-id={ep.id}
                 class="min-w-0 flex-1 text-left"
               >
-                <span class={"block truncate font-mono text-xs #{if @selected_endpoint_id == ep.id, do: "text-primary font-medium", else: "text-text"}"}>{ep.url}</span>
+                <span class={"block truncate font-mono text-xs #{if @selected_endpoint_id == ep.id, do: "text-primary font-medium", else: "text-text"}"}>{ep.name ||
+                  "Webhook #{ep.signing_prefix}"}</span>
                 <div class="mt-0.5 flex flex-wrap gap-1">
                   <span
                     :for={ev <- ep.events}
@@ -796,10 +837,12 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
               class="divide-y divide-border rounded-xl border border-border"
             >
               <div :for={d <- @endpoint_deliveries} class="flex items-center gap-3 px-3 py-2 text-xs">
-                <span class={"size-2 shrink-0 rounded-full #{case d.status do "delivered" -> "bg-emerald-500"; "failed" -> "bg-red-500"; _ -> "bg-amber-400" end}"} />
-                <span class="flex-1 truncate text-text-muted">{d.event_type}</span>
-                <span :if={d.response_status} class="text-text-muted">HTTP {d.response_status}</span>
+                <span class={"size-2 shrink-0 rounded-full #{case d.status do :accepted -> "bg-emerald-500"; status when status in [:failed, :exhausted, :uncertain] -> "bg-red-500"; _ -> "bg-amber-400" end}"} />
+                <span class="flex-1 truncate text-text-muted">{d.purpose}</span>
+                <span class="text-text-muted">{d.status}</span>
+                <span :if={d.last_transport_status} class="text-text-muted">HTTP {d.last_transport_status}</span>
                 <button
+                  :if={d.status in [:failed, :exhausted, :uncertain]}
                   phx-click="redeliver_delivery"
                   phx-value-id={d.id}
                   class="font-medium text-primary hover:underline"
@@ -809,7 +852,7 @@ defmodule Contexla.Platform.Web.Applications.SettingsLive do
             <p :if={@endpoint_deliveries == []} class="text-xs text-text-muted">No deliveries yet.</p>
           </div>
 
-          <form phx-submit="add_endpoint" class="flex flex-wrap items-end gap-3">
+          <form :if={@is_admin} phx-submit="add_endpoint" class="flex flex-wrap items-end gap-3">
             <div class="flex-1">
               <label class="mb-1.5 block text-sm font-medium text-text-muted">URL</label>
               <input

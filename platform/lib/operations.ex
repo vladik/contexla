@@ -209,9 +209,7 @@ defmodule Contexla.Platform.Operations do
           do: "operation.failed",
           else: "operation.completed"
 
-      Task.start(fn ->
-        Webhooks.dispatch_event(instance.id, event_type, %{run_id: run.id})
-      end)
+      Webhooks.dispatch_event(instance.id, event_type, %{run_id: run.id})
     end
 
     completed_result
